@@ -106,6 +106,13 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### Mac-V4.3.1 · 修：进 Me 反复弹隐私政策
+
+- 现象：每次点侧栏 `Me` 都会弹一次「隐私政策」。
+- 原因：`MacMineView` 的调试钩子写在 `.task` 里，而 `.task` 随页面每次出现重新执行；判断又读 `UserDefaults` 的 `mineShowPolicy`（启动参数会落进参数域），于是每进一次 Me 都命中一次。
+- 修法：钩子改成「一次启动只消费一次」——`static debugSheetHooksConsumed` 做闸门，判断改用 `ProcessInfo.processInfo.arguments` 显式包含 `-mineShowPolicy` / `-mineShowTerms`，不再经 UserDefaults；正常启动（不带参数）永不触发。
+- 顺带：`#if DEBUG` 包裹，Release 构建里整段不存在。
+
 ### Mac-V4.3 · 中英双语（默认英文，一键切换）
 
 - Mine「设置」卡最上面新增「语言 / Language」分段选择：`English` / `中文`，默认 **English**，存在 `UserDefaults`（`app.language`），下次启动沿用上次的选择。
