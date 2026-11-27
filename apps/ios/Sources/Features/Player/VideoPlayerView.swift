@@ -31,6 +31,9 @@ struct VideoPlayerView: View {
     /// V2.5：锁模式下锁按钮 / 进度条也走 3 秒自动隐藏，点画面再次唤回。
     @State private var lockUIvisible = true
 
+    /// 调用方自带播放队列时，跳过「同目录视频注入」这一步
+    private let hasExplicitQueue: Bool
+
     private enum Side: Equatable {
         case brightness, volume
 
@@ -38,8 +41,10 @@ struct VideoPlayerView: View {
         var title: String { self == .brightness ? L("亮度") : L("音量") }
     }
 
-    init(item: VideoItem) {
-        _viewModel = StateObject(wrappedValue: PlayerViewModel(item: item))
+    init(item: VideoItem, queue: [VideoItem] = []) {
+        _viewModel = StateObject(wrappedValue: PlayerViewModel(item: item, queue: queue))
+        // 明确传了队列（如分割结果页）就不再拿整个文件夹覆盖
+        hasExplicitQueue = !queue.isEmpty
         #if DEBUG
         // 截图钩子：直接以横屏布局进入播放页
         _isLandscape = State(initialValue: UserDefaults.standard.bool(forKey: "forceLandscape"))
@@ -101,7 +106,9 @@ struct VideoPlayerView: View {
         .toast($toastMessage)
         .task {
             // V1.1.0：把同目录的视频注入队列，供列表循环 / 上一个下一个使用。
-            viewModel.setQueue(library.videos(in: viewModel.item.folderID))
+            if !hasExplicitQueue {
+                viewModel.setQueue(library.videos(in: viewModel.item.folderID))
+            }
             await viewModel.reloadDuration()
             brightness = Double(UIScreen.main.brightness)
             await volume.refreshWhenReady()
@@ -217,10 +224,20 @@ struct VideoPlayerView: View {
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(viewModel.item.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(viewModel.item.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    if hasExplicitQueue, let position = viewModel.queuePositionText {
+                        Text(position)
+                            .font(.caption2.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.9))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.white.opacity(0.18), in: Capsule())
+                    }
+                }
                 Text("\(viewModel.item.source.displayName) · \(viewModel.item.fileSize.fileSizeText)")
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.55))
