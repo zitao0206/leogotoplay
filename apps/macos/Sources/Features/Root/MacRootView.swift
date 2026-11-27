@@ -100,11 +100,15 @@ struct MacRootView: View {
                     ForEach(visibleSections) { section in
                         Label {
                             // V4.3.2：Tab 名固定英文（Library / Cut / Me），不再跟随语言翻译
+                            // V4.3.3：字号放大 + 行高增加，侧栏更好点
                             Text(section.title)
+                                .font(.system(size: 16, weight: .medium))
                         } icon: {
                             Image(systemName: section.systemImage)
+                                .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(MacTheme.accent)
                         }
+                        .padding(.vertical, 7)
                         .tag(section)
                     }
                 } header: {
