@@ -49,7 +49,7 @@ struct MacMineView: View {
             .padding(MacTheme.pagePadding)
         }
         .background(MacTheme.canvas)
-        .navigationTitle(T("我的"))
+        .navigationTitle("Me")
         .sheet(isPresented: $showPrivacy) {
             MacLegalSheet(title: T("隐私政策"), bodyText: MacLegal.privacyPolicy)
         }
@@ -273,7 +273,7 @@ struct MacMineView: View {
                 .foregroundStyle(.secondary)
                 .padding(.bottom, 10)
 
-            settingRow(T("Library · 视频库")) {
+            settingRow("Library") {
                 Toggle("", isOn: $showLibrary)
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -283,7 +283,7 @@ struct MacMineView: View {
 
             Divider()
 
-            settingRow(T("Cut · 剪辑台")) {
+            settingRow("Cut") {
                 Toggle("", isOn: $showCut)
                     .labelsHidden()
                     .toggleStyle(.switch)

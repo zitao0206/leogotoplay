@@ -19,14 +19,6 @@ enum MacSection: String, CaseIterable, Identifiable {
         }
     }
 
-    var subtitle: String {
-        switch self {
-        case .cut: return T("剪辑台")
-        case .library: return T("视频库")
-        case .mine: return MacLang.current == .zh ? "我的" : "Account"
-        }
-    }
-
     var isVisible: Bool {
         switch self {
         case .library: return UserDefaults.standard.object(forKey: MacTabPrefs.showListKey) as? Bool ?? true
@@ -107,12 +99,8 @@ struct MacRootView: View {
                 Section {
                     ForEach(visibleSections) { section in
                         Label {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(section.title)
-                                Text(section.subtitle)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
+                            // V4.3.2：Tab 名固定英文（Library / Cut / Me），不再跟随语言翻译
+                            Text(section.title)
                         } icon: {
                             Image(systemName: section.systemImage)
                                 .foregroundStyle(MacTheme.accent)
