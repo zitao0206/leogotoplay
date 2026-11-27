@@ -224,6 +224,8 @@ enum IOSLegal {
 // MARK: - 中文 → 英文对照表
 
 let iosStringsEN: [String: String] = [
+    "支持": "Support",
+    "清理": "Clear",
     "%.1f 倍": "%.1f×",
     "%.1f 秒": "%.1f s",
     "0 秒": "0 s",
