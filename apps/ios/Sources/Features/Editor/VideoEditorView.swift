@@ -29,15 +29,15 @@ struct VideoEditorView: View {
 
         var title: String {
             switch self {
-            case .split: return "分割"
-            case .delete: return "删除"
-            case .speed: return "变速"
-            case .volume: return "音量"
-            case .animation: return "动画"
-            case .filter: return "滤镜"
-            case .subtitle: return "字幕"
-            case .sticker: return "贴纸"
-            case .transition: return "转场"
+            case .split: return L("分割")
+            case .delete: return L("删除")
+            case .speed: return L("变速")
+            case .volume: return L("音量")
+            case .animation: return L("动画")
+            case .filter: return L("滤镜")
+            case .subtitle: return L("字幕")
+            case .sticker: return L("贴纸")
+            case .transition: return L("转场")
             }
         }
 
@@ -96,22 +96,22 @@ struct VideoEditorView: View {
             if phase != .active { viewModel.saveDraft() }
         }
         .toast($toastMessage)
-        .confirmationDialog("导出剪辑结果", isPresented: $showExportOptions, titleVisibility: .visible) {
-            Button("保存到相册") { Task { await exportToAlbum() } }
+        .confirmationDialog(L("导出剪辑结果"), isPresented: $showExportOptions, titleVisibility: .visible) {
+            Button(L("保存到相册")) { Task { await exportToAlbum() } }
             if showList {
-                Button("存入视频库") { Task { await exportToLibrary() } }
+                Button(L("存入视频库")) { Task { await exportToLibrary() } }
             }
-            Button("取消", role: .cancel) {}
+            Button(L("取消"), role: .cancel) {}
         } message: {
-            Text("成片时长 \(viewModel.outputDuration.timecode)")
+            Text(L("成片时长 {1}", viewModel.outputDuration.timecode))
         }
         .sheet(isPresented: $showSpeedPanel) { speedPanel }
         .sheet(isPresented: $showVolumePanel) { volumePanel }
-        .alert("提示", isPresented: Binding(
+        .alert(L("提示"), isPresented: Binding(
             get: { viewModel.errorMessage != nil },
             set: { if !$0 { viewModel.errorMessage = nil } }
         )) {
-            Button("知道了", role: .cancel) {}
+            Button(L("知道了"), role: .cancel) {}
         } message: {
             Text(viewModel.errorMessage ?? "")
         }
@@ -140,7 +140,7 @@ struct VideoEditorView: View {
                 viewModel.pause()
                 showExportOptions = true
             } label: {
-                Text("导出")
+                Text(L("导出"))
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
@@ -196,7 +196,7 @@ struct VideoEditorView: View {
                 .progressViewStyle(.linear)
                 .tint(Theme.accent)
                 .frame(width: 180)
-            Text("正在导出 \(Int(viewModel.exportProgress * 100))%")
+            Text(L("正在导出 {1}%", Int(viewModel.exportProgress * 100)))
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.8))
         }
@@ -278,12 +278,12 @@ struct VideoEditorView: View {
 
     private func tap(_ tool: Tool) {
         guard tool.isReady else {
-            toastMessage = "\(tool.title) · 开发中"
+            toastMessage = L("{1} · 开发中", tool.title)
             return
         }
         // 点下方功能键时也把时间轴对应段选中（参考图里的选中态）
         guard let clip = viewModel.ensureSelectedClip() else {
-            toastMessage = "时间轴上还没有视频"
+            toastMessage = L("时间轴上还没有视频")
             return
         }
         switch tool {
@@ -332,7 +332,7 @@ struct VideoEditorView: View {
     private var speedPanel: some View {
         VStack(spacing: 16) {
             HStack(alignment: .firstTextBaseline) {
-                Text("变速 · 当前段")
+                Text(L("变速 · 当前段"))
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 Text(EditorViewModel.speedLabel(speedDraft))
@@ -358,7 +358,7 @@ struct VideoEditorView: View {
                     speedDraft = 1.0
                     viewModel.setSpeed(1.0)
                 } label: {
-                    Text("恢复原速")
+                    Text(L("恢复原速"))
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(Theme.accent)
                         .padding(.horizontal, 14)
@@ -367,7 +367,7 @@ struct VideoEditorView: View {
                 }
                 .buttonStyle(.plain)
 
-                Text("改完倍速，时间轴按新的时长重排")
+                Text(L("改完倍速，时间轴按新的时长重排"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -380,7 +380,7 @@ struct VideoEditorView: View {
     private var volumePanel: some View {
         VStack(spacing: 14) {
             HStack {
-                Text("音量 · 当前段")
+                Text(L("音量 · 当前段"))
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 Text("\(Int((volumeDraft * 100).rounded()))%")
@@ -410,7 +410,7 @@ struct VideoEditorView: View {
         guard let url = await viewModel.export() else { return }
         do {
             try await VideoExporter.saveToAlbum(url)
-            toastMessage = "已保存到相册"
+            toastMessage = L("已保存到相册")
         } catch {
             viewModel.errorMessage = error.localizedDescription
         }
@@ -421,8 +421,8 @@ struct VideoEditorView: View {
         viewModel.pause()
         guard let url = await viewModel.export() else { return }
         do {
-            try await library.importExport(fileURL: url, title: "\(viewModel.source.title) 剪辑版")
-            toastMessage = "已存入视频库"
+            try await library.importExport(fileURL: url, title: L("{1} 剪辑版", viewModel.source.title))
+            toastMessage = L("已存入视频库")
         } catch {
             viewModel.errorMessage = error.localizedDescription
         }

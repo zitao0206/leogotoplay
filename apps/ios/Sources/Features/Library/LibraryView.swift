@@ -55,7 +55,7 @@ struct LibraryView: View {
         }
         .navigationTitle("Library")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索视频名称")
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: L("搜索视频名称"))
         .toolbar {
             // V1.0.3：顶部只保留「+」，并且移到右上角，只负责新建文件夹。
             // 两个按钮当成一组整体左移：系统给 trailing 的默认 16pt 内边距偏右，
@@ -69,13 +69,13 @@ struct LibraryView: View {
                     }
                     // 「＋」圆形图标的实际像素中心比相册图标低 ~2px，上移 0.5pt 让两者严格水平对齐。
                     .offset(y: -0.5)
-                    .accessibilityLabel("在视频库根目录新建文件夹")
+                    .accessibilityLabel(L("在视频库根目录新建文件夹"))
 
                     if config.allowsPhotoImport {
                         PhotosPicker(selection: $photoItem, matching: .videos, photoLibrary: .shared()) {
                             Image(systemName: "photo.badge.plus")
                         }
-                        .accessibilityLabel("从相册导入")
+                        .accessibilityLabel(L("从相册导入"))
                     }
                 }
                 .offset(x: -12)
@@ -138,7 +138,7 @@ struct LibraryView: View {
                 pathProvider: { library.folderPath(for: $0) }
             ) { folderID in
                 library.moveVideo(item.id, to: folderID)
-                toastMessage = "已移动到\(library.folder(with: folderID)?.name ?? "未分类")"
+                toastMessage = L("已移动到{1}", library.folder(with: folderID)?.name ?? L("未分类"))
             }
         }
         .fullScreenCover(item: $route) { route in
@@ -152,35 +152,35 @@ struct LibraryView: View {
             }
         }
         .confirmationDialog(
-            pendingDelete?.title ?? "确认删除",
+            pendingDelete?.title ?? L("确认删除"),
             isPresented: $showDeleteDialog,
             titleVisibility: .visible
         ) {
             if case .folder = pendingDelete?.kind {
-                Button("删除文件夹和其中的视频", role: .destructive) {
+                Button(L("删除文件夹和其中的视频"), role: .destructive) {
                     if case .folder(let folder) = pendingDelete?.kind {
                         library.deleteFolder(folder.id, deleteVideos: true)
-                        toastMessage = "已删除文件夹及其视频"
+                        toastMessage = L("已删除文件夹及其视频")
                     }
                     pendingDelete = nil
                 }
-                Button("仅删除文件夹（视频留在未分类）", role: .destructive) {
+                Button(L("仅删除文件夹（视频留在未分类）"), role: .destructive) {
                     if case .folder(let folder) = pendingDelete?.kind {
                         library.deleteFolder(folder.id, deleteVideos: false)
-                        toastMessage = "文件夹已删除，视频已归入未分类"
+                        toastMessage = L("文件夹已删除，视频已归入未分类")
                     }
                     pendingDelete = nil
                 }
             } else {
-                Button("删除视频", role: .destructive) {
+                Button(L("删除视频"), role: .destructive) {
                     if case .video(let item) = pendingDelete?.kind {
                         library.deleteVideo(item.id)
-                        toastMessage = "视频已删除"
+                        toastMessage = L("视频已删除")
                     }
                     pendingDelete = nil
                 }
             }
-            Button("取消", role: .cancel) { pendingDelete = nil }
+            Button(L("取消"), role: .cancel) { pendingDelete = nil }
         } message: {
             Text(pendingDelete?.message ?? "")
         }
@@ -195,11 +195,11 @@ struct LibraryView: View {
                 .environmentObject(library)
         } label: {
             HStack(spacing: 0) {
-                StatItem(value: "\(library.videos.count)", title: "视频")
+                StatItem(value: "\(library.videos.count)", title: L("视频"))
                 Divider().frame(height: 26)
-                StatItem(value: library.totalSize.fileSizeText, title: "占用空间")
+                StatItem(value: library.totalSize.fileSizeText, title: L("占用空间"))
                 Divider().frame(height: 26)
-                StatItem(value: library.totalDuration.listTimecode, title: "总时长")
+                StatItem(value: library.totalDuration.listTimecode, title: L("总时长"))
             }
             .padding(.vertical, 12)
             .background(
@@ -208,7 +208,7 @@ struct LibraryView: View {
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("查看全部视频")
+        .accessibilityLabel(L("查看全部视频"))
     }
 
     // MARK: - 文件夹
@@ -218,8 +218,8 @@ struct LibraryView: View {
             HStack(alignment: .firstTextBaseline) {
                 // V1.0.5：副标题改成文件夹数量，不再写说明文案。
                 SectionHeader(
-                    title: "文件夹",
-                    subtitle: "\(library.rootFolders.count) 个文件夹"
+                    title: L("文件夹"),
+                    subtitle: L("{1} 个文件夹", library.rootFolders.count)
                 )
                 Spacer()
             }
@@ -236,8 +236,8 @@ struct LibraryView: View {
                 // V3.4：根目录一个文件夹都没有时给个引导，指向上右角的新建按钮
                 EmptyStateView(
                     symbol: "folder.badge.plus",
-                    title: "还没有文件夹",
-                    message: "点击右上角，新建文件夹就会出现在这里。"
+                    title: L("还没有文件夹"),
+                    message: L("点击右上角，新建文件夹就会出现在这里。")
                 )
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -261,13 +261,13 @@ struct LibraryView: View {
                     Button {
                         textEdit = TextEditRequest(kind: .renameFolder(folder))
                     } label: {
-                        Label("重命名", systemImage: "pencil")
+                        Label(L("重命名"), systemImage: "pencil")
                     }
                     Button(role: .destructive) {
                         pendingDelete = DeleteRequest(kind: .folder(folder))
                         showDeleteDialog = true
                     } label: {
-                        Label("删除文件夹", systemImage: "trash")
+                        Label(L("删除文件夹"), systemImage: "trash")
                     }
                 }
             }
@@ -283,10 +283,10 @@ struct LibraryView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 SectionHeader(
-                    title: "视频",
+                    title: L("视频"),
                     subtitle: rootVideos.isEmpty
-                        ? "导入的视频可再移动进文件夹"
-                        : "\(rootVideos.count) 个 · \(rootVideos.reduce(Int64(0)) { $0 + $1.fileSize }.fileSizeText)"
+                        ? L("导入的视频可再移动进文件夹")
+                        : L("{1} 个 · {2}", rootVideos.count, rootVideos.reduce(Int64(0)) { $0 + $1.fileSize }.fileSizeText)
                 )
                 Spacer()
             }
@@ -294,8 +294,8 @@ struct LibraryView: View {
             if rootVideos.isEmpty {
                 EmptyStateView(
                     symbol: "film",
-                    title: "根目录还没有视频",
-                    message: "点右上角相册图标导入，视频就会出现在这里。"
+                    title: L("根目录还没有视频"),
+                    message: L("点右上角相册图标导入，视频就会出现在这里。")
                 )
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -328,15 +328,15 @@ struct LibraryView: View {
     private var searchResultsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(
-                title: "搜索结果",
-                subtitle: "\(searchResults.count) 个 · \(searchResults.reduce(Int64(0)) { $0 + $1.fileSize }.fileSizeText)"
+                title: L("搜索结果"),
+                subtitle: L("{1} 个 · {2}", searchResults.count, searchResults.reduce(Int64(0)) { $0 + $1.fileSize }.fileSizeText)
             )
 
             if searchResults.isEmpty {
                 EmptyStateView(
                     symbol: "magnifyingglass",
-                    title: "没有找到匹配的视频",
-                    message: "换个关键词试试，或者清空搜索条件。"
+                    title: L("没有找到匹配的视频"),
+                    message: L("换个关键词试试，或者清空搜索条件。")
                 )
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -368,30 +368,30 @@ struct LibraryView: View {
         Button {
             route = .player(item)
         } label: {
-            Label("播放", systemImage: "play.fill")
+            Label(L("播放"), systemImage: "play.fill")
         }
         if showCut {
             Button {
                 route = .editor(.library(item))
             } label: {
-                Label("剪辑", systemImage: "scissors")
+                Label(L("剪辑"), systemImage: "scissors")
             }
         }
         Button {
             moveTarget = item
         } label: {
-            Label("移动到文件夹", systemImage: "folder")
+            Label(L("移动到文件夹"), systemImage: "folder")
         }
         Button {
             textEdit = TextEditRequest(kind: .renameVideo(item))
         } label: {
-            Label("重命名", systemImage: "pencil")
+            Label(L("重命名"), systemImage: "pencil")
         }
         Button(role: .destructive) {
             pendingDelete = DeleteRequest(kind: .video(item))
             showDeleteDialog = true
         } label: {
-            Label("删除", systemImage: "trash")
+            Label(L("删除"), systemImage: "trash")
         }
     }
 
@@ -400,7 +400,7 @@ struct LibraryView: View {
     private var importOverlay: some View {
         VStack(spacing: 10) {
             ProgressView()
-            Text("正在导入…")
+            Text(L("正在导入…"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -414,7 +414,7 @@ struct LibraryView: View {
             let url = try await VideoImporter.prepare(from: item)
             try await library.importVideo(fromTempURL: url, source: .photos)
             VideoImporter.cleanTemporaryFile(at: url)
-            toastMessage = "已导入视频库"
+            toastMessage = L("已导入视频库")
         } catch {
             toastMessage = error.localizedDescription
         }
@@ -426,13 +426,13 @@ struct LibraryView: View {
         switch request.kind {
         case .newFolder:
             library.createFolder(named: text, parentID: request.parentID)
-            toastMessage = "已创建文件夹「\(text)」"
+            toastMessage = L("已创建文件夹「{1}」", text)
         case .renameVideo(let item):
             library.renameVideo(item.id, to: text)
-            toastMessage = "已重命名"
+            toastMessage = L("已重命名")
         case .renameFolder(let folder):
             library.renameFolder(folder.id, to: text)
-            toastMessage = "已重命名文件夹"
+            toastMessage = L("已重命名文件夹")
         }
     }
 }

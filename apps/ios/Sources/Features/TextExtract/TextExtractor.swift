@@ -12,9 +12,16 @@ enum TextExtractPrefs {
 }
 
 struct ExtractedLine: Identifiable {
-    enum Source: String {
-        case screen = "画面文字"
-        case speech = "语音转写"
+    enum Source {
+        case screen
+        case speech
+
+        var title: String {
+            switch self {
+            case .screen: return L("画面文字")
+            case .speech: return L("语音转写")
+            }
+        }
     }
 
     let id = UUID()
@@ -54,9 +61,9 @@ enum TextExtractError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noVideoTrack: return "这个视频没有可识别的画面轨道"
-        case .noAudioTrack: return "这个视频没有音轨，无法做声音转文字"
-        case .speechUnavailable(let reason): return "语音识别不可用：\(reason)"
+        case .noVideoTrack: return L("这个视频没有可识别的画面轨道")
+        case .noAudioTrack: return L("这个视频没有音轨，无法做声音转文字")
+        case .speechUnavailable(let reason): return L("语音识别不可用：{1}", reason)
         }
     }
 }
@@ -78,10 +85,10 @@ enum TextExtractor {
 
     static func estimateLabel(_ seconds: TimeInterval) -> String {
         let total = Int(seconds.rounded())
-        if total < 60 { return "约 \(total) 秒" }
+        if total < 60 { return L("约 {1} 秒", total) }
         let m = total / 60
         let r = total % 60
-        return r == 0 ? "约 \(m) 分钟" : "约 \(m) 分 \(r) 秒"
+        return r == 0 ? L("约 {1} 分钟", m) : L("约 {1} 分 {2} 秒", m, r)
     }
 
     // MARK: - 主流程
@@ -107,7 +114,7 @@ enum TextExtractor {
 
         if includeScreen {
             let screen = try await screenLines(url: url, duration: duration, total: framesTotal) { value in
-                onProgress(value * screenWeight, "正在识别画面文字")
+                onProgress(value * screenWeight, L("正在识别画面文字"))
             }
             lines.append(contentsOf: screen)
         }
@@ -115,7 +122,7 @@ enum TextExtractor {
         if includeSpeech {
             do {
                 let speech = try await speechLines(url: url, duration: duration, chunks: speechChunks) { value in
-                    onProgress(screenWeight + value * speechWeight, "正在转写声音")
+                    onProgress(screenWeight + value * speechWeight, L("正在转写声音"))
                 }
                 lines.append(contentsOf: speech)
             } catch {
@@ -125,7 +132,7 @@ enum TextExtractor {
         }
 
         lines.sort { $0.start == $1.start ? $0.end < $1.end : $0.start < $1.start }
-        onProgress(1.0, "提取完成")
+        onProgress(1.0, L("提取完成"))
         return TextExtractResult(lines: lines, warnings: warnings)
     }
 
@@ -237,10 +244,10 @@ enum TextExtractor {
         onProgress: @escaping (Double) -> Void
     ) async throws -> [ExtractedLine] {
         guard await requestSpeechPermission() else {
-            throw TextExtractError.speechUnavailable("没有语音识别权限")
+            throw TextExtractError.speechUnavailable(L("没有语音识别权限"))
         }
         guard let (recognizer, onDevice) = preferredRecognizer() else {
-            throw TextExtractError.speechUnavailable("当前设备没有可用的语音识别语种")
+            throw TextExtractError.speechUnavailable(L("当前设备没有可用的语音识别语种"))
         }
 
         let asset = AVURLAsset(url: url)
@@ -299,7 +306,7 @@ enum TextExtractor {
         session.outputFileType = .m4a
         await session.export()
         guard session.status == .completed else {
-            throw TextExtractError.speechUnavailable(session.error?.localizedDescription ?? "音轨导出失败")
+            throw TextExtractError.speechUnavailable(session.error?.localizedDescription ?? L("音轨导出失败"))
         }
         return outputURL
     }

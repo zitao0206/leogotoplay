@@ -17,10 +17,10 @@ enum PlaybackMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .repeatOne: "单曲循环"
-        case .listLoop: "文件夹循环"
-        case .listOnce: "列表播放"
-        case .stopAtEnd: "单曲停止"
+        case .repeatOne: L("单曲循环")
+        case .listLoop: L("文件夹循环")
+        case .listOnce: L("列表播放")
+        case .stopAtEnd: L("单曲停止")
         }
     }
 

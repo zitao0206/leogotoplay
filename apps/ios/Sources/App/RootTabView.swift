@@ -1,7 +1,7 @@
 import SwiftUI
 import LeogotoPlayCore
 
-/// 首页容器：List / Cut / Mine 三个 Tab（V2.0.1 起 List 在前），由 AppConfig 驱动。
+/// 首页容器：Library / Cut / Settings 三个 Tab（V2.0.1 起 List 在前），由 AppConfig 驱动。
 /// V4.0：List / Cut 可以在 Mine → 设置里单独关掉。系统 TabView 在子页数量变化后会留下空白页，
 /// 用 `.id` 强制重建又会把正在显示的设置弹窗一起关掉，所以改成自绘底部 Tab 栏：
 /// 三个页面常驻、只切换显示与命中，切 Tab 也不会丢各自页面的状态。
@@ -10,6 +10,9 @@ struct RootTabView: View {
     @State private var selection: AppConfig.Tab = RootTabView.initialTab()
 
     // V4.0：List / Cut 的显隐由 Mine → 设置页控制，两个 key 存本地
+    /// V5.0：语言切换后整页重建，保证三个 Tab 同时换语言
+    @ObservedObject private var language = IOSLanguageStore.shared
+
     @AppStorage(TabPrefs.showListKey) private var showList = true
     @AppStorage(TabPrefs.showCutKey) private var showCut = true
 
@@ -49,6 +52,7 @@ struct RootTabView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .id(language.current)
 
             tabBar
         }
@@ -117,7 +121,7 @@ struct RootTabView: View {
         case .list:
             NavigationStack { LibraryView() }
         case .mine:
-            NavigationStack { MineView() }
+            NavigationStack { SettingsView() }
         }
     }
 }

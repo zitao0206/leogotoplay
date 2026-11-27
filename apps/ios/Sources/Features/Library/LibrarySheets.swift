@@ -17,7 +17,7 @@ struct TextInputSheet: View {
         title: String,
         placeholder: String,
         initialText: String = "",
-        confirmTitle: String = "保存",
+        confirmTitle: String = L("保存"),
         onConfirm: @escaping (String) -> Void
     ) {
         self.title = title
@@ -40,7 +40,7 @@ struct TextInputSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button(L("取消")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(confirmTitle, action: confirm)
@@ -79,16 +79,16 @@ struct TextEditRequest: Identifiable {
 
     var title: String {
         switch kind {
-        case .newFolder: return parentID == nil ? "新建文件夹" : "新建子文件夹"
-        case .renameVideo: return "重命名视频"
-        case .renameFolder: return "重命名文件夹"
+        case .newFolder: return parentID == nil ? L("新建文件夹") : L("新建子文件夹")
+        case .renameVideo: return L("重命名视频")
+        case .renameFolder: return L("重命名文件夹")
         }
     }
 
     var placeholder: String {
         switch kind {
-        case .newFolder: return parentID == nil ? "例如：旅行、娃、工作" : "例如：第一天、花絮"
-        case .renameVideo, .renameFolder: return "输入名称"
+        case .newFolder: return parentID == nil ? L("例如：旅行、娃、工作") : L("例如：第一天、花絮")
+        case .renameVideo, .renameFolder: return L("输入名称")
         }
     }
 
@@ -102,8 +102,8 @@ struct TextEditRequest: Identifiable {
 
     var confirmTitle: String {
         switch kind {
-        case .newFolder: return "创建"
-        default: return "保存"
+        case .newFolder: return L("创建")
+        default: return L("保存")
         }
     }
 }
@@ -122,16 +122,16 @@ struct MoveToFolderSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                row(title: "未分类", folderID: nil)
+                row(title: L("未分类"), folderID: nil)
                 ForEach(folders) { folder in
                     row(title: pathProvider?(folder.id) ?? folder.name, folderID: folder.id)
                 }
             }
-            .navigationTitle("移动到")
+            .navigationTitle(L("移动到"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button(L("取消")) { dismiss() }
                 }
             }
         }
@@ -172,15 +172,15 @@ struct DeleteRequest: Identifiable {
 
     var title: String {
         switch kind {
-        case .video(let item): return "删除「\(item.title)」？"
-        case .folder(let folder): return "删除文件夹「\(folder.name)」？"
+        case .video(let item): return L("删除「{1}」？", item.title)
+        case .folder(let folder): return L("删除文件夹「{1}」？", folder.name)
         }
     }
 
     var message: String {
         switch kind {
-        case .video: return "视频文件会从 App 视频库中移除，操作不可撤销。"
-        case .folder: return "文件夹内的视频会回到「未分类」，视频文件不会被删除。"
+        case .video: return L("视频文件会从 App 视频库中移除，操作不可撤销。")
+        case .folder: return L("文件夹内的视频会回到「未分类」，视频文件不会被删除。")
         }
     }
 }
@@ -212,10 +212,10 @@ enum LibrarySort: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .newest: return "最新导入"
-        case .oldest: return "最早上传"
-        case .name: return "按名称"
-        case .size: return "按体积"
+        case .newest: return L("最新导入")
+        case .oldest: return L("最早上传")
+        case .name: return L("按名称")
+        case .size: return L("按体积")
         }
     }
 }

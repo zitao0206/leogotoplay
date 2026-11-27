@@ -29,8 +29,8 @@ struct AllVideosView: View {
                 if videos.isEmpty {
                     EmptyStateView(
                         symbol: "film.stack",
-                        title: "视频库还是空的",
-                        message: "回到 List 页，点右上角「相册」图标导入第一个视频，或从文件导入。"
+                        title: L("视频库还是空的"),
+                        message: L("回到 List 页，点右上角「相册」图标导入第一个视频，或从文件导入。")
                     )
                     .background(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -58,7 +58,7 @@ struct AllVideosView: View {
             .padding(.bottom, 16)
         }
         .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("全部视频")
+        .navigationTitle(L("全部视频"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -96,7 +96,7 @@ struct AllVideosView: View {
             ) { text in
                 if case .renameVideo(let item) = request.kind {
                     library.renameVideo(item.id, to: text)
-                    toastMessage = "已重命名"
+                    toastMessage = L("已重命名")
                 }
             }
         }
@@ -107,7 +107,7 @@ struct AllVideosView: View {
                 pathProvider: { library.folderPath(for: $0) }
             ) { folderID in
                 library.moveVideo(item.id, to: folderID)
-                toastMessage = "已移动到\(library.folder(with: folderID)?.name ?? "未分类")"
+                toastMessage = L("已移动到{1}", library.folder(with: folderID)?.name ?? L("未分类"))
             }
         }
         .fullScreenCover(item: $route) { route in
@@ -121,18 +121,18 @@ struct AllVideosView: View {
             }
         }
         .confirmationDialog(
-            pendingDelete?.title ?? "确认删除",
+            pendingDelete?.title ?? L("确认删除"),
             isPresented: $showDeleteDialog,
             titleVisibility: .visible
         ) {
-            Button("删除视频", role: .destructive) {
+            Button(L("删除视频"), role: .destructive) {
                 if case .video(let item) = pendingDelete?.kind {
                     library.deleteVideo(item.id)
-                    toastMessage = "视频已删除"
+                    toastMessage = L("视频已删除")
                 }
                 pendingDelete = nil
             }
-            Button("取消", role: .cancel) { pendingDelete = nil }
+            Button(L("取消"), role: .cancel) { pendingDelete = nil }
         } message: {
             Text(pendingDelete?.message ?? "")
         }
@@ -143,30 +143,30 @@ struct AllVideosView: View {
         Button {
             route = .player(item)
         } label: {
-            Label("播放", systemImage: "play.fill")
+            Label(L("播放"), systemImage: "play.fill")
         }
         if showCut {
             Button {
                 route = .editor(.library(item))
             } label: {
-                Label("剪辑", systemImage: "scissors")
+                Label(L("剪辑"), systemImage: "scissors")
             }
         }
         Button {
             moveTarget = item
         } label: {
-            Label("移动到文件夹", systemImage: "folder")
+            Label(L("移动到文件夹"), systemImage: "folder")
         }
         Button {
             textEdit = TextEditRequest(kind: .renameVideo(item))
         } label: {
-            Label("重命名", systemImage: "pencil")
+            Label(L("重命名"), systemImage: "pencil")
         }
         Button(role: .destructive) {
             pendingDelete = DeleteRequest(kind: .video(item))
             showDeleteDialog = true
         } label: {
-            Label("删除", systemImage: "trash")
+            Label(L("删除"), systemImage: "trash")
         }
     }
 }

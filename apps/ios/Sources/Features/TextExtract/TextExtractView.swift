@@ -17,7 +17,7 @@ struct TextExtractView: View {
     @State private var estimateLabel = ""
     @State private var isProcessing = false
     @State private var progress: Double = 0
-    @State private var phaseText = "准备中…"
+    @State private var phaseText = L("准备中…")
     @State private var result: TextExtractResult?
     @State private var showResult = false
     @State private var toastMessage: String?
@@ -57,11 +57,11 @@ struct TextExtractView: View {
                 .padding(.vertical, 14)
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("一键提取文字")
+            .navigationTitle(L("一键提取文字"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
+                    Button(L("关闭")) { dismiss() }
                 }
             }
             .onChange(of: photoItem) { item in
@@ -71,17 +71,17 @@ struct TextExtractView: View {
                 Task { await prepare(item) }
             }
             .onAppear { debugAutoRunIfNeeded() }
-            .alert("开始提取？", isPresented: $showConfirm) {
-                Button("开始提取") { Task { @MainActor in start() } }
-                Button("取消", role: .cancel) { cleanupTemp() }
+            .alert(L("开始提取？"), isPresented: $showConfirm) {
+                Button(L("开始提取")) { Task { @MainActor in start() } }
+                Button(L("取消"), role: .cancel) { cleanupTemp() }
             } message: {
-                Text("预计需要\(estimateLabel)。处理期间会保持屏幕常亮，请不要锁屏或切换 App。")
+                Text(L("预计需要{1}。处理期间会保持屏幕常亮，请不要锁屏或切换 App。", estimateLabel))
             }
-            .alert("提取失败", isPresented: Binding(
+            .alert(L("提取失败"), isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
             )) {
-                Button("知道了", role: .cancel) { errorMessage = nil }
+                Button(L("知道了"), role: .cancel) { errorMessage = nil }
             } message: {
                 Text(errorMessage ?? "")
             }
@@ -107,18 +107,18 @@ struct TextExtractView: View {
                     .frame(width: 38, height: 38)
                     .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("一键提取视频里的文字")
+                    Text(L("一键提取视频里的文字"))
                         .font(.headline)
-                    Text("画面字幕 + 声音，一次全部转成文本")
+                    Text(L("画面字幕 + 声音，一次全部转成文本"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                bullet("把画面里出现的字幕、贴片文字逐帧识别出来")
-                bullet("把视频里的说话内容转成文字，带时间码")
-                bullet("可以只取其中一种，也可以两种一起要")
+                bullet(L("把画面里出现的字幕、贴片文字逐帧识别出来"))
+                bullet(L("把视频里的说话内容转成文字，带时间码"))
+                bullet(L("可以只取其中一种，也可以两种一起要"))
             }
         }
         .padding(16)
@@ -155,10 +155,10 @@ struct TextExtractView: View {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .fill(Theme.accent.opacity(0.12))
                     )
-                Text(isPreparing ? "读取视频中…" : "从相册中选片")
+                Text(isPreparing ? L("读取视频中…") : L("从相册中选片"))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
-                Text("只做识别，不会改动原视频，也不会上传")
+                Text(L("只做识别，不会改动原视频，也不会上传"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -181,7 +181,7 @@ struct TextExtractView: View {
 
     private var optionCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "提取内容", subtitle: "至少保留一项")
+            SectionHeader(title: L("提取内容"), subtitle: L("至少保留一项"))
 
             VStack(spacing: 0) {
                 Toggle(isOn: Binding(
@@ -193,9 +193,9 @@ struct TextExtractView: View {
                     }
                 )) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("画面字幕文字")
+                        Text(L("画面字幕文字"))
                             .font(.subheadline.weight(.medium))
-                        Text("识别画面里出现的字幕与贴片文字")
+                        Text(L("识别画面里出现的字幕与贴片文字"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -212,9 +212,9 @@ struct TextExtractView: View {
                     }
                 )) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("声音转文字")
+                        Text(L("声音转文字"))
                             .font(.subheadline.weight(.medium))
-                        Text("把说话内容转写出来，带时间码")
+                        Text(L("把说话内容转写出来，带时间码"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -228,7 +228,7 @@ struct TextExtractView: View {
                     .fill(Color(uiColor: .secondarySystemGroupedBackground))
             )
 
-            Text("这个设置会记在这台手机上，下次进来还是你的选择。")
+            Text(L("这个设置会记在这台手机上，下次进来还是你的选择。"))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -236,10 +236,10 @@ struct TextExtractView: View {
 
     private var noteCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("说明", systemImage: "info.circle")
+            Label(L("说明"), systemImage: "info.circle")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
-            Text("识别只认画面里看得见的字，视频里自带的独立字幕轨道读不到；音乐、多人抢话、方言会降低声音转写的准确度，结果建议再核对一遍。")
+            Text(L("识别只认画面里看得见的字，视频里自带的独立字幕轨道读不到；音乐、多人抢话、方言会降低声音转写的准确度，结果建议再核对一遍。"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -283,11 +283,11 @@ struct TextExtractView: View {
                     ProcessingOrb()
 
                     VStack(spacing: 12) {
-                        Text("文字提取中 \(Int(progress * 100))%")
+                        Text(L("文字提取中 {1}%", Int(progress * 100)))
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(.white)
                             .monospacedDigit()
-                        Text("\(phaseText)，请不要锁屏或切换程序")
+                        Text(L("{1}，请不要锁屏或切换程序", phaseText))
                             .font(.system(size: 15))
                             .foregroundStyle(.white.opacity(0.42))
                              .multilineTextAlignment(.center)
@@ -301,13 +301,13 @@ struct TextExtractView: View {
             .padding(.horizontal, 20)
         }
         .transition(.opacity)
-        .alert("停止提取？", isPresented: $showCancelProcessing) {
-            Button("停止提取", role: .destructive) {
+        .alert(L("停止提取？"), isPresented: $showCancelProcessing) {
+            Button(L("停止提取"), role: .destructive) {
                 Task { @MainActor in cancelProcessing() }
             }
-            Button("继续", role: .cancel) {}
+            Button(L("继续"), role: .cancel) {}
         } message: {
-            Text("已经识别出来的文字会一并丢弃，视频本身不受影响。")
+            Text(L("已经识别出来的文字会一并丢弃，视频本身不受影响。"))
         }
     }
 
@@ -320,8 +320,8 @@ struct TextExtractView: View {
                     if result.lines.isEmpty {
                         EmptyStateView(
                             symbol: "text.magnifyingglass",
-                            title: "没提取到文字",
-                            message: "这个视频里没有识别到可见的字幕，声音也没转出内容。"
+                            title: L("没提取到文字"),
+                            message: L("这个视频里没有识别到可见的字幕，声音也没转出内容。")
                         )
                         .frame(maxHeight: .infinity)
                     } else {
@@ -352,11 +352,11 @@ struct TextExtractView: View {
                     copyBar(result)
                 }
             }
-            .navigationTitle("提取结果")
+            .navigationTitle(L("提取结果"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { showResult = false }
+                    Button(L("取消")) { showResult = false }
                 }
             }
         }
@@ -369,7 +369,7 @@ struct TextExtractView: View {
                 Text(line.timeLabel)
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
-                Text(line.source.rawValue)
+                Text(line.source.title)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(line.source == .screen ? Theme.accent : .blue)
                     .padding(.horizontal, 6)
@@ -397,14 +397,14 @@ struct TextExtractView: View {
         VStack(spacing: 8) {
             Button {
                 UIPasteboard.general.string = result.plainText
-                toastMessage = "已复制 \(result.lines.count) 条文字"
+                toastMessage = L("已复制 {1} 条文字", result.lines.count)
             } label: {
-                Label("复制全部文字", systemImage: "doc.on.doc")
+                Label(L("复制全部文字"), systemImage: "doc.on.doc")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(PrimaryButtonStyle(fillsWidth: true))
 
-            Text("共 \(result.lines.count) 条 · 画面 \(result.screenCount) / 语音 \(result.speechCount)")
+            Text(L("共 {1} 条 · 画面 {2} / 语音 {3}", result.lines.count, result.screenCount, result.speechCount))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -448,7 +448,7 @@ struct TextExtractView: View {
         guard let url = tempURL else { return }
         isProcessing = true
         progress = 0
-        phaseText = "准备中…"
+        phaseText = L("准备中…")
         UIApplication.shared.isIdleTimerDisabled = true
 
         processingTaskBox.task = Task {
