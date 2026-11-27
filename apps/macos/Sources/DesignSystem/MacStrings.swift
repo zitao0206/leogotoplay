@@ -119,6 +119,7 @@ let macStringsEN: [String: String] = [
     "1 秒（最细）": "1 s (finest)",
     "10 秒（最省）": "10 s (fastest)",
     "3:4 裁切": "3:4 crop",
+    "界面语言": "Interface language",
     "Cut · 剪辑台": "Cut · Editor",
     "LeogotoPlay 反馈（{1}）": "LeogotoPlay feedback ({1})",
     "Library · 视频库": "Library · Video Library",

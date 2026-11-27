@@ -15,7 +15,7 @@ enum MacSection: String, CaseIterable, Identifiable {
         switch self {
         case .cut: return "Cut"
         case .library: return "Library"
-        case .mine: return "Me"
+        case .mine: return "Settings"
         }
     }
 
@@ -31,7 +31,7 @@ enum MacSection: String, CaseIterable, Identifiable {
         switch self {
         case .cut: return "scissors"
         case .library: return "square.grid.2x2"
-        case .mine: return "person.crop.circle"
+        case .mine: return "gearshape"
         }
     }
 }
