@@ -36,8 +36,6 @@ struct VideoSplitView: View {
     @State private var result: SplitResult?
     @State private var resultItems: [UUID: VideoItem] = [:]
     @State private var previewItem: VideoItem?
-    /// 结果页的播放队列：整批片段按段序排好，播放器里的「列表播放 / 文件夹循环」就能在各段之间走
-    @State private var previewQueue: [VideoItem] = []
 
     @State private var toastMessage: String?
     @State private var errorMessage: String?
@@ -82,7 +80,8 @@ struct VideoSplitView: View {
             Text(errorMessage ?? "")
         }
         .fullScreenCover(item: $previewItem) { item in
-            VideoPlayerView(item: item, queue: previewQueue, autoplay: false)
+            // 队列在弹出这一刻现算，避免和 previewItem 的状态写入抢时序
+            VideoPlayerView(item: item, queue: queueItems(), mode: debugPlaybackMode)
                 .environmentObject(library)
         }
         .onAppear { debugAutoRunIfNeeded() }
@@ -562,11 +561,6 @@ struct VideoSplitView: View {
                 resultItems = items
                 isProcessing = false
                 #if DEBUG
-                // 截图钩子：结果出来后直接打开第一段的播放器，验证列表队列
-                if UserDefaults.standard.bool(forKey: "splitPreviewFirst") {
-                    previewQueue = queueItems()
-                    previewItem = split.parts.compactMap { resultItems[$0.id] }.first
-                }
                 // 截图钩子：判断完结果页后自动导出一次，验证相册写入链路
                 if UserDefaults.standard.bool(forKey: "splitAutoExport") {
                     try? await Task.sleep(nanoseconds: 900_000_000)
@@ -595,7 +589,6 @@ struct VideoSplitView: View {
     }
 
     private func openPreview(_ part: SplitPart) {
-        previewQueue = queueItems()
         if let item = resultItems[part.id] {
             previewItem = item
             return
@@ -605,7 +598,6 @@ struct VideoSplitView: View {
         Task {
             if let item = try? await library.importExport(fileURL: url, title: L("第 {1} 段", part.index)) {
                 resultItems[part.id] = item
-                previewQueue = queueItems()
                 previewItem = item
             } else {
                 toastMessage = L("这一段暂时无法打开")
@@ -614,6 +606,17 @@ struct VideoSplitView: View {
     }
 
     /// 按段序拼出结果页的播放队列
+    /// 调试用：`-splitPlaybackMode listOnce|listLoop` 直接以该模式打开播放器
+    private var debugPlaybackMode: PlaybackMode {
+        #if DEBUG
+        if let raw = UserDefaults.standard.string(forKey: "splitPlaybackMode"),
+           let mode = PlaybackMode(rawValue: raw) {
+            return mode
+        }
+        #endif
+        return .repeatOne
+    }
+
     private func queueItems() -> [VideoItem] {
         guard let result else { return [] }
         return result.parts.compactMap { resultItems[$0.id] }

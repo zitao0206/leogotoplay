@@ -61,20 +61,18 @@ final class PlayerViewModel: ObservableObject {
     static let minRate: Float = 0.25
     static let maxRate: Float = 5
 
-    init(item: VideoItem, queue: [VideoItem] = [], autoplay: Bool = true) {
+    init(item: VideoItem, queue: [VideoItem] = [], mode: PlaybackMode = .repeatOne) {
         self.item = item
         let resolved = queue.isEmpty ? [item] : queue
         self.queue = resolved
         self.index = resolved.firstIndex(where: { $0.id == item.id }) ?? 0
         duration = max(item.duration, 0.01)
         player = AVPlayer(url: item.fileURL)
+        self.mode = mode
         observe()
-        // V3.2.1：进来就是播放态（不等 .task 里的异步准备）。
-        // 分割结果页逐段浏览时传 autoplay = false，先停在首帧等用户点播放。
-        if autoplay {
-            player.playImmediately(atRate: 1)
-            isPlaying = true
-        }
+        // V3.2.1：进来就是播放态（不等 .task 里的异步准备）
+        player.playImmediately(atRate: 1)
+        isPlaying = true
     }
 
     deinit {
