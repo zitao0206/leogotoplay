@@ -3,16 +3,9 @@ import StoreKit
 import SwiftUI
 import LeogotoPlayCore
 
-/// macOS「我的」：账号（登录/注册/退出）+ 库统计 + 设置。
+/// macOS 设置页（V4.3.4 起：功能选择 + 语言 + 设置项；登录/注册已移除）。
 struct MacMineView: View {
     @EnvironmentObject private var library: LibraryStore
-    @EnvironmentObject private var auth: AuthStore
-
-    @State private var mode: Mode = .login
-    @State private var email = ""
-    @State private var password = ""
-    @State private var nickname = ""
-
     // V4.0：功能选择（Library / Cut 至少留一个），侧栏按这里实时过滤
     @AppStorage(MacTabPrefs.showListKey) private var showLibrary = true
     @AppStorage(MacTabPrefs.showCutKey) private var showCut = true
@@ -37,19 +30,17 @@ struct MacMineView: View {
         return "v\(short)（\(build)）"
     }
 
-    private enum Mode: String, CaseIterable { case login, register }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                accountCard
+                languageCard
                 featureCard
                 settingsCard
             }
             .padding(MacTheme.pagePadding)
         }
         .background(MacTheme.canvas)
-        .navigationTitle("Me")
+        .navigationTitle("Settings")
         .sheet(isPresented: $showPrivacy) {
             MacLegalSheet(title: T("隐私政策"), bodyText: MacLegal.privacyPolicy)
         }
@@ -95,77 +86,24 @@ struct MacMineView: View {
     }
     #endif
 
-    // MARK: - 账号
+    // MARK: - 语言（V4.3.4：从设置卡片里单独拉出来，独占一项）
 
-    private var accountCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let session = auth.session {
-                HStack(spacing: 14) {
-                    Image(systemName: "person.crop.circle.fill")
-                        .font(.system(size: 44))
-                        .foregroundStyle(MacTheme.accent)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(session.user.nickname).font(.title3.weight(.semibold))
-                        Text(session.user.email).font(.caption).foregroundStyle(.secondary)
-                        Text(T("登录时间 {1}", session.issuedAt.formatted(date: .abbreviated, time: .shortened)))
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
+    private var languageCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(T("语言")).font(.headline).padding(.bottom, 10)
+
+            settingRow(T("界面语言")) {
+                Picker("", selection: Binding(
+                    get: { language.current },
+                    set: { language.set($0) }
+                )) {
+                    ForEach(MacLanguage.allCases) { option in
+                        Text(option.displayName).tag(option)
                     }
-                    Spacer()
-                    Button(T("退出登录")) { auth.logout() }
-                        .buttonStyle(.bordered)
                 }
-            } else {
-                Text(T("登录后同步你的账号状态")).font(.headline)
-                Picker("", selection: $mode) {
-                    Text(T("登录")).tag(Mode.login)
-                    Text(T("注册")).tag(Mode.register)
-                }
-                .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 220)
-
-                if mode == .register {
-                    TextField(T("昵称（可留空）"), text: $nickname)
-                        .textFieldStyle(.roundedBorder)
-                }
-                TextField(T("邮箱"), text: $email)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 360, alignment: .leading)
-                SecureField(T("密码（至少 6 位）"), text: $password)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 360, alignment: .leading)
-
-                if let message = auth.lastErrorMessage {
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
-
-                HStack(spacing: 10) {
-                    Button {
-                        Task {
-                            if mode == .login {
-                                await auth.login(email: email, password: password)
-                            } else {
-                                await auth.register(nickname: nickname, email: email, password: password)
-                            }
-                        }
-                    } label: {
-                        if auth.isBusy {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Text(mode == .login ? T("登录") : T("注册并登录"))
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(email.isEmpty || password.isEmpty || auth.isBusy)
-                }
-
-                Text(T("当前为本地账号实现（密码加盐哈希 + Keychain 保存登录态），接入后端只需替换 AuthServicing 实现。"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                .pickerStyle(.segmented)
+                .frame(width: 190)
             }
         }
         .padding(20)
@@ -181,23 +119,6 @@ struct MacMineView: View {
     private var settingsCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(T("设置")).font(.headline).padding(.bottom, 10)
-
-            // V4.3：语言——默认英文，可切中文；切换后整个 App 立即换语言
-            settingRow(T("语言")) {
-                Picker("", selection: Binding(
-                    get: { language.current },
-                    set: { language.set($0) }
-                )) {
-                    ForEach(MacLanguage.allCases) { option in
-                        Text(option.displayName).tag(option)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 190)
-            }
-
-            Divider()
 
             settingRow(T("本地缓存")) {
                 HStack(spacing: 10) {
