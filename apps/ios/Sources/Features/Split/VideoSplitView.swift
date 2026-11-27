@@ -1,440 +1,609 @@
 import AVFoundation
+import LeogotoPlayCore
 import PhotosUI
 import SwiftUI
-import LeogotoPlayCore
+import UIKit
 
-/// V5.0：一键分割视频（iOS），功能对齐 macOS 端。
-/// 选片 → 选段数（2–20，每段至少 1 秒）→ 分割 → 预览 / 存入视频库 / 保存到相册。
+/// V5.1：一键分割视频（iOS）
+/// 第一步：说明 + 选段数（滑杆 2–20，默认 2）+ 从相册选片；
+/// 选片后弹预估耗时确认；确认后进入蒙层进度页（复用提取人脸的进度样式）；
+/// 完成后进入结果页：列表可逐段点开用视频库播放器浏览，右上角一键导出到相册。
 struct VideoSplitView: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
 
-    /// Debug 入口：直接带一个视频进来
-    var debugURL: URL?
+    private let debugURL: URL?
+
+    init(debugURL: URL? = nil) {
+        self.debugURL = debugURL
+    }
 
     @State private var photoItem: PhotosPickerItem?
-    @State private var sourceURL: URL?
+    @State private var tempURL: URL?
     @State private var sourceTitle = ""
     @State private var duration: Double = 0
-    @State private var parts = 2
+    @State private var isPreparing = false
 
-    @State private var isRunning = false
+    /// 默认 2 段，滑杆 2–20
+    @State private var parts: Double = 2
+    @State private var showConfirm = false
+
+    @State private var isProcessing = false
     @State private var progress: Double = 0
     @State private var phaseText = ""
+    @State private var showCancelProcessing = false
+
     @State private var result: SplitResult?
-    @State private var errorText: String?
+    @State private var resultItems: [UUID: VideoItem] = [:]
+    @State private var previewItem: VideoItem?
+
     @State private var toastMessage: String?
+    @State private var errorMessage: String?
+    @State private var isExporting = false
+    @State private var hasExported = false
 
-    @State private var showLibraryPicker = false
-    @State private var shareURL: URL?
-
-    private let partsKey = VideoSplitPrefs.partsKey
+    @State private var taskBox = ProcessingTaskBox()
 
     var body: some View {
+        ZStack {
+            if let result {
+                resultScreen(result)
+            } else {
+                setupScreen
+            }
+            if isProcessing {
+                processingMask
+            }
+            if showConfirm {
+                confirmOverlay
+            }
+        }
+        .modifier(SheetBackground(isDark: isProcessing))
+        .toast($toastMessage)
+        .alert(L("分割失败"), isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button(L("知道了"), role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .fullScreenCover(item: $previewItem) { item in
+            VideoPlayerView(item: item)
+                .environmentObject(library)
+        }
+        .onAppear { debugAutoRunIfNeeded() }
+    }
+
+    // MARK: - 选片页
+
+    private var setupScreen: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
-                    headerCard
-                    if isRunning { progressCard }
-                    if let result { resultCard(result) }
-                    if let errorText { errorCard(errorText) }
+                VStack(spacing: 20) {
+                    introCard
+                    partsCard
+                    addCard
+                    noteCard
                 }
                 .padding(.horizontal, Theme.pagePadding)
-                .padding(.vertical, 16)
+                .padding(.vertical, 14)
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(L("一键分割视频"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L("关闭")) { close() }
+                    Button(L("关闭")) { dismiss() }
                 }
             }
-            .toast($toastMessage)
             .onChange(of: photoItem) { item in
                 guard let item else { return }
-                Task { await preparePhoto(item) }
+                photoItem = nil
+                Task { await prepare(item) }
             }
-            .sheet(isPresented: $showLibraryPicker) {
-                splitLibraryPicker
-            }
-            .sheet(item: Binding(
-                get: { shareURL.map(SplitShare.init) },
-                set: { if $0 == nil { shareURL = nil } }
-            )) { item in
-                ActivitySheet(url: item.url)
-            }
-            .task {
-                parts = max(VideoSplitter.minParts, min(parts, VideoSplitter.maxParts))
-                if let debugURL { await configure(url: debugURL, title: debugURL.lastPathComponent) }
+            .onDisappear {
+                if !isProcessing { cleanupTemp() }
             }
         }
     }
 
-    // MARK: - 头部
-
-    private var headerCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
+    private var introCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Image(systemName: "scissors")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(Theme.accent)
-                Text(L("把一段视频按时间均分成 N 段，先走无损透传，失败再退回重编码。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if sourceURL == nil {
-                HStack(spacing: 10) {
-                    PhotosPicker(selection: $photoItem, matching: .videos, photoLibrary: .shared()) {
-                        pickerLabel(icon: "photo.on.rectangle", title: L("从相册选片"))
-                    }
-                    Button {
-                        showLibraryPicker = true
-                    } label: {
-                        pickerLabel(icon: "square.grid.2x2", title: L("从视频库选片"))
-                    }
-                    .buttonStyle(.plain)
-                }
-            } else {
-                HStack(spacing: 10) {
-                    Image(systemName: "film")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(sourceTitle)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                        Text(L("时长 {1}", splitStamp(duration)))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button(L("重选")) {
-                        result.map(VideoSplitter.cleanUp)
-                        result = nil
-                        errorText = nil
-                        sourceURL = nil
-                        sourceTitle = ""
-                        duration = 0
-                    }
-                    .font(.caption)
-                    .buttonStyle(.borderless)
-                }
-            }
-
-            if duration > 0 {
-                Divider()
-                partsRow
-                Divider()
-                detailRow
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
-        )
-    }
-
-    private func pickerLabel(icon: String, title: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Theme.accent)
-            Text(title)
-                .font(.footnote.weight(.semibold))
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 11)
-        .frame(maxWidth: .infinity)
-        .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .contentShape(Rectangle())
-    }
-
-    private var maxParts: Int { VideoSplitter.maxPartsAllowed(duration: duration) }
-
-    private var partsRow: some View {
-        HStack {
-            Text(L("分成几段"))
-                .font(.subheadline)
-            Spacer()
-            HStack(spacing: 14) {
-                stepButton("minus") { parts = max(VideoSplitter.minParts, parts - 1) }
-                Text("\(parts)")
-                    .font(.system(size: 18, weight: .semibold).monospacedDigit())
-                    .frame(minWidth: 28)
-                stepButton("plus") { parts = min(maxParts, parts + 1) }
-            }
-        }
-    }
-
-    private func stepButton(_ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .bold))
-                .frame(width: 30, height: 30)
-                .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .disabled(isRunning)
-    }
-
-    private var detailRow: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            infoLine(L("每段约 {1}", splitStamp(duration / Double(max(parts, 1)))))
-            infoLine(L("共 {1} 段，预计 {2}", parts, VideoSplitter.estimateLabel(VideoSplitter.estimate(duration: duration, parts: parts))))
-            infoLine(L("原片不会被修改；分割产物只在关闭页面时自动删除"))
-        }
-    }
-
-    private func infoLine(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-    }
-
-    // MARK: - 进度
-
-    private var progressCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(phaseText)
-                    .font(.subheadline.weight(.medium))
-                Spacer()
-                Text("\(Int(progress * 100))%")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            ProgressView(value: progress)
-                .tint(Theme.accent)
-            Text(L("正在分割，请不要锁屏或切换 App"))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            Button(L("取消分割")) { isRunning = false }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
-        )
-    }
-
-    private func errorCard(_ text: String) -> some View {
-        Text(text)
-            .font(.callout)
-            .foregroundStyle(.red)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.red.opacity(0.10))
-            )
-    }
-
-    // MARK: - 结果
-
-    private func resultCard(_ result: SplitResult) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(L("分割完成 · {1} 段", result.parts.count))
-                    .font(.headline)
-                Spacer()
-                Button(L("存入视频库")) { saveToLibrary(result) }
-                    .font(.footnote.weight(.semibold))
-                    .buttonStyle(.borderless)
-            }
-
-            ForEach(result.parts) { part in
-                partRow(part)
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
-        )
-    }
-
-    private func partRow(_ part: SplitPart) -> some View {
-        HStack(spacing: 12) {
-            Text("\(part.index)")
-                .font(.caption.weight(.bold).monospacedDigit())
-                .foregroundStyle(Theme.accent)
-                .frame(width: 24, height: 24)
-                .background(Theme.accent.opacity(0.14), in: Circle())
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(part.timeLabel)
-                    .font(.subheadline.weight(.medium).monospacedDigit())
-                Text("\(L("时长")) \(splitStamp(part.duration)) · \(part.fileSize.fileSizeText)")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-
-            Button {
-                if let url = part.url { shareURL = url }
-            } label: {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 13, weight: .semibold))
-            }
-            .buttonStyle(.borderless)
-
-            Button {
-                guard let url = part.url else { return }
-                Task {
-                    do {
-                        try await VideoSplitter.saveToPhotos(url)
-                        toastMessage = L("已保存到相册")
-                    } catch {
-                        toastMessage = error.localizedDescription
-                    }
-                }
-            } label: {
-                Image(systemName: "photo.badge.arrow.down")
-                    .font(.system(size: 13, weight: .semibold))
-            }
-            .buttonStyle(.borderless)
-        }
-        .padding(.vertical, 6)
-    }
-
-    // MARK: - 选片
-
-    private var splitLibraryPicker: some View {
-        NavigationStack {
-            List(library.videos) { item in
-                Button {
-                    showLibraryPicker = false
-                    Task { await configure(url: item.fileURL, title: item.title) }
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "film")
-                            .foregroundStyle(Theme.accent)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.title).lineLimit(1)
-                            Text(splitStamp(item.duration))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-            .navigationTitle(L("从视频库选片"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L("取消")) { showLibraryPicker = false }
-                }
-            }
-            .overlay {
-                if library.videos.isEmpty {
-                    Text(L("视频库是空的"))
+                    .frame(width: 38, height: 38)
+                    .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("一键分割视频"))
+                        .font(.headline)
+                    Text(L("按时间把一段视频均分成多段，方便逐段发"))
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
+
+            VStack(alignment: .leading, spacing: 6) {
+                bullet(L("按累计边界均分，最后一段吃掉取整余量，首尾严丝合缝"))
+                bullet(L("先走无损透传（不重编码、画质体积不变），失败才退回高质量重编码"))
+                bullet(L("全程在本机处理，原视频不动，也不会上传"))
+            }
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+        )
+    }
+
+    private func bullet(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 7) {
+            Circle()
+                .fill(Theme.accent.opacity(0.6))
+                .frame(width: 4, height: 4)
+                .padding(.top, 6)
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var partsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Label(L("分成几段"), systemImage: "square.split.2x1")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(L("{1} 段", Int(parts)))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .monospacedDigit()
+            }
+
+            Slider(value: $parts, in: 2...20, step: 1)
+                .tint(Theme.accent)
+                .disabled(isPreparing || isProcessing)
+
+            HStack {
+                Text(L("2 段"))
+                Spacer()
+                Text(L("20 段"))
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+        )
+    }
+
+    private var addCard: some View {
+        PhotosPicker(selection: $photoItem, matching: .videos, photoLibrary: .shared()) {
+            VStack(spacing: 10) {
+                Image(systemName: isPreparing ? "hourglass" : "plus")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 54, height: 54)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Theme.accent.opacity(0.12))
+                    )
+                Text(isPreparing ? L("读取视频中…") : L("从相册中选片"))
+                    .font(.subheadline.weight(.semibold))
+                Text(L("选一段视频，按上面的段数切成新片段"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 30)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Theme.accent.opacity(0.28), lineWidth: 1.2)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(isPreparing || isProcessing)
+    }
+
+    private var noteCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(L("说明"), systemImage: "info.circle")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Text(L("每段至少 1 秒，时长不够时能分的段数会自动收窄。分段只在关闭本页时删除临时文件；点右上角导出会把每一段写进相册。"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+        )
+    }
+
+    /// 选完片后的确认弹层：把预估耗时放大、上主色
+    private var confirmOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.35)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture {}
+
+            VStack(spacing: 14) {
+                Text(L("开始分割？"))
+                    .font(.headline)
+
+                Text(L("「{1}」分 {2} 段，每段约 {3}", sourceTitle, Int(parts), splitStamp(duration / max(parts, 1))))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+
+                VStack(spacing: 2) {
+                    Text(L("按本机速度预计需要"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(VideoSplitter.estimateLabel(VideoSplitter.estimate(duration: duration, parts: Int(parts))))
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .monospacedDigit()
+                }
+                .frame(maxWidth: .infinity)
+
+                HStack(spacing: 10) {
+                    Button {
+                        showConfirm = false
+                        cleanupTemp()
+                        tempURL = nil
+                        duration = 0
+                    } label: {
+                        Text(L("取消"))
+                            .font(.subheadline.weight(.medium))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(
+                                Color(uiColor: .tertiarySystemFill),
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            )
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        showConfirm = false
+                        Task { @MainActor in start() }
+                    } label: {
+                        Text(L("开始分割"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(
+                                Theme.accent,
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: 320)
+            .background(
+                Color(uiColor: .secondarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+            )
+            .shadow(color: .black.opacity(0.18), radius: 26, y: 10)
+            .padding(.horizontal, 30)
+        }
+    }
+
+    // MARK: - 处理蒙版
+
+    private var processingMask: some View {
+        ZStack {
+            Color(red: 0.052, green: 0.052, blue: 0.058)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture {}
+
+            VStack(spacing: 0) {
+                HStack {
+                    Button {
+                        showCancelProcessing = true
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.9))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    Spacer()
+                }
+                .padding(.leading, 6)
+                .padding(.top, 4)
+
+                Spacer(minLength: 0)
+
+                VStack(spacing: 30) {
+                    ProcessingOrb()
+
+                    VStack(spacing: 12) {
+                        Text(L("视频分割中 {1}%", Int(progress * 100)))
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .monospacedDigit()
+                        Text(phaseText.isEmpty ? L("正在切分视频，请不要锁屏或切换程序") : phaseText)
+                            .font(.system(size: 15))
+                            .foregroundStyle(.white.opacity(0.42))
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .offset(y: -36)
+
+                Spacer(minLength: 0)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 20)
+        }
+        .transition(.opacity)
+        .alert(L("停止分割？"), isPresented: $showCancelProcessing) {
+            Button(L("停止分割"), role: .destructive) {
+                Task { @MainActor in cancelProcessing() }
+            }
+            Button(L("继续"), role: .cancel) {}
+        } message: {
+            Text(L("已经切出的片段会丢弃，原视频不受影响。"))
+        }
+    }
+
+    // MARK: - 结果页
+
+    private func resultScreen(_ result: SplitResult) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button(L("关闭")) { closeResult() }
+                    .font(.subheadline)
+                Spacer()
+                Text(L("分割完成"))
+                    .font(.headline)
+                Spacer()
+                Button {
+                    Task { await exportToAlbum(result) }
+                } label: {
+                    Text(isExporting ? L("导出中…") : (hasExported ? L("已导出") : L("导出")))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(minWidth: 34, alignment: .trailing)
+                }
+                .disabled(isExporting || hasExported)
+            }
+            .padding(.horizontal, Theme.pagePadding)
+            .padding(.vertical, 12)
+
+            HStack(spacing: 10) {
+                infoChip(icon: "square.split.2x1", text: L("{1} 段", result.parts.count))
+                infoChip(icon: "clock", text: L("总时长 {1}", result.totalDuration.timecode))
+                infoChip(icon: "arrow.left.arrow.right", text: L("每段约 {1}", splitStamp(result.totalDuration / Double(max(result.parts.count, 1)))))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 10)
+            .padding(.horizontal, Theme.pagePadding)
+
+            ScrollView {
+                VStack(spacing: 10) {
+                    ForEach(result.parts) { part in
+                        partRow(part)
+                    }
+                }
+                .padding(.horizontal, Theme.pagePadding)
+                .padding(.bottom, 24)
+            }
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+    }
+
+    private func partRow(_ part: SplitPart) -> some View {
+        Button {
+            openPreview(part)
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Theme.accent.opacity(0.14))
+                        .frame(width: 44, height: 44)
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(L("第 {1} 段", part.index))")
+                        .font(.subheadline.weight(.semibold))
+                    Text("\(part.timeLabel) · \(part.fileSize.fileSizeText)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func infoChip(icon: String, text: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.caption2.weight(.semibold))
+            Text(text)
+                .font(.caption2)
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
     }
 
     // MARK: - 流程
 
-    private func preparePhoto(_ item: PhotosPickerItem) async {
-        defer { photoItem = nil }
+    private func prepare(_ item: PhotosPickerItem) async {
+        isPreparing = true
+        defer { isPreparing = false }
         do {
             let url = try await VideoImporter.prepare(from: item)
-            await configure(url: url, title: L("相册视频"))
-        } catch {
-            errorText = error.localizedDescription
-        }
-    }
-
-    private func configure(url: URL, title: String) async {
-        do {
+            tempURL = url
+            sourceTitle = L("相册视频")
             let asset = AVURLAsset(url: url)
             let seconds = try await asset.load(.duration).seconds
             guard seconds.isFinite, seconds > 0 else { throw VideoSplitError.noVideoTrack }
-            sourceURL = url
-            sourceTitle = title
             duration = seconds
-            parts = max(VideoSplitter.minParts, min(parts, VideoSplitter.maxPartsAllowed(duration: seconds)))
-            errorText = nil
-            result.map(VideoSplitter.cleanUp)
-            result = nil
-            await start(auto: true)
+            parts = min(parts, Double(VideoSplitter.maxPartsAllowed(duration: seconds)))
+            showConfirm = true
         } catch {
-            errorText = error.localizedDescription
+            errorMessage = error.localizedDescription
         }
     }
 
-    /// 选完片直接开跑（Mac 端也是选完即分）
-    private func start(auto: Bool) async {
-        guard let sourceURL, !isRunning else { return }
-        isRunning = true
+    private func start() {
+        guard let tempURL, !isProcessing else { return }
+        isProcessing = true
         progress = 0
         phaseText = L("准备中…")
-        errorText = nil
-        do {
-            let split = try await VideoSplitter.run(url: sourceURL, parts: parts) { value, text in
-                progress = value
-                phaseText = text
-            }
-            result = split
-            isRunning = false
-        } catch is CancellationError {
-            isRunning = false
-            errorText = L("已取消分割")
-        } catch {
-            isRunning = false
-            errorText = error.localizedDescription
-        }
-    }
+        let count = Int(parts)
 
-    private func saveToLibrary(_ result: SplitResult) {
-        Task {
+        let task = Task {
             do {
-                for part in result.parts {
-                    guard let url = part.url else { continue }
-                    try await library.importExport(
-                        fileURL: url,
-                        title: "\(result.baseName)-\(part.index)"
-                    )
+                let split = try await VideoSplitter.run(url: tempURL, parts: count) { value, text in
+                    progress = value
+                    phaseText = text
                 }
-                toastMessage = L("已存入视频库")
+                if Task.isCancelled {
+                    VideoSplitter.cleanUp(split)
+                    throw CancellationError()
+                }
+                phaseText = L("正在存入视频库…")
+                var items: [UUID: VideoItem] = [:]
+                for part in split.parts {
+                    guard let url = part.url else { continue }
+                    if let item = try? await library.importExport(
+                        fileURL: url,
+                        title: "\(split.baseName)-\(part.index)"
+                    ) {
+                        items[part.id] = item
+                    }
+                }
+                result = split
+                resultItems = items
+                isProcessing = false
+                #if DEBUG
+                // 截图钩子：判断完结果页后自动导出一次，验证相册写入链路
+                if UserDefaults.standard.bool(forKey: "splitAutoExport") {
+                    try? await Task.sleep(nanoseconds: 900_000_000)
+                    await exportToAlbum(split)
+                }
+                #endif
+            } catch is CancellationError {
+                isProcessing = false
+                errorMessage = L("已取消分割")
             } catch {
-                toastMessage = error.localizedDescription
+                isProcessing = false
+                errorMessage = error.localizedDescription
+            }
+        }
+        taskBox.task = task
+    }
+
+    private func cancelProcessing() {
+        taskBox.cancelledFlag = true
+        taskBox.task?.cancel()
+        taskBox.task = nil
+        isProcessing = false
+        cleanupTemp()
+        tempURL = nil
+        duration = 0
+    }
+
+    private func openPreview(_ part: SplitPart) {
+        if let item = resultItems[part.id] {
+            previewItem = item
+            return
+        }
+        // 入库失败时兜底：直接把临时文件塞进视频库再播
+        guard let url = part.url else { return }
+        Task {
+            if let item = try? await library.importExport(fileURL: url, title: L("第 {1} 段", part.index)) {
+                resultItems[part.id] = item
+                previewItem = item
+            } else {
+                toastMessage = L("这一段暂时无法打开")
             }
         }
     }
 
-    private func close() {
-        isRunning = false
+    private func exportToAlbum(_ result: SplitResult) async {
+        isExporting = true
+        defer { isExporting = false }
+        do {
+            var saved = 0
+            for part in result.parts {
+                guard let url = part.url else { continue }
+                try await VideoSplitter.saveToPhotos(url)
+                saved += 1
+            }
+            hasExported = true
+            toastMessage = L("已导出 {1} 段到相册", saved)
+        } catch {
+            toastMessage = error.localizedDescription
+        }
+    }
+
+    private func closeResult() {
         result.map(VideoSplitter.cleanUp)
         dismiss()
     }
-}
 
-private struct SplitShare: Identifiable {
-    let url: URL
-    var id: String { url.absoluteString }
-}
-
-/// UIActivityViewController 包装（分享 / 存储到「文件」）
-private struct ActivitySheet: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    private func cleanupTemp() {
+        if let tempURL {
+            VideoImporter.cleanTemporaryFile(at: tempURL)
+        }
     }
 
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+    // MARK: - Debug
+
+    private func debugAutoRunIfNeeded() {
+        guard let debugURL else { return }
+        tempURL = debugURL
+        sourceTitle = debugURL.lastPathComponent
+        Task {
+            if let seconds = try? await AVURLAsset(url: debugURL).load(.duration).seconds, seconds.isFinite {
+                duration = seconds
+                parts = Double(min(2, VideoSplitter.maxPartsAllowed(duration: seconds)))
+            }
+            if UserDefaults.standard.bool(forKey: "splitConfirmOnly") {
+                showConfirm = true
+            } else {
+                start()
+            }
+        }
+    }
 }
