@@ -868,4 +868,8 @@ let iosStringsEN: [String: String] = [
     "每段至少 1 秒，时长不够时能分的段数会自动收窄。分段只在关闭本页时删除临时文件；点右上角导出会把每一段写进相册。": "Each part must be at least 1 second; if the video is short, the part count is lowered automatically. Temporary files are removed when you close this page — tap Export to write every part into Photos.",
     "这一段暂时无法打开": "This part can’t be opened right now",
     "选一段视频，按上面的段数切成新片段": "Pick one video and cut it into the number of parts above",
+    "{1} / {2} 段": "{1} / {2} parts",
+    "已导出 {1} 段到相册，其余失败：{2}": "Exported {1} parts to Photos; the rest failed: {2}",
+    "已把 {1} 段视频写入相册": "Saved {1} parts to your Photos library",
+    "正在把片段写入系统相册，请不要退出": "Writing the clips into Photos — please don’t quit",
 ]

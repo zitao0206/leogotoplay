@@ -3,7 +3,7 @@ import SwiftUI
 import LeogotoPlayCore
 
 /// iOS「Settings」页（V5.0）：与 macOS 端保持一致。
-/// 语言 / 功能选择 / 本地缓存 / 导出与播放 / 隐私政策 / 用户协议 / 联系我们 / 评分 / 版本 / 关于。
+/// 语言 / 功能选择 / 本地缓存 / 导出与播放 / 隐私政策 / 用户协议 / 评分 / 版本 / 关于。
 /// 登录注册、账号卡片、视频库统计卡片已全部移除。
 struct SettingsView: View {
     @EnvironmentObject private var library: LibraryStore
@@ -161,7 +161,6 @@ struct SettingsView: View {
         Section {
             Button(L("隐私政策")) { showPrivacy = true }
             Button(L("用户协议")) { showTerms = true }
-            Button(L("联系我们")) { openMail() }
             Button(L("给 App 评分")) { requestReview() }
             HStack {
                 Text(L("版本"))
@@ -193,18 +192,6 @@ struct SettingsView: View {
             }
         }
         return total
-    }
-
-    private func openMail() {
-        var comps = URLComponents()
-        comps.scheme = "mailto"
-        comps.path = IOSLegal.contactEmail
-        comps.queryItems = [URLQueryItem(name: "subject", value: "LeogotoPlay Feedback")]
-        guard let url = comps.url, UIApplication.shared.canOpenURL(url) else {
-            toastMessage = L("没有可用的邮件客户端，请直接发到 {1}", IOSLegal.contactEmail)
-            return
-        }
-        UIApplication.shared.open(url)
     }
 
     private func requestReview() {
