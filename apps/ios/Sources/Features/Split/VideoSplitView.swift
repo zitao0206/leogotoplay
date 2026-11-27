@@ -41,6 +41,9 @@ struct VideoSplitView: View {
     @State private var errorMessage: String?
     @State private var isExporting = false
     @State private var hasExported = false
+    @State private var exportDone = 0
+    @State private var exportTotal = 0
+    @State private var showExportSuccess = false
 
     @State private var taskBox = ProcessingTaskBox()
 
@@ -57,9 +60,17 @@ struct VideoSplitView: View {
             if showConfirm {
                 confirmOverlay
             }
+            if isExporting {
+                exportMask
+            }
         }
         .modifier(SheetBackground(isDark: isProcessing))
         .toast($toastMessage)
+        .alert(L("导出完成"), isPresented: $showExportSuccess) {
+            Button(L("好"), role: .cancel) {}
+        } message: {
+            Text(L("已把 {1} 段视频写入相册", exportDone))
+        }
         .alert(L("分割失败"), isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -464,6 +475,39 @@ struct VideoSplitView: View {
         .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
     }
 
+    /// 导出时的进度框：逐段写入相册，显示 3 / 20
+    private var exportMask: some View {
+        ZStack {
+            Color.black.opacity(0.4)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture {}
+
+            VStack(spacing: 14) {
+                Text(L("正在导出"))
+                    .font(.headline)
+                Text(L("{1} / {2} 段", min(exportDone + 1, exportTotal), exportTotal))
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(Theme.accent)
+                ProgressView(value: Double(exportDone), total: Double(max(exportTotal, 1)))
+                    .tint(Theme.accent)
+                    .frame(width: 180)
+                Text(L("正在把片段写入系统相册，请不要退出"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(22)
+            .frame(maxWidth: 300)
+            .background(
+                Color(uiColor: .secondarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+            )
+            .shadow(color: .black.opacity(0.18), radius: 24, y: 8)
+            .padding(.horizontal, 30)
+        }
+    }
+
     // MARK: - 流程
 
     private func prepare(_ item: PhotosPickerItem) async {
@@ -562,18 +606,30 @@ struct VideoSplitView: View {
 
     private func exportToAlbum(_ result: SplitResult) async {
         isExporting = true
-        defer { isExporting = false }
-        do {
-            var saved = 0
-            for part in result.parts {
-                guard let url = part.url else { continue }
+        exportDone = 0
+        exportTotal = result.parts.count
+        var saved = 0
+        var failure: String?
+        for part in result.parts {
+            guard let url = part.url else { continue }
+            do {
                 try await VideoSplitter.saveToPhotos(url)
                 saved += 1
+                exportDone = saved
+            } catch {
+                failure = error.localizedDescription
+                break
             }
+        }
+        isExporting = false
+        if let failure {
+            // 部分成功时也告知已写入几段，避免用户以为全丢
+            exportDone = saved
+            toastMessage = saved > 0 ? L("已导出 {1} 段到相册，其余失败：{2}", saved, failure) : failure
+        } else {
             hasExported = true
-            toastMessage = L("已导出 {1} 段到相册", saved)
-        } catch {
-            toastMessage = error.localizedDescription
+            exportDone = saved
+            showExportSuccess = true
         }
     }
 
@@ -597,7 +653,9 @@ struct VideoSplitView: View {
         Task {
             if let seconds = try? await AVURLAsset(url: debugURL).load(.duration).seconds, seconds.isFinite {
                 duration = seconds
-                parts = Double(min(2, VideoSplitter.maxPartsAllowed(duration: seconds)))
+                let wanted = UserDefaults.standard.integer(forKey: "splitParts")
+                let target = wanted > 0 ? wanted : 2
+                parts = Double(min(target, VideoSplitter.maxPartsAllowed(duration: seconds)))
             }
             if UserDefaults.standard.bool(forKey: "splitConfirmOnly") {
                 showConfirm = true
