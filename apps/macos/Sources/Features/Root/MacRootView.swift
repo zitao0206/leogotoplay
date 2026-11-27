@@ -106,7 +106,8 @@ struct MacRootView: View {
                         } icon: {
                             Image(systemName: section.systemImage)
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(MacTheme.accent)
+                                // V4.3.6：选中行不再带橙红，图标跟文字同色，只有未选中时才用 accent
+                                .foregroundStyle(section == selection ? Color.primary : MacTheme.accent)
                         }
                         .padding(.vertical, 7)
                         .tag(section)
@@ -117,6 +118,8 @@ struct MacRootView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            // V4.3.5：选中态改用系统「非强调选中」灰，不再用橙红 accent 整行铺满（太亮）
+            .tint(Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
             .navigationSplitViewColumnWidth(min: 180, ideal: MacTheme.sidebarWidth, max: 260)
             // 侧栏原来透的是系统 sidebar 材质（灰），这里换成与主区一致的纯黑画布
             .scrollContentBackground(.hidden)
