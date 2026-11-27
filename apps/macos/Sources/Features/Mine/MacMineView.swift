@@ -40,7 +40,6 @@ struct MacMineView: View {
             .padding(MacTheme.pagePadding)
         }
         .background(MacTheme.canvas)
-        .navigationTitle("Settings")
         .sheet(isPresented: $showPrivacy) {
             MacLegalSheet(title: T("隐私政策"), bodyText: MacLegal.privacyPolicy)
         }

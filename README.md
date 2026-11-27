@@ -106,6 +106,11 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### Mac-V4.3.7 · 窗口标题跟随分区
+
+- 原来窗口标题固定是 App 名 `LeogotoPlay`，切到 Library / Cut 也一成不变。
+- 改为 `NavigationSplitView` 上挂 `.navigationTitle(selection.title)`：Library / Cut / Settings 各显示自己的名字，同时把 Mine 里硬编码的 `.navigationTitle("Settings")` 收掉，避免两处打架。
+
 ### Mac-V4.3.6 · 侧栏改自绘行，彻底告别橙红选中
 
 - 上一版用 `.tint` 压 List 的选中色，实测只对「程序设置的选中」生效：**用户鼠标点击时系统仍用窗口 accent 画橙红高亮**，所以点 Cut 还是橙的。
