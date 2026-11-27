@@ -94,6 +94,12 @@ final class PlayerViewModel: ObservableObject {
 
     var hasQueue: Bool { queue.count > 1 }
 
+    /// 有多段时给标题加个「2 / 3」，让列表播放的上下文一眼可见
+    var queuePositionText: String? {
+        guard hasQueue else { return nil }
+        return "\(index + 1) / \(queue.count)"
+    }
+
     // MARK: - 队列
 
     /// 进入播放器后由页面注入同目录视频列表。
