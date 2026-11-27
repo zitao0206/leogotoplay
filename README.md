@@ -106,6 +106,11 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### Mac-V4.3.6 · 侧栏改自绘行，彻底告别橙红选中
+
+- 上一版用 `.tint` 压 List 的选中色，实测只对「程序设置的选中」生效：**用户鼠标点击时系统仍用窗口 accent 画橙红高亮**，所以点 Cut 还是橙的。
+- 现在侧栏不再用 `List(selection:)`，改为 ScrollView + 自绘行（每行是 plain Button）：选中 = `unemphasizedSelectedContentBackgroundColor` 中性灰圆角块，未选中 = 透明；图标与文字在选中时转主色，未选中用 accent。点击/切换/首次进入三种路径下颜色完全一致，与系统 accent 彻底脱钩。
+
 ### Mac-V4.3.5 · 侧栏选中态改回中性灰
 
 - 原来 List 选中行直接用 App 的橙红 accent 整行填充，太亮、压过白字。改为 `.tint(.unemphasizedSelectedContentBackgroundColor)`，选中态回到系统标准的中性灰，深浅模式自动适配。
