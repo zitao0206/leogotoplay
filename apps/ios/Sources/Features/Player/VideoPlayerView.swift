@@ -33,8 +33,6 @@ struct VideoPlayerView: View {
 
     /// 调用方自带播放队列时，跳过「同目录视频注入」这一步
     private let hasExplicitQueue: Bool
-    /// 进页是否立刻开播（分割结果页逐段浏览时保持暂停，等用户自己点）
-    private let autoplay: Bool
 
     private enum Side: Equatable {
         case brightness, volume
@@ -43,11 +41,10 @@ struct VideoPlayerView: View {
         var title: String { self == .brightness ? L("亮度") : L("音量") }
     }
 
-    init(item: VideoItem, queue: [VideoItem] = [], autoplay: Bool = true) {
-        _viewModel = StateObject(wrappedValue: PlayerViewModel(item: item, queue: queue, autoplay: autoplay))
+    init(item: VideoItem, queue: [VideoItem] = [], mode: PlaybackMode = .repeatOne) {
+        _viewModel = StateObject(wrappedValue: PlayerViewModel(item: item, queue: queue, mode: mode))
         // 明确传了队列（如分割结果页）就不再拿整个文件夹覆盖
         hasExplicitQueue = !queue.isEmpty
-        self.autoplay = autoplay
         #if DEBUG
         // 截图钩子：直接以横屏布局进入播放页
         _isLandscape = State(initialValue: UserDefaults.standard.bool(forKey: "forceLandscape"))
@@ -116,7 +113,7 @@ struct VideoPlayerView: View {
             brightness = Double(UIScreen.main.brightness)
             await volume.refreshWhenReady()
             // V3.2.1：从列表进来默认直接播放（以前是暂停等用户点）
-            if autoplay, !viewModel.isPlaying { viewModel.play() }
+            if !viewModel.isPlaying { viewModel.play() }
         }
         .confirmationDialog(L("更多"), isPresented: $showMoreMenu, titleVisibility: .visible) {
             if showCut {
