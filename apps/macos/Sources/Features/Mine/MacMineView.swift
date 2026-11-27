@@ -71,8 +71,8 @@ struct MacMineView: View {
         .task {
             #if DEBUG
             // 调试钩子：-mineShowPolicy YES / -mineShowTerms YES 直接弹出文档页，省去手点
-            if UserDefaults.standard.bool(forKey: "mineShowPolicy") { showPrivacy = true }
-            if UserDefaults.standard.bool(forKey: "mineShowTerms") { showTerms = true }
+            // V4.3.1：只在一次启动里消费一次，来回切 Tab 不再反复弹
+            Self.consumeDebugSheetHooks(privacy: $showPrivacy, terms: $showTerms)
             #endif
             // 「实时」显示缓存大小：浏览视频会不断生成缩略图，所以边看边刷
             while !Task.isCancelled {
@@ -81,6 +81,19 @@ struct MacMineView: View {
             }
         }
     }
+
+    #if DEBUG
+    private static var debugSheetHooksConsumed = false
+
+    /// 只在首个 Mine 页面出现时执行一次；判断用启动参数而不是 UserDefaults，避免标记被持久化后每次都弹。
+    private static func consumeDebugSheetHooks(privacy: Binding<Bool>, terms: Binding<Bool>) {
+        guard !debugSheetHooksConsumed else { return }
+        debugSheetHooksConsumed = true
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-mineShowPolicy") { privacy.wrappedValue = true }
+        if args.contains("-mineShowTerms") { terms.wrappedValue = true }
+    }
+    #endif
 
     // MARK: - 账号
 
