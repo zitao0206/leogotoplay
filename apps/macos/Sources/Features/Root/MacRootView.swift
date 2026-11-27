@@ -95,31 +95,49 @@ struct MacRootView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: selectionBinding) {
-                Section {
-                    ForEach(visibleSections) { section in
-                        Label {
-                            // V4.3.2：Tab 名固定英文（Library / Cut / Me），不再跟随语言翻译
-                            // V4.3.3：字号放大 + 行高增加，侧栏更好点
-                            Text(section.title)
-                                .font(.system(size: 16, weight: .medium))
-                        } icon: {
-                            Image(systemName: section.systemImage)
-                                .font(.system(size: 15, weight: .semibold))
-                                // V4.3.6：选中行不再带橙红，图标跟文字同色，只有未选中时才用 accent
-                                .foregroundStyle(section == selection ? Color.primary : MacTheme.accent)
-                        }
-                        .padding(.vertical, 7)
-                        .tag(section)
-                    }
-                } header: {
+            // V4.3.6：不再用 List 的 selection 高亮——用户点击时它会强制用窗口 accent（橙红），
+            // .tint 只对程序设置的选中生效。这里改成自绘行：选中 = 中性灰圆角块。
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("LEOGOTOPLAY")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 10)
+                        .padding(.bottom, 4)
+
+                    ForEach(visibleSections) { section in
+                        Button {
+                            selectedRaw = section.rawValue
+                        } label: {
+                            HStack(spacing: 9) {
+                                Image(systemName: section.systemImage)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(selection == section ? Color.primary : MacTheme.accent)
+                                    .frame(width: 20)
+                                Text(section.title)
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.vertical, 7)
+                            .padding(.horizontal, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(selection == section
+                                          ? Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
+                                          : Color.clear)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 4)
+                    }
                 }
+                .padding(.bottom, 8)
             }
-            // V4.3.5：选中态改用系统「非强调选中」灰，不再用橙红 accent 整行铺满（太亮）
-            .tint(Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
+            .scrollContentBackground(.hidden)
             .navigationSplitViewColumnWidth(min: 180, ideal: MacTheme.sidebarWidth, max: 260)
             // 侧栏原来透的是系统 sidebar 材质（灰），这里换成与主区一致的纯黑画布
             .scrollContentBackground(.hidden)
