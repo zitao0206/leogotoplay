@@ -82,7 +82,7 @@ struct VideoSplitView: View {
             Text(errorMessage ?? "")
         }
         .fullScreenCover(item: $previewItem) { item in
-            VideoPlayerView(item: item, queue: previewQueue)
+            VideoPlayerView(item: item, queue: previewQueue, autoplay: false)
                 .environmentObject(library)
         }
         .onAppear { debugAutoRunIfNeeded() }
