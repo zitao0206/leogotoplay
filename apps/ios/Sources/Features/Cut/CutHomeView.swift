@@ -3,6 +3,12 @@ import PhotosUI
 import SwiftUI
 import LeogotoPlayCore
 
+/// V5.0：一键分割视频的 sheet 载体
+struct SplitRequest: Identifiable {
+    let id = UUID()
+    let url: URL?
+}
+
 /// V3.5：用 sheet(item:) 承载提取页，避免 sheet 内容闭包拿到过期的 URL 状态
 struct TextExtractRequest: Identifiable {
     let id = UUID()
@@ -24,8 +30,8 @@ struct CutHomeView: View {
     @State private var textExtractRequest: TextExtractRequest?
     /// V3.6：一键人脸打码页面
     @State private var faceMaskRequest: FaceMaskRequest?
-    /// V3.7：一键视频增强页面
-    @State private var enhanceRequest: VideoEnhanceRequest?
+    /// V5.0：一键分割视频页面（替换原「一键视频增强」）
+    @State private var splitRequest: SplitRequest?
     /// V3.8：一键提取人脸页面
     @State private var faceExtractRequest: FaceExtractRequest?
     /// 丢弃草稿后让「最近编辑」重新读一遍草稿状态
@@ -45,25 +51,25 @@ struct CutHomeView: View {
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .confirmationDialog(
-            pendingDeleteVideo.map { "删除「\($0.title)」？" } ?? "删除视频？",
+            pendingDeleteVideo.map { L("删除「{1}」？", $0.title) } ?? L("删除视频？"),
             isPresented: Binding(
                 get: { pendingDeleteVideo != nil },
                 set: { if !$0 { pendingDeleteVideo = nil } }
             ),
             titleVisibility: .visible
         ) {
-            Button("删除视频", role: .destructive) {
+            Button(L("删除视频"), role: .destructive) {
                 if let item = pendingDeleteVideo {
                     EditorDraftStore.clear(for: item)
                     library.deleteVideo(item.id)
                     draftRevision += 1
-                    toastMessage = "视频已删除"
+                    toastMessage = L("视频已删除")
                 }
                 pendingDeleteVideo = nil
             }
-            Button("取消", role: .cancel) { pendingDeleteVideo = nil }
+            Button(L("取消"), role: .cancel) { pendingDeleteVideo = nil }
         } message: {
-            Text("会连同视频库里的文件、缩略图和草稿一起删掉，相册里的原片不受影响。")
+            Text(L("会连同视频库里的文件、缩略图和草稿一起删掉，相册里的原片不受影响。"))
         }
         #if DEBUG
         .onAppear {
@@ -97,18 +103,18 @@ struct CutHomeView: View {
             } else if UserDefaults.standard.bool(forKey: "faceMaskPageOnly") {
                 faceMaskRequest = FaceMaskRequest(url: nil)
             }
-            // 截图钩子：用测试视频（Documents/face-test.mp4）打开「一键视频增强」
-            if UserDefaults.standard.bool(forKey: "openEnhanceTest") {
+            // 截图 / 调试钩子：用测试视频（Documents/split-test.mp4）直接打开「一键分割视频」
+            if UserDefaults.standard.bool(forKey: "openSplitTest") {
                 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                let shortURL = docs.appendingPathComponent("enhance-test.mp4")
+                let shortURL = docs.appendingPathComponent("split-test.mp4")
                 let testURL = FileManager.default.fileExists(atPath: shortURL.path)
                     ? shortURL
                     : docs.appendingPathComponent("face-test.mp4")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                    enhanceRequest = VideoEnhanceRequest(url: testURL)
+                    splitRequest = SplitRequest(url: testURL)
                 }
-            } else if UserDefaults.standard.bool(forKey: "enhancePageOnly") {
-                enhanceRequest = VideoEnhanceRequest(url: nil)
+            } else if UserDefaults.standard.bool(forKey: "splitPageOnly") {
+                splitRequest = SplitRequest(url: nil)
             }
             // 截图钩子：用测试视频（Documents/face-test.mp4）打开「一键提取人脸」
             if UserDefaults.standard.bool(forKey: "openFaceExtractTest") {
@@ -144,8 +150,8 @@ struct CutHomeView: View {
             FaceMaskView(debugURL: request.url)
                 .environmentObject(library)
         }
-        .fullScreenCover(item: $enhanceRequest) { request in
-            VideoEnhanceView(debugURL: request.url)
+        .fullScreenCover(item: $splitRequest) { request in
+            VideoSplitView(debugURL: request.url)
                 .environmentObject(library)
         }
         .fullScreenCover(item: $faceExtractRequest) { request in
@@ -169,7 +175,7 @@ struct CutHomeView: View {
     private var heroCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("热门工具")
+                Text(L("热门工具"))
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(.white)
                 Spacer()
@@ -184,16 +190,16 @@ struct CutHomeView: View {
                 spacing: 10
             ) {
                 // V3.8：扫出视频里出现过的每张脸，裁成图片
-                toolEntry(icon: "person.crop.rectangle", title: "一键提取人脸") {
+                toolEntry(icon: "person.crop.rectangle", title: L("一键提取人脸")) {
                     faceExtractRequest = FaceExtractRequest(url: nil)
                 }
-                toolEntry(icon: "face.dashed", title: "一键人脸打码") {
+                toolEntry(icon: "face.dashed", title: L("一键人脸打码")) {
                     faceMaskRequest = FaceMaskRequest(url: nil)
                 }
-                toolEntry(icon: "sparkles", title: "一键视频增强") {
-                    enhanceRequest = VideoEnhanceRequest(url: nil)
+                toolEntry(icon: "scissors", title: L("一键分割视频")) {
+                    splitRequest = SplitRequest(url: nil)
                 }
-                toolEntry(icon: "text.viewfinder", title: "一键提取文字") {
+                toolEntry(icon: "text.viewfinder", title: L("一键提取文字")) {
                     textExtractRequest = TextExtractRequest(url: nil)
                 }
             }
@@ -219,7 +225,7 @@ struct CutHomeView: View {
             if let action {
                 action()
             } else {
-                toastMessage = "\(title) · 开发中"
+                toastMessage = L("{1} · 开发中", title)
             }
         } label: {
             HStack(spacing: 8) {
@@ -257,7 +263,7 @@ struct CutHomeView: View {
                             RoundedRectangle(cornerRadius: 9, style: .continuous)
                                 .fill(Theme.accent.opacity(0.32))
                         )
-                    Text(isPreparing ? "读取中…" : "从相册选片")
+                    Text(isPreparing ? L("读取中…") : L("从相册选片"))
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.primary)
                 }
@@ -285,14 +291,14 @@ struct CutHomeView: View {
 
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "最近编辑")
+            SectionHeader(title: L("最近编辑"))
 
             if library.recentVideos.isEmpty {
                 // V3.4：这里不再给「从文件导入」按钮，导入入口统一留在上面的相册入口
                 EmptyStateView(
                     symbol: "film",
-                    title: "还没有视频",
-                    message: "先从相册选一个视频剪一次，它就会出现在这里。"
+                    title: L("还没有视频"),
+                    message: L("先从相册选一个视频剪一次，它就会出现在这里。")
                 )
                 .cardBackground()
             } else {
@@ -323,7 +329,7 @@ struct CutHomeView: View {
                     HStack(spacing: 3) {
                         Image(systemName: "square.and.pencil")
                             .font(.system(size: 9, weight: .bold))
-                        Text("草稿")
+                        Text(L("草稿"))
                             .font(.caption2.weight(.bold))
                         Text(badgeDuration.timecode)
                             .font(.caption2.monospacedDigit())
@@ -340,12 +346,12 @@ struct CutHomeView: View {
             Button {
                 editorSource = .library(item)
             } label: {
-                Label("编辑", systemImage: "scissors")
+                Label(L("编辑"), systemImage: "scissors")
             }
             Button(role: .destructive) {
                 pendingDeleteVideo = item
             } label: {
-                Label("删除", systemImage: "trash")
+                Label(L("删除"), systemImage: "trash")
             }
         }
     }
@@ -361,7 +367,7 @@ struct CutHomeView: View {
         do {
             let url = try await VideoImporter.prepare(from: item)
             pendingTempURL = url
-            editorSource = .temporary(url, title: "相册视频")
+            editorSource = .temporary(url, title: L("相册视频"))
         } catch {
             toastMessage = error.localizedDescription
         }
@@ -382,8 +388,8 @@ private struct LibraryPickerSheet: View {
                 if library.videos.isEmpty {
                     EmptyStateView(
                         symbol: "film",
-                        title: "视频库是空的",
-                        message: "先在 List 页导入视频，再回来剪辑。"
+                        title: L("视频库是空的"),
+                        message: L("先在 List 页导入视频，再回来剪辑。")
                     )
                 } else {
                     ScrollView {
@@ -402,11 +408,11 @@ private struct LibraryPickerSheet: View {
                     }
                 }
             }
-            .navigationTitle("选择素材")
+            .navigationTitle(L("选择素材"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
+                    Button(L("关闭")) { dismiss() }
                 }
             }
         }

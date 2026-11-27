@@ -35,7 +35,7 @@ struct VideoPlayerView: View {
         case brightness, volume
 
         var icon: String { self == .brightness ? "sun.max.fill" : "speaker.wave.2.fill" }
-        var title: String { self == .brightness ? "亮度" : "音量" }
+        var title: String { self == .brightness ? L("亮度") : L("音量") }
     }
 
     init(item: VideoItem) {
@@ -108,22 +108,22 @@ struct VideoPlayerView: View {
             // V3.2.1：从列表进来默认直接播放（以前是暂停等用户点）
             if !viewModel.isPlaying { viewModel.play() }
         }
-        .confirmationDialog("更多", isPresented: $showMoreMenu, titleVisibility: .visible) {
+        .confirmationDialog(L("更多"), isPresented: $showMoreMenu, titleVisibility: .visible) {
             if showCut {
-                Button("剪辑") {
+                Button(L("剪辑")) {
                     bumpActivity()
                     editorSource = .library(viewModel.item)
                 }
             }
-            Button(viewModel.isAspectFill ? "画面改为适应" : "画面改为填充") {
+            Button(viewModel.isAspectFill ? L("画面改为适应") : L("画面改为填充")) {
                 bumpActivity()
                 viewModel.isAspectFill.toggle()
             }
-            Button("投屏") {
+            Button(L("投屏")) {
                 bumpActivity()
                 showCastSheet = true
             }
-            Button("取消", role: .cancel) {}
+            Button(L("取消"), role: .cancel) {}
         }
         .sheet(isPresented: $showCastSheet) {
             castSheet
@@ -239,7 +239,7 @@ struct VideoPlayerView: View {
                     .frame(width: 34, height: 34)
                     .background(.white.opacity(0.14), in: Circle())
             }
-            .accessibilityLabel(isLandscape ? "退出横屏" : "横屏播放")
+            .accessibilityLabel(isLandscape ? L("退出横屏") : L("横屏播放"))
 
             // V2.2：右上角收敛成「⋯」更多，后续扩展项都放这里。
             // 用 Button + confirmationDialog 而不是 Menu：Menu 自带的 icon 内边距会让
@@ -255,7 +255,7 @@ struct VideoPlayerView: View {
                     .background(.white.opacity(0.14), in: Circle())
                     .contentShape(Circle())
             }
-            .accessibilityLabel("更多")
+            .accessibilityLabel(L("更多"))
         }
         .padding(.horizontal, 16)
         // 顶栏整排（返回 / 标题 / 横屏 / 更多）整体下移到灵动岛下方：
@@ -303,11 +303,11 @@ struct VideoPlayerView: View {
                 }
 
                 HStack(spacing: 14) {
-                    transportButton(icon: "backward.end.fill", label: "上一个") {
+                    transportButton(icon: "backward.end.fill", label: L("上一个")) {
                         bumpActivity()
                         viewModel.playPrevious()
                     }
-                    transportButton(icon: "gobackward.10", label: "倒退 10 秒") {
+                    transportButton(icon: "gobackward.10", label: L("倒退 10 秒")) {
                         bumpActivity()
                         viewModel.skip(by: -10)
                     }
@@ -322,13 +322,13 @@ struct VideoPlayerView: View {
                             .frame(width: 54, height: 54)
                             .background(Theme.accentGradient, in: Circle())
                     }
-                    .accessibilityLabel(viewModel.isPlaying ? "暂停" : "播放")
+                    .accessibilityLabel(viewModel.isPlaying ? L("暂停") : L("播放"))
 
-                    transportButton(icon: "goforward.10", label: "前进 10 秒") {
+                    transportButton(icon: "goforward.10", label: L("前进 10 秒")) {
                         bumpActivity()
                         viewModel.skip(by: 10)
                     }
-                    transportButton(icon: "forward.end.fill", label: "下一个") {
+                    transportButton(icon: "forward.end.fill", label: L("下一个")) {
                         bumpActivity()
                         viewModel.playNext()
                     }
@@ -547,7 +547,7 @@ struct VideoPlayerView: View {
                     )
                 )
         }
-        .accessibilityLabel(isLocked ? "解锁" : "锁定")
+        .accessibilityLabel(isLocked ? L("解锁") : L("锁定"))
     }
 
     private func toggleLock() {
@@ -560,7 +560,7 @@ struct VideoPlayerView: View {
                 controlsVisible = false
                 lockUIvisible = true
             }
-            toastMessage = "已锁定，点击锁图标解锁"
+            toastMessage = L("已锁定，点击锁图标解锁")
             scheduleLockAutoHide()
         } else {
             withAnimation(.easeInOut(duration: 0.22)) {
@@ -607,7 +607,7 @@ struct VideoPlayerView: View {
                 .frame(width: 38, height: 30)
                 .background(Capsule().fill(.white.opacity(0.1)))
         }
-        .accessibilityLabel("循环模式：\(viewModel.mode.title)")
+        .accessibilityLabel(L("循环模式：{1}", viewModel.mode.title))
     }
 
     private var speedButton: some View {
@@ -626,25 +626,25 @@ struct VideoPlayerView: View {
             .padding(.horizontal, 9)
             .background(Capsule().fill(.white.opacity(0.1)))
         }
-        .accessibilityLabel("播放速度 \(viewModel.rateLabel)")
+        .accessibilityLabel(L("播放速度 {1}", viewModel.rateLabel))
     }
 
     private var castSheet: some View {
         VStack(spacing: 14) {
-            Text("投屏")
+            Text(L("投屏"))
                 .font(.headline)
                 .foregroundStyle(.white)
 
             AirPlayRoutePicker()
                 .frame(width: 56, height: 56)
 
-            Text("点上面的 AirPlay 按钮，选择电视或音箱；选中后播放会转到大屏，手机上的进度条依旧可以控制。")
+            Text(L("点上面的 AirPlay 按钮，选择电视或音箱；选中后播放会转到大屏，手机上的进度条依旧可以控制。"))
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.6))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
 
-            Button("完成") { showCastSheet = false }
+            Button(L("完成")) { showCastSheet = false }
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.accentSecondary)
         }
@@ -656,7 +656,7 @@ struct VideoPlayerView: View {
     private var rateSheet: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("播放速度")
+                Text(L("播放速度"))
                     .font(.headline)
                     .foregroundStyle(.white)
                 Spacer()

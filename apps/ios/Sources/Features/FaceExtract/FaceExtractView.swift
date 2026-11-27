@@ -53,11 +53,11 @@ struct FaceExtractView: View {
         }
         .modifier(SheetBackground(isDark: isProcessing))
         .toast($toastMessage)
-        .alert("提取失败", isPresented: Binding(
+        .alert(L("提取失败"), isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )) {
-            Button("知道了", role: .cancel) { errorMessage = nil }
+            Button(L("知道了"), role: .cancel) { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
         }
@@ -81,11 +81,11 @@ struct FaceExtractView: View {
                 .padding(.vertical, 14)
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("一键提取人脸")
+            .navigationTitle(L("一键提取人脸"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
+                    Button(L("关闭")) { dismiss() }
                 }
             }
             .onChange(of: frameInterval) { value in
@@ -114,18 +114,18 @@ struct FaceExtractView: View {
                     .frame(width: 38, height: 38)
                     .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("一键提取人脸")
+                    Text(L("一键提取人脸"))
                         .font(.headline)
-                    Text("扫出视频里出现过的每一张脸，裁成图片")
+                    Text(L("扫出视频里出现过的每一张脸，裁成图片"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                bullet("按设定的取帧间隔扫完整段视频，同一张脸只留最清楚的一张")
-                bullet("按 3:4 竖图裁切，自带一点额头和头发，可以直接当头像用")
-                bullet("全程在本机处理，原视频不动，也不会上传")
+                bullet(L("按设定的取帧间隔扫完整段视频，同一张脸只留最清楚的一张"))
+                bullet(L("按 3:4 竖图裁切，自带一点额头和头发，可以直接当头像用"))
+                bullet(L("全程在本机处理，原视频不动，也不会上传"))
             }
         }
         .padding(16)
@@ -152,11 +152,11 @@ struct FaceExtractView: View {
     private var intervalCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Label("取帧间隔", systemImage: "speedometer")
+                Label(L("取帧间隔"), systemImage: "speedometer")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("每 \(Int(frameInterval)) 秒 1 帧")
+                Text(L("每 {1} 秒 1 帧", Int(frameInterval)))
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.accent)
                     .monospacedDigit()
@@ -167,14 +167,14 @@ struct FaceExtractView: View {
                 .disabled(isPreparing || isProcessing)
 
             HStack {
-                Text("1 秒（最细）")
+                Text(L("1 秒（最细）"))
                 Spacer()
-                Text("10 秒（最省）")
+                Text(L("10 秒（最省）"))
             }
             .font(.caption2)
             .foregroundStyle(.secondary)
 
-            Text("1 秒取 1 帧最不容易漏掉人脸，耗时也最长；往后每加 1 秒，抽检帧数和耗时约少一成，一闪而过的脸就更容易漏。")
+            Text(L("1 秒取 1 帧最不容易漏掉人脸，耗时也最长；往后每加 1 秒，抽检帧数和耗时约少一成，一闪而过的脸就更容易漏。"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -202,9 +202,9 @@ struct FaceExtractView: View {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .fill(Theme.accent.opacity(0.12))
                     )
-                Text(isPreparing ? "读取视频中…" : "从相册中选片")
+                Text(isPreparing ? L("读取视频中…") : L("从相册中选片"))
                     .font(.subheadline.weight(.semibold))
-                Text("选一段视频，处理好后把每张脸列出来")
+                Text(L("选一段视频，处理好后把每张脸列出来"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -225,10 +225,10 @@ struct FaceExtractView: View {
 
     private var noteCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("说明", systemImage: "info.circle")
+            Label(L("说明"), systemImage: "info.circle")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
-            Text("侧脸、被手挡住的脸、画面里很小的路人脸可能抓不到。视频里出现的人越多、换人越频繁，提取出来的张数越多，最多保留 80 张；同一张脸只留质量最好的一帧。原视频不会被修改。")
+            Text(L("侧脸、被手挡住的脸、画面里很小的路人脸可能抓不到。视频里出现的人越多、换人越频繁，提取出来的张数越多，最多保留 80 张；同一张脸只留质量最好的一帧。原视频不会被修改。"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -250,18 +250,18 @@ struct FaceExtractView: View {
                 .onTapGesture {}
 
             VStack(spacing: 14) {
-                Text("开始提取人脸？")
+                Text(L("开始提取人脸？"))
                     .font(.headline)
 
-                Text(estimate?.summary ?? "正在评估耗时…")
+                Text(estimate?.summary ?? L("正在评估耗时…"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
                 VStack(spacing: 2) {
-                    Text("按本机速度预计需要")
+                    Text(L("按本机速度预计需要"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text(estimate?.durationLabel ?? "几秒")
+                    Text(estimate?.durationLabel ?? L("几秒"))
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(Theme.accent)
                         .monospacedDigit()
@@ -273,7 +273,7 @@ struct FaceExtractView: View {
                         showConfirm = false
                         cleanupTemp()
                     } label: {
-                        Text("取消")
+                        Text(L("取消"))
                             .font(.subheadline.weight(.medium))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
@@ -288,7 +288,7 @@ struct FaceExtractView: View {
                         showConfirm = false
                         Task { @MainActor in start() }
                     } label: {
-                        Text("开始提取")
+                        Text(L("开始提取"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
@@ -343,11 +343,11 @@ struct FaceExtractView: View {
                     ProcessingOrb()
 
                     VStack(spacing: 12) {
-                        Text("人脸提取中 \(Int(progress * 100))%")
+                        Text(L("人脸提取中 {1}%", Int(progress * 100)))
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(.white)
                             .monospacedDigit()
-                        Text("正在逐帧扫描人脸，请不要锁屏或切换程序")
+                        Text(L("正在逐帧扫描人脸，请不要锁屏或切换程序"))
                             .font(.system(size: 15))
                             .foregroundStyle(.white.opacity(0.42))
                             .multilineTextAlignment(.center)
@@ -361,13 +361,13 @@ struct FaceExtractView: View {
             .padding(.horizontal, 20)
         }
         .transition(.opacity)
-        .alert("停止提取？", isPresented: $showCancelProcessing) {
-            Button("停止提取", role: .destructive) {
+        .alert(L("停止提取？"), isPresented: $showCancelProcessing) {
+            Button(L("停止提取"), role: .destructive) {
                 Task { @MainActor in cancelProcessing() }
             }
-            Button("继续", role: .cancel) {}
+            Button(L("继续"), role: .cancel) {}
         } message: {
-            Text("已经扫过的部分会丢弃，原视频不受影响。")
+            Text(L("已经扫过的部分会丢弃，原视频不受影响。"))
         }
     }
 
@@ -376,16 +376,16 @@ struct FaceExtractView: View {
     private func resultScreen(_ result: FaceExtractResult) -> some View {
         VStack(spacing: 0) {
             HStack {
-                Button("关闭") { dismiss() }
+                Button(L("关闭")) { dismiss() }
                     .font(.subheadline)
                 Spacer()
-                Text("提取完成")
+                Text(L("提取完成"))
                     .font(.headline)
                 Spacer()
                 Button {
                     Task { await saveToAlbum(result) }
                 } label: {
-                    Text(isSaving ? "保存中…" : (hasSaved ? "已保存" : "保存"))
+                    Text(isSaving ? L("保存中…") : (hasSaved ? L("已保存") : L("保存")))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.accent)
                         .frame(minWidth: 34, alignment: .trailing)
@@ -396,9 +396,9 @@ struct FaceExtractView: View {
             .padding(.vertical, 12)
 
             HStack(spacing: 10) {
-                infoChip(icon: "person.2", text: "共 \(result.faces.count) 张")
-                infoChip(icon: "clock", text: "时长 \(result.duration.timecode)")
-                infoChip(icon: "square.grid.3x3", text: "3:4 裁切")
+                infoChip(icon: "person.2", text: L("共 {1} 张", result.faces.count))
+                infoChip(icon: "clock", text: L("时长 {1}", result.duration.timecode))
+                infoChip(icon: "square.grid.3x3", text: L("3:4 裁切"))
             }
             .frame(maxWidth: .infinity)
             .padding(.bottom, 10)
@@ -588,7 +588,7 @@ struct FaceExtractView: View {
         do {
             let count = try await FaceExtractor.save(faces: result.faces)
             hasSaved = true
-            toastMessage = "已保存 \(count) 张到相册"
+            toastMessage = L("已保存 {1} 张到相册", count)
         } catch {
             errorMessage = error.localizedDescription
         }

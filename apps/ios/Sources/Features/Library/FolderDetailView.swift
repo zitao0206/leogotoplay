@@ -43,8 +43,8 @@ struct FolderDetailView: View {
                 if videos.isEmpty && subfolders.isEmpty {
                     EmptyStateView(
                         symbol: "folder",
-                        title: "这是个空文件夹",
-                        message: "点右上角「+」建子文件夹，点右侧相册图标可直接把视频添加到当前文件夹。"
+                        title: L("这是个空文件夹"),
+                        message: L("点右上角「+」建子文件夹，点右侧相册图标可直接把视频添加到当前文件夹。")
                     )
                     .background(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -64,30 +64,30 @@ struct FolderDetailView: View {
                                 Button {
                                     route = .player(item)
                                 } label: {
-                                    Label("播放", systemImage: "play.fill")
+                                    Label(L("播放"), systemImage: "play.fill")
                                 }
                                 if showCut {
                                     Button {
                                         route = .editor(.library(item))
                                     } label: {
-                                        Label("剪辑", systemImage: "scissors")
+                                        Label(L("剪辑"), systemImage: "scissors")
                                     }
                                 }
                                 Button {
                                     moveTarget = item
                                 } label: {
-                                    Label("移动 / 移出文件夹", systemImage: "folder")
+                                    Label(L("移动 / 移出文件夹"), systemImage: "folder")
                                 }
                                 Button {
                                     textEdit = TextEditRequest(kind: .renameVideo(item))
                                 } label: {
-                                    Label("重命名", systemImage: "pencil")
+                                    Label(L("重命名"), systemImage: "pencil")
                                 }
                                 Button(role: .destructive) {
                                     pendingDelete = DeleteRequest(kind: .video(item))
                                     showDeleteDialog = true
                                 } label: {
-                                    Label("删除", systemImage: "trash")
+                                    Label(L("删除"), systemImage: "trash")
                                 }
                             }
                         }
@@ -112,14 +112,14 @@ struct FolderDetailView: View {
                     }
                     // 「＋」圆形图标的实际像素中心比相册图标低 ~2px，上移 0.5pt 让两者严格水平对齐。
                     .offset(y: -0.5)
-                    .accessibilityLabel("在当前文件夹新建子文件夹")
+                    .accessibilityLabel(L("在当前文件夹新建子文件夹"))
 
                     // V1.0.3：原来的文件夹操作菜单换成首页的「添加视频」，导入直接落到当前文件夹。
                     if AppConfig.current.allowsPhotoImport {
                         PhotosPicker(selection: $photoItem, matching: .videos, photoLibrary: .shared()) {
                             Image(systemName: "photo.badge.plus")
                         }
-                        .accessibilityLabel("从相册添加视频到当前文件夹")
+                        .accessibilityLabel(L("从相册添加视频到当前文件夹"))
                     }
                 }
                 .offset(x: -12)
@@ -129,7 +129,7 @@ struct FolderDetailView: View {
             if library.isImporting {
                 VStack(spacing: 10) {
                     ProgressView()
-                    Text("正在导入…")
+                    Text(L("正在导入…"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -157,7 +157,7 @@ struct FolderDetailView: View {
                 case .newFolder:
                     library.createFolder(named: text, parentID: request.parentID ?? folderID)
                 }
-                toastMessage = "已保存"
+                toastMessage = L("已保存")
             }
         }
         .sheet(item: $moveTarget) { item in
@@ -167,7 +167,7 @@ struct FolderDetailView: View {
                 pathProvider: { library.folderPath(for: $0) }
             ) { target in
                 library.moveVideo(item.id, to: target)
-                toastMessage = "已移动"
+                toastMessage = L("已移动")
             }
         }
         .fullScreenCover(item: $route) { route in
@@ -181,30 +181,30 @@ struct FolderDetailView: View {
             }
         }
         .confirmationDialog(
-            pendingDelete?.title ?? "确认删除",
+            pendingDelete?.title ?? L("确认删除"),
             isPresented: $showDeleteDialog,
             titleVisibility: .visible
         ) {
             if case .folder = pendingDelete?.kind {
-                Button("删除文件夹和其中的视频", role: .destructive) {
+                Button(L("删除文件夹和其中的视频"), role: .destructive) {
                     library.deleteFolder(folderID, deleteVideos: true)
                     pendingDelete = nil
                     dismiss()
                 }
-                Button("仅删除文件夹（视频留在未分类）", role: .destructive) {
+                Button(L("仅删除文件夹（视频留在未分类）"), role: .destructive) {
                     library.deleteFolder(folderID, deleteVideos: false)
                     pendingDelete = nil
                     dismiss()
                 }
             } else {
-                Button("删除视频", role: .destructive) {
+                Button(L("删除视频"), role: .destructive) {
                     if case .video(let item) = pendingDelete?.kind {
                         library.deleteVideo(item.id)
                     }
                     pendingDelete = nil
                 }
             }
-            Button("取消", role: .cancel) { pendingDelete = nil }
+            Button(L("取消"), role: .cancel) { pendingDelete = nil }
         } message: {
             Text(pendingDelete?.message ?? "")
         }
@@ -216,7 +216,7 @@ struct FolderDetailView: View {
             let url = try await VideoImporter.prepare(from: item)
             try await library.importVideo(fromTempURL: url, source: .photos, folderID: folderID)
             VideoImporter.cleanTemporaryFile(at: url)
-            toastMessage = "已添加到「\(folder?.name ?? initialName)」"
+            toastMessage = L("已添加到「{1}」", folder?.name ?? initialName)
         } catch {
             toastMessage = error.localizedDescription
         }
@@ -242,13 +242,13 @@ struct FolderDetailView: View {
                     Button {
                         textEdit = TextEditRequest(kind: .renameFolder(sub))
                     } label: {
-                        Label("重命名", systemImage: "pencil")
+                        Label(L("重命名"), systemImage: "pencil")
                     }
                     Button(role: .destructive) {
                         pendingDelete = DeleteRequest(kind: .folder(sub))
                         showDeleteDialog = true
                     } label: {
-                        Label("删除文件夹", systemImage: "trash")
+                        Label(L("删除文件夹"), systemImage: "trash")
                     }
                 }
             }

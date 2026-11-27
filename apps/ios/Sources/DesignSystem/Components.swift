@@ -88,7 +88,7 @@ struct VideoCard: View {
                 .lineLimit(1)
 
             if showsFolderName {
-                Text(folderName ?? "未分类")
+                Text(folderName ?? L("未分类"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -161,7 +161,7 @@ struct FolderListRow: View {
     var subfolderCount: Int = 0
 
     private var subtitle: String {
-        subfolderCount > 0 ? "\(videoCount) 个视频 · \(subfolderCount) 个文件夹" : "\(videoCount) 个视频"
+        subfolderCount > 0 ? L("{1} 个视频 · {2} 个文件夹", videoCount, subfolderCount) : L("{1} 个视频", videoCount)
     }
 
     var body: some View {
@@ -231,7 +231,7 @@ struct FolderCard: View {
                 }
             }
 
-            Text("\(videoCount) 个视频")
+            Text(L("{1} 个视频", videoCount))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

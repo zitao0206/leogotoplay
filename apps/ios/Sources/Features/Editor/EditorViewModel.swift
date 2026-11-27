@@ -393,7 +393,7 @@ final class EditorViewModel: ObservableObject {
             seek(sourceTime: cut)
         }
         guard cut > clip.start + minClipGap, cut < clip.end - minClipGap else {
-            errorMessage = "这一段太短，没法再分割"
+            errorMessage = L("这一段太短，没法再分割")
             return
         }
         var head = clip
@@ -503,7 +503,7 @@ final class EditorViewModel: ObservableObject {
                 withMediaType: .video,
                 preferredTrackID: kCMPersistentTrackID_Invalid
               ) else {
-            errorMessage = "该视频没有可用的视频轨道"
+            errorMessage = L("该视频没有可用的视频轨道")
             return
         }
         let audioTrack = try? await asset.loadTracks(withMediaType: .audio).first
@@ -537,7 +537,7 @@ final class EditorViewModel: ObservableObject {
             do {
                 try compVideo.insertTimeRange(range, of: videoTrack, at: cursor)
             } catch {
-                errorMessage = "组装视频轨失败：\(error.localizedDescription)"
+                errorMessage = L("组装视频轨失败：{1}", error.localizedDescription)
                 return
             }
 
@@ -592,11 +592,11 @@ final class EditorViewModel: ObservableObject {
     /// 导出成片到临时目录，返回文件 URL。
     func export() async -> URL? {
         guard !clips.isEmpty else {
-            errorMessage = "当前没有可导出的内容"
+            errorMessage = L("当前没有可导出的内容")
             return nil
         }
         guard outputDuration > 0.1 else {
-            errorMessage = "成片太短，至少需要 0.1 秒"
+            errorMessage = L("成片太短，至少需要 0.1 秒")
             return nil
         }
         guard !isExporting else { return nil }
@@ -642,14 +642,14 @@ final class EditorViewModel: ObservableObject {
         let duration = (try? await output.load(.duration).seconds) ?? 0
         let videoCount = (try? await output.loadTracks(withMediaType: .video))?.count ?? 0
         guard videoCount > 0, duration.isFinite, duration > 0.05 else {
-            return "导出的视频无法正常读取，请重试"
+            return L("导出的视频无法正常读取，请重试")
         }
         let sourceHasAudio = ((try? await AVURLAsset(url: source.url).loadTracks(withMediaType: .audio))?.isEmpty == false)
         let wantsAudio = sourceHasAudio && clips.contains { $0.volume > 0.001 }
         if wantsAudio {
             let outputHasAudio = ((try? await output.loadTracks(withMediaType: .audio))?.isEmpty == false)
             if !outputHasAudio {
-                return "导出的视频没有声音轨道，请重试"
+                return L("导出的视频没有声音轨道，请重试")
             }
         }
         return nil

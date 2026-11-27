@@ -15,23 +15,23 @@ enum FaceMaskStyle: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .pixelate: return "马赛克"
-        case .blur: return "高斯模糊"
-        case .solid: return "纯色 / 黑块"
-        case .blurNoise: return "模糊 + 轻噪点"
+        case .pixelate: return L("马赛克")
+        case .blur: return L("高斯模糊")
+        case .solid: return L("纯色 / 黑块")
+        case .blurNoise: return L("模糊 + 轻噪点")
         }
     }
 
     var detail: String {
         switch self {
         case .pixelate:
-            return "块大小跟着脸宽走（约脸宽 1/12），大脸不会糊成一片，小脸也不会等于没打。"
+            return L("块大小跟着脸宽走（约脸宽 1/12），大脸不会糊成一片，小脸也不会等于没打。")
         case .blur:
-            return "半径同样跟脸宽走，观感更像新闻里的处理方式。"
+            return L("半径同样跟脸宽走，观感更像新闻里的处理方式。")
         case .solid:
-            return "最保险，但不好看，适合正式场合。"
+            return L("最保险，但不好看，适合正式场合。")
         case .blurNoise:
-            return "模糊再叠一层轻噪点，抗「人脸还原」工具的效果稍好一点。"
+            return L("模糊再叠一层轻噪点，抗「人脸还原」工具的效果稍好一点。")
         }
     }
 
@@ -66,11 +66,11 @@ enum FaceMaskError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noVideoTrack: return "这个文件里没有视频画面"
-        case .noFaceFound: return "整段视频没有检测到人脸"
-        case .readerFailed(let reason): return "读取视频失败：\(reason)"
-        case .writerFailed(let reason): return "写出视频失败：\(reason)"
-        case .cancelled: return "已取消"
+        case .noVideoTrack: return L("这个文件里没有视频画面")
+        case .noFaceFound: return L("整段视频没有检测到人脸")
+        case .readerFailed(let reason): return L("读取视频失败：{1}", reason)
+        case .writerFailed(let reason): return L("写出视频失败：{1}", reason)
+        case .cancelled: return L("已取消")
         }
     }
 }
@@ -85,11 +85,11 @@ enum FaceMasker {
     }
 
     static func estimateLabel(_ seconds: Double) -> String {
-        if seconds < 60 { return "约 \(Int(seconds.rounded(.up))) 秒" }
+        if seconds < 60 { return L("约 {1} 秒", Int(seconds.rounded(.up))) }
         let minutes = Int(seconds) / 60
         let rest = Int(seconds) % 60
-        if rest == 0 { return "约 \(minutes) 分钟" }
-        return "约 \(minutes) 分 \(rest) 秒"
+        if rest == 0 { return L("约 {1} 分钟", minutes) }
+        return L("约 {1} 分 {2} 秒", minutes, rest)
     }
 
     static func run(
@@ -119,7 +119,7 @@ enum FaceMasker {
         let videoOutput = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: videoSettings)
         videoOutput.alwaysCopiesSampleData = false
         guard reader.canAdd(videoOutput) else {
-            throw FaceMaskError.readerFailed("无法读取视频轨道")
+            throw FaceMaskError.readerFailed(L("无法读取视频轨道"))
         }
         reader.add(videoOutput)
 
@@ -153,13 +153,13 @@ enum FaceMasker {
             ]
         )
         guard writer.canAdd(videoInput) else {
-            throw FaceMaskError.writerFailed("无法写入视频轨道")
+            throw FaceMaskError.writerFailed(L("无法写入视频轨道"))
         }
         writer.add(videoInput)
 
 
         guard writer.startWriting(), reader.startReading() else {
-            throw FaceMaskError.writerFailed(writer.error?.localizedDescription ?? reader.error?.localizedDescription ?? "无法开始")
+            throw FaceMaskError.writerFailed(writer.error?.localizedDescription ?? reader.error?.localizedDescription ?? L("无法开始"))
         }
         writer.startSession(atSourceTime: .zero)
 
@@ -276,7 +276,7 @@ enum FaceMasker {
 
         if writer.status != .completed {
             try? FileManager.default.removeItem(at: outputURL)
-            throw FaceMaskError.writerFailed(writer.error?.localizedDescription ?? "写入未完成")
+            throw FaceMaskError.writerFailed(writer.error?.localizedDescription ?? L("写入未完成"))
         }
         if tracker.totalFaces == 0 {
             try? FileManager.default.removeItem(at: outputURL)
@@ -314,7 +314,7 @@ enum FaceMasker {
                 withMediaType: .video,
                 preferredTrackID: kCMPersistentTrackID_Invalid
               ) else {
-            throw FaceMaskError.writerFailed("无法封装视频轨")
+            throw FaceMaskError.writerFailed(L("无法封装视频轨"))
         }
         let videoDuration = (try? await videoAsset.load(.duration)) ?? .zero
         let videoRange = (try? await sourceVideo.load(.timeRange))
@@ -341,7 +341,7 @@ enum FaceMasker {
         }
 
         guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
-            throw FaceMaskError.writerFailed("无法创建封装会话")
+            throw FaceMaskError.writerFailed(L("无法创建封装会话"))
         }
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("face-mask-mux-\(UUID().uuidString).mp4")
@@ -354,7 +354,7 @@ enum FaceMasker {
         }
         guard session.status == .completed else {
             try? FileManager.default.removeItem(at: url)
-            throw FaceMaskError.writerFailed(session.error?.localizedDescription ?? "音频封装失败")
+            throw FaceMaskError.writerFailed(session.error?.localizedDescription ?? L("音频封装失败"))
         }
         return url
     }

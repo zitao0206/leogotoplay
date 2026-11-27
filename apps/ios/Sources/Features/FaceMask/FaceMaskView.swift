@@ -25,7 +25,7 @@ struct FaceMaskView: View {
     @State private var estimateLabel = ""
     @State private var isProcessing = false
     @State private var progress: Double = 0
-    @State private var phaseText = "正在定位人脸"
+    @State private var phaseText = L("正在定位人脸")
     @State private var result: FaceMaskResult?
     @State private var showCancelProcessing = false
     @State private var toastMessage: String?
@@ -74,11 +74,11 @@ struct FaceMaskView: View {
                 .padding(.vertical, 14)
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("一键人脸打码")
+            .navigationTitle(L("一键人脸打码"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
+                    Button(L("关闭")) { dismiss() }
                 }
             }
             .onChange(of: photoItem) { item in
@@ -88,17 +88,17 @@ struct FaceMaskView: View {
                 Task { await prepare(item) }
             }
             .onAppear { debugAutoRunIfNeeded() }
-            .alert("开始打码？", isPresented: $showConfirm) {
-                Button("开始打码") { Task { @MainActor in start() } }
-                Button("取消", role: .cancel) { cleanupTemp() }
+            .alert(L("开始打码？"), isPresented: $showConfirm) {
+                Button(L("开始打码")) { Task { @MainActor in start() } }
+                Button(L("取消"), role: .cancel) { cleanupTemp() }
             } message: {
-                Text("预计需要\(estimateLabel)。处理期间请不要锁屏或切换 App，否则会中断。")
+                Text(L("预计需要{1}。处理期间请不要锁屏或切换 App，否则会中断。", estimateLabel))
             }
-            .alert("打码失败", isPresented: Binding(
+            .alert(L("打码失败"), isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
             )) {
-                Button("知道了", role: .cancel) { errorMessage = nil }
+                Button(L("知道了"), role: .cancel) { errorMessage = nil }
             } message: {
                 Text(errorMessage ?? "")
             }
@@ -117,18 +117,18 @@ struct FaceMaskView: View {
                     .frame(width: 38, height: 38)
                     .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("一键人脸打码")
+                    Text(L("一键人脸打码"))
                         .font(.headline)
-                    Text("自动找到画面里的人脸，按你选的方式遮住")
+                    Text(L("自动找到画面里的人脸，按你选的方式遮住"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                bullet("逐帧检测人脸位置，整段视频里的人都会被遮住")
-                bullet("四种遮挡方式，块大小和模糊半径都跟着脸宽走")
-                bullet("全程在本机处理，原视频不动，也不会上传")
+                bullet(L("逐帧检测人脸位置，整段视频里的人都会被遮住"))
+                bullet(L("四种遮挡方式，块大小和模糊半径都跟着脸宽走"))
+                bullet(L("全程在本机处理，原视频不动，也不会上传"))
             }
         }
         .padding(16)
@@ -163,9 +163,9 @@ struct FaceMaskView: View {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .fill(Theme.accent.opacity(0.12))
                     )
-                Text(isPreparing ? "读取视频中…" : "从相册中选片")
+                Text(isPreparing ? L("读取视频中…") : L("从相册中选片"))
                     .font(.subheadline.weight(.semibold))
-                Text("选一段视频，处理好后生成一个打码新片")
+                Text(L("选一段视频，处理好后生成一个打码新片"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -186,7 +186,7 @@ struct FaceMaskView: View {
 
     private var styleCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "打码方式", subtitle: "四种任选一种，会记住上次的选择")
+            SectionHeader(title: L("打码方式"), subtitle: L("四种任选一种，会记住上次的选择"))
 
             VStack(spacing: 0) {
                 ForEach(FaceMaskStyle.allCases) { option in
@@ -238,10 +238,10 @@ struct FaceMaskView: View {
 
     private var noteCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("说明", systemImage: "info.circle")
+            Label(L("说明"), systemImage: "info.circle")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
-            Text("打码要重新编码整段视频，画质会有轻微损失。侧脸、被手挡住的脸、画面里很小的人脸可能漏检，重要素材建议先看一遍结果。")
+            Text(L("打码要重新编码整段视频，画质会有轻微损失。侧脸、被手挡住的脸、画面里很小的人脸可能漏检，重要素材建议先看一遍结果。"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -285,11 +285,11 @@ struct FaceMaskView: View {
                     ProcessingOrb()
 
                     VStack(spacing: 12) {
-                        Text("人脸打码中 \(Int(progress * 100))%")
+                        Text(L("人脸打码中 {1}%", Int(progress * 100)))
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(.white)
                             .monospacedDigit()
-                        Text("\(phaseText)，请不要锁屏或切换程序")
+                        Text(L("{1}，请不要锁屏或切换程序", phaseText))
                             .font(.system(size: 15))
                             .foregroundStyle(.white.opacity(0.42))
                             .multilineTextAlignment(.center)
@@ -303,13 +303,13 @@ struct FaceMaskView: View {
             .padding(.horizontal, 20)
         }
         .transition(.opacity)
-        .alert("停止打码？", isPresented: $showCancelProcessing) {
-            Button("停止打码", role: .destructive) {
+        .alert(L("停止打码？"), isPresented: $showCancelProcessing) {
+            Button(L("停止打码"), role: .destructive) {
                 Task { @MainActor in cancelProcessing() }
             }
-            Button("继续", role: .cancel) {}
+            Button(L("继续"), role: .cancel) {}
         } message: {
-            Text("这一段处理进度会丢弃，原视频不受影响。")
+            Text(L("这一段处理进度会丢弃，原视频不受影响。"))
         }
     }
 
@@ -318,16 +318,16 @@ struct FaceMaskView: View {
     private func resultScreen(_ result: FaceMaskResult) -> some View {
         VStack(spacing: 0) {
             HStack {
-                Button("关闭") { dismiss() }
+                Button(L("关闭")) { dismiss() }
                     .font(.subheadline)
                 Spacer()
-                Text("打码完成")
+                Text(L("打码完成"))
                     .font(.headline)
                 Spacer()
                 Button {
                     Task { await saveToAlbum(result) }
                 } label: {
-                    Text(isSaving ? "保存中…" : "保存")
+                    Text(isSaving ? L("保存中…") : L("保存"))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.accent)
                         .frame(minWidth: 34, alignment: .trailing)
@@ -339,8 +339,8 @@ struct FaceMaskView: View {
 
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
-                    infoChip(icon: "person.crop.circle", text: "检测到 \(result.faceCount) 个人")
-                    infoChip(icon: "clock", text: "时长 \(result.duration.timecode)")
+                    infoChip(icon: "person.crop.circle", text: L("检测到 {1} 个人", result.faceCount))
+                    infoChip(icon: "clock", text: L("时长 {1}", result.duration.timecode))
                     infoChip(icon: "paintbrush", text: result.style.title)
                 }
                 .frame(maxWidth: .infinity)
@@ -404,7 +404,7 @@ struct FaceMaskView: View {
         guard let url = tempURL else { return }
         isProcessing = true
         progress = 0
-        phaseText = "正在定位人脸"
+        phaseText = L("正在定位人脸")
         UIApplication.shared.isIdleTimerDisabled = true
         taskBox.cancelledFlag = false
 
@@ -413,7 +413,7 @@ struct FaceMaskView: View {
                 let res = try await FaceMasker.run(url: url, style: style) { value in
                     Task { @MainActor in
                         progress = value
-                        phaseText = value > 0.55 ? "正在重新编码画面" : "正在定位并遮挡人脸"
+                        phaseText = value > 0.55 ? L("正在重新编码画面") : L("正在定位并遮挡人脸")
                     }
                 }
                 await MainActor.run {
@@ -458,7 +458,7 @@ struct FaceMaskView: View {
         defer { isSaving = false }
         do {
             try await VideoExporter.saveToAlbum(result.url)
-            toastMessage = "已保存到相册"
+            toastMessage = L("已保存到相册")
         } catch {
             errorMessage = error.localizedDescription
         }

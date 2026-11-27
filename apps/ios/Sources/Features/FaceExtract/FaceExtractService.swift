@@ -28,11 +28,11 @@ enum FaceExtractError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noVideoTrack: return "这个文件里没有视频画面"
-        case .noFaceFound: return "整段视频没有检测到清晰的人脸"
-        case .readerFailed(let reason): return "读取视频失败：\(reason)"
-        case .saveFailed(let reason): return "保存失败：\(reason)"
-        case .cancelled: return "已取消"
+        case .noVideoTrack: return L("这个文件里没有视频画面")
+        case .noFaceFound: return L("整段视频没有检测到清晰的人脸")
+        case .readerFailed(let reason): return L("读取视频失败：{1}", reason)
+        case .saveFailed(let reason): return L("保存失败：{1}", reason)
+        case .cancelled: return L("已取消")
         }
     }
 }
@@ -56,10 +56,10 @@ enum FaceExtractor {
 
         /// 弹框第一行：「视频 00:08 · 每 1 秒 1 帧 · 8 帧」
         var summary: String {
-            let intervalText = "每 \(Int(interval)) 秒 1 帧"
+            let intervalText = L("每 {1} 秒 1 帧", Int(interval))
             return duration > 0
-                ? "视频 \(duration.timecode) · \(intervalText) · \(frames) 帧"
-                : "\(intervalText) · \(frames) 帧"
+                ? L("视频 {1} · {2} · {3} 帧", duration.timecode, intervalText, frames)
+                : L("{1} · {2} 帧", intervalText, frames)
         }
 
         /// 「约 6 秒」
@@ -82,11 +82,11 @@ enum FaceExtractor {
     }
 
     static func estimateLabel(_ seconds: Double) -> String {
-        if seconds < 60 { return "约 \(Int(seconds.rounded(.up))) 秒" }
+        if seconds < 60 { return L("约 {1} 秒", Int(seconds.rounded(.up))) }
         let minutes = Int(seconds) / 60
         let rest = Int(seconds) % 60
-        if rest == 0 { return "约 \(minutes) 分钟" }
-        return "约 \(minutes) 分 \(rest) 秒"
+        if rest == 0 { return L("约 {1} 分钟", minutes) }
+        return L("约 {1} 分 {2} 秒", minutes, rest)
     }
 
     /// 从视频中间取两帧跑检测并计时：第一帧含模型初始化，取第二帧的耗时当每帧成本。
@@ -182,11 +182,11 @@ enum FaceExtractor {
         ])
         output.alwaysCopiesSampleData = false
         guard reader.canAdd(output) else {
-            throw FaceExtractError.readerFailed("无法读取视频轨道")
+            throw FaceExtractError.readerFailed(L("无法读取视频轨道"))
         }
         reader.add(output)
         guard reader.startReading() else {
-            throw FaceExtractError.readerFailed(reader.error?.localizedDescription ?? "无法开始读取")
+            throw FaceExtractError.readerFailed(reader.error?.localizedDescription ?? L("无法开始读取"))
         }
 
         let interval = clamp(frameInterval, 1, 10)
@@ -254,7 +254,7 @@ enum FaceExtractor {
         }
 
         if reader.status == .failed {
-            throw FaceExtractError.readerFailed(reader.error?.localizedDescription ?? "读取中断")
+            throw FaceExtractError.readerFailed(reader.error?.localizedDescription ?? L("读取中断"))
         }
         guard !faces.isEmpty else { throw FaceExtractError.noFaceFound }
 
@@ -270,10 +270,10 @@ enum FaceExtractor {
     static func save(faces: [ExtractedFace]) async throws -> Int {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
-            throw FaceExtractError.saveFailed("没有相册写入权限，请到系统设置里允许后再试")
+            throw FaceExtractError.saveFailed(L("没有相册写入权限，请到系统设置里允许后再试"))
         }
         let data = faces.compactMap { $0.image.jpegData(compressionQuality: 0.92) }
-        guard !data.isEmpty else { throw FaceExtractError.saveFailed("没有可保存的图片") }
+        guard !data.isEmpty else { throw FaceExtractError.saveFailed(L("没有可保存的图片")) }
         try await PHPhotoLibrary.shared().performChanges {
             for item in data {
                 let request = PHAssetCreationRequest.forAsset()
