@@ -157,6 +157,8 @@ struct MacRootView: View {
                 .id(language.current)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        // V4.3.7：窗口标题跟着当前分区走（Library / Cut / Settings），不再固定 LeogotoPlay
+        .navigationTitle(selection.title)
         .onAppear { reconcileSelection() }
         .onChange(of: showList) { _ in reconcileSelection() }
         .onChange(of: showCut) { _ in reconcileSelection() }
