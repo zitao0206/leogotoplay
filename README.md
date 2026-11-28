@@ -106,6 +106,15 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### iOS V6.7.2 · 分割 / 删除片段时时间轴不再跳
+
+- 根因一（闪一下）：`rebuildComposition` 里 `player.replaceCurrentItem(with:)` 会把播放器时间归 0，周期时间回调先把 `currentTime` 刷成段首、随后才 seek 回来。新增 `suppressTimeUpdates`：组装合成与程序化 seek 期间屏蔽 `handleTick`；再用 `seekGeneration` 只认最后一次 seek 的完成回调，连续点击不会互相抢播放头。
+- 根因二（删完乱跳）：`deleteSelectedClip()` 原来按「源素材时间」推播放头（删左就落到源 4s → 成片 0，删右就落到源末尾 → 成片末尾）。改成 Mac 的 `preserveTime` 语义：删除前记下成片时间 `oldOutput`，删除后目标 = `min(oldOutput, 新总时长 - 0.02)`，再换算回源时间；选中段也改成按成片时间找，不再按「下一段段首」硬指。
+- 分割不再自己挪刀：原来播放头贴边时会先 seek 到段中点再切，这一下就是肉眼可见的跳。改成只在播放头所在段内切，贴边直接提示「播放头太靠近分段边缘，挪一下再分割」，不动时间轴。
+- 时间轴尺度仍按 V6.6.6 的锚定式（首次一屏时长），所以删除前后面片宽度不重排：8s 样本在 4s 处分割后删右 / 删左，播放头都停在 x≈4s 刻度处，不再左右闪。
+- 实测（iPhone 15 Pro Max / iOS 17.2 模拟器，Debug 钩子 `-editTest split|splitdeleteRight|splitdeleteLeft` 各跑两轮，结果一致）：分割 → 两段 4.0s、指针 4.00；删右 → 剩 0–4s、成片指针 3.98、时间码 00:04 / 00:04；删左 → 右段顶到 0–4s、成片指针 3.98（旧逻辑此处会跳回 00:00）。
+- Debug 构建 0 error / 0 warning；新增 `-editTest splitdeleteRight|splitdeleteLeft` 与报告字段 `playheadOut=`，便于以后回归。
+
 ### Mac V6.7.1 · 核心功能回归 + 多语言适配
 
 - 静态审计：脚本抽出 `apps/macos/Sources` 里 424 个 `T()` / `L()` 字面 key，与 EN / DE / FR / ES 四张表逐条比对，DE / FR / ES 都没有实质漏翻（各只差一个空白 key）。
