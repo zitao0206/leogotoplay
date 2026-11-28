@@ -4,7 +4,7 @@ import Foundation
 // MARK: - 隐私政策 / 用户协议 / 联系方式
 
 enum IOSLegal {
-    static let contactEmail = "634376133@qq.com"
+    static let contactEmail = "leogotocool@qq.com"
 
     static var privacyPolicy: String { IOSLang.current == .zh ? privacyPolicyZH : privacyPolicyEN }
     static var terms: String { IOSLang.current == .zh ? termsZH : termsEN }
