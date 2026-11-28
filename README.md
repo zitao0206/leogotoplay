@@ -106,6 +106,14 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### iOS + Mac V6.5.0 · 德语 / 法语 / 西语 + 全量排查
+
+- 语言枚举从 `en/zh` 扩到 `en/zh/de/fr/es`，语言列表顺序固定为 English → Deutsch → Français → Español → 中文（英文最上、中文最下）。
+- 只做「通用文案」一层：两端各新增 de/fr/es 三张表（每张 50 条，覆盖订阅卡、设置分区名、语言页、缓存清理、评分/更新提示），其余条目自动回退英文；中文仍是源语言，直接显示 key，不再被英文覆盖。
+- 修掉一个会直接崩的隐患：`条款` 在 DE/FR/ES 表里重复，Swift 字典字面量重复 key 会在启动即 `Fatal error: Dictionary literal contains duplicate keys`；已去重，并把「改字符串表先查重」写进流程。
+- 排查结果：双端 Debug 构建 0 error / 0 warning；iOS Library / Cut / Me（未订阅 + 已订阅 mock）+ 一键分割确认页冒烟通过；Mac Library / Cut / Me 冒烟通过，常驻内存约 135 MB；启动后无新增 `.ips` 崩溃报告，系统日志无非预期 fault。
+- 顺手清掉 `IOSLegal` 里过期的支持邮箱 TODO（邮箱早已统一为 634376133@qq.com）。
+
 ### iOS + Mac V6.4 · 订阅逻辑上架前复核
 
 - `SubscriptionStore` 加固：权益只认 `Transaction.currentEntitlements`（跳过未验签交易）、购买结果区分验签失败、恢复购买捕获 `AppStore.sync` 错误并给出可读提示、启动与回到前台各刷新一次、`Transaction.updates` 常驻。

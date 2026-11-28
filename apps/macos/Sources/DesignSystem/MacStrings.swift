@@ -5,12 +5,24 @@ import Foundation
 enum MacLanguage: String, CaseIterable, Identifiable {
     case en
     case zh
+    case de
+    case fr
+    case es
 
     var id: String { rawValue }
-    var displayName: String { self == .zh ? "中文" : "English" }
 
-    /// 语言列表顺序：英文最上、中文最下（以后新增语言插中间）
-    static var selectionOrder: [MacLanguage] { [.en, .zh] }
+    var displayName: String {
+        switch self {
+        case .en: return "English"
+        case .zh: return "中文"
+        case .de: return "Deutsch"
+        case .fr: return "Français"
+        case .es: return "Español"
+        }
+    }
+
+    /// 语言列表顺序：英文最上、中文最下，其余按欧洲用户规模排在中间
+    static var selectionOrder: [MacLanguage] { [.en, .de, .fr, .es, .zh] }
 }
 
 /// Thread-safe current language, readable from any thread / background task.
@@ -50,15 +62,19 @@ final class MacLanguageStore: ObservableObject {
 
 /// Localized string. `key` is the Chinese source text with `{1}`, `{2}`… placeholders.
 func T(_ key: String, _ args: Any...) -> String {
-    let template: String
-    if MacLang.current == .en, let english = macStringsEN[key] {
-        template = english
-    } else {
-        template = key
+    let localized: String? = switch MacLang.current {
+    case .en: macStringsEN[key]
+    case .zh: nil   // 中文是源语言，直接用 key
+    case .de: macStringsDE[key] ?? macStringsEN[key]
+    case .fr: macStringsFR[key] ?? macStringsEN[key]
+    case .es: macStringsES[key] ?? macStringsEN[key]
     }
+    let template = localized ?? key
     let text = macFill(template, args)
     return MacLang.current == .en ? macSingularize(text) : text
 }
+
+/// 当前语言的小表；德语 / 法语 / 西语只覆盖常用文案，缺的条目回退英文
 
 /// 英文里 1 后面接复数很扎眼，这里把 "1 videos" 之类的统一改单数。
 private func macSingularize(_ text: String) -> String {
@@ -562,4 +578,161 @@ let macStringsEN: [String: String] = [
     "购买待处理，完成后会自动激活。": "Your purchase is pending and will activate automatically.",
     "已恢复购买": "Purchases restored",
     "没有找到可恢复的订阅": "No subscription to restore",
+]
+
+let macStringsDE: [String: String] = [
+    "语言": "Sprache",
+    "界面语言": "Oberflächensprache",
+    "订阅规则": "Abo-Bedingungen",
+    "恢复购买": "Käufe wiederherstellen",
+    "隐私政策": "Datenschutz",
+    "关于": "Über",
+    "清理": "Leeren",
+    "正在处理…": "Wird verarbeitet…",
+    "订阅": "Abonnieren",
+    "管理订阅": "Abo verwalten",
+    "你的订阅是它前行的动力。": "Dein Abo hält es am Laufen.",
+    "无广告 · 无追踪 · 无打扰 · 极简 · Mac & iOS": "Keine Werbung · Kein Tracking · Keine Unterbrechungen · Minimal · Mac & iOS",
+    "· {1}/年（按年付费一次，无月付打扰）": "· {1}/Jahr – einmal jährlich zahlen, keine monatlichen Störungen",
+    "· 订阅到期后自动续费，可随时在 App Store 账户设置中取消": "· Verlängert sich automatisch; jederzeit in den App-Store-Kontoeinstellungen kündbar",
+    "· 付款由 Apple 处理，开发者不接触你的支付信息": "· Zahlung über Apple – der Entwickler sieht deine Zahlungsdaten nie",
+    "LeoCool 已激活": "LeoCool ist aktiv",
+    "年订阅 · 下次续费 {1}": "Jahresabo · verlängert am {1}",
+    "功能选择": "Funktionen",
+    "本地缓存": "Lokaler Cache",
+    "给 App 评分": "App bewerten",
+    "版本号": "Version",
+    "检查更新": "Nach Updates suchen",
+    "切换后整个 App 立即生效，语言会记在本机。": "Gilt sofort für die ganze App; die Auswahl bleibt auf diesem Gerät gespeichert.",
+    "至少要保留一个入口": "Mindestens einen Eintrag behalten",
+    "缩略图缓存已清理": "Vorschaubilder-Cache geleert",
+    "只清理缩略图，不会删除任何视频。": "Nur Vorschaubilder werden gelöscht – deine Videos bleiben.",
+    "存储": "Speicher",
+    "导出与播放": "Export & Wiedergabe",
+    "导出清晰度": "Exportqualität",
+    "默认循环播放": "Standardmäßig wiederholen",
+    "订阅已开启，感谢支持！": "Abo aktiv – danke!",
+    "暂时无法连接 App Store，请稍后再试。": "Der App Store ist gerade nicht erreichbar. Bitte später erneut versuchen.",
+    "购买待处理，完成后会自动激活。": "Kauf wird bearbeitet und automatisch aktiviert.",
+    "已恢复购买": "Käufe wiederhergestellt",
+    "没有找到可恢复的订阅": "Kein Abo zum Wiederherstellen gefunden",
+    "条款": "AGB",
+    "查看": "Anzeigen",
+    "完成": "Fertig",
+    "去评分": "Jetzt bewerten",
+    "发邮件": "E-Mail senden",
+    "联系作者": "Autor kontaktieren",
+    "默认 English，切换后整个 App 立即生效。": "Standardmäßig Englisch; die Änderung gilt sofort für die ganze App.",
+    "至少保留一个：关掉的那个不会出现在底部标签栏。": "Mindestens einen behalten – was du abschaltest, verschwindet aus der Tab-Leiste.",
+    "至少保留一个功能；关掉的那个不会出现在左侧栏。": "Mindestens eine Funktion behalten – was du abschaltest, verschwindet aus der Seitenleiste.",
+    "设置": "Einstellungen",
+    "用户协议": "Nutzungsbedingungen",
+    "本地视频管理与剪辑 · macOS": "Videos verwalten & schneiden · macOS",
+    "没有可用的邮件客户端，请直接发到 {1}": "Kein E-Mail-Client verfügbar – bitte direkt an {1} schreiben.",
+    "谢谢支持！如果没弹出评分框，说明当前是开发版，上架 App Store 后才会出现。": "Danke! Ohne Bewertungsdialog: In der Entwicklungsversion erscheint er erst im App Store.",
+    "当前已是最新版本 {1}": "Bereits aktuellste Version {1}",
+]
+let macStringsFR: [String: String] = [
+    "语言": "Langue",
+    "界面语言": "Langue de l’interface",
+    "订阅规则": "Conditions d’abonnement",
+    "恢复购买": "Restaurer les achats",
+    "隐私政策": "Confidentialité",
+    "关于": "À propos",
+    "清理": "Effacer",
+    "正在处理…": "Traitement…",
+    "订阅": "S’abonner",
+    "管理订阅": "Gérer l’abonnement",
+    "你的订阅是它前行的动力。": "Votre abonnement le fait avancer.",
+    "无广告 · 无追踪 · 无打扰 · 极简 · Mac & iOS": "Pas de pub · Pas de suivi · Pas d’interruptions · Minimal · Mac & iOS",
+    "· {1}/年（按年付费一次，无月付打扰）": "· {1}/an – un paiement par an, sans relance mensuelle",
+    "· 订阅到期后自动续费，可随时在 App Store 账户设置中取消": "· Renouvellement automatique ; annulable à tout moment dans les réglages de votre compte App Store",
+    "· 付款由 Apple 处理，开发者不接触你的支付信息": "· Paiement géré par Apple – le développeur ne voit jamais vos données de paiement",
+    "LeoCool 已激活": "LeoCool est activé",
+    "年订阅 · 下次续费 {1}": "Abonnement annuel · prochain renouvellement le {1}",
+    "功能选择": "Fonctionnalités",
+    "本地缓存": "Cache local",
+    "给 App 评分": "Noter l’app",
+    "版本号": "Version",
+    "检查更新": "Rechercher des mises à jour",
+    "切换后整个 App 立即生效，语言会记在本机。": "Appliqué immédiatement à toute l’app ; le choix est mémorisé sur cet appareil.",
+    "至少要保留一个入口": "Conservez au moins une entrée",
+    "缩略图缓存已清理": "Cache des vignettes effacé",
+    "只清理缩略图，不会删除任何视频。": "Seules les vignettes sont effacées – vos vidéos restent intactes.",
+    "存储": "Stockage",
+    "导出与播放": "Export et lecture",
+    "导出清晰度": "Qualité d’export",
+    "默认循环播放": "Lecture en boucle par défaut",
+    "订阅已开启，感谢支持！": "Abonnement activé, merci !",
+    "暂时无法连接 App Store，请稍后再试。": "App Store est injoignable pour le moment. Réessayez plus tard.",
+    "购买待处理，完成后会自动激活。": "Achat en attente, activation automatique dès validation.",
+    "已恢复购买": "Achats restaurés",
+    "没有找到可恢复的订阅": "Aucun abonnement à restaurer",
+    "条款": "Conditions",
+    "查看": "Afficher",
+    "完成": "Terminé",
+    "去评分": "Noter",
+    "发邮件": "Envoyer un e-mail",
+    "联系作者": "Contacter l’auteur",
+    "默认 English，切换后整个 App 立即生效。": "Anglais par défaut ; le changement s’applique immédiatement à toute l’app.",
+    "至少保留一个：关掉的那个不会出现在底部标签栏。": "Conservez au moins un onglet : celui que vous coupez disparaît de la barre.",
+    "至少保留一个功能；关掉的那个不会出现在左侧栏。": "Conservez au moins une fonction : celle que vous coupez disparaît de la barre latérale.",
+    "设置": "Réglages",
+    "用户协议": "Conditions d’utilisation",
+    "本地视频管理与剪辑 · macOS": "Gérer et monter des vidéos · macOS",
+    "没有可用的邮件客户端，请直接发到 {1}": "Aucun client e-mail disponible – écrivez directement à {1}.",
+    "谢谢支持！如果没弹出评分框，说明当前是开发版，上架 App Store 后才会出现。": "Merci ! Pas de fenêtre de notation : elle n’apparaît qu’après publication sur l’App Store.",
+    "当前已是最新版本 {1}": "Déjà la dernière version {1}",
+]
+let macStringsES: [String: String] = [
+    "语言": "Idioma",
+    "界面语言": "Idioma de la interfaz",
+    "订阅规则": "Condiciones de suscripción",
+    "恢复购买": "Restaurar compras",
+    "隐私政策": "Privacidad",
+    "关于": "Acerca de",
+    "清理": "Borrar",
+    "正在处理…": "Procesando…",
+    "订阅": "Suscribirse",
+    "管理订阅": "Gestionar suscripción",
+    "你的订阅是它前行的动力。": "Tu suscripción lo mantiene en marcha.",
+    "无广告 · 无追踪 · 无打扰 · 极简 · Mac & iOS": "Sin anuncios · Sin rastreo · Sin interrupciones · Minimal · Mac & iOS",
+    "· {1}/年（按年付费一次，无月付打扰）": "· {1}/año – un pago al año, sin cobros mensuales",
+    "· 订阅到期后自动续费，可随时在 App Store 账户设置中取消": "· Se renueva automáticamente; cancela cuando quieras en los ajustes de tu cuenta de App Store",
+    "· 付款由 Apple 处理，开发者不接触你的支付信息": "· El pago lo gestiona Apple: el desarrollador nunca ve tus datos de pago",
+    "LeoCool 已激活": "LeoCool está activo",
+    "年订阅 · 下次续费 {1}": "Suscripción anual · próxima renovación {1}",
+    "功能选择": "Funciones",
+    "本地缓存": "Caché local",
+    "给 App 评分": "Valorar la app",
+    "版本号": "Versión",
+    "检查更新": "Buscar actualizaciones",
+    "切换后整个 App 立即生效，语言会记在本机。": "Se aplica al instante en toda la app; la elección se guarda en este dispositivo.",
+    "至少要保留一个入口": "Mantén al menos una entrada",
+    "缩略图缓存已清理": "Caché de miniaturas borrada",
+    "只清理缩略图，不会删除任何视频。": "Solo se borran las miniaturas: tus vídeos siguen intactos.",
+    "存储": "Almacenamiento",
+    "导出与播放": "Exportar y reproducir",
+    "导出清晰度": "Calidad de exportación",
+    "默认循环播放": "Reproducción en bucle por defecto",
+    "订阅已开启，感谢支持！": "Suscripción activa, ¡gracias!",
+    "暂时无法连接 App Store，请稍后再试。": "No se puede conectar con App Store ahora. Inténtalo más tarde.",
+    "购买待处理，完成后会自动激活。": "Compra pendiente; se activará automáticamente.",
+    "已恢复购买": "Compras restauradas",
+    "没有找到可恢复的订阅": "No hay suscripciones que restaurar",
+    "条款": "Términos",
+    "查看": "Ver",
+    "完成": "Hecho",
+    "去评分": "Valorar",
+    "发邮件": "Enviar correo",
+    "联系作者": "Contactar con el autor",
+    "默认 English，切换后整个 App 立即生效。": "Inglés por defecto; el cambio se aplica al instante en toda la app.",
+    "至少保留一个：关掉的那个不会出现在底部标签栏。": "Mantén al menos una pestaña: la que desactives desaparece de la barra.",
+    "至少保留一个功能；关掉的那个不会出现在左侧栏。": "Mantén al menos una función: la que desactives desaparece de la barra lateral.",
+    "设置": "Ajustes",
+    "用户协议": "Términos de uso",
+    "本地视频管理与剪辑 · macOS": "Gestionar y editar vídeos · macOS",
+    "没有可用的邮件客户端，请直接发到 {1}": "No hay cliente de correo disponible; escribe directamente a {1}.",
+    "谢谢支持！如果没弹出评分框，说明当前是开发版，上架 App Store 后才会出现。": "¡Gracias! Si no aparece la valoración, es la versión de desarrollo; aparecerá tras publicar en App Store.",
+    "当前已是最新版本 {1}": "Ya tienes la última versión {1}",
 ]
