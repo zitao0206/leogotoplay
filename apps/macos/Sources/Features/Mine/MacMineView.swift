@@ -16,7 +16,7 @@ struct MacMineView: View {
     // V4.3：语言选择（默认 English，切换后整站文案即时换成对应语言）
     @ObservedObject private var language = MacLanguageStore.shared
 
-    // V4.2：隐私政策 / 用户协议 内置文本页，联系我们走 mailto，评分走 StoreKit
+    // V4.2：隐私政策 / 用户协议 内置文本页；V6.2：联系作者走 mailto，评分走 StoreKit
     @State private var showLanguage = false
     @State private var showPrivacy = false
     @State private var showTerms = false
@@ -160,8 +160,8 @@ struct MacMineView: View {
 
             Divider()
 
-            settingRow(T("联系我们")) {
-                linkButton(T("邮件反馈")) { openMail() }
+            settingRow(T("联系作者")) {
+                linkButton(T("发邮件")) { openMail() }
             }
 
             Divider()
@@ -183,7 +183,7 @@ struct MacMineView: View {
 
             Divider()
 
-            settingRow(T("关于 LeogotoPlay")) {
+            settingRow(T("关于")) {
                 Text(T("本地视频管理与剪辑 · macOS"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -297,15 +297,15 @@ struct MacMineView: View {
 // MARK: - 隐私政策 / 用户协议（内置文本，App Store 审核要求可在应用内查看）
 
 enum MacLegal {
-    /// TODO: 上架前换成正式支持邮箱
-    static let contactEmail = "support@leogotoplay.com"
+    /// V6.2：开发者邮箱（App 内只用于收件，不对外展示给用户）
+    static let contactEmail = "634376133@qq.com"
 
     static var privacyPolicy: String { MacLang.current == .zh ? privacyPolicyZH : privacyPolicyEN }
     static var terms: String { MacLang.current == .zh ? termsZH : termsEN }
 
     private static let privacyPolicyZH = """
     LeogotoPlay 隐私政策
-    更新日期：2026 年 11 月 27 日
+    更新日期：2026 年 11 月 28 日
 
     一、我们不收集什么
     LeogotoPlay 的视频导入、播放、剪辑、分割、人脸打码、文字提取全部在你的 Mac 本地完成。我们不上传你的视频、图片或识别文字，App 内也没有接入任何第三方统计、广告或行为追踪 SDK。
@@ -314,14 +314,13 @@ enum MacLegal {
     · 视频与缩略图：~/Library/Application Support/LeogotoPlay/（你随时可在 App 内删除）
     · 剪辑草稿：同一目录下的草稿文件
     · 分割、打码的中间成片：系统临时目录，关闭窗口即自动删除
-    · 账号信息（本地演示实现）：邮箱、昵称，以及加盐哈希后的密码；登录态保存在系统钥匙串（Keychain）
 
     三、系统权限
     · 语音识别：仅在「一键提取文字」做声音转写时使用，识别在本机完成，音频不会离开设备
     · 文件访问：只访问你在「导入视频」「导出到文件夹」时主动选择的文件或目录
 
     四、你的控制权
-    你可以在「Me · 我的」里一键清理本地缓存；删除 App 即删除全部本地数据。账号数据可在登录后退出登录，或删除 App 一并清除。
+    你可以在「Settings · 设置」里一键清理本地缓存；删除 App 即删除全部本地数据。本 App 没有账号系统，不存在需要注销的账号数据。
 
     五、联系我们
     对本政策有任何疑问，请发邮件至 \(contactEmail)。
@@ -329,7 +328,7 @@ enum MacLegal {
 
     private static let privacyPolicyEN = """
     LeogotoPlay Privacy Policy
-    Last updated: November 27, 2026
+    Last updated: November 28, 2026
 
     1. What we don't collect
     Importing, playback, editing, splitting, face blurring and text extraction all run locally on your Mac. We never upload your videos, images or recognized text, and the app bundles no third-party analytics, advertising or tracking SDKs.
@@ -338,14 +337,13 @@ enum MacLegal {
     · Videos and thumbnails: ~/Library/Application Support/LeogotoPlay/ (you can delete them in the app at any time)
     · Editing drafts: draft files in the same folder
     · Intermediate split / blurred outputs: the system temp folder, deleted automatically when the window closes
-    · Account info (local demo implementation): email, nickname and a salted password hash; the session is stored in the macOS Keychain
 
     3. System permissions
     · Speech recognition: used only by "Extract Text" for audio transcription; recognition runs on this Mac and audio never leaves the device
     · File access: only the files and folders you pick via "Import video" or "Export to folder"
 
     4. Your control
-    Clear the local cache from "Me" in one click; deleting the app removes all local data. Sign out after signing in, or delete the app, to erase account data.
+    Clear the local cache from "Settings" in one click; deleting the app removes all local data. The app has no account system, so there is no account data to erase.
 
     5. Contact us
     Questions about this policy? Email \(contactEmail).
@@ -353,7 +351,7 @@ enum MacLegal {
 
     private static let termsZH = """
     LeogotoPlay 用户协议
-    更新日期：2026 年 11 月 27 日
+    更新日期：2026 年 11 月 28 日
 
     一、服务内容
     LeogotoPlay 提供本地视频管理、播放、剪辑、一键分割、人脸打码、文字提取、人脸提取等功能，全部在本机离线运行。
@@ -379,7 +377,7 @@ enum MacLegal {
 
     private static let termsEN = """
     LeogotoPlay Terms of Use
-    Last updated: November 27, 2026
+    Last updated: November 28, 2026
 
     1. The service
     LeogotoPlay offers a local video library, playback, editing, one-click splitting, face blurring, text extraction and face extraction. Everything runs offline on this Mac.
