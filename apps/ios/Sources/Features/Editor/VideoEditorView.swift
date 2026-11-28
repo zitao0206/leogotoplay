@@ -342,7 +342,17 @@ struct VideoEditorView: View {
             toastMessage = L("{1} · 开发中", tool.title)
             return
         }
-        // 点下方功能键时也把时间轴对应段选中（参考图里的选中态）
+        // V6.7.15：分割不依赖选中态，也不为了分割去补选中：
+        // 没选中就切完也不选，有选中就只把框挪到右段。
+        if tool == .split {
+            guard !viewModel.clips.isEmpty else {
+                toastMessage = L("时间轴上还没有视频")
+                return
+            }
+            viewModel.split()
+            return
+        }
+        // 删除 / 变速 / 音量仍需要一段被选中
         guard let clip = viewModel.ensureSelectedClip() else {
             toastMessage = L("时间轴上还没有视频")
             return
