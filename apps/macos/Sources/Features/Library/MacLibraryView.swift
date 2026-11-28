@@ -186,8 +186,9 @@ struct MacLibraryView: View {
 
                 if openFolderID == nil {
                     // V6.7.29：根目录统一成一个「文件夹与视频」section；完全为空时只留统一提示。
+                    // V6.7.30：空目录也保留视频数量 / 占用空间 / 总时长统计卡。
+                    statsBar
                     if hasRootContent {
-                        statsBar
                         rootSection
                     } else {
                         rootEmptyPage
