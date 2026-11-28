@@ -556,7 +556,8 @@ struct EditTimelineView: View {
                             max(total - 0.001, 0)
                         )
                         ZStack {
-                            Color.white.opacity(0.12)
+                            // 占位色和轨道底色一致，极短空档不会闪出一块亮灰
+                            Color.white.opacity(0.05)
                             if let image = frameAt(time) {
                                 Image(uiImage: image)
                                     .resizable()
