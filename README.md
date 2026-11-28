@@ -106,6 +106,13 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### iOS + Mac V6.5.2 · 联系邮箱统一为 leogotocool@qq.com
+
+- 两端唯一的联系邮箱常量 `IOSLegal.contactEmail` / `MacLegal.contactEmail` 从 `634376133@qq.com` 改为 `leogotocool@qq.com`。
+- 受影响的入口：iOS「Me → 隐私政策 / 用户协议」正文里的联系方式、macOS「联系作者」的 mailto 收件人（主题仍带版本号），以及两端法律正文末尾的「七、联系方式」。
+- 代码里再无其它邮箱字面量（全仓扫描 `634376133` 命中 0 处）；地址依然只存在于常量与法律正文，不在界面上单独展示。
+- 双端 Debug 构建 0 error / 0 warning；macOS 以 `-mineShowPolicy` 打开隐私政策页确认正文邮箱已更新。
+
 ### iOS + Mac V6.5.1 · 全量回归验证 + 工程结构拆分
 
 - 回归矩阵：双端 Debug 构建 0 error / 0 warning；iOS 以 en / zh / de / fr / es 五语言 × Library / Cut / Me 三页逐屏检查（共 15 张），另测德语「一键分割」确认弹窗与订阅两态（`-subMockActive` / `-subMockNone`）；macOS 同样五语言 × 三个分区逐屏检查，并用 `-mineShowLanguage` 调起语言页核对语言名与说明文案；语言缺词静态扫描：iOS 在用 345 个 key、macOS 418 个，三语表 100% 覆盖，无回落中文。

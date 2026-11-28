@@ -4,7 +4,7 @@ import SwiftUI
 
 enum MacLegal {
     /// V6.2：开发者邮箱（App 内只用于收件，不对外展示给用户）
-    static let contactEmail = "634376133@qq.com"
+    static let contactEmail = "leogotocool@qq.com"
 
     static var privacyPolicy: String { MacLang.current == .zh ? privacyPolicyZH : privacyPolicyEN }
     static var terms: String { MacLang.current == .zh ? termsZH : termsEN }
