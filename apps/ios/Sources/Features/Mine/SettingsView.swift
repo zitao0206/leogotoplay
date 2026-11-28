@@ -42,7 +42,7 @@ struct SettingsView: View {
             exportSection
             aboutSection
         }
-        .navigationTitle(L("我的"))
+        .navigationTitle("Me")
         .navigationBarTitleDisplayMode(.inline)
         .toast($toastMessage)
         .sheet(isPresented: $showPrivacy) {
