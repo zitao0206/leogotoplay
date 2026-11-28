@@ -180,7 +180,8 @@ struct EditTimelineView: View {
                     let label = Text(tickLabel(t, interval: interval))
                         .font(.system(size: 9, weight: .medium).monospacedDigit())
                         .foregroundColor(.white.opacity(0.55))
-                    ctx.draw(label, at: CGPoint(x: x + 3, y: 1), anchor: .topLeading)
+                    // V6.7.5：刻度尺贴区顶后，标签留 4pt 呼吸位，避免贴边看着被裁
+                    ctx.draw(label, at: CGPoint(x: x + 3, y: 8), anchor: .topLeading)
                 }
                 t += interval
             }
