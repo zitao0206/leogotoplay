@@ -1,0 +1,125 @@
+import AVFoundation
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import LeogotoPlayCore
+
+// MARK: - 导出进度弹框（V2.8.0）
+
+enum MacExportPaths {
+    /// 默认导出目录：用户「下载」文件夹
+    static var downloads: URL {
+        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
+    }
+}
+
+struct MacExportSheet: View {
+    @ObservedObject var model: MacEditorModel
+    let errorText: String?
+    let onClose: () -> Void
+
+    private var progress: Double { min(max(model.exportProgress, 0), 1) }
+    private var isDone: Bool { model.exportedURL != nil && !model.isExporting }
+
+    private var title: String {
+        if isDone { return T("导出完成") }
+        if errorText != nil { return T("导出失败") }
+        return T("正在导出")
+    }
+
+    private var titleIcon: String {
+        if isDone { return "checkmark.circle.fill" }
+        if errorText != nil { return "exclamationmark.triangle.fill" }
+        return "arrow.up.circle.fill"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 9) {
+                Image(systemName: titleIcon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(MacTheme.accent)
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+
+            Text(T("默认导出到「下载」文件夹：{1}", MacExportPaths.downloads.path))
+                .font(.system(size: 12))
+                .foregroundStyle(.white.opacity(0.55))
+                .textSelection(.enabled)
+
+            if model.isExporting {
+                ProgressView(value: progress)
+                    .progressViewStyle(.linear)
+                    .tint(MacTheme.accent)
+                HStack {
+                    Text(T("正在渲染时间轴…"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white.opacity(0.55))
+                    Spacer()
+                    Text("\(Int(progress * 100))%")
+                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                }
+            }
+
+            if let url = model.exportedURL, !model.isExporting {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(url.lastPathComponent)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text(url.path)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                }
+            }
+
+            if let errorText {
+                Text(errorText)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color(hex: 0xFF7A63))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 10) {
+                if isDone, let url = model.exportedURL {
+                    Button {
+                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                    } label: {
+                        Text(T("在访达中显示"))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(Color.white.opacity(0.12), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Spacer()
+
+                Button {
+                    onClose()
+                } label: {
+                    Text(isDone ? T("完成") : T("关闭"))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 7)
+                        .background(MacTheme.accentGradient, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(22)
+        .frame(width: 440)
+        .background(MacTheme.surface)
+    }
+}

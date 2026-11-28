@@ -106,6 +106,16 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### iOS + Mac V6.5.1 · 全量回归验证 + 工程结构拆分
+
+- 回归矩阵：双端 Debug 构建 0 error / 0 warning；iOS 以 en / zh / de / fr / es 五语言 × Library / Cut / Me 三页逐屏检查（共 15 张），另测德语「一键分割」确认弹窗与订阅两态（`-subMockActive` / `-subMockNone`）；macOS 同样五语言 × 三个分区逐屏检查，并用 `-mineShowLanguage` 调起语言页核对语言名与说明文案；语言缺词静态扫描：iOS 在用 345 个 key、macOS 418 个，三语表 100% 覆盖，无回落中文。
+- 文案文件按语言拆开：`IOSStrings.swift`（2035 行）→ `IOSLanguage.swift` + `IOSStringsEN/DE/FR/ES.swift` + `IOSLegal.swift`；`MacStrings.swift`（2380 行）→ `MacLanguage.swift` + `MacStringsEN/DE/FR/ES.swift`。取词改用命名空间 `IOSStrings.en/.de/.fr/.es`、`MacStrings.en/.de/.fr/.es`，查某个语言的译文不用再在大文件里翻。
+- `MacEditorView.swift`（2972 行）拆成 7 个文件：`MacEditorModel`（模型 / 时间轴 / 帧缓存）、`MacEditorView`（视图）、`MacExportOptions`、`MacExportConfigSheet`、`MacExportHelp`、`MacExportSheet`、`MacEditorGlyphs`、`MacEditorKeyMonitors`；`MacMineView` 的隐私文本与语言页也各自独立成 `MacLegal` / `MacLanguageSheet`。最大的源文件从 2972 行降到 1229 行。
+- 双端重复实现收敛到 `LeogotoPlayCore`：语言枚举统一成 `AppLanguage`（两端只留 `typealias` + 本地化名称），`{1}` 占位替换与英文单数化统一成 `TextTemplate`，`yyyy-MM-dd` 统一成 `DateText.ymd`。此前 iOS 与 macOS 各有一份逐字相同的 `fill` / `singularize`，改一处容易漏另一处。
+- 性能：`Int64.fileSizeText` 原来每行新建一个 `ByteCountFormatter`（列表滚动时几十上百次），改为共用一份；列表日期格式化同样只保留一份缓存，不再逐行 `DateFormatter()`。文案字典键值未动（EN 674 / DE·FR·ES 各 366，macOS EN 453 / 三语各 592），行为不变。
+- 语言适配修掉两处：德语 Cut 页工具名过长被截断（`Gesichter unkenntlich machen` → `Gesichter maskieren`，`Gesichter extrahieren` → `Gesicht extrahieren`）；macOS 语言页西语说明单行截断，改为最多两行并给弹窗留出高度。
+- 交互回归：iOS 深链 `leogotoplay://cut` 正常唤起（系统确认弹窗属正常行为），分割确认弹窗、订阅激活/未激活两态、Me 红点随权益消失均符合预期。
+
 ### iOS + Mac V6.5.0 · 德语 / 法语 / 西语全量本地化 + 全量排查
 
 - 语言枚举从 `en/zh` 扩到 `en/zh/de/fr/es`，列表顺序 English → Deutsch → Français → Español → 中文（英文最上、中文最下）。
