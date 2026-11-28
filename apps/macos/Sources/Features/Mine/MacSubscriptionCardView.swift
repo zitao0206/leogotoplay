@@ -26,7 +26,7 @@ struct MacSubscriptionCardView: View {
 
     private var pitchBlock: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(T("一人开发，你的订阅是它的燃料。"))
+            Text(T("一人开发，你的订阅是它前行的动力。"))
                 .font(.system(size: 14, weight: .semibold))
             Text(T("No ads · No tracking · No interruptions · Minimal"))
                 .font(.system(size: 12, weight: .medium))

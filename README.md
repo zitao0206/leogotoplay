@@ -106,6 +106,10 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### iOS + Mac V6.3.4 · 订阅卡英文文案
+
+- 首行英文改为 `Your subscription keeps it moving.`，中文对应改为「一人开发，你的订阅是它前行的动力。」
+
 ### iOS + Mac V6.3.3 · 订阅卡新文案 + 品牌改名 LeoCool
 
 - 订阅卡首行：「一人开发，你的订阅是它的燃料。」/ `Your subscription keeps it alive.`；
