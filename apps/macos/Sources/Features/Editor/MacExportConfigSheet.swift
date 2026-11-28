@@ -211,7 +211,7 @@ struct MacExportConfigSheet: View {
             }
         }
         .padding(24)
-        .frame(width: 620)
+        .frame(width: 660)
         .background(MacTheme.surface)
     }
 
@@ -293,7 +293,8 @@ struct MacExportConfigSheet: View {
             Text(label)
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.75))
-                .frame(width: 72, alignment: .leading)
+                .frame(width: 92, alignment: .leading)
+                .lineLimit(1)
             content()
         }
         .padding(.bottom, 12)
@@ -307,9 +308,10 @@ struct MacExportConfigSheet: View {
             Text(label)
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.75))
-                .frame(width: 72, alignment: .leading)
+                .frame(width: 92, alignment: .leading)
+                .lineLimit(1)
             content()
-                .frame(width: 200)
+                .frame(width: 230)
             if let topic {
                 ExportHelpButton(topic: topic)
             }

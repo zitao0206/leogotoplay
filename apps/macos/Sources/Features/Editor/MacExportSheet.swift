@@ -48,6 +48,8 @@ struct MacExportSheet: View {
             Text(T("默认导出到「下载」文件夹：{1}", MacExportPaths.downloads.path))
                 .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.55))
+                .lineLimit(2)
+                .truncationMode(.middle)
                 .textSelection(.enabled)
 
             if model.isExporting {
@@ -119,7 +121,7 @@ struct MacExportSheet: View {
             }
         }
         .padding(22)
-        .frame(width: 440)
+        .frame(width: 520)
         .background(MacTheme.surface)
     }
 }

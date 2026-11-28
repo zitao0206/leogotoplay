@@ -77,7 +77,24 @@ struct MacCutView: View {
         .task {
             reloadProjects()
             openFirstVideoIfNeeded()
+            openToolIfNeeded()
         }
+    }
+
+    /// Debug 启动参数 `-openTool faceMask|faceExtract|split|textExtract`：直接开对应工具窗口，方便多语言截图。
+    private func openToolIfNeeded() {
+        #if DEBUG
+        guard let tool = UserDefaults.standard.string(forKey: "openTool") else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            switch tool {
+            case "faceMask": MacFaceMaskWindowManager.shared.open(library: library)
+            case "faceExtract": MacFaceExtractWindowManager.shared.open()
+            case "split": MacVideoSplitWindowManager.shared.open(library: library)
+            case "textExtract": MacTextExtractWindowManager.shared.open()
+            default: break
+            }
+        }
+        #endif
     }
 
     /// Debug 启动参数 `-autoOpenFirstVideo YES`：直接打开最近一个视频的剪辑窗口，方便截图与联调。

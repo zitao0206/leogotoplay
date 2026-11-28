@@ -106,6 +106,18 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### Mac V6.7.1 · 核心功能回归 + 多语言适配
+
+- 静态审计：脚本抽出 `apps/macos/Sources` 里 424 个 `T()` / `L()` 字面 key，与 EN / DE / FR / ES 四张表逐条比对，DE / FR / ES 都没有实质漏翻（各只差一个空白 key）。
+- 修：导出配置面板标签列原固定 72pt，德语 `Export nach` 被截成 `Export na…`、法语更挤 —— 列宽改 92pt + 单行，面板 620 → 660；四个参数菜单 200 → 230，西语 `Recomendado (0.83 Mbps)` 不再折成两行。
+- 修：导出完成面板 440 → 520，法语 `Téléchargements` 与整条路径不再被中段截断。
+- 修：德语耗时提示重复成 `Dauer ca.` + `ca. 8 s`，改成 `Dauer: {1}`。
+- 修：视频库统计在德 / 法 / 西用了单数（`13 Video`），改为 `Videos` / `Vidéos` / `Vídeos`。
+- 实测：德语 Cut / 视频库 / Me、德语与法语导出配置面板和完成面板、德语人脸打码（无脸提示已翻译）、德语文字提取（时长文案）、德法分割工具（3 段结果正确）。
+- 核心回归（新增 Debug 钩子，报告写 `/tmp`）：分割 → 两段、总时长不变、可撤销；删除 → 剩一段 4.17s；撤销 → 回到分割前；播放 1.5s 正常推进；导出 720p / 30fps / MP4 落盘 974 KB、时长 8.33s，AVFoundation 复核通过。
+- 新增调试参数：`-openTool faceMask|faceExtract|split|textExtract`、`-openExportSheet YES`、`-autoExport YES`、`-editorTest split|delete|undo|reset|play`，全部收在 `#if DEBUG`。
+- 保留：侧栏与顶栏的 `Library / Cut / Me` 按 V3.0 的约定仍是英文分区名（与 iOS 三个入口一致），不算漏翻。
+
 ### Mac V6.7 · 修掉「导入视频后选择框又自己弹一次」
 
 - 现象：首次启动 App，在剪辑窗口点「添加视频」选完文件，选择框关掉后会立刻再弹一个同样空的选择框。

@@ -310,7 +310,7 @@ extension MacStrings {
     "自动找到画面里的人脸，按你选的方式遮住": "Détecter les visages et les masquer selon votre choix",
     "至少保留一项": "Au moins une option",
     "草稿": "Brouillon",
-    "视频": "Vidéo",
+    "视频": "Vidéos",
     "视频 {1} · {2} · {3} 帧": "Vidéo {1} · {2} · {3} images",
     "视频分割中 {1}%": "Division {1} %",
     "视频太短，分出来每段不到 1 秒了": "Vidéo trop courte : parties sous 1 s",
