@@ -28,17 +28,9 @@ struct MacSubscriptionCardView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(T("你的订阅是它前行的动力。"))
                 .font(.system(size: 14, weight: .semibold))
-            Text(T("无广告 · 无追踪 · 无打扰 · 极简"))
+            Text(T("无广告 · 无追踪 · 无打扰 · 极简 · Mac & iOS"))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
-
-            HStack(spacing: 6) {
-                Image(systemName: "laptopcomputer.and.iphone")
-                    .font(.system(size: 11, weight: .medium))
-                Text(T("一次订阅，Mac 与 iOS 双端同时解锁。"))
-            }
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(MacTheme.accent)
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(T("订阅规则")).font(.system(size: 12, weight: .semibold))
@@ -89,14 +81,6 @@ struct MacSubscriptionCardView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
-            HStack(spacing: 6) {
-                Image(systemName: "laptopcomputer.and.iphone")
-                    .font(.system(size: 10, weight: .medium))
-                Text(T("一次订阅，Mac 与 iOS 双端同时解锁。"))
-            }
-            .font(.system(size: 10))
-            .foregroundStyle(MacTheme.accent)
-
             HStack(spacing: 14) {
                 Button {
                     if let url = store.manageURL() { NSWorkspace.shared.open(url) }

@@ -35,17 +35,9 @@ struct SubscriptionCardView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(L("你的订阅是它前行的动力。"))
                 .font(.system(size: 16, weight: .semibold))
-            Text(L("无广告 · 无追踪 · 无打扰 · 极简"))
+            Text(L("无广告 · 无追踪 · 无打扰 · 极简 · Mac & iOS"))
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.secondary)
-
-            HStack(spacing: 6) {
-                Image(systemName: "laptopcomputer.and.iphone")
-                    .font(.system(size: 12, weight: .medium))
-                Text(L("一次订阅，Mac 与 iOS 双端同时解锁。"))
-            }
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(Theme.accent)
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(L("订阅规则"))
@@ -100,14 +92,6 @@ struct SubscriptionCardView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
             }
-
-            HStack(spacing: 6) {
-                Image(systemName: "laptopcomputer.and.iphone")
-                    .font(.system(size: 11, weight: .medium))
-                Text(L("一次订阅，Mac 与 iOS 双端同时解锁。"))
-            }
-            .font(.system(size: 11))
-            .foregroundStyle(Theme.accent)
 
             HStack(spacing: 14) {
                 Button {
