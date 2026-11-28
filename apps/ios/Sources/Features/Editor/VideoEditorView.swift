@@ -489,8 +489,13 @@ struct VideoEditorView: View {
             viewModel.seek(outputTime: viewModel.outputDuration / 2)
             try? await Task.sleep(nanoseconds: 700_000_000)
             if let action = defaults.string(forKey: "editTest") {
-                _ = viewModel.ensureSelectedClip()
+                if action != "splitnoselect" {
+                    _ = viewModel.ensureSelectedClip()
+                }
                 if action == "split" {
+                    viewModel.split()
+                } else if action == "splitnoselect" {
+                    viewModel.clearSelection()
                     viewModel.split()
                 } else if action == "splitdelete" {
                     viewModel.split()

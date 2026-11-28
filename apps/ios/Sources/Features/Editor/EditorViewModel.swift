@@ -462,6 +462,8 @@ final class EditorViewModel: ObservableObject {
             errorMessage = L("播放头太靠近分段边缘，挪一下再分割")
             return
         }
+        // V6.7.11：分割前时间轴是否有选中态，决定切完选不选右段
+        let hadSelection = selectedClipID != nil
         var head = clip
         head.end = cut
         var tail = clip
@@ -470,11 +472,10 @@ final class EditorViewModel: ObservableObject {
         tail.start = cut
         clips[index] = head
         clips.insert(tail, at: index + 1)
-        selectedClipID = tail.id
-        // V6.7.9：分割后播放头落在右段内部（不是切点左侧），选中框跟指针都归右边；
-        // 切开两段拼起来和原来完全一样，所以不重建 composition、不重刷胶片，避免时间轴整条跳一下。
-        let rightStart = cut + min(0.1, tail.outputDuration / 2)
-        seek(sourceTime: rightStart)
+        // V6.7.11：指针原地不动，只把段切开；
+        // 原来有选中 → 只把选中框挪到右段，原来没选中 → 切完也不选。
+        // 两段拼起来和原片一致，所以不重建 composition、不重刷胶片，时间轴不会跳。
+        selectedClipID = hadSelection ? tail.id : nil
     }
 
     /// 删除当前选中的段：播放头留在原来的成片时间上（Mac 端逻辑），只夹到新的总时长里，
