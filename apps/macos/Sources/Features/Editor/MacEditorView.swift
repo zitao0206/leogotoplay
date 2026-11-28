@@ -61,6 +61,57 @@ struct MacEditorView: View {
         }
         .task {
             await model.load()
+            #if DEBUG
+            // 调试参数 `-editorTest split|delete|undo`：在播放头中段跑一遍核心编辑动作，结果写 /tmp/mac_editor_report.txt
+            if let action = UserDefaults.standard.string(forKey: "editorTest") {
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                model.seek(to: model.outputDuration / 2)
+                switch action {
+                case "split":
+                    model.splitAtPlayhead()
+                case "delete":
+                    model.splitAtPlayhead()
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    model.deleteClipAtPlayhead()
+                case "undo":
+                    model.splitAtPlayhead()
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    model.undo()
+                case "reset":
+                    model.resetTimeline()
+                case "play":
+                    model.togglePlay()
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    model.togglePlay()
+                default:
+                    break
+                }
+                let line = "action=\(action) clips=\(model.clipCount) duration=\(String(format: "%.2f", model.outputDuration)) t=\(String(format: "%.2f", model.currentTime)) canUndo=\(model.canUndo)\n"
+                try? line.write(to: URL(fileURLWithPath: "/tmp/mac_editor_report.txt"), atomically: true, encoding: .utf8)
+                print("[editorTest] \(line)")
+            }
+            // 调试参数 `-openExportSheet YES`：加载完直接弹导出配置面板，方便多语言截图检查
+            if UserDefaults.standard.bool(forKey: "openExportSheet") {
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                exportDraft = model.defaultExportOptions(title: model.title)
+                isExportConfigPresented = true
+            }
+            // 调试参数 `-autoExport YES`：直接导出到 /tmp 并回报结果，验证编码/落盘链路
+            if UserDefaults.standard.bool(forKey: "autoExport") {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                var options = model.defaultExportOptions(title: "export-test")
+                options.directory = URL(fileURLWithPath: "/tmp")
+                let url = options.destinationURL
+                startExport(options: options)
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 30_000_000_000)
+                    let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? nil
+                    let line = "exists=\(FileManager.default.fileExists(atPath: url.path)) path=\(url.path) size=\(size ?? 0) error=\(exportErrorText ?? "none")\n"
+                    try? line.write(to: URL(fileURLWithPath: "/tmp/mac_export_report.txt"), atomically: true, encoding: .utf8)
+                    print("[autoExport] \(line)")
+                }
+            }
+            #endif
         }
         .onDisappear { model.persist() }
         .alert(T("提示"), isPresented: Binding(
