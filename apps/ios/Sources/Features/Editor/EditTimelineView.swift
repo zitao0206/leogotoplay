@@ -42,7 +42,6 @@ struct EditTimelineView: View {
     private let rulerHeight: CGFloat = 22
     private let rulerGap: CGFloat = 6
     private let clipGap: CGFloat = 2
-    private let handleWidth: CGFloat = 18
     private let trailingInset: CGFloat = 36
 
     private var totalHeight: CGFloat { rulerHeight + rulerGap + trackHeight }
@@ -355,14 +354,7 @@ struct EditTimelineView: View {
                     .offset(x: block.drawX - offset, y: 0)
                     .allowsHitTesting(false)
 
-                if isSelected {
-                    handle(roundedOnLeft: true)
-                        .offset(x: block.drawX - offset, y: 0)
-                        .allowsHitTesting(false)
-                    handle(roundedOnLeft: false)
-                        .offset(x: block.drawX - offset + block.drawWidth - handleWidth, y: 0)
-                        .allowsHitTesting(false)
-                }
+                // V6.7.21：去掉选中态左右两条白色侧边栏，统一用整体外框；右边框直接贴片段右边缘
             }
         }
         .frame(width: width, height: trackHeight, alignment: .topLeading)
@@ -385,7 +377,7 @@ struct EditTimelineView: View {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .strokeBorder(
                         isSelected ? Color.white : Color.white.opacity(0.18),
-                        lineWidth: isSelected ? 3.5 : 1
+                        lineWidth: isSelected ? 1.5 : 1
                     )
             )
             .overlay(alignment: .topLeading) {
@@ -404,30 +396,13 @@ struct EditTimelineView: View {
                 .padding(.horizontal, 3)
                 .padding(.vertical, 1)
                 .background(Color.black.opacity(0.35), in: Capsule())
-                .padding(.leading, isSelected ? handleWidth + 6 : 3)
+                .padding(.leading, 3)
                 .padding(.top, 4)
                 .padding(.trailing, 3)
                 .padding(.bottom, 3)
             }
     }
 
-    /// 选中段的夹持把手
-    private func handle(roundedOnLeft: Bool) -> some View {
-        UnevenRoundedRectangle(
-            topLeadingRadius: roundedOnLeft ? 8 : 0,
-            bottomLeadingRadius: roundedOnLeft ? 8 : 0,
-            bottomTrailingRadius: roundedOnLeft ? 0 : 8,
-            topTrailingRadius: roundedOnLeft ? 0 : 8,
-            style: .continuous
-        )
-        .fill(Color.white)
-        .frame(width: handleWidth, height: trackHeight)
-        .overlay(
-            Capsule()
-                .fill(Color.black.opacity(0.55))
-                .frame(width: 4, height: 22)
-        )
-    }
 
     private var playheadShape: some View {
         VStack(spacing: 0) {
