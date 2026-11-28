@@ -400,7 +400,7 @@ struct MacLibraryView: View {
             Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 26)
             statItem(value: library.totalSize.fileSizeText, title: T("占用空间"))
             Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 26)
-            statItem(value: library.totalDuration.timecode, title: T("总时长"))
+            statItem(value: library.totalDuration.listTimecode, title: T("总时长"))
         }
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity)
