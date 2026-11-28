@@ -449,19 +449,39 @@ final class EditorViewModel: ObservableObject {
 
     // MARK: - 剪辑操作
 
+    /// 切点落在片段交界时归右段（Mac `clipAt` 的语义）。
+    private func clipIndex(atSourceTime time: Double) -> Int? {
+        guard !clips.isEmpty else { return nil }
+        for (index, clip) in clips.enumerated() {
+            if time < clip.end - 0.001 || index == clips.count - 1 {
+                return time >= clip.start - 0.001 ? index : nil
+            }
+        }
+        return nil
+    }
+
     /// 在播放头处把所在的段一分为二（Mac 端逻辑：不做「挪到中点再切」，避免时间轴自己跳）。
     func split() {
         guard !clips.isEmpty else { return }
-        // V6.7.15：先停播再取切点，避免播放中的时间观察器把指针继续往右带
-        if isPlaying { pause() }
         let cut = currentTime
-        guard let index = clips.firstIndex(where: { cut >= $0.start - 0.001 && cut <= $0.end + 0.001 }) else {
+        // V6.7.16：跟 Mac 的 clipAt 一样，切点正好压在交界时归右侧片段；
+        // 这样连点两次分割，第二次会落在右段起点，安静地什么都不做。
+        guard let index = clipIndex(atSourceTime: cut) else { return }
+        let clip = clips[index]
+        // Mac 在端点上直接 return，不弹提示；iOS 也保持安静，避免连点分割冒错误框。
+        if cut <= clip.start + 0.001 || cut >= clip.end - 0.001 {
             return
         }
-        let clip = clips[index]
         guard cut > clip.start + minClipGap, cut < clip.end - minClipGap else {
             errorMessage = L("播放头太靠近分段边缘，挪一下再分割")
             return
+        }
+        // V6.7.16：只有真的在播时才冻结时钟；校验失败不会误停播放。
+        // 复用 seek 的零容差定位，把 AVPlayer 钉在「界面上的切点」，
+        // 避免暂停时观察器还落后一帧，重新播放时指针再往前窜一下。
+        if isPlaying {
+            pause()
+            seek(sourceTime: cut)
         }
         // 分割前时间轴是否有选中态，决定切完选不选右段
         let hadSelection = selectedClipID != nil
