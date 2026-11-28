@@ -16,7 +16,7 @@ struct AppConfig {
             switch self {
             case .cut: return "Cut"
             case .list: return "Library"
-            case .mine: return L("我的")
+            case .mine: return "Me"
             }
         }
 
@@ -24,7 +24,7 @@ struct AppConfig {
             switch self {
             case .cut: return L("剪辑")
             case .list: return L("视频库")
-            case .mine: return L("我的")
+            case .mine: return "Me"
             }
         }
 
