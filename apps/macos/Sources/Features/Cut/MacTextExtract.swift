@@ -589,7 +589,7 @@ final class MacTextExtractWindowManager: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.title = T("一键提取文字")
-        window.subtitle = "LeogotoPlay"
+        window.subtitle = "LeoCool"
         window.minSize = NSSize(width: 820, height: 620)
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(calibratedRed: 0.06, green: 0.06, blue: 0.07, alpha: 1)

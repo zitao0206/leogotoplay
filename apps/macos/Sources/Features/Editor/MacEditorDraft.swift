@@ -162,7 +162,7 @@ enum MacProjectStore {
     private static var dataRoot: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
-        return base.appendingPathComponent("LeogotoPlay", isDirectory: true)
+        return base.appendingPathComponent("LeoCool", isDirectory: true)
     }
 
     static var projectsRoot: URL { dataRoot.appendingPathComponent("Projects", isDirectory: true) }

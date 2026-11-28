@@ -54,7 +54,7 @@ struct SettingsView: View {
         .alert(L("关于"), isPresented: $showAbout) {
             Button(L("知道了"), role: .cancel) {}
         } message: {
-            Text("\(L("LeogotoPlay")) \(appVersionText)\n\(L("本地视频管理与剪辑 · iPhone / iPad"))")
+            Text("\(L("LeoCool")) \(appVersionText)\n\(L("本地视频管理与剪辑 · iPhone / iPad"))")
         }
         .task {
             await subscription.start()

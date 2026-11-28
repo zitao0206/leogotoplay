@@ -604,7 +604,7 @@ final class MacFaceMaskWindowManager: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.title = T("一键人脸打码")
-        window.subtitle = "LeogotoPlay"
+        window.subtitle = "LeoCool"
         window.minSize = NSSize(width: 860, height: 640)
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(calibratedRed: 0.06, green: 0.06, blue: 0.07, alpha: 1)

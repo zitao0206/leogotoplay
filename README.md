@@ -106,6 +106,14 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### iOS + Mac V6.3.3 · 订阅卡新文案 + 品牌改名 LeoCool
+
+- 订阅卡首行：「一人开发，你的订阅是它的燃料。」/ `Your subscription keeps it alive.`；
+  次行风格行：`No ads · No tracking · No interruptions · Minimal`；删掉原来的「追求极致简约」段落。
+- 应用名称全面改为 **LeoCool**：iOS 桌面名、macOS 菜单栏名、侧栏品牌字、窗口副标题、关于弹窗、反馈邮件主题、隐私政策 / 用户协议标题与正文、导出目录 `Pictures/LeoCool`。
+- 存储目录随改名迁到 `Documents|Application Support/LeoCool`，首次启动自动把老 `LeogotoPlay` 目录整包搬过来（新目录已存在则跳过）。
+- 保持不变（避免破坏升级与已购）：Bundle ID `com.leogotoplay.*`、URL scheme `leogotoplay://`、工程 / target / 模块名。
+
 ### iOS + Mac V6.3.2 · 订阅卡文案
 
 - 首行换成两句：「LeoCool 由一个人开发和维护。」「你的订阅让它保持无广告、无追踪，并持续活下去。」英文同义两行。
