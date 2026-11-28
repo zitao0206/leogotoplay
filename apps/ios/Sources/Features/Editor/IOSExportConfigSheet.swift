@@ -4,13 +4,13 @@ import LeogotoPlayCore
 
 /// 导出参数面板（V6.6.1）：照 Mac 端的导出面板做，iOS 上换成底部卡片。
 ///
-/// 顺序和 Mac 一致：名称 → 保存位置 → 当前视频配置 → 分辨率 / 帧率 / 码率 / 格式 → 时长与体积预估 → 取消 / 导出。
+/// 顺序：名称 → 当前视频配置 → 分辨率 / 帧率 / 码率 / 格式 → 时长与体积预估 → 取消 / 导出。
+/// V6.6.2：保存位置不再放在面板里，点「导出」时再问一次（相册 / 视频库）。
 /// 打开时四项参数都按源片来（原始档位、跟随源帧率、按源码率折算的推荐码率、源容器）。
 struct IOSExportConfigSheet: View {
 
     @ObservedObject var model: EditorViewModel
     @Binding var options: IOSExportOptions
-    let allowsLibrary: Bool
     let onCancel: () -> Void
     let onSubmit: (IOSExportOptions) -> Void
 
@@ -25,7 +25,6 @@ struct IOSExportConfigSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     titleRow
-                    locationRow
                     configRow
                     divider
 
@@ -37,7 +36,7 @@ struct IOSExportConfigSheet: View {
                         }
                     }
 
-                    optionRow(L("帧率"), topic: nil) {
+                    optionRow(L("帧率"), topic: .frameRate) {
                         menuField(model.frameRateTitle(options.frameRate)) {
                             Button(L("跟随源（{1}）", IOSExportFrameRate.label(model.sourceInfo?.frameRate ?? 30))) {
                                 options.frameRate = .followSource
@@ -50,7 +49,7 @@ struct IOSExportConfigSheet: View {
                         .opacity(isPassthrough ? 0.45 : 1)
                     }
 
-                    optionRow(L("码率"), topic: nil) {
+                    optionRow(L("码率"), topic: .bitrate) {
                         menuField(model.bitrateTitle(options.bitrate, quality: options.quality, customMbps: options.customMbps)) {
                             Button(L("推荐（{1}）", formatMbps(model.recommendedBitrateMbps(for: options.quality)))) {
                                 options.bitrate = .recommended
@@ -175,34 +174,6 @@ struct IOSExportConfigSheet: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 9)
                 .background(fieldBackground)
-        }
-        .padding(.bottom, 12)
-    }
-
-    private var locationRow: some View {
-        HStack(spacing: 12) {
-            Text(L("保存位置"))
-                .font(.system(size: 14))
-                .foregroundStyle(.white.opacity(0.75))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(width: 78, alignment: .leading)
-            if allowsLibrary {
-                Picker("", selection: $options.destination) {
-                    ForEach(IOSExportDestination.allCases) { destination in
-                        Text(destination.title).tag(destination)
-                    }
-                }
-                .pickerStyle(.segmented)
-            } else {
-                Text(IOSExportDestination.album.title)
-                    .font(.system(size: 14))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 9)
-                    .background(fieldBackground)
-            }
         }
         .padding(.bottom, 12)
     }
