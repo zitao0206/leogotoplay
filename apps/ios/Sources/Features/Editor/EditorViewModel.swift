@@ -463,6 +463,50 @@ final class EditorViewModel: ObservableObject {
         }
     }
 
+    /// 播放头落在当前段里、且左边还有余量，才能向左裁剪
+    var canTrimLeft: Bool {
+        guard let clip = selectedClip else { return false }
+        return currentTime - clip.start > minClipGap
+    }
+
+    /// 右边还有余量才能向右裁剪
+    var canTrimRight: Bool {
+        guard let clip = selectedClip else { return false }
+        return clip.end - currentTime > minClipGap
+    }
+
+    /// 向左裁剪：只动当前这一段，丢掉播放头左边的内容，右半接着用，播放头停在新段首
+    @discardableResult
+    func trimLeft() -> Bool {
+        guard let clip = ensureSelectedClip(), let index = selectedClipIndex else { return false }
+        guard currentTime - clip.start > minClipGap else { return false }
+        pushHistory()
+        clips[index].start = currentTime
+        let head = currentTime
+        selectedClipID = clips[index].id
+        Task {
+            await rebuildComposition(playhead: head)
+            await refreshFilmstrip()
+        }
+        return true
+    }
+
+    /// 向右裁剪：切掉播放头右边的内容，播放头停在新段末
+    @discardableResult
+    func trimRight() -> Bool {
+        guard let clip = ensureSelectedClip(), let index = selectedClipIndex else { return false }
+        guard clip.end - currentTime > minClipGap else { return false }
+        pushHistory()
+        clips[index].end = currentTime
+        selectedClipID = clips[index].id
+        let playhead = max(clips[index].start, currentTime - 0.02)
+        Task {
+            await rebuildComposition(playhead: playhead)
+            await refreshFilmstrip()
+        }
+        return true
+    }
+
     /// 删除当前选中的段。
     func deleteSelectedClip() {
         guard let index = selectedClipIndex else { return }

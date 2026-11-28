@@ -688,5 +688,7 @@ enum IOSStrings {
         "每秒几张画面。这里的档位只降不升：选低于源片的帧率会抽掉多余帧，成片更小更顺，但动作快时容易顿；高于源片的档位不提供，因为不插帧只是白标数字。「跟随源」= 按源片帧率原样输出。": "How many frames per second. These options only go down: picking a rate below the source drops the extra frames, so the file gets smaller and smoother but fast motion can stutter; higher rates aren't offered because without interpolation only the number would change. Match source keeps the original cadence.",
     "每秒分给画面的数据量，直接决定清晰度和体积：1080p 一般 4–8 Mbps，720p 2–4 Mbps。「推荐」按源片码率和目标像素折算，且不会超过源码率；想文件更小选「更低」（×0.6），要留后期余量选「更高」（×1.6），也可以自己填 Mbps。": "How much data the picture gets per second — this drives sharpness and file size. 1080p usually sits at 4–8 Mbps, 720p at 2–4 Mbps. Recommended is derived from the source bitrate and target pixel count and never exceeds the source; pick Lower (×0.6) to shrink the file, Higher (×1.6) to keep more headroom, or type your own Mbps.",
     "导出到哪里？": "Export to?",
+    "左边没有可裁的内容": "Nothing left to crop on the left",
+    "右边没有可裁的内容": "Nothing left to crop on the right",
 ]
 }
