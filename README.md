@@ -106,6 +106,10 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### iOS + Mac V6.3.1 · 订阅按钮文案
+
+- 订阅按钮从「订阅 LeoCool Pro / Subscribe to LeoCool Pro」精简成「订阅 / Subscribe」，处理中仍是「正在处理…」。
+
 ### iOS + Mac V6.3 · Me 页 + LeoCool Pro 年订阅
 
 - Tab / 分区从 Settings 改名 Me（中文「我的」），图标换成头像；iOS 标题栏同步。
