@@ -389,26 +389,48 @@ struct EditTimelineView: View {
                     )
             )
             .overlay(alignment: .topLeading) {
-                HStack(spacing: 4) {
-                    Text(EditorViewModel.durationLabel(block.outputDuration))
-                        .font(.system(size: 9, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.white)
-                    if abs(block.speed - 1) > 0.001 {
-                        Text(EditorViewModel.speedLabel(block.speed))
-                            .font(.system(size: 9, weight: .bold).monospacedDigit())
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 4)
-                            .background(Theme.accent.opacity(0.9), in: Capsule())
-                    }
-                }
-                .padding(.horizontal, 3)
-                .padding(.vertical, 1)
-                .background(Color.black.opacity(0.35), in: Capsule())
-                .padding(.leading, 3)
+                let showsSpeed = shouldShowSpeedBadge(block)
+                clipLabel(block, showsSpeed: showsSpeed)
+                    .padding(.leading, 3)
                 .padding(.top, 4)
                 .padding(.trailing, 3)
                 .padding(.bottom, 3)
             }
+    }
+
+    /// 片段太短、时长 + 变速标签放不下时，红色变速提示整体隐藏，避免压住画面和时长
+    @MainActor
+    private func shouldShowSpeedBadge(_ block: Block) -> Bool {
+        guard abs(block.speed - 1) > 0.001 else { return false }
+        let duration = EditorViewModel.durationLabel(block.outputDuration) as NSString
+        let speed = EditorViewModel.speedLabel(block.speed) as NSString
+        let durationFont = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
+        let speedFont = UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .bold)
+        let durationWidth = duration.size(withAttributes: [.font: durationFont]).width
+        let speedWidth = speed.size(withAttributes: [.font: speedFont]).width
+        // 时长 + 4pt 间距 + 变速徽标（左右各 4pt 内边距）+ 胶囊左右各 3pt
+        let required = ceil(durationWidth) + 4 + ceil(speedWidth) + 8 + 6
+        return block.drawWidth >= required
+    }
+
+    @MainActor
+    private func clipLabel(_ block: Block, showsSpeed: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(EditorViewModel.durationLabel(block.outputDuration))
+                .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.white)
+            if showsSpeed && abs(block.speed - 1) > 0.001 {
+                Text(EditorViewModel.speedLabel(block.speed))
+                    .font(.system(size: 9, weight: .bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 4)
+                    .background(Theme.accent.opacity(0.9), in: Capsule())
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .padding(.horizontal, 3)
+        .padding(.vertical, 1)
+        .background(Color.black.opacity(0.35), in: Capsule())
     }
 
 
