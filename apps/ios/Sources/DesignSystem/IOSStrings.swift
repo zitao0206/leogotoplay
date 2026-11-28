@@ -8,6 +8,9 @@ enum IOSLanguage: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
     var displayName: String { self == .zh ? "中文" : "English" }
+
+    /// 语言列表的展示顺序：英文在最上，中文放最下（以后加语言插在中间）
+    static var selectionOrder: [IOSLanguage] { [.en, .zh] }
 }
 
 /// 线程安全的当前语言，后台任务里也能读。
@@ -872,4 +875,5 @@ let iosStringsEN: [String: String] = [
     "已导出 {1} 段到相册，其余失败：{2}": "Exported {1} parts to Photos; the rest failed: {2}",
     "已把 {1} 段视频写入相册": "Saved {1} parts to your Photos library",
     "正在把片段写入系统相册，请不要退出": "Writing the clips into Photos — please don’t quit",
+    "切换后整个 App 立即生效，语言会记在本机。": "Applies to the whole app instantly; the choice is remembered on this device.",
 ]
