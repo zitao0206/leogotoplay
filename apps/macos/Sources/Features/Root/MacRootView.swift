@@ -149,16 +149,7 @@ struct MacRootView: View {
             // 侧栏原来透的是系统 sidebar 材质（灰），这里换成与主区一致的纯黑画布
             .scrollContentBackground(.hidden)
             .background(MacTheme.canvas)
-            .safeAreaInset(edge: .bottom) {
-                // V1.0：这里原来显示账号名（登录状态），已去掉，只留视频库统计。
-                Text(T("{1} 个视频 · {2}", library.videos.count, library.totalSize.fileSizeText))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(MacTheme.canvas)
-            }
+            // V6.3.8：左下角「N 个视频 · X GB」统计已隐藏
         } detail: {
             detail
                 .id(language.current)
