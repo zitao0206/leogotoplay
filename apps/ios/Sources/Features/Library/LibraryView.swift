@@ -27,12 +27,14 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 20) {
                 // V1.0.4：搜索时隐藏统计卡，只留结果列表。
                 if searchText.isEmpty {
-                    statsBar
-                }
-
-                if searchText.isEmpty {
-                    folderSection
-                    rootVideoSection
+                    if hasRootContent {
+                        statsBar
+                        // 没有文件夹时不显示文件夹空态，视频直接排在最上面
+                        if !library.rootFolders.isEmpty { folderSection }
+                        if !rootVideos.isEmpty { rootVideoSection }
+                    } else {
+                        rootEmptyState
+                    }
                 } else {
                     searchResultsSection
                 }
@@ -184,6 +186,30 @@ struct LibraryView: View {
         } message: {
             Text(pendingDelete?.message ?? "")
         }
+    }
+
+    private var hasRootContent: Bool {
+        !library.rootFolders.isEmpty || !rootVideos.isEmpty
+    }
+
+    /// 根目录既没有文件夹也没有视频时，只显示这一条统一引导；任一项出现后自动消失
+    private var rootEmptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "folder")
+                .font(.system(size: 40, weight: .semibold))
+                .foregroundStyle(Theme.accent.opacity(0.85))
+            Text(L("根目录是空的，点击右上角可以创建文件夹或者导入视频。"))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Theme.surface)
+        )
     }
 
     // MARK: - 统计
