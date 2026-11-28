@@ -109,6 +109,16 @@ final class EditorViewModel: ObservableObject {
     private var redoStack: [Snapshot] = []
     private let historyLimit = 40
 
+    // MARK: 胶片帧缓存（V6.7.18）
+    // 以「源素材时间量化到 1/30s」为键。分割不改总时长，撤销 / 删除 / 变速后
+    // 新胶片里大部分时间点仍能命中旧图，先铺旧图再补新图，不再整条清空闪白。
+    private static let frameTickRate: Double = 30
+    private static let frameCacheLimit = 320
+    private var filmstripCache: [Int: UIImage] = [:]
+    private var filmstripCacheOrder: [Int] = []
+    /// 只让最新一次胶片请求回写，避免连续撤销 / 删除时旧回调覆盖新图
+    private var filmstripGeneration = 0
+
     private var composition: AVMutableComposition?
     private var audioMix: AVAudioMix?
     private var timeObserver: Any?
@@ -164,6 +174,9 @@ final class EditorViewModel: ObservableObject {
     var canExport: Bool {
         !clips.isEmpty && outputDuration > 0.1 && !isLoading && !isExporting
     }
+
+    /// V6.7.18：时间轴至少保留一段，最后一段不允许删除
+    var canDeleteClip: Bool { clips.count > 1 }
 
     // MARK: - 载入
 
@@ -262,10 +275,16 @@ final class EditorViewModel: ObservableObject {
     }
 
     /// 按「成片时间」重新铺胶片：删掉的片段不再出现，剩下的片段首尾相接。
+    /// V6.7.18：不再先清空数组；能命中的历史帧立刻铺上，缺的再异步补，避免每次操作闪一下。
     func refreshFilmstrip() async {
         let count = Self.frameCount
-        filmstrip = Array(repeating: nil, count: count)
-        guard !clips.isEmpty, outputDuration > 0.01 else { return }
+        guard !clips.isEmpty, outputDuration > 0.01 else {
+            filmstrip = []
+            return
+        }
+        if filmstrip.count != count {
+            filmstrip = Array(repeating: nil, count: count)
+        }
 
         let total = outputDuration
         let times: [Double] = (0..<count).map { index in
@@ -274,16 +293,62 @@ final class EditorViewModel: ObservableObject {
             return min(max(src, 0), max(duration - 0.01, 0))
         }
 
-        await ThumbnailService.generateFramesStreaming(
-            forVideoAt: source.url,
-            times: times
-        ) { [weak self] index, image in
-            let frame = UIImage(cgImage: image)
-            Task { @MainActor [weak self] in
-                guard let self, index < self.filmstrip.count else { return }
-                self.filmstrip[index] = frame
+        filmstripGeneration += 1
+        let generation = filmstripGeneration
+
+        // 先做一次同步预热：命中缓存直接上屏，进程内其余图保持原样，不出现灰格
+        var warmed = filmstrip
+        var misses: [(slot: Int, time: Double)] = []
+        for (index, time) in times.enumerated() {
+            if let cached = cachedFrame(atSourceTime: time) {
+                warmed[index] = cached
+            } else {
+                misses.append((slot: index, time: time))
             }
         }
+        filmstrip = warmed
+        guard !misses.isEmpty else { return }
+
+        let missTimes = misses.map { $0.time }
+        await ThumbnailService.generateFramesStreaming(
+            forVideoAt: source.url,
+            times: missTimes
+        ) { [weak self] missIndex, image in
+            guard let self, missTimes.indices.contains(missIndex) else { return }
+            let time = missTimes[missIndex]
+            let frame = UIImage(cgImage: image)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.storeFrame(frame, atSourceTime: time)
+                guard self.filmstripGeneration == generation,
+                      self.filmstrip.count == count,
+                      missIndex < misses.count else { return }
+                self.filmstrip[misses[missIndex].slot] = frame
+            }
+        }
+    }
+
+    private static func frameTick(_ seconds: Double) -> Int {
+        Int((max(0, seconds) * frameTickRate).rounded())
+    }
+
+    private func cachedFrame(atSourceTime seconds: Double) -> UIImage? {
+        filmstripCache[Self.frameTick(seconds)]
+    }
+
+    private func storeFrame(_ image: UIImage, atSourceTime seconds: Double) {
+        let tick = Self.frameTick(seconds)
+        if filmstripCache[tick] == nil {
+            filmstripCacheOrder.append(tick)
+            if filmstripCacheOrder.count > Self.frameCacheLimit {
+                let overflow = filmstripCacheOrder.count - Self.frameCacheLimit
+                for stale in filmstripCacheOrder.prefix(overflow) {
+                    filmstripCache[stale] = nil
+                }
+                filmstripCacheOrder.removeFirst(overflow)
+            }
+        }
+        filmstripCache[tick] = image
     }
 
     // MARK: - 播放控制
@@ -491,8 +556,7 @@ final class EditorViewModel: ObservableObject {
             pause()
             seek(sourceTime: cut)
         }
-        // 分割前时间轴是否有选中态，决定切完选不选右段
-        let hadSelection = selectedClipID != nil
+        // 分割前时间轴是否有选中态，不再影响结果
         var head = clip
         head.end = cut
         var tail = clip
@@ -506,15 +570,16 @@ final class EditorViewModel: ObservableObject {
         updated[index] = head
         updated.insert(tail, at: index + 1)
         clips = updated
-        // 指针原地不动，只把段切开；
-        // 原来有选中 → 只把选中框挪到右段，原来没选中 → 切完也不选。
+        // V6.7.18：指针原地不动，默认只选中右边新段，方便马上删除。
         // 两段拼起来和原片一致，所以不重建 composition、不重刷胶片，时间轴不会跳。
-        selectedClipID = hadSelection ? tail.id : nil
+        selectedClipID = tail.id
     }
 
     /// 删除当前选中的段；没有选中时按播放头位置删（交界处归右段）。
     /// 播放头落到被删段原来的起点，且删除后不自动选中任何片段。
     func deleteSelectedClip() {
+        // V6.7.18：至少保留一段，最后一段不允许删除
+        guard canDeleteClip else { return }
         let index: Int
         if let selectedClipIndex {
             index = selectedClipIndex
@@ -527,7 +592,7 @@ final class EditorViewModel: ObservableObject {
     }
 
     private func deleteClip(at index: Int) {
-        guard clips.indices.contains(index) else { return }
+        guard canDeleteClip, clips.indices.contains(index) else { return }
         // 被删段在成片时间轴上的起点 = 它前面所有段的成片时长之和
         let deleteStart = clips.prefix(index).reduce(0) { $0 + $1.outputDuration }
         pushHistory()

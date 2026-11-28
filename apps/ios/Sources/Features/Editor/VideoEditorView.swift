@@ -315,17 +315,18 @@ struct VideoEditorView: View {
     }
 
     private func toolButton(_ tool: Tool) -> some View {
-        Button {
+        let enabled = isToolEnabled(tool)
+        return Button {
             tap(tool)
         } label: {
             VStack(spacing: 9) {
                 Image(systemName: tool.icon)
                     .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(tool.isReady ? Color.white : Color.white.opacity(0.4))
+                    .foregroundStyle(enabled ? Color.white : Color.white.opacity(0.4))
                     .frame(height: 28)
                 Text(tool.title)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(tool.isReady ? Color.white.opacity(0.85) : Color.white.opacity(0.35))
+                    .foregroundStyle(enabled ? Color.white.opacity(0.85) : Color.white.opacity(0.35))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
@@ -334,7 +335,14 @@ struct VideoEditorView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(viewModel.clips.isEmpty && tool.isReady)
+        .disabled(!enabled)
+    }
+
+    /// V6.7.18：只剩一段时删除键置灰，避免把时间轴删空
+    private func isToolEnabled(_ tool: Tool) -> Bool {
+        guard tool.isReady, !viewModel.clips.isEmpty else { return false }
+        if tool == .delete { return viewModel.canDeleteClip }
+        return true
     }
 
     private func tap(_ tool: Tool) {
@@ -356,6 +364,10 @@ struct VideoEditorView: View {
         if tool == .delete {
             guard !viewModel.clips.isEmpty else {
                 toastMessage = L("时间轴上还没有视频")
+                return
+            }
+            guard viewModel.canDeleteClip else {
+                toastMessage = L("时间轴至少要保留一个片段")
                 return
             }
             viewModel.deleteSelectedClip()
