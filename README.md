@@ -106,6 +106,14 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### iOS + Mac V6.5.3 · 启动图：纯图标、静态、不闪
+
+- iOS 走系统的 `UILaunchScreen`（Info.plist），不是自绘 splash：`UIImageName = LaunchImage` 居中显示图标，`UIColorName = LaunchBackground` 铺底色；系统在进程启动期间静态呈现，不放动画、不做淡入淡出。
+- 启动图由现有 `AppIcon.png`（1024）按 iOS 桌面圆角（22.37%）重新裁一遍生成，120pt，提供 1x / 2x / 3x 三档（120 / 240 / 360 px），不改动 AppIcon 本身。
+- 底色跟首屏一致，避免「白屏闪一下再进 App」：`LaunchBackground` 是 colorset，浅色 #F2F2F7（对齐 `systemGroupedBackground`），深色 #000000；实测切到 Dark Mode 后启动页自动转黑。
+- macOS 没有系统启动页机制（窗口出现即内容），硬加一个图标页就是用户不想要的闪屏，因此只把同一张启动图（`LaunchImage`，512px，透明底圆角图标）放进 Mac 的资源目录备用（App Store 宣传图 / 后续 About 页），不接入启动流程。
+- 验收：iOS 15 Pro Max 模拟器浅色 / 深色各启动一次，抓到的第一帧都是「底色 + 居中图标」，随后直接进视频库；双端 Debug 构建 0 error / 0 warning。
+
 ### iOS + Mac V6.5.2 · 联系邮箱统一为 leogotocool@qq.com
 
 - 两端唯一的联系邮箱常量 `IOSLegal.contactEmail` / `MacLegal.contactEmail` 从 `634376133@qq.com` 改为 `leogotocool@qq.com`。
