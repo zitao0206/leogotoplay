@@ -23,7 +23,6 @@ struct EditTimelineView: View {
     /// 一屏尺度（首次拿到的总时长），切割/删除都不再改它，避免时间轴重排
     @State private var baseSpan: Double = 0
     @State private var panBase: CGFloat?
-    @State private var dragStartTime: Double = 0
     @State private var isScrubbing = false
 
     /// V6.6.4：轨道高度 84 → 74；V6.7.3 再缩 5pt，缩略图跟着 trackHeight 一起变正方形
@@ -102,16 +101,20 @@ struct EditTimelineView: View {
     private func trackGesture(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                if !isScrubbing {
-                    isScrubbing = true
-                    dragStartTime = min(max(playhead, 0), total)
-                }
-                let target = min(max(dragStartTime + Double(value.translation.width / pps), 0), total)
+                isScrubbing = true
+                // V6.7.10：按手指当前 x 定位，不再用「起始播放头 + 位移」；
+                // 这样轻点轨道也会立刻把指针挪到点击处，拖动则是指针跟手走。
+                let target = clamp(timeAt(x: value.location.x, pps: pps, offset: offset), total: total)
                 if abs(target - playhead) > 0.0005 {
                     onScrub(target)
                 }
             }
-            .onEnded { _ in isScrubbing = false }
+            .onEnded { value in
+                isScrubbing = false
+                let tapped = clamp(timeAt(x: value.location.x, pps: pps, offset: offset), total: total)
+                onScrub(tapped)
+                onSelect(clipID(at: tapped))
+            }
     }
 
     /// 刻度尺：拖动平移
@@ -243,14 +246,6 @@ struct EditTimelineView: View {
         .clipped()
         .contentShape(Rectangle())
         .gesture(trackGesture(width: width, total: total, pps: pps, offset: offset))
-        .simultaneousGesture(
-            SpatialTapGesture()
-                .onEnded { value in
-                    let tapped = clamp(timeAt(x: value.location.x, pps: pps, offset: offset), total: total)
-                    onScrub(tapped)
-                    onSelect(clipID(at: tapped))
-                }
-        )
     }
 
     @MainActor
