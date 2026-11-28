@@ -8,6 +8,9 @@ enum MacLanguage: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
     var displayName: String { self == .zh ? "中文" : "English" }
+
+    /// 语言列表顺序：英文最上、中文最下（以后新增语言插中间）
+    static var selectionOrder: [MacLanguage] { [.en, .zh] }
 }
 
 /// Thread-safe current language, readable from any thread / background task.
@@ -535,4 +538,5 @@ let macStringsEN: [String: String] = [
     "高斯模糊": "Gaussian blur",
     "默认切 2–6 份，也可以手动分到 20 份": "Splits into 2–6 by default; you can go up to 20",
     "默认导出到「下载」文件夹：{1}": "Exports to the Downloads folder by default: {1}",
+    "切换后整个 App 立即生效，语言会记在本机。": "Applies to the whole app instantly; the choice is remembered on this device.",
 ]

@@ -17,6 +17,7 @@ struct MacMineView: View {
     @ObservedObject private var language = MacLanguageStore.shared
 
     // V4.2：隐私政策 / 用户协议 内置文本页，联系我们走 mailto，评分走 StoreKit
+    @State private var showLanguage = false
     @State private var showPrivacy = false
     @State private var showTerms = false
     @State private var toast: String?
@@ -40,6 +41,9 @@ struct MacMineView: View {
             .padding(MacTheme.pagePadding)
         }
         .background(MacTheme.canvas)
+        .sheet(isPresented: $showLanguage) {
+            MacLanguageSheet(language: language)
+        }
         .sheet(isPresented: $showPrivacy) {
             MacLegalSheet(title: T("隐私政策"), bodyText: MacLegal.privacyPolicy)
         }
@@ -91,18 +95,27 @@ struct MacMineView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(T("语言")).font(.headline).padding(.bottom, 10)
 
+            // V6.1：改成点开独立列表页选择（英文最上、中文最下）
             settingRow(T("界面语言")) {
-                Picker("", selection: Binding(
-                    get: { language.current },
-                    set: { language.set($0) }
-                )) {
-                    ForEach(MacLanguage.allCases) { option in
-                        Text(option.displayName).tag(option)
+                Button {
+                    showLanguage = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(language.current.displayName)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.tertiary)
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color(nsColor: .textBackgroundColor))
+                    )
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 190)
+                .buttonStyle(.plain)
             }
         }
         .padding(20)
@@ -420,6 +433,72 @@ struct MacLegalSheet: View {
             }
         }
         .frame(width: 620, height: 560)
+        .background(MacTheme.canvas)
+    }
+}
+
+
+/// V6.1：macOS 界面语言选择页（列表式，英文最上、中文最下）
+struct MacLanguageSheet: View {
+    @ObservedObject var language: MacLanguageStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(T("界面语言")).font(.headline)
+                Spacer()
+                Button(T("完成")) { dismiss() }
+                    .buttonStyle(.bordered)
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(16)
+
+            VStack(spacing: 0) {
+                ForEach(Array(MacLanguage.selectionOrder.enumerated()), id: \.element) { index, option in
+                    if index > 0 {
+                        Divider().padding(.leading, 14)
+                    }
+                    Button {
+                        language.set(option)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text(option.displayName)
+                                .font(.callout)
+                            Spacer()
+                            if language.current == option {
+                                Image(systemName: "checkmark")
+                                    .font(.callout.weight(.semibold))
+                                    .foregroundStyle(MacTheme.accent)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(nsColor: .textBackgroundColor))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(Color.secondary.opacity(0.15), lineWidth: 1)
+            )
+
+            Text(T("切换后整个 App 立即生效，语言会记在本机。"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 10)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
+        .padding(.bottom, 18)
+        .frame(width: 380, height: 260)
         .background(MacTheme.canvas)
     }
 }
