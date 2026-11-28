@@ -91,8 +91,9 @@ public enum ThumbnailService {
         generator.appliesPreferredTrackTransform = true
         // 胶片条只要形似，尺寸压到 160、容差放到最大，直接取最近的关键帧，出图快一个数量级
         generator.maximumSize = CGSize(width: 160, height: 160)
-        generator.requestedTimeToleranceBefore = .positiveInfinity
-        generator.requestedTimeToleranceAfter = .positiveInfinity
+        // V6.7.20：最大 30fps 时每格必须是不同帧，容差收紧到半帧；放大后仍直接解所需帧
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 60)
 
         var times: [NSValue] = []
         var indexByKey: [String: Int] = [:]

@@ -7,9 +7,16 @@ import LeogotoPlayCore
 /// - 拖动轨道 = 拖播放头；拖刻度尺 = 平移时间轴（缩放到 1 倍以上时才需要平移）；
 /// - 每秒点数只跟「首次拿到的一屏时长」和缩放倍数有关，切割 / 删除不重排尺度，所以时间轴不会跳。
 struct EditTimelineView: View {
-    let frames: [UIImage?]
+    /// 胶片帧：按成片时间直接查缓存，未命中先画占位
+    let frameAt: (Double) -> UIImage?
+    /// 可视窗口里缺帧时回调，交给 ViewModel 懒加载
+    var onRequestFrames: ([Double]) -> Void = { _ in }
+    /// 每补一帧自增，驱动时间轴重绘
+    let frameRevision: Int
     /// 成片总时长（已算进倍速、已去掉被删的片段）
     let outputDuration: Double
+    /// 一屏尺度（首次拿到的总时长）；缩放下限 / 上限按它算，不随切割 / 删除跳
+    @Binding var baseSpan: Double
     let clips: [EditorViewModel.Clip]
     let selectedClipID: UUID?
     /// 播放头（成片时间）
@@ -18,10 +25,9 @@ struct EditTimelineView: View {
     var zoom: Double = 1
     var onScrub: (Double) -> Void
     var onSelect: (UUID?) -> Void
+    var onViewportWidth: (CGFloat) -> Void = { _ in }
 
     @State private var scrollOffset: CGFloat = 0
-    /// 一屏尺度（首次拿到的总时长），切割/删除都不再改它，避免时间轴重排
-    @State private var baseSpan: Double = 0
     @State private var panBase: CGFloat?
     @State private var isScrubbing = false
     @State private var trackDragMode: TrackDragMode?
@@ -95,27 +101,48 @@ struct EditTimelineView: View {
 
                 // 播放头：顶部小帽 + 通长指针，从刻度尺顶贯穿到轨道底
                 playheadShape
-                    .frame(width: 10, height: trackY + trackHeight, alignment: .top)
+                    // V6.7.20：指针整体向下加长 5pt
+                    .frame(width: 10, height: trackY + trackHeight + 5, alignment: .top)
                     .offset(x: playheadX - 5, y: 0)
                     .allowsHitTesting(false)
             }
             .frame(width: width, height: regionHeight, alignment: .topLeading)
             .contentShape(Rectangle())
             .onAppear {
-                // 首次打开只把偏移夹回范围；尺度（baseSpan）等素材真正加载好再记
+                onViewportWidth(width)
+                // 素材在打开剪辑页前就已加载好时不会再触发 onChange，这里补记基准时长
+                if baseSpan <= 0.1, total > 0.1 { baseSpan = total }
                 guard baseSpan > 0.1 else { return }
                 scrollOffset = min(max(0, playheadX - width / 2), maxOffset)
+            }
+            .onChange(of: width) { newWidth in
+                onViewportWidth(newWidth)
+            }
+            .task(id: frameRequestKey(width: width, total: total, pps: pps, offset: offset)) {
+                try? await Task.sleep(nanoseconds: 120_000_000)
+                guard !Task.isCancelled else { return }
+                let times = visibleFrameTimes(width: width, total: total, pps: pps, offset: offset)
+                if !times.isEmpty { onRequestFrames(times) }
             }
             .onChange(of: playhead) { _ in
                 followPlayhead(width: width, total: total, pps: pps, maxOffset: maxOffset)
             }
-            .onChange(of: outputDuration) { _ in
-                // 切割 / 删除只把偏移夹回新范围，不重新对齐，画面才不会跳
-                if baseSpan <= 0.1 { baseSpan = max(outputDuration, 0.01) }
+            .onChange(of: outputDuration) { newDuration in
+                // 基准时长只在第一次拿到有效素材时记录；之后切割 / 删除只夹偏移，画面才不会跳
+                if baseSpan <= 0.1, newDuration > 0.1 { baseSpan = newDuration }
                 scrollOffset = min(max(scrollOffset, 0), maxOffset)
             }
             .onChange(of: zoom) { _ in
-                scrollOffset = min(max(scrollOffset, 0), maxOffset)
+                // 缩放时锚在播放头，指针不会因为放大 / 缩小跑到屏幕外
+                let anchorX = CGFloat(min(max(playhead, 0), total)) * pps
+                scrollOffset = min(max(0, anchorX - width / 2), maxOffset)
+            }
+            .task(id: "viewport-\(Int(width))-\(Int(baseSpan * 1000))-\(Int(zoom * 1000))-\(Int(playhead))") {
+                // 初次进入或 -timelineZoom 调试启动时，宽度 / 尺度 / 倍率都就绪后再把指针居中
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                guard !Task.isCancelled else { return }
+                let anchorX = CGFloat(min(max(playhead, 0), total)) * pps
+                scrollOffset = min(max(0, anchorX - width / 2), maxOffset)
             }
         }
     }
@@ -309,9 +336,8 @@ struct EditTimelineView: View {
                 .fill(Color.white.opacity(0.05))
                 .frame(width: width, height: trackHeight)
 
-            filmstrip(total: total, pps: pps)
+            filmstrip(width: width, total: total, pps: pps, offset: offset)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .offset(x: -offset)
 
             ForEach(layout(pps: pps)) { block in
                 let isSelected = block.id == selectedClipID
@@ -474,29 +500,57 @@ struct EditTimelineView: View {
 
     // MARK: - 胶片
 
-    @ViewBuilder
-    private func filmstrip(total: Double, pps: CGFloat) -> some View {
+    private func frameRequestKey(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> String {
+        // 平移按 8pt 合并，避免一次拖动触发几十次取帧
+        "\(Int(total * 1000))-\(Int(offset / 8))-\(Int(pps))-\(Int(width))"
+    }
+
+    /// 只请求当前可视窗口附近的帧；最大 30fps 时一屏只有 6～8 格，不会把整条长片一次解码。
+    private func visibleFrameTimes(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> [Double] {
         let side = trackHeight
         let length = max(CGFloat(total) * pps, side)
         let tiles = max(1, Int(ceil(length / side)))
-        let frameCount = max(frames.count, 1)
+        let first = max(0, Int(floor(max(0, offset) / side)) - 1)
+        let last = min(tiles - 1, Int(floor((max(0, offset) + width) / side)) + 1)
+        guard first <= last else { return [] }
+        return (first...last).map { index in
+            min(Double(index) * Double(side) / Double(max(pps, 0.0001)), max(total - 0.001, 0))
+        }
+    }
 
-        HStack(spacing: 0) {
-            ForEach(0..<tiles, id: \.self) { index in
-                let center = (Double(index) + 0.5) * Double(side) / Double(pps)
-                let frameIndex = min(max(Int(center / max(total, 0.01) * Double(frameCount)), 0), frameCount - 1)
-                ZStack {
-                    Color.white.opacity(0.12)
-                    if frames.indices.contains(frameIndex), let image = frames[frameIndex] {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
+    @ViewBuilder
+    private func filmstrip(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> some View {
+        let _ = frameRevision
+        let side = trackHeight
+        let length = max(CGFloat(total) * pps, side)
+        let tiles = max(1, Int(ceil(length / side)))
+        // 只铺当前可视窗口附近的格子；30fps 最大缩放时不创建几百个占位视图
+        let first = max(0, Int(floor(max(0, offset) / side)) - 1)
+        let last = min(tiles - 1, Int(floor((max(0, offset) + width) / side)) + 1)
+
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                if first <= last {
+                    ForEach(first...last, id: \.self) { index in
+                        // 用格子左边缘取帧：第一格就是第一帧，最小缩放时只剩这一帧
+                        let time = min(Double(index) * Double(side) / Double(max(pps, 0.0001)), max(total - 0.001, 0))
+                        ZStack {
+                            Color.white.opacity(0.12)
+                            if let image = frameAt(time) {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFill()
+                            }
+                        }
+                        .frame(width: side, height: side)
+                        .clipped()
+                        .position(x: CGFloat(index) * side - offset + side / 2, y: geo.size.height / 2)
                     }
                 }
-                .frame(width: side, height: side)
-                .clipped()
             }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
-        .frame(width: length, height: trackHeight, alignment: .leading)
+        .frame(height: trackHeight)
     }
+
 }

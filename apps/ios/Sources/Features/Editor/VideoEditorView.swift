@@ -18,6 +18,9 @@ struct VideoEditorView: View {
         quality: .highest
     )
     @State private var timelineZoom: Double = 1
+    /// 时间轴一屏尺度（首次载入的总时长），缩放上下限按它算
+    @State private var timelineBaseSpan: Double = 0
+    @State private var timelineViewportWidth: CGFloat = 0
     @State private var showSpeedPanel = false
     @State private var showVolumePanel = false
     @State private var volumeDraft: Double = 1
@@ -65,9 +68,10 @@ struct VideoEditorView: View {
         .split, .delete, .speed, .volume
     ]
 
-    /// 时间轴缩放档位（1 = 一屏看完整条片子）
-    private static let zoomInStep: Double = 1.5
-    private static let maxZoom: Double = 8
+    /// 时间轴缩放：每次按钮 2 倍；下限 = 整条只剩 1 帧，上限 = 每秒 30 帧
+    private static let zoomStep: Double = 2
+    private static let timelineTrackHeight: CGFloat = 69
+    private static let maxFramesPerSecond: Double = 30
 
     var body: some View {
         GeometryReader { geo in
@@ -102,6 +106,12 @@ struct VideoEditorView: View {
         .onDisappear { viewModel.saveDraft() }
         .onChange(of: scenePhase) { phase in
             if phase != .active { viewModel.saveDraft() }
+        }
+        .onChange(of: timelineViewportWidth) { _ in
+            setTimelineZoom(timelineZoom)
+        }
+        .onChange(of: timelineBaseSpan) { _ in
+            setTimelineZoom(timelineZoom)
         }
         .toast($toastMessage)
         #if DEBUG
@@ -242,7 +252,7 @@ struct VideoEditorView: View {
 
             // V6.6.4：撤销 / 重置右边加时间轴缩小、放大（参考 Mac 端）
             Button {
-                setTimelineZoom(timelineZoom / Self.zoomInStep)
+                setTimelineZoom(timelineZoom / Self.zoomStep)
             } label: {
                 zoomBadge(icon: "minus.magnifyingglass", enabled: canZoomOut)
             }
@@ -251,7 +261,7 @@ struct VideoEditorView: View {
             .padding(.leading, 11)
 
             Button {
-                setTimelineZoom(timelineZoom * Self.zoomInStep)
+                setTimelineZoom(timelineZoom * Self.zoomStep)
             } label: {
                 zoomBadge(icon: "plus.magnifyingglass", enabled: canZoomIn)
             }
@@ -266,11 +276,35 @@ struct VideoEditorView: View {
         .background(Theme.surface)
     }
 
-    private var canZoomOut: Bool { timelineZoom > 1.001 }
-    private var canZoomIn: Bool { timelineZoom < Self.maxZoom - 0.001 }
+    private var effectiveTimelineSpan: Double {
+        timelineBaseSpan > 0.1 ? timelineBaseSpan : max(viewModel.outputDuration, 0.01)
+    }
+
+    /// 1 帧铺满整条轨道
+    private var minTimelineZoom: Double {
+        guard timelineViewportWidth > 2 else { return 0.001 }
+        return Double(Self.timelineTrackHeight) / Double(timelineViewportWidth)
+    }
+
+    /// 每格正好 1/30s
+    private var maxTimelineZoom: Double {
+        guard timelineViewportWidth > 2 else { return 1 }
+        return Double(Self.timelineTrackHeight) * Self.maxFramesPerSecond
+            * effectiveTimelineSpan / Double(timelineViewportWidth)
+    }
+
+    private var canZoomOut: Bool { timelineZoom > minTimelineZoom + 0.001 }
+    private var canZoomIn: Bool { timelineZoom < maxTimelineZoom - 0.001 }
 
     private func setTimelineZoom(_ value: Double) {
-        timelineZoom = min(max(value, 1), Self.maxZoom)
+        // 时长 / 宽度还没就绪时先存原值，等 onChange(baseSpan) 再做上下限夹取，
+        // 否则 maxZoom 会按 0.01s 的临时时长算，把默认 1 倍直接夹成最小倍。
+        guard timelineViewportWidth > 2,
+              timelineBaseSpan > 0.1 || viewModel.outputDuration > 0.1 else {
+            timelineZoom = value
+            return
+        }
+        timelineZoom = min(max(value, minTimelineZoom), max(minTimelineZoom, maxTimelineZoom))
     }
 
     private func zoomBadge(icon: String, enabled: Bool) -> some View {
@@ -397,8 +431,11 @@ struct VideoEditorView: View {
     private var timeline: some View {
         VStack(spacing: 6) {
             EditTimelineView(
-                frames: viewModel.filmstrip,
+                frameAt: { viewModel.frame(atOutputTime: $0) },
+                onRequestFrames: { viewModel.requestFrames(atOutputTimes: $0) },
+                frameRevision: viewModel.frameRevision,
                 outputDuration: viewModel.outputDuration,
+                baseSpan: $timelineBaseSpan,
                 clips: viewModel.clips,
                 selectedClipID: viewModel.selectedClipID,
                 playhead: viewModel.outputTime,
@@ -415,7 +452,8 @@ struct VideoEditorView: View {
                     } else {
                         viewModel.clearSelection()
                     }
-                }
+                },
+                onViewportWidth: { timelineViewportWidth = $0 }
             )
             .padding(.horizontal, 12)
         }
@@ -509,9 +547,9 @@ struct VideoEditorView: View {
             exportOptions = viewModel.defaultExportOptions()
             showExportSheet = true
         }
-        // 截图钩子：`-timelineZoom 3` 直接把时间轴铺到指定倍数
+        // 截图钩子：`-timelineZoom 3` 直接把时间轴铺到指定倍数（宽度 / 时长出来后自动夹进上下限）
         if defaults.object(forKey: "timelineZoom") != nil {
-            timelineZoom = min(max(defaults.double(forKey: "timelineZoom"), 1), Self.maxZoom)
+            timelineZoom = max(defaults.double(forKey: "timelineZoom"), 0.001)
         }
         // V6.6.6 回归钩子：`-seekTest YES` 把播放头放到中间；`-editTest split|delete` 再走一次分割 / 删除
         if defaults.bool(forKey: "seekTest") || defaults.string(forKey: "editTest") != nil {
