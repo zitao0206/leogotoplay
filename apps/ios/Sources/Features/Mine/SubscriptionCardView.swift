@@ -33,7 +33,7 @@ struct SubscriptionCardView: View {
 
     private var pitchBlock: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(L("一人开发，你的订阅是它前行的动力。"))
+            Text(L("你的订阅是它前行的动力。"))
                 .font(.system(size: 16, weight: .semibold))
             Text(L("No ads · No tracking · No interruptions · Minimal"))
                 .font(.system(size: 13, weight: .medium))

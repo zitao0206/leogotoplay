@@ -881,7 +881,7 @@ let iosStringsEN: [String: String] = [
     "· $9.99/年（按年付费一次，无月付打扰）": "· $9.99/year — one payment a year, no monthly nagging",
     "· 订阅到期后自动续费，可随时在 App Store 账户设置中取消": "· Renews automatically; cancel anytime in your App Store account settings",
     "· 付款由 Apple 处理，开发者不接触你的支付信息": "· Payment is handled by Apple — the developer never sees your payment details",
-    "一人开发，你的订阅是它前行的动力。": "Your subscription keeps it moving.",
+    "你的订阅是它前行的动力。": "Your subscription keeps it moving.",
     "No ads · No tracking · No interruptions · Minimal": "No ads · No tracking · No interruptions · Minimal",
     "订阅": "Subscribe",
     "订阅 LeoCool Pro": "Subscribe to LeoCool Pro",
