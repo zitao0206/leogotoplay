@@ -51,8 +51,6 @@ final class EditorViewModel: ObservableObject {
         var outputDuration: Double { sourceDuration / max(speed, 0.01) }
     }
 
-    static let frameCount = 8
-
     /// 源片参数（V6.6.1 导出面板用）：尺寸按「转正后」的显示尺寸算，
     /// 竖屏视频的像素其实是横着存的，直接用 naturalSize 会算出横向的分辨率档位。
     struct SourceInfo {
@@ -88,7 +86,8 @@ final class EditorViewModel: ObservableObject {
     @Published var currentTime: Double = 0
     @Published var isPlaying = false
     @Published var isAspectFill = true
-    @Published var filmstrip: [UIImage?] = []
+    /// 胶片缓存每补上一帧就 +1，SwiftUI 靠它重绘时间轴（不再维护固定 8 格数组）
+    @Published private(set) var frameRevision = 0
     @Published var isLoading = true
     @Published var isExporting = false
     @Published var exportProgress: Double = 0
@@ -117,7 +116,7 @@ final class EditorViewModel: ObservableObject {
     private var filmstripCache: [Int: UIImage] = [:]
     private var filmstripCacheOrder: [Int] = []
     /// 只让最新一次胶片请求回写，避免连续撤销 / 删除时旧回调覆盖新图
-    private var filmstripGeneration = 0
+    private var frameRequestsInFlight: Set<Int> = []
 
     private var composition: AVMutableComposition?
     private var audioMix: AVAudioMix?
@@ -189,7 +188,6 @@ final class EditorViewModel: ObservableObject {
         // 刚进页面不选中任何段，点时间轴或点功能键时才出现选中态
         selectedClipID = nil
         currentTime = 0
-        filmstrip = Array(repeating: nil, count: Self.frameCount)
 
         // V4.0：有草稿就先还原上次的现场（分段、倍速、音量、播放头）
         let draft = source.libraryItem.flatMap { EditorDraftStore.draft(for: $0) }
@@ -274,56 +272,79 @@ final class EditorViewModel: ObservableObject {
         )
     }
 
-    /// 按「成片时间」重新铺胶片：删掉的片段不再出现，剩下的片段首尾相接。
-    /// V6.7.18：不再先清空数组；能命中的历史帧立刻铺上，缺的再异步补，避免每次操作闪一下。
+    /// 时间轴取帧：按「成片时间」映射回源素材时间，命中缓存直接返回。
+    /// V6.7.20：不再维护固定 8 格数组，改为按需取帧 + 320 帧 LRU 缓存。
+    func frame(atOutputTime time: Double) -> UIImage? {
+        guard !clips.isEmpty, outputDuration > 0.01 else { return nil }
+        let out = min(max(time, 0), max(outputDuration - 0.001, 0))
+        let src = sourceTime(forCompositionTime: out)
+        return cachedFrame(atSourceTime: min(max(src, 0), max(duration - 0.01, 0)))
+    }
+
+    /// 进场先取第一帧，再按 t/8 的间隔把整条胶片的 9 个基准帧陆续补齐。
+    /// 其余缩放后的密集帧由时间轴按可视窗口调用 `requestFrames` 懒加载。
     func refreshFilmstrip() async {
-        let count = Self.frameCount
-        guard !clips.isEmpty, outputDuration > 0.01 else {
-            filmstrip = []
-            return
-        }
-        if filmstrip.count != count {
-            filmstrip = Array(repeating: nil, count: count)
-        }
-
+        guard !clips.isEmpty, outputDuration > 0.01 else { return }
         let total = outputDuration
-        let times: [Double] = (0..<count).map { index in
-            let out = (Double(index) + 0.5) / Double(count) * total
-            let src = sourceTime(forCompositionTime: out)
-            return min(max(src, 0), max(duration - 0.01, 0))
-        }
+        let firstSource = sourceTime(forCompositionTime: 0)
+        let clampedFirst = min(max(firstSource, 0), max(duration - 0.01, 0))
 
-        filmstripGeneration += 1
-        let generation = filmstripGeneration
-
-        // 先做一次同步预热：命中缓存直接上屏，进程内其余图保持原样，不出现灰格
-        var warmed = filmstrip
-        var misses: [(slot: Int, time: Double)] = []
-        for (index, time) in times.enumerated() {
-            if let cached = cachedFrame(atSourceTime: time) {
-                warmed[index] = cached
-            } else {
-                misses.append((slot: index, time: time))
+        if cachedFrame(atSourceTime: clampedFirst) == nil {
+            await ThumbnailService.generateFramesStreaming(
+                forVideoAt: source.url,
+                times: [clampedFirst]
+            ) { [weak self] _, image in
+                guard let self else { return }
+                let frame = UIImage(cgImage: image)
+                Task { @MainActor [weak self] in
+                    self?.storeFrame(frame, atSourceTime: clampedFirst)
+                    self?.frameRevision &+= 1
+                }
             }
         }
-        filmstrip = warmed
-        guard !misses.isEmpty else { return }
 
-        let missTimes = misses.map { $0.time }
-        await ThumbnailService.generateFramesStreaming(
-            forVideoAt: source.url,
-            times: missTimes
-        ) { [weak self] missIndex, image in
-            guard let self, missTimes.indices.contains(missIndex) else { return }
-            let time = missTimes[missIndex]
-            let frame = UIImage(cgImage: image)
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.storeFrame(frame, atSourceTime: time)
-                guard self.filmstripGeneration == generation,
-                      self.filmstrip.count == count,
-                      missIndex < misses.count else { return }
-                self.filmstrip[misses[missIndex].slot] = frame
+        let sampleTimes: [Double] = (0...8).map { Double($0) / 8.0 * total }
+        requestFrames(atOutputTimes: sampleTimes)
+    }
+
+    /// 请求一批成片时间点上的胶片帧；已在缓存或正在生成的跳过，避免缩放 / 平移时重复解码。
+    func requestFrames(atOutputTimes times: [Double]) {
+        guard !clips.isEmpty, outputDuration > 0.01 else { return }
+        var pending: [(tick: Int, source: Double)] = []
+        var seen: Set<Int> = []
+
+        for outputTime in times {
+            let out = min(max(outputTime, 0), max(outputDuration - 0.001, 0))
+            let source = sourceTime(forCompositionTime: out)
+            let clamped = min(max(source, 0), max(duration - 0.01, 0))
+            let tick = Self.frameTick(clamped)
+            guard seen.insert(tick).inserted,
+                  filmstripCache[tick] == nil,
+                  !frameRequestsInFlight.contains(tick) else { continue }
+            pending.append((tick, clamped))
+        }
+        guard !pending.isEmpty else { return }
+
+        let ticks = pending.map { $0.tick }
+        let sourceTimes = pending.map { $0.source }
+        frameRequestsInFlight.formUnion(ticks)
+        let url = source.url
+
+        Task { [weak self] in
+            await ThumbnailService.generateFramesStreaming(
+                forVideoAt: url,
+                times: sourceTimes
+            ) { [weak self] index, image in
+                guard sourceTimes.indices.contains(index), let self else { return }
+                let frame = UIImage(cgImage: image)
+                let sourceTime = sourceTimes[index]
+                Task { @MainActor [weak self] in
+                    self?.storeFrame(frame, atSourceTime: sourceTime)
+                    self?.frameRevision &+= 1
+                }
+            }
+            for tick in ticks {
+                self?.frameRequestsInFlight.remove(tick)
             }
         }
     }
@@ -502,7 +523,6 @@ final class EditorViewModel: ObservableObject {
             player.replaceCurrentItem(with: nil)
             composition = nil
             currentTime = 0
-            filmstrip = []
             return
         }
         currentTime = min(max(0, snapshot.currentTime), duration)
@@ -603,7 +623,6 @@ final class EditorViewModel: ObservableObject {
             composition = nil
             currentTime = 0
             selectedClipID = nil
-            filmstrip = []
             return
         }
         let newTotal = outputDuration
