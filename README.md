@@ -106,6 +106,15 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### iOS + Mac V6.3 · Me 页 + LeoCool Pro 年订阅
+
+- Tab / 分区从 Settings 改名 Me（中文「我的」），图标换成头像；iOS 标题栏同步。
+- Me 页最上方改成订阅卡：介绍 + 订阅规则 + 「订阅 LeoCool Pro」按钮 + 恢复购买 / 条款 / 隐私政策。
+- 订阅走 StoreKit 2（`SubscriptionStore`，商品 `com.leogotoplay.leocool.pro.yearly`，$9.99/年自动续期）：购买走苹果原生弹层，状态只认 `Transaction.currentEntitlements`，支持恢复购买、跨设备同步。
+- 已订阅状态：✓ LeoCool 已激活 / 年订阅 · 下次续费 yyyy-MM-dd / 管理订阅 ›（跳 App Store 订阅管理页）/ 恢复购买。
+- 未订阅时 Me 的 Tab（iOS）与侧栏行（Mac）常驻一个红点，订阅成功后自动消失。
+- Debug 钩子：`-subMockNone` / `-subMockActive` 直接切到两种状态，便于截图验收。
+
 ### iOS + Mac V6.2.1 · 清理缓存按钮文案
 
 - 设置里的「清理缓存 / Clear cache」统一改成「清理 / Clear」（iOS 此前已改过，这次补 Mac）。

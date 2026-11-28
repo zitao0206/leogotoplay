@@ -10,6 +10,9 @@ struct SettingsView: View {
 
     @ObservedObject private var language = IOSLanguageStore.shared
 
+    // V6.3：LeoCool Pro 订阅状态（Me 页最上方卡片 + Tab 红点都读它）
+    @ObservedObject private var subscription = SubscriptionStore.shared
+
     @AppStorage(ExportSettings.qualityKey) private var qualityRaw = VideoExporter.Quality.p1080.rawValue
     @AppStorage(ExportSettings.autoLoopKey) private var autoLoop = true
 
@@ -32,13 +35,14 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            subscriptionSection
             languageSection
             visibilitySection
             storageSection
             exportSection
             aboutSection
         }
-        .navigationTitle("Settings")
+        .navigationTitle(L("我的"))
         .navigationBarTitleDisplayMode(.inline)
         .toast($toastMessage)
         .sheet(isPresented: $showPrivacy) {
@@ -53,11 +57,31 @@ struct SettingsView: View {
             Text("\(L("LeogotoPlay")) \(appVersionText)\n\(L("本地视频管理与剪辑 · iPhone / iPad"))")
         }
         .task {
+            await subscription.start()
+        }
+        .onChange(of: subscription.message) { value in
+            if let value { toastMessage = L(value); subscription.message = nil }
+        }
+        .task {
             // 本地缓存实时显示：浏览视频会不断生成缩略图，2 秒刷一次
             while !Task.isCancelled {
                 cacheBytes = Self.thumbnailCacheSize()
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
+        }
+    }
+
+    // MARK: - 订阅（V6.3：Me 页最上方）
+
+    private var subscriptionSection: some View {
+        Section {
+            SubscriptionCardView(
+                store: subscription,
+                onTerms: { showTerms = true },
+                onPrivacy: { showPrivacy = true }
+            )
+            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+            .listRowBackground(Color.clear)
         }
     }
 
@@ -240,6 +264,9 @@ struct LegalTextView: View {
 /// V6.0：界面语言选择页。英文排最上、中文排最下，点一行即时生效。
 struct LanguageSettingsView: View {
     @ObservedObject private var language = IOSLanguageStore.shared
+
+    // V6.3：LeoCool Pro 订阅状态（Me 页最上方卡片 + Tab 红点都读它）
+    @ObservedObject private var subscription = SubscriptionStore.shared
 
     var body: some View {
         List {

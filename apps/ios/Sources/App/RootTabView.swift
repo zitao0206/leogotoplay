@@ -13,6 +13,9 @@ struct RootTabView: View {
     /// V5.0：语言切换后整页重建，保证三个 Tab 同时换语言
     @ObservedObject private var language = IOSLanguageStore.shared
 
+    // V6.3：未订阅时 Me 的 Tab 上挂一个红点
+    @ObservedObject private var subscription = SubscriptionStore.shared
+
     @AppStorage(TabPrefs.showListKey) private var showList = true
     @AppStorage(TabPrefs.showCutKey) private var showCut = true
 
@@ -57,6 +60,7 @@ struct RootTabView: View {
             tabBar
         }
         // 设置里关掉当前所在 Tab 时，自动落到第一个可见 Tab
+        .task { await subscription.start() }
         .onChange(of: showList) { _ in ensureSelection() }
         .onChange(of: showCut) { _ in ensureSelection() }
         // 深链：leogotoplay://cut / leogotoplay://list / leogotoplay://mine
@@ -82,6 +86,14 @@ struct RootTabView: View {
                         Image(systemName: tab.systemImage)
                             .font(.system(size: 20, weight: .regular))
                             .frame(height: 26)
+                            .overlay(alignment: .topTrailing) {
+                                if tab == .mine && !subscription.isActive {
+                                    Circle()
+                                        .fill(Color.red)
+                                        .frame(width: 8, height: 8)
+                                        .offset(x: 7, y: -1)
+                                }
+                            }
                         Text(tab.title)
                             .font(.system(size: 10, weight: .medium))
                     }

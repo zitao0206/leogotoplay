@@ -7,56 +7,54 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		B1A2C3D4E5F60718A9B0C1D3 /* zh-Hans.lproj in Resources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F60718A9B0C1D2 /* zh-Hans.lproj */; };
 		FB60F17F2CBD3F0C8D31F37D /* LeogotoPlayMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 280D7DB431F82160C2C26791 /* LeogotoPlayMacApp.swift */; };
 		8E94A5B34DFFBA18D86B0BFE /* MacComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B65467B156477125DD466742 /* MacComponents.swift */; };
+		E51BE4218D9F2EDEF9C13A31 /* MacStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B4CB26DC708FDAD91C6018C /* MacStrings.swift */; };
 		5F6B5E1FD76A3D5CA7985434 /* MacTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0636332518459CAED2A14EAF /* MacTheme.swift */; };
-		A4C7D1E29B3F60857C2D9E11 /* MacStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4C7D1E29B3F60857C2D9E12 /* MacStrings.swift */; };
 		2A8ED1C618EA9CC1A627F78E /* MacCutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37FCBB293AC1B2365543E5BE /* MacCutView.swift */; };
-		3A5C7E9B2D4F60718293A4B6 /* MacFaceExtract.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E2D3C4B5A69788796A5B4C /* MacFaceExtract.swift */; };
-		4B6D8E0C3F5A71829304B5C7 /* MacFaceMask.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2F3A4B5C6D708192A3B4C5D /* MacFaceMask.swift */; };
-		5C7E9F1D4A6B82930415C6D8 /* MacTextExtract.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3E4F5A6B7C8192031425364 /* MacTextExtract.swift */; };
-		6D8E9F2A5B7C93041526D7E8 /* MacVideoSplit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5D6E7F8091A2B3C4D5E6F70 /* MacVideoSplit.swift */; };
+		B705D0B13581A79B4D89E9BA /* MacFaceExtract.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DB006FFAED5F818BB39F37D /* MacFaceExtract.swift */; };
+		A0B0E51F99A57D14B052727E /* MacFaceMask.swift in Sources */ = {isa = PBXBuildFile; fileRef = 375EB453D76C0BCEFFE9D80C /* MacFaceMask.swift */; };
+		33F1572A349B5AAEFBEEEA03 /* MacTextExtract.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49D81204525A2BA4C63FBE1A /* MacTextExtract.swift */; };
+		BE767F8847BFE6C230DE6148 /* MacVideoSplit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D6E26102B61DE05E153E3C9 /* MacVideoSplit.swift */; };
+		4F67E6F2CE1EBDA7A0B0CD27 /* MacEditorDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77260733F6B08921844A102D /* MacEditorDraft.swift */; };
 		1D22EE923CB26B5B6E4CF857 /* MacEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1560606A3D0E1CEB03204FAA /* MacEditorView.swift */; };
-		9D2E4F6A8B0C1D3E5F7A9B2C /* MacTimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F3A5B7C9D0246E8A0C2D4F /* MacTimelineView.swift */; };
-		7A3B5C9D1E2F40618293A4B5 /* MacEditorWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4D8E2F60A1B3C5D7E9F0A1B /* MacEditorWindow.swift */; };
-		8B1C4D2E5F3A6970C81D22B4 /* MacEditorDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3D5E7A9B1F2468A0C2E4D6F /* MacEditorDraft.swift */; };
+		505F8C25AC5AA0826A115BF8 /* MacEditorWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7A1807BA8F99B1A41E2C512 /* MacEditorWindow.swift */; };
+		26D47727726DCFD0737A1E9D /* MacTimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99A460FDE28199A39B380570 /* MacTimelineView.swift */; };
 		9F92DECA8C3D684BE4E0D95A /* MacTrimSlider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC4907B57A01DF664F4C9B1 /* MacTrimSlider.swift */; };
 		606DC1D95FCF8524CF296CE0 /* MacLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E12B02FE275144FE3E7D39 /* MacLibraryView.swift */; };
 		92781D3A96A22DA0080251F8 /* MacSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B8236CFDEA17F2C322D8DC2 /* MacSheets.swift */; };
 		D7EC5A78AEF6C909CD74DF92 /* MacMineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44140F0613B8E4E4131ECD79 /* MacMineView.swift */; };
+		646E28D134A8B6A3CAE07821 /* MacSubscriptionCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2736FD12E6CEC4DFAC2F06 /* MacSubscriptionCardView.swift */; };
 		BBB60773622D2D365A4606DC /* MacPlayerSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E9882D5676A1BAAA2D07FD4 /* MacPlayerSurface.swift */; };
 		51C4453E998C36197320414F /* MacPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADDB27F5595ECB074727F72C /* MacPlayerView.swift */; };
 		BDA975E6F245C54B0C89A0EE /* MacRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E94FADB64E27DD2A08ECF1A8 /* MacRootView.swift */; };
 		59CA02C5F872121915116380 /* LeogotoPlayCore in Frameworks */ = {isa = PBXBuildFile; productRef = 27CCA653788515A23BB3A3F6 /* LeogotoPlayCore */; };
-		B3C4D5E6F708192A3B4C5D6E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A2B3C4D5E6F708192A3B4C5D /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		B1A2C3D4E5F60718A9B0C1D2 /* zh-Hans.lproj */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "zh-Hans.lproj"; sourceTree = "<group>"; };
 		280D7DB431F82160C2C26791 /* LeogotoPlayMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeogotoPlayMacApp.swift; sourceTree = "<group>"; };
 		B65467B156477125DD466742 /* MacComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacComponents.swift; sourceTree = "<group>"; };
+		0B4CB26DC708FDAD91C6018C /* MacStrings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacStrings.swift; sourceTree = "<group>"; };
 		0636332518459CAED2A14EAF /* MacTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacTheme.swift; sourceTree = "<group>"; };
-		A4C7D1E29B3F60857C2D9E12 /* MacStrings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacStrings.swift; sourceTree = "<group>"; };
 		37FCBB293AC1B2365543E5BE /* MacCutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacCutView.swift; sourceTree = "<group>"; };
-		F1E2D3C4B5A69788796A5B4C /* MacFaceExtract.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacFaceExtract.swift; sourceTree = "<group>"; };
-		E2F3A4B5C6D708192A3B4C5D /* MacFaceMask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacFaceMask.swift; sourceTree = "<group>"; };
-		D3E4F5A6B7C8192031425364 /* MacTextExtract.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacTextExtract.swift; sourceTree = "<group>"; };
-		C5D6E7F8091A2B3C4D5E6F70 /* MacVideoSplit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacVideoSplit.swift; sourceTree = "<group>"; };
+		1DB006FFAED5F818BB39F37D /* MacFaceExtract.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacFaceExtract.swift; sourceTree = "<group>"; };
+		375EB453D76C0BCEFFE9D80C /* MacFaceMask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacFaceMask.swift; sourceTree = "<group>"; };
+		49D81204525A2BA4C63FBE1A /* MacTextExtract.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacTextExtract.swift; sourceTree = "<group>"; };
+		0D6E26102B61DE05E153E3C9 /* MacVideoSplit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacVideoSplit.swift; sourceTree = "<group>"; };
+		77260733F6B08921844A102D /* MacEditorDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEditorDraft.swift; sourceTree = "<group>"; };
 		1560606A3D0E1CEB03204FAA /* MacEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEditorView.swift; sourceTree = "<group>"; };
-		E1F3A5B7C9D0246E8A0C2D4F /* MacTimelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacTimelineView.swift; sourceTree = "<group>"; };
-		C4D8E2F60A1B3C5D7E9F0A1B /* MacEditorWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEditorWindow.swift; sourceTree = "<group>"; };
-		C3D5E7A9B1F2468A0C2E4D6F /* MacEditorDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEditorDraft.swift; sourceTree = "<group>"; };
+		A7A1807BA8F99B1A41E2C512 /* MacEditorWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEditorWindow.swift; sourceTree = "<group>"; };
+		99A460FDE28199A39B380570 /* MacTimelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacTimelineView.swift; sourceTree = "<group>"; };
 		5EC4907B57A01DF664F4C9B1 /* MacTrimSlider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacTrimSlider.swift; sourceTree = "<group>"; };
 		D4E12B02FE275144FE3E7D39 /* MacLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLibraryView.swift; sourceTree = "<group>"; };
 		3B8236CFDEA17F2C322D8DC2 /* MacSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSheets.swift; sourceTree = "<group>"; };
 		44140F0613B8E4E4131ECD79 /* MacMineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacMineView.swift; sourceTree = "<group>"; };
+		8A2736FD12E6CEC4DFAC2F06 /* MacSubscriptionCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSubscriptionCardView.swift; sourceTree = "<group>"; };
 		3E9882D5676A1BAAA2D07FD4 /* MacPlayerSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPlayerSurface.swift; sourceTree = "<group>"; };
 		ADDB27F5595ECB074727F72C /* MacPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPlayerView.swift; sourceTree = "<group>"; };
 		E94FADB64E27DD2A08ECF1A8 /* MacRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacRootView.swift; sourceTree = "<group>"; };
 		C253A81C97159B489983B4A8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		1B0ECB3D235CC12F856D13C6 /* LeogotoPlay.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LeogotoPlay.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A2B3C4D5E6F708192A3B4C5D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -108,8 +106,8 @@
 			isa = PBXGroup;
 			children = (
 				B65467B156477125DD466742 /* child */,
+				0B4CB26DC708FDAD91C6018C /* child */,
 				0636332518459CAED2A14EAF /* child */,
-				A4C7D1E29B3F60857C2D9E12 /* MacStrings.swift */,
 			);
 			path = DesignSystem;
 			sourceTree = "<group>";
@@ -118,10 +116,10 @@
 			isa = PBXGroup;
 			children = (
 				37FCBB293AC1B2365543E5BE /* child */,
-				F1E2D3C4B5A69788796A5B4C /* child */,
-				E2F3A4B5C6D708192A3B4C5D /* child */,
-				D3E4F5A6B7C8192031425364 /* child */,
-				C5D6E7F8091A2B3C4D5E6F70 /* child */,
+				1DB006FFAED5F818BB39F37D /* child */,
+				375EB453D76C0BCEFFE9D80C /* child */,
+				49D81204525A2BA4C63FBE1A /* child */,
+				0D6E26102B61DE05E153E3C9 /* child */,
 			);
 			path = Cut;
 			sourceTree = "<group>";
@@ -129,11 +127,11 @@
 		112902904651B12BBFB106C3 /* Editor */ = {
 			isa = PBXGroup;
 			children = (
+				77260733F6B08921844A102D /* child */,
 				1560606A3D0E1CEB03204FAA /* child */,
-				E1F3A5B7C9D0246E8A0C2D4F /* child */,
-				C4D8E2F60A1B3C5D7E9F0A1B /* child */,
+				A7A1807BA8F99B1A41E2C512 /* child */,
+				99A460FDE28199A39B380570 /* child */,
 				5EC4907B57A01DF664F4C9B1 /* child */,
-				C3D5E7A9B1F2468A0C2E4D6F /* child */,
 			);
 			path = Editor;
 			sourceTree = "<group>";
@@ -151,6 +149,7 @@
 			isa = PBXGroup;
 			children = (
 				44140F0613B8E4E4131ECD79 /* child */,
+				8A2736FD12E6CEC4DFAC2F06 /* child */,
 			);
 			path = Mine;
 			sourceTree = "<group>";
@@ -188,9 +187,7 @@
 		5EBBEE526B11DC67252D741E /* Resources */ = {
 			isa = PBXGroup;
 			children = (
-				A2B3C4D5E6F708192A3B4C5D /* Assets.xcassets */,
 				C253A81C97159B489983B4A8 /* child */,
-				B1A2C3D4E5F60718A9B0C1D2 /* zh-Hans.lproj */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -246,11 +243,10 @@
 			};
 			buildConfigurationList = 811E240552218C7837B7CCC7 /* Build configuration list for PBXProject "LeogotoPlay" */;
 			compatibilityVersion = "Xcode 14.0";
-			developmentRegion = "zh-Hans";
+			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
-				"zh-Hans",
 				Base,
 			);
 			mainGroup = 02809C678AF9608757B8201F;
@@ -271,8 +267,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B1A2C3D4E5F60718A9B0C1D3 /* zh-Hans.lproj in Resources */,
-				B3C4D5E6F708192A3B4C5D6E /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -285,21 +279,22 @@
 			files = (
 				FB60F17F2CBD3F0C8D31F37D /* LeogotoPlayMacApp.swift in Sources */,
 				8E94A5B34DFFBA18D86B0BFE /* MacComponents.swift in Sources */,
+				E51BE4218D9F2EDEF9C13A31 /* MacStrings.swift in Sources */,
 				5F6B5E1FD76A3D5CA7985434 /* MacTheme.swift in Sources */,
-				A4C7D1E29B3F60857C2D9E11 /* MacStrings.swift in Sources */,
 				2A8ED1C618EA9CC1A627F78E /* MacCutView.swift in Sources */,
-				3A5C7E9B2D4F60718293A4B6 /* MacFaceExtract.swift in Sources */,
-				4B6D8E0C3F5A71829304B5C7 /* MacFaceMask.swift in Sources */,
-				5C7E9F1D4A6B82930415C6D8 /* MacTextExtract.swift in Sources */,
-				6D8E9F2A5B7C93041526D7E8 /* MacVideoSplit.swift in Sources */,
+				B705D0B13581A79B4D89E9BA /* MacFaceExtract.swift in Sources */,
+				A0B0E51F99A57D14B052727E /* MacFaceMask.swift in Sources */,
+				33F1572A349B5AAEFBEEEA03 /* MacTextExtract.swift in Sources */,
+				BE767F8847BFE6C230DE6148 /* MacVideoSplit.swift in Sources */,
+				4F67E6F2CE1EBDA7A0B0CD27 /* MacEditorDraft.swift in Sources */,
 				1D22EE923CB26B5B6E4CF857 /* MacEditorView.swift in Sources */,
-				9D2E4F6A8B0C1D3E5F7A9B2C /* MacTimelineView.swift in Sources */,
-				7A3B5C9D1E2F40618293A4B5 /* MacEditorWindow.swift in Sources */,
-				8B1C4D2E5F3A6970C81D22B4 /* MacEditorDraft.swift in Sources */,
+				505F8C25AC5AA0826A115BF8 /* MacEditorWindow.swift in Sources */,
+				26D47727726DCFD0737A1E9D /* MacTimelineView.swift in Sources */,
 				9F92DECA8C3D684BE4E0D95A /* MacTrimSlider.swift in Sources */,
 				606DC1D95FCF8524CF296CE0 /* MacLibraryView.swift in Sources */,
 				92781D3A96A22DA0080251F8 /* MacSheets.swift in Sources */,
 				D7EC5A78AEF6C909CD74DF92 /* MacMineView.swift in Sources */,
+				646E28D134A8B6A3CAE07821 /* MacSubscriptionCardView.swift in Sources */,
 				BBB60773622D2D365A4606DC /* MacPlayerSurface.swift in Sources */,
 				51C4453E998C36197320414F /* MacPlayerView.swift in Sources */,
 				BDA975E6F245C54B0C89A0EE /* MacRootView.swift in Sources */,
