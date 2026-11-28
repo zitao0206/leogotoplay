@@ -227,7 +227,8 @@ struct VideoEditorView: View {
     // MARK: - 播放条（时间 / 撤销重做）
 
     private var transportRow: some View {
-        HStack(spacing: 4) {
+        // V6.7.8：四个按钮间距再拉开 5pt（4 → 9）
+        HStack(spacing: 9) {
             Text(viewModel.outputTime.timecode)
                 .foregroundStyle(.white)
             Text("/")
@@ -252,7 +253,7 @@ struct VideoEditorView: View {
             }
             .buttonStyle(.plain)
             .disabled(!canZoomOut)
-            .padding(.leading, 6)
+            .padding(.leading, 11)
 
             Button {
                 setTimelineZoom(timelineZoom * Self.zoomInStep)
@@ -377,8 +378,12 @@ struct VideoEditorView: View {
                     viewModel.seek(outputTime: time)
                 },
                 onSelect: { id in
-                    guard let id else { return }
-                    viewModel.selectClip(id)
+                    // V6.7.8：nil = 点在时间轴外 / 绿区空白，收起选中框
+                    if let id {
+                        viewModel.selectClip(id)
+                    } else {
+                        viewModel.clearSelection()
+                    }
                 }
             )
             .padding(.horizontal, 12)

@@ -55,6 +55,11 @@ struct EditTimelineView: View {
             )
 
             ZStack(alignment: .topLeading) {
+                // V6.7.8：点绿区里没压到轨道的地方 = 点时间轴以外，取消选中
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { onSelect(nil) }
+
                 // 刻度尺（上方）：拖动平移时间轴
                 ruler(width: width, total: total, pps: pps, offset: offset)
                     .frame(width: width, height: rulerHeight)
