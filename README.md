@@ -106,6 +106,13 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### iOS + Mac V6.5.4 · 启动图去掉图标底板，整屏纯黑
+
+- 启动图不再用「图标方块」：把 `AppIcon.png` 里的橙色播放标记抠出来（按亮度做 alpha 边缘、并把原深色底反混合掉），导出为透明底，只留标记本身；1x / 2x / 3x 仍是 120pt 三档。
+- `LaunchBackground` 由「浅色 #F2F2F7 + 深色 #000000」两套改为单一纯黑 #000000，浅色 / 深色模式启动首帧完全一致，不再有底板方块，也不再有灰底。
+- macOS 资源目录里的 `LaunchImage` 同步换成抠好的标记（512px 透明底），仍不接入启动流程（Mac 没有系统启动页，接了就是闪屏）。
+- 验收：iPhone 15 Pro Max 模拟器浅色、深色各启动一次，首帧都是纯黑 + 居中橙色标记；随后正常进入视频库。双端 Debug 构建 0 error / 0 warning。
+
 ### iOS + Mac V6.5.3 · 启动图：纯图标、静态、不闪
 
 - iOS 走系统的 `UILaunchScreen`（Info.plist），不是自绘 splash：`UIImageName = LaunchImage` 居中显示图标，`UIColorName = LaunchBackground` 铺底色；系统在进程启动期间静态呈现，不放动画、不做淡入淡出。
