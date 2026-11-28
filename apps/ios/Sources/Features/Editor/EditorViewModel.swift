@@ -452,9 +452,10 @@ final class EditorViewModel: ObservableObject {
     /// 在播放头处把所在的段一分为二（Mac 端逻辑：不做「挪到中点再切」，避免时间轴自己跳）。
     func split() {
         guard !clips.isEmpty else { return }
+        // V6.7.15：先停播再取切点，避免播放中的时间观察器把指针继续往右带
+        if isPlaying { pause() }
         let cut = currentTime
         guard let index = clips.firstIndex(where: { cut >= $0.start - 0.001 && cut <= $0.end + 0.001 }) else {
-            ensureSelectedClip()
             return
         }
         let clip = clips[index]
@@ -462,17 +463,22 @@ final class EditorViewModel: ObservableObject {
             errorMessage = L("播放头太靠近分段边缘，挪一下再分割")
             return
         }
-        // V6.7.11：分割前时间轴是否有选中态，决定切完选不选右段
+        // 分割前时间轴是否有选中态，决定切完选不选右段
         let hadSelection = selectedClipID != nil
         var head = clip
         head.end = cut
         var tail = clip
-        pushHistory()
         tail.id = UUID()
         tail.start = cut
-        clips[index] = head
-        clips.insert(tail, at: index + 1)
-        // V6.7.11：指针原地不动，只把段切开；
+        pushHistory()
+        // V6.7.15：先把新片段表拼好，再一次性赋值。
+        // 之前先写 head 再 insert，@Published 会先发一次「总时长只有左半段」的中间态，
+        // 时间轴的 maxOffset 被这次中间态夹小，缩放后偏移就永久跳一段。
+        var updated = clips
+        updated[index] = head
+        updated.insert(tail, at: index + 1)
+        clips = updated
+        // 指针原地不动，只把段切开；
         // 原来有选中 → 只把选中框挪到右段，原来没选中 → 切完也不选。
         // 两段拼起来和原片一致，所以不重建 composition、不重刷胶片，时间轴不会跳。
         selectedClipID = hadSelection ? tail.id : nil
