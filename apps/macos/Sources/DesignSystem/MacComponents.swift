@@ -250,9 +250,32 @@ enum MacAlerts {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
+    /// 上一次选择框关掉的时刻：用来吃掉「关框那一下顺带又点到按钮」造成的二次弹框
+    @MainActor private static var lastPanelClosedAt: Date?
+    @MainActor private static var isPanelOpen = false
+
     /// 用 NSOpenPanel 选一个本地视频。
+    /// V6.7：加两道锁防重入 —— 选择框正开着时再调直接返回 nil；刚关掉 1.2 秒内的再次调用也忽略。
+    /// 首次启动时窗口还没拿到 key，点「添加视频」开的框关掉后，同一个点击容易穿透到按钮上，
+    /// 结果框刚关又弹一个；这两道锁就是拦这种情况。
     @MainActor
     static func chooseVideoFile() -> URL? {
+        if isPanelOpen {
+            print("[import] 选择框已打开，忽略重复调用")
+            return nil
+        }
+        if let closedAt = lastPanelClosedAt, Date().timeIntervalSince(closedAt) < 1.2 {
+            print("[import] 选择框刚关掉，忽略穿透点击")
+            return nil
+        }
+        // 开框前先把 App 和窗口抢成 key：首启动窗口还不是 key 时，关框的点击容易穿透回按钮
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.keyWindow?.makeKeyAndOrderFront(nil)
+        isPanelOpen = true
+        defer {
+            isPanelOpen = false
+            lastPanelClosedAt = Date()
+        }
         let panel = NSOpenPanel()
         panel.title = T("选择要导入的视频")
         panel.allowsMultipleSelection = false
