@@ -112,7 +112,7 @@ final class EditorViewModel: ObservableObject {
     // 以「源素材时间量化到 1/30s」为键。分割不改总时长，撤销 / 删除 / 变速后
     // 新胶片里大部分时间点仍能命中旧图，先铺旧图再补新图，不再整条清空闪白。
     private static let frameTickRate: Double = 30
-    private static let frameCacheLimit = 320
+    private static let frameCacheLimit = 512
     private var filmstripCache: [Int: UIImage] = [:]
     private var filmstripCacheOrder: [Int] = []
     /// 只让最新一次胶片请求回写，避免连续撤销 / 删除时旧回调覆盖新图
@@ -278,7 +278,10 @@ final class EditorViewModel: ObservableObject {
         guard !clips.isEmpty, outputDuration > 0.01 else { return nil }
         let out = min(max(time, 0), max(outputDuration - 0.001, 0))
         let src = sourceTime(forCompositionTime: out)
-        return cachedFrame(atSourceTime: min(max(src, 0), max(duration - 0.01, 0)))
+        return cachedFrame(
+            atSourceTime: min(max(src, 0), max(duration - 0.01, 0)),
+            tolerance: 0.35
+        )
     }
 
     /// 进场先取第一帧，再按 t/8 的间隔把整条胶片的 9 个基准帧陆续补齐。
@@ -353,8 +356,18 @@ final class EditorViewModel: ObservableObject {
         Int((max(0, seconds) * frameTickRate).rounded())
     }
 
-    private func cachedFrame(atSourceTime seconds: Double) -> UIImage? {
-        filmstripCache[Self.frameTick(seconds)]
+    /// 精确帧没解码好时，先用 ±0.35s 内最近的一帧顶上，避免缩放 / 删除后出现空灰格闪烁；
+    /// 精确帧到达后 `frameRevision` 重绘会自动换回。
+    private func cachedFrame(atSourceTime seconds: Double, tolerance: Double = 0) -> UIImage? {
+        let tick = Self.frameTick(seconds)
+        if let image = filmstripCache[tick] { return image }
+        let radius = Int((tolerance * Self.frameTickRate).rounded())
+        guard radius > 0 else { return nil }
+        for offset in 1...radius {
+            if let image = filmstripCache[tick - offset] { return image }
+            if let image = filmstripCache[tick + offset] { return image }
+        }
+        return nil
     }
 
     private func storeFrame(_ image: UIImage, atSourceTime seconds: Double) {
