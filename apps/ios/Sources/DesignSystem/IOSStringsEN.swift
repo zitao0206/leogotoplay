@@ -678,5 +678,12 @@ enum IOSStrings {
     "法语": "French",
     "西班牙语": "Spanish",
     "中文": "Chinese",
+    "相册": "Album",
+    "当前视频配置": "Current video settings",
+    "导出设置": "Export settings",
+    "保存位置": "Save to",
+    "时间轴还没准备好，请稍后再试": "The timeline isn't ready yet — please try again.",
+    "输出画面的像素尺寸（宽×高），是清晰度的天花板。只能缩不能提：放大会靠插值补像素，画面只会更软，选比源大的档位没有意义。体积大致随像素数线性涨，1080p 的面积是 720p 的 2.25 倍。要存档或留剪辑余量选「原始」或 1080p；只发社交平台，720p 也够。": "Pixel dimensions (width × height) of the output — the ceiling for sharpness. You can only scale down: upscaling just interpolates pixels and looks softer, so picking a size above the source is pointless. File size grows roughly with pixel count: 1080p covers 2.25× the area of 720p. Choose Original or 1080p to archive or keep editing headroom; 720p is enough for social posting.",
+    "封装容器，画面编码都是 H.264，两者画质与体积基本一致，差别在「外壳」。MP4 通用性最好，微信、抖音、B 站、网页、Windows 播放器都直接认。MOV 在苹果生态里更顺，Final Cut / QuickTime 友好，但部分平台或网页不认。要上传或发给别人选 MP4；只留着自己继续剪，MOV 更顺手。": "The container. Video is H.264 either way, so quality and size are basically identical — only the wrapper differs. MP4 is the most compatible: WeChat, Douyin, Bilibili, browsers and Windows players all open it. MOV suits Apple workflows like Final Cut and QuickTime, but some platforms and web pages won't take it. Use MP4 to upload or share; MOV if it stays on your Apple devices.",
     ]
 }

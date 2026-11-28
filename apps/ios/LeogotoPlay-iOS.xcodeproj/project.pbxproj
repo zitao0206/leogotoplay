@@ -23,6 +23,8 @@
 		47AB6E289C096B2C9D6678E9 /* EditTimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 286B318BE3DF6A87E5A132EB /* EditTimelineView.swift */; };
 		47223EB4F9B93C122233DC67 /* EditorDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CD2F4736C7889C560AEBB31 /* EditorDraft.swift */; };
 		8EDFE115336B85205CB1E530 /* EditorViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2256565E1CB34223D73DCFD /* EditorViewModel.swift */; };
+		3E20A38C83310D11ADDBEC49 /* IOSExportConfigSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE5CE8621C15837944F3235C /* IOSExportConfigSheet.swift */; };
+		ABA6C51FB0BB5E10225C1FA1 /* IOSExportOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07F0DD5E8D1E6989536AC636 /* IOSExportOptions.swift */; };
 		AEC22EA9C7D75F051577ECD2 /* VideoEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32001E290A3B0319EF700D91 /* VideoEditorView.swift */; };
 		E6C9C9EF276E8B51ACB6EADD /* FaceExtractService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 274FF665B96932D91322BB11 /* FaceExtractService.swift */; };
 		05786D5BA7277C4BE3F18237 /* FaceExtractView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8605A9705530DB01D14E369A /* FaceExtractView.swift */; };
@@ -64,6 +66,8 @@
 		286B318BE3DF6A87E5A132EB /* EditTimelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditTimelineView.swift; sourceTree = "<group>"; };
 		5CD2F4736C7889C560AEBB31 /* EditorDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorDraft.swift; sourceTree = "<group>"; };
 		A2256565E1CB34223D73DCFD /* EditorViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorViewModel.swift; sourceTree = "<group>"; };
+		AE5CE8621C15837944F3235C /* IOSExportConfigSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSExportConfigSheet.swift; sourceTree = "<group>"; };
+		07F0DD5E8D1E6989536AC636 /* IOSExportOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSExportOptions.swift; sourceTree = "<group>"; };
 		32001E290A3B0319EF700D91 /* VideoEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoEditorView.swift; sourceTree = "<group>"; };
 		274FF665B96932D91322BB11 /* FaceExtractService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceExtractService.swift; sourceTree = "<group>"; };
 		8605A9705530DB01D14E369A /* FaceExtractView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceExtractView.swift; sourceTree = "<group>"; };
@@ -166,6 +170,8 @@
 				286B318BE3DF6A87E5A132EB /* child */,
 				5CD2F4736C7889C560AEBB31 /* child */,
 				A2256565E1CB34223D73DCFD /* child */,
+				AE5CE8621C15837944F3235C /* child */,
+				07F0DD5E8D1E6989536AC636 /* child */,
 				32001E290A3B0319EF700D91 /* child */,
 			);
 			path = Editor;
@@ -366,6 +372,8 @@
 				47AB6E289C096B2C9D6678E9 /* EditTimelineView.swift in Sources */,
 				47223EB4F9B93C122233DC67 /* EditorDraft.swift in Sources */,
 				8EDFE115336B85205CB1E530 /* EditorViewModel.swift in Sources */,
+				3E20A38C83310D11ADDBEC49 /* IOSExportConfigSheet.swift in Sources */,
+				ABA6C51FB0BB5E10225C1FA1 /* IOSExportOptions.swift in Sources */,
 				AEC22EA9C7D75F051577ECD2 /* VideoEditorView.swift in Sources */,
 				E6C9C9EF276E8B51ACB6EADD /* FaceExtractService.swift in Sources */,
 				05786D5BA7277C4BE3F18237 /* FaceExtractView.swift in Sources */,
