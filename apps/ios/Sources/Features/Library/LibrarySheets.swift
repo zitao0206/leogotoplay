@@ -36,6 +36,8 @@ struct TextInputSheet: View {
                     .submitLabel(.done)
                     .onSubmit(confirm)
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.canvas)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -127,6 +129,8 @@ struct MoveToFolderSheet: View {
                     row(title: pathProvider?(folder.id) ?? folder.name, folderID: folder.id)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.canvas)
             .navigationTitle(L("移动到"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

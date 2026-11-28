@@ -80,7 +80,7 @@ struct FaceExtractView: View {
                 .padding(.horizontal, Theme.pagePadding)
                 .padding(.vertical, 14)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(Theme.canvas)
             .navigationTitle(L("一键提取人脸"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -132,7 +132,7 @@ struct FaceExtractView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
     }
 
@@ -183,7 +183,7 @@ struct FaceExtractView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
     }
 
@@ -212,7 +212,7 @@ struct FaceExtractView: View {
             .padding(.vertical, 30)
             .background(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    .fill(Theme.surface)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -237,7 +237,7 @@ struct FaceExtractView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
     }
 
@@ -278,7 +278,7 @@ struct FaceExtractView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                             .background(
-                                Color(uiColor: .tertiarySystemFill),
+                                Theme.surfaceElevated,
                                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                             )
                     }
@@ -304,7 +304,7 @@ struct FaceExtractView: View {
             .padding(20)
             .frame(maxWidth: 320)
             .background(
-                Color(uiColor: .secondarySystemGroupedBackground),
+                Theme.surface,
                 in: RoundedRectangle(cornerRadius: 22, style: .continuous)
             )
             .shadow(color: .black.opacity(0.18), radius: 26, y: 10)
@@ -443,7 +443,7 @@ struct FaceExtractView: View {
                 .padding(.bottom, 24)
             }
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Theme.canvas)
     }
 
     private func infoChip(icon: String, text: String) -> some View {
@@ -456,7 +456,7 @@ struct FaceExtractView: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 9)
         .padding(.vertical, 5)
-        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+        .background(Theme.surfaceElevated, in: Capsule())
     }
 
     private func facePreview(_ face: ExtractedFace) -> some View {

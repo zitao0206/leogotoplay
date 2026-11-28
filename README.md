@@ -106,6 +106,15 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### iOS V6.7.19 · 全 App 黑色系，对齐 Mac
+
+- 新增与 Mac 同一套的黑色 token：`Theme.canvas #0F0F11`、`surface #1A1B20`、`surfaceElevated #212228`、`inkStroke = white 0.07`；品牌橙 `#FF5C3D` 不变。
+- App 启动固定 `.preferredColorScheme(.dark)`，导航栏 / Form / List 的 UIKit 底色统一改成 canvas；Tab 栏由半透明 material 改成实心 canvas + 发丝分隔线。
+- Library / Cut / Me / 全部视频 / 文件夹 / 文字提取 / 人脸打码 / 人脸提取 / 分屏等页面：`systemGroupedBackground → canvas`，卡片 `secondarySystemGroupedBackground → surface`，填充块 `tertiarySystemFill / secondarySystemFill → surfaceElevated`，卡片描边统一 `inkStroke`。
+- 剪辑页去掉 V6.7.4 的蓝 / 绿 / 红调试三段色：上段 `surface`、中段 `canvas`、底栏 `surfaceElevated` + 顶部发丝线；时间轴刻度、胶片、选中框、播放头层级和尺寸不变。
+- Me 页订阅卡、设置分组、搜索框、导入浮层全部落在黑色系内；弹窗 / 共享表单跟随系统深色。
+- Debug 构建 0 error / 0 warning；Cut、Library、Me、剪辑页、文字提取页均实机截图核对无浅色残留。
+
 ### iOS V6.7.18 · 分割自动选右 / 最后一段保护 / 胶片缓存
 
 - 分割后默认选中右边新段：不管切之前有没有选中，切完都能直接点删除；指针仍然原地不动，不跳、不重建 composition。该行为按本轮交互要求覆盖 V6.7.15 的「未选中则切完不选」。

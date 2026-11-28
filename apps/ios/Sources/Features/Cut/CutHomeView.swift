@@ -49,7 +49,7 @@ struct CutHomeView: View {
             .padding(.horizontal, Theme.pagePadding)
             .padding(.vertical, 12)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Theme.canvas)
         .confirmationDialog(
             pendingDeleteVideo.map { L("删除「{1}」？", $0.title) } ?? L("删除视频？"),
             isPresented: Binding(
@@ -279,7 +279,7 @@ struct CutHomeView: View {
                 .padding(.vertical, 16)   // 高度再比上一版多 5pt
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                        .fill(Theme.surface)
                         .overlay(
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
                                 .fill(Theme.accentSoftGradient)
@@ -431,7 +431,7 @@ private extension View {
     func cardBackground() -> some View {
         self.background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
     }
 }

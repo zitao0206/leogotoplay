@@ -22,7 +22,7 @@ struct SubscriptionCardView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)

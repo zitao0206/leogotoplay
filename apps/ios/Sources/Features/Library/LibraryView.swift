@@ -41,7 +41,7 @@ struct LibraryView: View {
             .padding(.top, 8)
             .padding(.bottom, 28)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Theme.canvas)
         .navigationDestination(
             isPresented: Binding(
                 get: { debugFolder != nil },
@@ -204,7 +204,7 @@ struct LibraryView: View {
             .padding(.vertical, 12)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    .fill(Theme.surface)
             )
         }
         .buttonStyle(.plain)
@@ -241,7 +241,7 @@ struct LibraryView: View {
                 )
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                        .fill(Theme.surface)
                 )
             }
 
@@ -299,7 +299,7 @@ struct LibraryView: View {
                 )
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                        .fill(Theme.surface)
                 )
             } else {
                 LazyVStack(spacing: 8) {
@@ -340,7 +340,7 @@ struct LibraryView: View {
                 )
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                        .fill(Theme.surface)
                 )
             } else {
                 LazyVStack(spacing: 10) {
@@ -405,7 +405,7 @@ struct LibraryView: View {
                 .foregroundStyle(.secondary)
         }
         .padding(22)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func importFromPhotos(_ item: PhotosPickerItem) async {

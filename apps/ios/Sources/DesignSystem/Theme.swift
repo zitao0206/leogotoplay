@@ -22,8 +22,30 @@ enum Theme {
         endPoint: .bottomTrailing
     )
 
+    // V6.7.19：跟 Mac 端一致的黑色系 —— 页面底 / 卡片 / 浮起卡片 / 细描边
+    static let canvas = Color(hex: 0x0F0F11)
+    static let surface = Color(hex: 0x1A1B20)
+    static let surfaceElevated = Color(hex: 0x212228)
+    static let inkStroke = Color.white.opacity(0.07)
+
     static let cardRadius: CGFloat = 18
     static let pagePadding: CGFloat = 20
+
+    /// 导航栏 / Form / List 的系统底色也拉齐到 Mac 的炭黑，避免深灰分层。
+    static func configureUIKitAppearance() {
+        let canvasColor = UIColor(canvas)
+        let nav = UINavigationBarAppearance()
+        nav.configureWithOpaqueBackground()
+        nav.backgroundColor = canvasColor
+        nav.shadowColor = UIColor.white.withAlphaComponent(0.06)
+        nav.titleTextAttributes = [.foregroundColor: UIColor.white]
+        nav.largeTitleTextAttributes = [.foregroundColor: UIColor.white]
+        UINavigationBar.appearance().standardAppearance = nav
+        UINavigationBar.appearance().compactAppearance = nav
+        UINavigationBar.appearance().scrollEdgeAppearance = nav
+        UITableView.appearance().backgroundColor = canvasColor
+        UICollectionView.appearance().backgroundColor = canvasColor
+    }
 }
 
 extension Color {

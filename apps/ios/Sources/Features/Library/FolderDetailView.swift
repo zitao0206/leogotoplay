@@ -48,7 +48,7 @@ struct FolderDetailView: View {
                     )
                     .background(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                            .fill(Theme.surface)
                     )
                 } else if !videos.isEmpty {
                     // V1.0.3：视频统一用列表 cell（缩略图 + 名称.mp4 + 大小 / 日期 / 时长）。
@@ -97,7 +97,7 @@ struct FolderDetailView: View {
             .padding(.horizontal, Theme.pagePadding)
             .padding(.vertical, 12)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Theme.canvas)
         .navigationTitle(folder?.name ?? initialName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -134,7 +134,7 @@ struct FolderDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(22)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
         .onChange(of: photoItem) { item in

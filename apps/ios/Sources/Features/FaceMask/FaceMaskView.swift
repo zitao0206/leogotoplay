@@ -73,7 +73,7 @@ struct FaceMaskView: View {
                 .padding(.horizontal, Theme.pagePadding)
                 .padding(.vertical, 14)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(Theme.canvas)
             .navigationTitle(L("一键人脸打码"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -135,7 +135,7 @@ struct FaceMaskView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
     }
 
@@ -173,7 +173,7 @@ struct FaceMaskView: View {
             .padding(.vertical, 30)
             .background(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    .fill(Theme.surface)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -231,7 +231,7 @@ struct FaceMaskView: View {
             .padding(.vertical, 4)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    .fill(Theme.surface)
             )
         }
     }
@@ -250,7 +250,7 @@ struct FaceMaskView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
     }
 
@@ -354,7 +354,7 @@ struct FaceMaskView: View {
                     .padding(.horizontal, Theme.pagePadding)
             }
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Theme.canvas)
     }
 
     private func infoChip(icon: String, text: String) -> some View {
@@ -367,7 +367,7 @@ struct FaceMaskView: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 9)
         .padding(.vertical, 5)
-        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+        .background(Theme.surfaceElevated, in: Capsule())
     }
 
     // MARK: - 流程
@@ -538,7 +538,7 @@ private struct FaceMaskPreview: View {
             .padding(.horizontal, 2)
         }
         .padding(10)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .background(Theme.surface)
         .onAppear {
             player.replaceCurrentItem(with: AVPlayerItem(url: url))
             let asset = AVURLAsset(url: url)

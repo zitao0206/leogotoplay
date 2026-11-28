@@ -101,7 +101,7 @@ struct VideoSplitView: View {
                 .padding(.horizontal, Theme.pagePadding)
                 .padding(.vertical, 14)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(Theme.canvas)
             .navigationTitle(L("一键分割视频"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -147,7 +147,7 @@ struct VideoSplitView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
     }
 
@@ -193,7 +193,7 @@ struct VideoSplitView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
     }
 
@@ -218,7 +218,7 @@ struct VideoSplitView: View {
             .padding(.vertical, 30)
             .background(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    .fill(Theme.surface)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -243,7 +243,7 @@ struct VideoSplitView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
     }
 
@@ -287,7 +287,7 @@ struct VideoSplitView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                             .background(
-                                Color(uiColor: .tertiarySystemFill),
+                                Theme.surfaceElevated,
                                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                             )
                     }
@@ -313,7 +313,7 @@ struct VideoSplitView: View {
             .padding(20)
             .frame(maxWidth: 320)
             .background(
-                Color(uiColor: .secondarySystemGroupedBackground),
+                Theme.surface,
                 in: RoundedRectangle(cornerRadius: 22, style: .continuous)
             )
             .shadow(color: .black.opacity(0.18), radius: 26, y: 10)
@@ -423,7 +423,7 @@ struct VideoSplitView: View {
                 .padding(.bottom, 24)
             }
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Theme.canvas)
     }
 
     private func partRow(_ part: SplitPart) -> some View {
@@ -456,7 +456,7 @@ struct VideoSplitView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    .fill(Theme.surface)
             )
             .contentShape(Rectangle())
         }
@@ -473,7 +473,7 @@ struct VideoSplitView: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 9)
         .padding(.vertical, 5)
-        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+        .background(Theme.surfaceElevated, in: Capsule())
     }
 
     /// 导出时的进度框：逐段写入相册，显示 3 / 20
@@ -501,7 +501,7 @@ struct VideoSplitView: View {
             .padding(22)
             .frame(maxWidth: 300)
             .background(
-                Color(uiColor: .secondarySystemGroupedBackground),
+                Theme.surface,
                 in: RoundedRectangle(cornerRadius: 20, style: .continuous)
             )
             .shadow(color: .black.opacity(0.18), radius: 24, y: 8)
