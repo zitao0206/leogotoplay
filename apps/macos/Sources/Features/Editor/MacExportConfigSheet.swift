@@ -1,0 +1,335 @@
+import AVFoundation
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import LeogotoPlayCore
+
+struct MacExportConfigSheet: View {
+    @ObservedObject var model: MacEditorModel
+    @Binding var options: MacExportOptions
+    let onCancel: () -> Void
+    let onSubmit: (MacExportOptions) -> Void
+
+    @State private var hoveringFolder = false
+
+    private var durationText: String {
+        let total = Int(model.outputDuration.rounded())
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        if h > 0 { return T("{1} 时 {2} 分 {3} 秒", h, m, s) }
+        if m > 0 { return T("{1} 分 {2} 秒", m, s) }
+        return T("{1} 秒", s)
+    }
+
+    private var sizeText: String {
+        let bytes = model.estimatedExportBytes(quality: options.quality,
+                                              duration: model.outputDuration,
+                                              options: options)
+        let gb = Double(bytes) / 1_000_000_000
+        if gb >= 1 { return String(format: "%.2f GB", gb) }
+        let mb = Double(bytes) / 1_000_000
+        return String(format: "%.0f MB", mb)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(T("导出"))
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.bottom, 16)
+
+            row(T("标题")) {
+                TextField("", text: $options.title)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }
+
+            row(T("导出至")) {
+                HStack(spacing: 8) {
+                    Text(options.directory.path)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white.opacity(0.62))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    Button {
+                        chooseDirectory()
+                    } label: {
+                        Image(systemName: "folder")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(MacTheme.accent)
+                            .frame(width: 34, height: 32)
+                            .background(Color.white.opacity(hoveringFolder ? 0.14 : 0.07),
+                                        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hoveringFolder = $0 }
+                    .help(T("选择导出目录"))
+                }
+            }
+
+            HStack(spacing: 8) {
+                Text(T("视频原始参数："))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.45))
+                Text(configSummary)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 10)
+            .padding(.bottom, 10)
+
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 1)
+                .padding(.bottom, 4)
+
+            optionRow(T("分辨率"), topic: .resolution) {
+                menuField(resolutionTitle(options.quality)) {
+                    ForEach(VideoExporter.Quality.allCases, id: \.self) { quality in
+                        Button(resolutionTitle(quality)) { options.quality = quality }
+                    }
+                }
+            }
+
+            optionRow(T("帧率"), topic: .frameRate) {
+                menuField(frameRateTitle) {
+                    Button(T("跟随源（{1}）", MacExportFrameRate.label(model.sourceFrameRate))) {
+                        options.frameRate = .followSource
+                    }
+                    ForEach(frameRateChoices, id: \.self) { value in
+                        Button(MacExportFrameRate.label(value)) { options.frameRate = .fps(value) }
+                    }
+                }
+                .disabled(isPassthrough)
+                .opacity(isPassthrough ? 0.45 : 1)
+            }
+
+            optionRow(T("码率"), topic: .bitrate) {
+                menuField(bitrateTitle) {
+                    Button(T("推荐（{1}）", formatMbps(model.recommendedBitrateMbps(for: options.quality)))) {
+                        options.bitrate = .recommended
+                    }
+                    Button(T("更低")) { options.bitrate = .lower }
+                    Button(T("更高")) { options.bitrate = .higher }
+                    Button(T("自定义…")) {
+                        options.bitrate = .custom
+                        if options.customMbps <= 0 {
+                            options.customMbps = (model.recommendedBitrateMbps(for: options.quality) * 10).rounded() / 10
+                        }
+                    }
+                }
+                .disabled(isPassthrough)
+                .opacity(isPassthrough ? 0.45 : 1)
+            }
+
+            if options.bitrate == .custom {
+                row(T("码率值")) {
+                    HStack(spacing: 8) {
+                        TextField("", value: $options.customMbps, format: .number.precision(.fractionLength(0...2)))
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 13).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .frame(width: 90)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .disabled(isPassthrough)
+                        Text("Mbps")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.white.opacity(0.45))
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+
+            if isPassthrough {
+                Text(T("「原始」档不重编码，帧率与码率直接沿用源片，上面两项不生效"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.4))
+                    .padding(.leading, 84)
+                    .padding(.bottom, 12)
+            }
+
+            optionRow(T("格式"), topic: .format) {
+                menuField(options.format.title) {
+                    ForEach(MacExportFormat.allCases) { format in
+                        Button(format.title) { options.format = format }
+                    }
+                }
+            }
+
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 1)
+                .padding(.vertical, 16)
+
+            HStack(spacing: 10) {
+                Image(systemName: "film")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.45))
+                Text(T("时长：{1} ｜ 大小：{2}（估计）", durationText, sizeText))
+                    .font(.system(size: 12).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.62))
+                Spacer(minLength: 12)
+                Button {
+                    onCancel()
+                } label: {
+                    Text(T("取消"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.1), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    onSubmit(options)
+                } label: {
+                    Text(T("导出"))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 8)
+                        .background(MacTheme.accentGradient, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(24)
+        .frame(width: 620)
+        .background(MacTheme.surface)
+    }
+
+    private var isPassthrough: Bool { options.quality == .highest }
+
+    /// 「导入视频参数：分辨率，帧率，码率」——描述导入的源片本身，不随后面四项变
+    private var configSummary: String {
+        let size = model.sourcePixelSize
+        let resolution = "\(Int(size.width))×\(Int(size.height))"
+        let fps = "\(MacExportFrameRate.label(model.sourceFrameRate))fps"
+        let mbps = String(format: "%.2f Mbps", model.sourceBitrateMbps)
+        let format = "\(model.sourceFormat.shortTitle)（\(model.sourceCodecLabel)）"
+        return T("分辨率：{1}，帧率：{2}，码率：{3}，格式：{4}", resolution, fps, mbps, format)
+    }
+
+    private var frameRateTitle: String {
+        if let value = options.frameRate.value { return MacExportFrameRate.label(value) }
+        return T("跟随源（{1}）", MacExportFrameRate.label(model.sourceFrameRate))
+    }
+
+    private var bitrateTitle: String {
+        switch options.bitrate {
+        case .recommended: return T("推荐（{1}）", formatMbps(model.recommendedBitrateMbps(for: options.quality)))
+        case .lower: return T("更低")
+        case .higher: return T("更高")
+        case .custom:
+            return options.customMbps > 0 ? T("自定义（{1}）", formatMbps(options.customMbps)) : T("自定义")
+        }
+    }
+
+    /// 只列比源低（含相同）的档位：不插帧，选更高的没有意义
+    private var frameRateChoices: [Double] {
+        let source = model.sourceFrameRate
+        return MacExportFrameRate.choices.filter { $0 <= source + 0.5 }
+    }
+
+    private func formatMbps(_ value: Double) -> String {
+        value >= 10 ? String(format: "%.1f Mbps", value) : String(format: "%.2f Mbps", value)
+    }
+
+    private func resolutionTitle(_ quality: VideoExporter.Quality) -> String {
+        switch quality {
+        case .highest:
+            let plan = model.exportPlan(for: .highest)
+            return T("原始（{1}×{2}）", plan.width, plan.height)
+        case .p1080: return "1080p"
+        case .p720: return "720p"
+        }
+    }
+
+    /// 和参考图一致的下拉框：一个灰底圆角条，左边当前值、右边 chevron
+    @ViewBuilder
+    private func menuField<Content: View>(_ current: String, @ViewBuilder content: () -> Content) -> some View {
+        Menu {
+            content()
+        } label: {
+            HStack {
+                Text(current)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+    }
+
+    @ViewBuilder
+    private func row<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(label)
+                .font(.system(size: 13))
+                .foregroundStyle(.white.opacity(0.75))
+                .frame(width: 72, alignment: .leading)
+            content()
+        }
+        .padding(.bottom, 12)
+    }
+
+    /// 带「?」说明按钮的一行：点问号弹一段这个参数到底影响什么
+    @ViewBuilder
+    private func optionRow<Content: View>(_ label: String, topic: ExportHelpTopic? = nil,
+                                          @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(label)
+                .font(.system(size: 13))
+                .foregroundStyle(.white.opacity(0.75))
+                .frame(width: 72, alignment: .leading)
+            content()
+                .frame(width: 200)
+            if let topic {
+                ExportHelpButton(topic: topic)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.bottom, 12)
+    }
+
+    private func chooseDirectory() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = T("选择")
+        panel.message = T("选择导出视频保存的位置")
+        panel.directoryURL = options.directory
+        if panel.runModal() == .OK, let url = panel.url {
+            options.directory = url
+            UserDefaults.standard.set(url.path, forKey: MacExportOptions.directoryKey)
+        }
+    }
+}

@@ -1,4 +1,15 @@
 import SwiftUI
+import LeogotoPlayCore
+
+/// 列表/统计里共用的大小格式化器：`ByteCountFormatter` 每次新建都有开销，列表滚动时逐行创建会明显卡。
+private enum MacByteFormatter {
+    static let shared: ByteCountFormatter = {
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useKB, .useMB, .useGB]
+        formatter.countStyle = .file
+        return formatter
+    }()
+}
 
 /// macOS 端设计系统：与 iOS 共用一套品牌色与圆角，但控件形态按桌面习惯调整。
 enum MacTheme {
@@ -62,9 +73,6 @@ extension Double {
 extension Int64 {
     var fileSizeText: String {
         guard self > 0 else { return "0 KB" }
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useKB, .useMB, .useGB]
-        formatter.countStyle = .file
-        return formatter.string(fromByteCount: self)
+        return MacByteFormatter.shared.string(fromByteCount: self)
     }
 }

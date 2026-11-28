@@ -276,16 +276,6 @@ enum MacAlerts {
 
 // MARK: - Library 列表行（V3.0.0：对齐 iOS 的一行一条式布局）
 
-/// 行里用的日期格式（懒加载一次，泛型 struct 里不能放 static 存储属性）
-private enum MacRowDateFormatter {
-    static let shared: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }()
-}
-
 /// 文件夹行：图标 + 名字 + 「N 个视频 · M 个文件夹」+ 右侧箭头
 struct MacFolderRow: View {
     let folder: VideoFolder
@@ -358,7 +348,7 @@ struct MacVideoRow<MenuContent: View>: View {
     @State private var hovering = false
 
     private var meta: String {
-        "\(item.fileSize.fileSizeText) · \(MacRowDateFormatter.shared.string(from: item.createdAt)) · \(item.duration.timecode)"
+        "\(item.fileSize.fileSizeText) · \(DateText.ymd(item.createdAt)) · \(item.duration.timecode)"
     }
 
     var body: some View {
