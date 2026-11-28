@@ -53,7 +53,7 @@ struct SubscriptionCardView: View {
             Button {
                 Task { await store.purchase() }
             } label: {
-                Text(store.isBusy ? L("正在处理…") : L("订阅 LeoCool Pro"))
+                Text(store.isBusy ? L("正在处理…") : L("订阅"))
                     .font(.system(size: 15, weight: .semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
