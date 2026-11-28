@@ -69,11 +69,6 @@ struct VideoEditorView: View {
     private static let zoomInStep: Double = 1.5
     private static let maxZoom: Double = 8
 
-    /// V6.7.4：上蓝 / 中绿 / 下红，先把三段边界标清楚
-    private static let sectionBlue = Color(red: 0.10, green: 0.38, blue: 0.86)
-    private static let sectionGreen = Color(red: 0.10, green: 0.60, blue: 0.34)
-    private static let sectionRed = Color(red: 0.86, green: 0.16, blue: 0.16)
-
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .bottom) {
@@ -84,14 +79,14 @@ struct VideoEditorView: View {
                         .padding(.top, 30)
                     // V6.7.3：底部操作区拆成三段 —— 上：撤销 / 重做 / 缩放；中：刻度 + 时间轴 + 指针；下：工具条
                     transportRow
-                    // V6.7.4：中段铺绿色；V6.7.5：刻度尺贴绿区最上沿，指针从刻度顶贯穿下来
+                    // V6.7.19：中段改炭黑 canvas；刻度尺贴区顶，指针从刻度顶贯穿下来
                     ZStack(alignment: .top) { timeline }
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .background(Self.sectionGreen)
+                        .background(Theme.canvas)
                 }
                 .padding(.bottom, 48)
 
-                // 工具条钉在屏幕底部，四个按键贴红色区域最上沿
+                // 工具条钉在屏幕底部，四个按键贴底栏最上沿
                 toolBar
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
@@ -265,10 +260,10 @@ struct VideoEditorView: View {
         }
         .font(.caption.monospacedDigit())
         .padding(.horizontal, 16)
-        // V6.7.4 加高 5pt、V6.7.5 再 +5pt，时间码与按钮在蓝底里上下居中
+        // V6.7.4 加高 5pt、V6.7.5 再 +5pt，时间码与按钮在上段 surface 里上下居中
         .frame(height: 52)
         .frame(maxWidth: .infinity)
-        .background(Self.sectionBlue)
+        .background(Theme.surface)
     }
 
     private var canZoomOut: Bool { timelineZoom > 1.001 }
@@ -309,9 +304,14 @@ struct VideoEditorView: View {
         .padding(.horizontal, 6)
         // V6.6.4 加高 20pt、V6.6.5 再加高 20pt（预览区域相应再少 20pt）
         .frame(maxWidth: .infinity)
-        // V6.7.4 红色区域下移 60pt；V6.7.5 再上移 10pt，四个按键仍贴最上沿
+        // V6.7.4 下移 60pt；V6.7.5 再上移 10pt；四个按键仍贴底栏最上沿
         .frame(height: 48, alignment: .top)
-        .background(Self.sectionRed)
+        .background(Theme.surfaceElevated)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Theme.inkStroke)
+                .frame(height: 0.5)
+        }
     }
 
     private func toolButton(_ tool: Tool) -> some View {

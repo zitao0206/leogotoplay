@@ -42,6 +42,8 @@ struct SettingsView: View {
             exportSection
             aboutSection
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.canvas)
         .navigationTitle("Me")
         .navigationBarTitleDisplayMode(.inline)
         .toast($toastMessage)
@@ -293,6 +295,8 @@ struct LanguageSettingsView: View {
                 Text(L("切换后整个 App 立即生效，语言会记在本机。"))
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.canvas)
         .navigationTitle(L("界面语言"))
         .navigationBarTitleDisplayMode(.inline)
     }

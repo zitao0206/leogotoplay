@@ -146,7 +146,7 @@ struct VideoListRow: View {
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
         .contentShape(Rectangle())
     }
@@ -190,7 +190,7 @@ struct FolderListRow: View {
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
         .contentShape(Rectangle())
     }
@@ -217,7 +217,7 @@ struct FolderCard: View {
             HStack(spacing: 4) {
                 if coverThumbnails.isEmpty {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color(uiColor: .tertiarySystemFill))
+                        .fill(Theme.surfaceElevated)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
                         .overlay(Image(systemName: "film.stack").foregroundStyle(.secondary))
@@ -238,11 +238,11 @@ struct FolderCard: View {
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+                .stroke(Theme.inkStroke, lineWidth: 1)
         )
     }
 }

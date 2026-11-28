@@ -56,7 +56,7 @@ struct TextExtractView: View {
                 .padding(.horizontal, Theme.pagePadding)
                 .padding(.vertical, 14)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(Theme.canvas)
             .navigationTitle(L("一键提取文字"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -125,7 +125,7 @@ struct TextExtractView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
     }
 
@@ -166,7 +166,7 @@ struct TextExtractView: View {
             .padding(.vertical, 30)
             .background(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    .fill(Theme.surface)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -225,7 +225,7 @@ struct TextExtractView: View {
             .padding(.vertical, 4)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    .fill(Theme.surface)
             )
 
             Text(L("这个设置会记在这台手机上，下次进来还是你的选择。"))
@@ -248,7 +248,7 @@ struct TextExtractView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
     }
 
@@ -389,7 +389,7 @@ struct TextExtractView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(Theme.surface)
         )
     }
 
@@ -411,7 +411,7 @@ struct TextExtractView: View {
         .padding(.horizontal, Theme.pagePadding)
         .padding(.top, 10)
         .padding(.bottom, 12)
-        .background(.bar)
+        .background(Theme.surface)
     }
 
     // MARK: - 流程
@@ -522,7 +522,7 @@ struct SheetBackground: ViewModifier {
             content.presentationBackground(
                 isDark
                 ? Color(red: 0.052, green: 0.052, blue: 0.058)
-                : Color(uiColor: .systemGroupedBackground)
+                : Theme.canvas
             )
         } else {
             content

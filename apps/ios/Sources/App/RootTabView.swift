@@ -115,10 +115,10 @@ struct RootTabView: View {
         .padding(.bottom, 2)
         .background {
             Rectangle()
-                .fill(.regularMaterial)
+                .fill(Theme.canvas)
                 .overlay(alignment: .top) {
                     Rectangle()
-                        .fill(Color(uiColor: .separator))
+                        .fill(Theme.inkStroke)
                         .frame(height: 0.5)
                 }
                 .ignoresSafeArea(edges: .bottom)

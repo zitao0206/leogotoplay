@@ -34,7 +34,7 @@ struct AllVideosView: View {
                     )
                     .background(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                            .fill(Theme.surface)
                     )
                 } else {
                     ForEach(videos) { item in
@@ -57,7 +57,7 @@ struct AllVideosView: View {
             .padding(.vertical, 12)
             .padding(.bottom, 16)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Theme.canvas)
         .navigationTitle(L("全部视频"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
