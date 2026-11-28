@@ -24,7 +24,7 @@ struct LibraryView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 16) {
                 // V1.0.4：搜索时隐藏统计卡，只留结果列表。
                 if searchText.isEmpty {
                     if hasRootContent {
@@ -240,19 +240,8 @@ struct LibraryView: View {
     // MARK: - 文件夹
 
     private var folderSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                // V1.0.5：副标题改成文件夹数量，不再写说明文案。
-                SectionHeader(
-                    title: L("文件夹"),
-                    subtitle: L("{1} 个文件夹", library.rootFolders.count)
-                )
-                Spacer()
-            }
-            .padding(.top, 4)
-
-            folderList
-        }
+        // V6.7.28：根目录有内容后，像子文件夹一样直接列目录，不再显示「文件夹」section 标题。
+        folderList
     }
 
     /// V2.0.1：文件夹的列表形式（默认）。V2.0.2：移除顶部的新建文件夹 Cell。
@@ -306,40 +295,17 @@ struct LibraryView: View {
 
     /// 根目录下的视频：与文件夹同一套 cell 样式，单行展示。
     private var rootVideoSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionHeader(
-                    title: L("视频"),
-                    subtitle: rootVideos.isEmpty
-                        ? L("导入的视频可再移动进文件夹")
-                        : L("{1} 个 · {2}", rootVideos.count, rootVideos.reduce(Int64(0)) { $0 + $1.fileSize }.fileSizeText)
-                )
-                Spacer()
-            }
-
-            if rootVideos.isEmpty {
-                EmptyStateView(
-                    symbol: "film",
-                    title: L("根目录还没有视频"),
-                    message: L("点右上角相册图标导入，视频就会出现在这里。")
-                )
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Theme.surface)
-                )
-            } else {
-                LazyVStack(spacing: 8) {
-                    ForEach(rootVideos) { item in
-                        Button {
-                            route = .player(item)
-                        } label: {
-                            VideoListRow(item: item)
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            videoContextMenu(for: item)
-                        }
-                    }
+        // V6.7.28：与子文件夹内的文件一致，只列视频，不显示「视频」section 标题。
+        LazyVStack(spacing: 8) {
+            ForEach(rootVideos) { item in
+                Button {
+                    route = .player(item)
+                } label: {
+                    VideoListRow(item: item)
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    videoContextMenu(for: item)
                 }
             }
         }
