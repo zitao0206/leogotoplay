@@ -69,23 +69,29 @@ struct VideoEditorView: View {
     private static let zoomInStep: Double = 1.5
     private static let maxZoom: Double = 8
 
+    /// V6.7.4：上蓝 / 中绿 / 下红，先把三段边界标清楚
+    private static let sectionBlue = Color(red: 0.10, green: 0.38, blue: 0.86)
+    private static let sectionGreen = Color(red: 0.10, green: 0.60, blue: 0.34)
+    private static let sectionRed = Color(red: 0.86, green: 0.16, blue: 0.16)
+
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
                     header
-                    // 预览整体下移 30pt
-                    preview(areaHeight: geo.size.height * 0.60 - 40, areaWidth: geo.size.width * 0.68)
+                    // 预览整体下移 30pt；V6.7.4 再让出 5pt 给上方区域
+                    preview(areaHeight: geo.size.height * 0.60 - 45, areaWidth: geo.size.width * 0.68)
                         .padding(.top, 30)
                     // V6.7.3：底部操作区拆成三段 —— 上：撤销 / 重做 / 缩放；中：刻度 + 时间轴 + 指针；下：工具条
                     transportRow
-                    Spacer(minLength: 0)
-                    timeline
-                    Spacer(minLength: 0)
+                    // V6.7.4：中段铺绿色，时间轴在绿色区域内上下居中
+                    ZStack { timeline }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Self.sectionGreen)
                 }
-                .padding(.bottom, 100)
+                .padding(.bottom, 38)
 
-                // 工具条钉在屏幕底部，时间轴在两个 Spacer 之间上下居中
+                // 工具条钉在屏幕底部，四个按键贴红色区域最上沿
                 toolBar
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
@@ -258,7 +264,10 @@ struct VideoEditorView: View {
         }
         .font(.caption.monospacedDigit())
         .padding(.horizontal, 16)
-        .padding(.vertical, 4)
+        // V6.7.4：上方区域加高 5pt，时间码与按钮在蓝底里上下居中
+        .frame(height: 47)
+        .frame(maxWidth: .infinity)
+        .background(Self.sectionBlue)
     }
 
     private var canZoomOut: Bool { timelineZoom > 1.001 }
@@ -299,10 +308,9 @@ struct VideoEditorView: View {
         .padding(.horizontal, 6)
         // V6.6.4 加高 20pt、V6.6.5 再加高 20pt（预览区域相应再少 20pt）
         .frame(maxWidth: .infinity)
-        .frame(height: 98)
-        .padding(.bottom, 2)
-        // V6.7.3：底部操作区整块换成品牌红，并铺到 Home 指示条下方
-        .background(Theme.accent)
+        // V6.7.4：红色区域顶部下移 60pt，四个按键贴最上沿
+        .frame(height: 38, alignment: .top)
+        .background(Self.sectionRed)
     }
 
     private func toolButton(_ tool: Tool) -> some View {
