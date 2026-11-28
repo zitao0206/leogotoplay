@@ -185,13 +185,19 @@ struct MacLibraryView: View {
                 header
 
                 if openFolderID == nil {
-                    statsBar
-                    folderSection
-                } else if !(library.subfolders(in: openFolderID).isEmpty) {
-                    subfolderSection
+                    // V6.7.29：根目录统一成一个「文件夹与视频」section；完全为空时只留统一提示。
+                    if hasRootContent {
+                        statsBar
+                        rootSection
+                    } else {
+                        rootEmptyPage
+                    }
+                } else {
+                    if !(library.subfolders(in: openFolderID).isEmpty) {
+                        subfolderSection
+                    }
+                    videoSection
                 }
-
-                videoSection
             }
             .padding(MacTheme.pagePadding)
         }
@@ -419,6 +425,91 @@ struct MacLibraryView: View {
         .frame(maxWidth: .infinity)
     }
 
+    // MARK: - 根目录（文件夹与视频共用一个 section）
+
+    private var hasRootContent: Bool {
+        !library.subfolders(in: nil).isEmpty || !displayedVideos.isEmpty
+    }
+
+    private var rootSectionHeader: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(T("文件夹与视频"))
+                .font(.system(size: 17, weight: .semibold))
+            if hasRootContent {
+                Text(T("{1} 个文件夹 · {2} 个视频", library.subfolders(in: nil).count, displayedVideos.count))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if !displayedVideos.isEmpty {
+                Picker(T("布局"), selection: $videoLayout) {
+                    Image(systemName: "square.grid.2x2").tag("grid")
+                    Image(systemName: "list.bullet").tag("list")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 88)
+                .help(T("切换宫格 / 列表"))
+            }
+            Button(T("新建")) { showNewFolder = true }
+                .buttonStyle(.link)
+        }
+    }
+
+    private var rootSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            rootSectionHeader
+
+            if !library.subfolders(in: nil).isEmpty {
+                rootFolderRows
+            }
+
+            if !displayedVideos.isEmpty {
+                videoContent
+            }
+        }
+    }
+
+    private var rootFolderRows: some View {
+        VStack(spacing: 8) {
+            ForEach(library.subfolders(in: nil)) { folder in
+                MacFolderRow(
+                    folder: folder,
+                    videoCount: library.videoCount(in: folder.id),
+                    subfolderCount: library.subfolderCount(in: folder.id),
+                    onOpen: { openFolderID = folder.id },
+                    onLongPress: { showFolderActionsPanel(for: folder) }
+                )
+                .contextMenu {
+                    Button(T("打开")) { openFolderID = folder.id }
+                    Button(T("重命名")) { renameFolderTarget = folder }
+                    Divider()
+                    Button(T("删除…")) { deleteFolderTarget = folder }
+                }
+            }
+        }
+    }
+
+    private var rootEmptyPage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            rootSectionHeader
+            MacEmptyStateView(
+                symbol: "folder",
+                title: T("当前目录是空的"),
+                message: T("点击右上角可以创建文件夹或者导入视频。")
+            )
+            .frame(height: 300)
+            .background(
+                RoundedRectangle(cornerRadius: MacTheme.cardRadius, style: .continuous)
+                    .fill(MacTheme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: MacTheme.cardRadius, style: .continuous)
+                    .stroke(Color.white.opacity(0.06), lineWidth: 1)
+            )
+        }
+    }
+
     // MARK: - 子文件夹（进入文件夹后展示它自己的下级文件夹）
 
     private var subfolderSection: some View {
@@ -474,61 +565,6 @@ struct MacLibraryView: View {
         }
     }
 
-    // MARK: - 文件夹
-
-    private var folderSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(T("文件夹")).font(.system(size: 17, weight: .semibold))
-                Text(T("{1} 个文件夹", library.subfolders(in: nil).count))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button(T("新建")) { showNewFolder = true }
-                    .buttonStyle(.link)
-            }
-
-            if library.subfolders(in: nil).isEmpty {
-                Button {
-                    showNewFolder = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "folder.badge.plus").foregroundStyle(MacTheme.accent)
-                        Text(T("新建第一个文件夹，把视频分类管理"))
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                    }
-                    .padding(14)
-                    .background(
-                        RoundedRectangle(cornerRadius: MacTheme.cardRadius, style: .continuous)
-                            .stroke(Color.primary.opacity(0.12), lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.plain)
-            } else {
-                // V3.0.0：按 iOS 的列表样式排（一条文件夹一行）
-                VStack(spacing: 8) {
-                    ForEach(library.subfolders(in: nil)) { folder in
-                        MacFolderRow(
-                            folder: folder,
-                            videoCount: library.videoCount(in: folder.id),
-                            subfolderCount: library.subfolderCount(in: folder.id),
-                            onOpen: { openFolderID = folder.id },
-                            onLongPress: { showFolderActionsPanel(for: folder) }
-                        )
-                        .contextMenu {
-                            Button(T("打开")) { openFolderID = folder.id }
-                            Button(T("重命名")) { renameFolderTarget = folder }
-                            Divider()
-                            Button(T("删除…")) { deleteFolderTarget = folder }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     // MARK: - 视频
 
     private var videoSection: some View {
@@ -554,6 +590,12 @@ struct MacLibraryView: View {
                 }
             }
 
+            videoContent
+        }
+    }
+
+    @ViewBuilder
+    private var videoContent: some View {
             if displayedVideos.isEmpty {
                 MacEmptyStateView(
                     symbol: "film.stack",
@@ -596,7 +638,6 @@ struct MacLibraryView: View {
                     }
                 }
             }
-        }
     }
 
     // MARK: - 视频操作（长按弹框 / 右键菜单共用一套）
