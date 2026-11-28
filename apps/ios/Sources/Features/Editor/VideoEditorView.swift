@@ -439,6 +439,7 @@ struct VideoEditorView: View {
                 clips: viewModel.clips,
                 selectedClipID: viewModel.selectedClipID,
                 playhead: viewModel.outputTime,
+                isPlaying: viewModel.isPlaying,
                 zoom: timelineZoom,
                 onScrub: { time in
                     // 拖 / 点时间轴时先停下播放，避免边播边 seek 画面来回跳
