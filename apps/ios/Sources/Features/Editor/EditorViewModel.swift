@@ -326,7 +326,8 @@ final class EditorViewModel: ObservableObject {
     func seek(outputTime seconds: Double) {
         guard !clips.isEmpty else { return }
         let total = max(outputDuration, 0.001)
-        let clamped = min(max(0, seconds), total - 0.001)
+        // V6.7.17：允许指针真正落到片段 / 成片的最右边缘，不再固定留 1ms
+        let clamped = min(max(0, seconds), total)
         seek(sourceTime: sourceTime(forCompositionTime: clamped))
     }
 
@@ -336,10 +337,11 @@ final class EditorViewModel: ObservableObject {
         var target = min(max(0, seconds), duration)
 
         if let clip = clips.first(where: { target >= $0.start - 0.001 && target <= $0.end + 0.001 }) {
-            target = min(max(target, clip.start), clip.end - 0.02)
+            // V6.7.17：片段右边缘也允许对齐；播放器仍停在成片末尾前 1ms 以保住最后一帧
+            target = min(max(target, clip.start), clip.end)
         } else {
             let next = clips.first { $0.start > target }
-            target = next?.start ?? (clips.last?.end ?? 0) - 0.02
+            target = next?.start ?? (clips.last?.end ?? 0)
         }
 
         currentTime = target
@@ -347,8 +349,9 @@ final class EditorViewModel: ObservableObject {
         let generation = seekGeneration
         suppressTimeUpdates = true
         if let compTime = compositionTime(forSourceTime: target) {
+            let playerTime = min(compTime, max(0, outputDuration - 0.001))
             player.seek(
-                to: CMTime(seconds: compTime, preferredTimescale: 600),
+                to: CMTime(seconds: playerTime, preferredTimescale: 600),
                 toleranceBefore: .zero,
                 toleranceAfter: .zero
             ) { [weak self] _ in
@@ -374,6 +377,11 @@ final class EditorViewModel: ObservableObject {
         guard !clips.isEmpty else {
             selectedClipID = nil
             return nil
+        }
+        // V6.7.17：交界处跟 Mac 一样归右段，避免“站在分割线上却选中左边”
+        if let index = clipIndex(atSourceTime: currentTime) {
+            selectedClipID = clips[index].id
+            return clips[index]
         }
         let nearest = clips.min { lhs, rhs in
             distance(from: currentTime, to: lhs) < distance(from: currentTime, to: rhs)
@@ -504,10 +512,22 @@ final class EditorViewModel: ObservableObject {
         selectedClipID = hadSelection ? tail.id : nil
     }
 
-    /// 删除当前选中的段：播放头落到被删段原来的起点（左边视频边缘），
-    /// 且删除后不自动选中任何片段，等用户重新点时间轴。
+    /// 删除当前选中的段；没有选中时按播放头位置删（交界处归右段）。
+    /// 播放头落到被删段原来的起点，且删除后不自动选中任何片段。
     func deleteSelectedClip() {
-        guard let index = selectedClipIndex else { return }
+        let index: Int
+        if let selectedClipIndex {
+            index = selectedClipIndex
+        } else if let atPlayhead = clipIndex(atSourceTime: currentTime) {
+            index = atPlayhead
+        } else {
+            return
+        }
+        deleteClip(at: index)
+    }
+
+    private func deleteClip(at index: Int) {
+        guard clips.indices.contains(index) else { return }
         // 被删段在成片时间轴上的起点 = 它前面所有段的成片时长之和
         let deleteStart = clips.prefix(index).reduce(0) { $0 + $1.outputDuration }
         pushHistory()
@@ -522,7 +542,8 @@ final class EditorViewModel: ObservableObject {
             return
         }
         let newTotal = outputDuration
-        let targetOutput = min(max(0, deleteStart), max(0, newTotal - 0.02))
+        // V6.7.17：删到末尾时指针就贴新成片的右边缘，不再留 0.02
+        let targetOutput = min(max(0, deleteStart), newTotal)
         selectedClipID = nil
         let playhead = sourceTime(forCompositionTime: targetOutput)
         currentTime = playhead

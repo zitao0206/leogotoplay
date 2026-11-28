@@ -352,7 +352,16 @@ struct VideoEditorView: View {
             viewModel.split()
             return
         }
-        // 删除 / 变速 / 音量仍需要一段被选中
+        // V6.7.17：删除不依赖选中框；没有选中时按播放头位置删，交界 / 边缘也能删
+        if tool == .delete {
+            guard !viewModel.clips.isEmpty else {
+                toastMessage = L("时间轴上还没有视频")
+                return
+            }
+            viewModel.deleteSelectedClip()
+            return
+        }
+        // 变速 / 音量仍需要一段被选中
         guard let clip = viewModel.ensureSelectedClip() else {
             toastMessage = L("时间轴上还没有视频")
             return

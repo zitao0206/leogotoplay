@@ -24,6 +24,12 @@ struct EditTimelineView: View {
     @State private var baseSpan: Double = 0
     @State private var panBase: CGFloat?
     @State private var isScrubbing = false
+    @State private var trackDragMode: TrackDragMode?
+
+    private enum TrackDragMode {
+        case pan
+        case scrub
+    }
 
     /// V6.6.4：轨道高度 84 → 74；V6.7.3 再缩 5pt，缩略图跟着 trackHeight 一起变正方形
     private let trackHeight: CGFloat = 69
@@ -54,10 +60,11 @@ struct EditTimelineView: View {
             )
 
             ZStack(alignment: .topLeading) {
-                // V6.7.12：中间区域任何空白处点一下，也按点击 x 定位指针并选中对应片段
+                // V6.7.17：空白带轻点定位；横拖滑动。点击用高优先级，避免被根视图的
+                //「点空白清选中」手势吃掉；拖动由下面的 simultaneous pan 接管。
                 Color.clear
                     .contentShape(Rectangle())
-                    .gesture(
+                    .highPriorityGesture(
                         SpatialTapGesture()
                             .onEnded { value in
                                 seekTapMoveOnly(
@@ -68,6 +75,7 @@ struct EditTimelineView: View {
                                 )
                             }
                     )
+                    .simultaneousGesture(panOnlyGesture(offset: offset, maxOffset: maxOffset))
 
                 // 刻度尺（上方）：点按定位，拖动平移时间轴
                 ruler(width: width, total: total, pps: pps, offset: offset)
@@ -75,8 +83,15 @@ struct EditTimelineView: View {
                     .contentShape(Rectangle())
                     .gesture(panGesture(total: total, pps: pps, offset: offset, maxOffset: maxOffset))
 
-                content(width: width, total: total, pps: pps, offset: offset)
-                    .offset(y: trackY)
+                content(
+                    width: width,
+                    total: total,
+                    pps: pps,
+                    offset: offset,
+                    maxOffset: maxOffset,
+                    playheadX: playheadX
+                )
+                .offset(y: trackY)
 
                 // 播放头：顶部小帽 + 通长指针，从刻度尺顶贯穿到轨道底
                 playheadShape
@@ -107,24 +122,68 @@ struct EditTimelineView: View {
 
     // MARK: - 手势
 
-    /// 轨道：横向拖动 = 拖播放头（内容钉住不动，只有指针走）
-    private func trackGesture(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> some Gesture {
+    /// 轨道：轻点定位 / 选中；从指针附近起拖 = 擦洗指针，其他地方横拖 = 滑动时间轴。
+    private func trackGesture(
+        total: Double,
+        pps: CGFloat,
+        offset: CGFloat,
+        maxOffset: CGFloat,
+        playheadX: CGFloat
+    ) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                isScrubbing = true
-                // V6.7.10：按手指当前 x 定位，不再用「起始播放头 + 位移」；
-                // 这样轻点轨道也会立刻把指针挪到点击处，拖动则是指针跟手走。
-                let target = clamp(timeAt(x: value.location.x, pps: pps, offset: offset), total: total)
-                if abs(target - playhead) > 0.0005 {
-                    onScrub(target)
+                let dx = value.translation.width
+                if trackDragMode == nil {
+                    guard abs(dx) >= 4 else { return }
+                    // 起点离指针帽 18pt 内才当擦洗，避免整条轨道都被擦洗独占
+                    if abs(value.startLocation.x - playheadX) <= 18 {
+                        trackDragMode = .scrub
+                        isScrubbing = true
+                    } else {
+                        trackDragMode = .pan
+                        panBase = offset
+                    }
+                }
+                switch trackDragMode {
+                case .scrub:
+                    let target = clamp(timeAt(x: value.location.x, pps: pps, offset: offset), total: total)
+                    if abs(target - playhead) > 0.0005 {
+                        onScrub(target)
+                    }
+                case .pan:
+                    let base = panBase ?? offset
+                    scrollOffset = min(max(base - dx, 0), maxOffset)
+                case .none:
+                    break
                 }
             }
             .onEnded { value in
+                let mode = trackDragMode
+                trackDragMode = nil
+                panBase = nil
                 isScrubbing = false
+                if mode == .pan {
+                    scrollOffset = min(max(scrollOffset, 0), maxOffset)
+                    return
+                }
                 let tapped = clamp(timeAt(x: value.location.x, pps: pps, offset: offset), total: total)
                 onScrub(tapped)
-                // V6.7.14：只有点中真实片段（不是段间缝隙 / 轨道空白）才选中
+                // 只有点中真实片段（不是段间缝隙 / 轨道空白）才选中
                 onSelect(clipID(atContentX: value.location.x + offset, pps: pps))
+            }
+    }
+
+    /// 只负责横向平移，不处理轻点（留给同时挂着的 SpatialTapGesture）
+    private func panOnlyGesture(offset: CGFloat, maxOffset: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                guard abs(value.translation.width) >= 3 else { return }
+                if panBase == nil { panBase = offset }
+                let base = panBase ?? offset
+                scrollOffset = min(max(base - value.translation.width, 0), maxOffset)
+            }
+            .onEnded { _ in
+                panBase = nil
             }
     }
 
@@ -236,7 +295,14 @@ struct EditTimelineView: View {
 
     @MainActor
     @ViewBuilder
-    private func content(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> some View {
+    private func content(
+        width: CGFloat,
+        total: Double,
+        pps: CGFloat,
+        offset: CGFloat,
+        maxOffset: CGFloat,
+        playheadX: CGFloat
+    ) -> some View {
         ZStack(alignment: .topLeading) {
             // 空轨道底色
             RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -276,7 +342,13 @@ struct EditTimelineView: View {
         .frame(width: width, height: trackHeight, alignment: .topLeading)
         .clipped()
         .contentShape(Rectangle())
-        .gesture(trackGesture(width: width, total: total, pps: pps, offset: offset))
+        .gesture(trackGesture(
+            total: total,
+            pps: pps,
+            offset: offset,
+            maxOffset: maxOffset,
+            playheadX: playheadX
+        ))
     }
 
     @MainActor
