@@ -469,7 +469,7 @@ final class MacFaceExtractWindowManager: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.title = T("一键提取人脸")
-        window.subtitle = "LeogotoPlay"
+        window.subtitle = "LeoCool"
         window.minSize = NSSize(width: 860, height: 620)
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(calibratedRed: 0.06, green: 0.06, blue: 0.07, alpha: 1)

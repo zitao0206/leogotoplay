@@ -101,7 +101,7 @@ struct MacRootView: View {
             // .tint 只对程序设置的选中生效。这里改成自绘行：选中 = 中性灰圆角块。
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("LEOGOTOPLAY")
+                    Text("LEOCOOL")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 12)

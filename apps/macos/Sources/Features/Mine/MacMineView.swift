@@ -271,7 +271,7 @@ struct MacMineView: View {
         var comps = URLComponents()
         comps.scheme = "mailto"
         comps.path = MacLegal.contactEmail
-        comps.queryItems = [URLQueryItem(name: "subject", value: T("LeogotoPlay 反馈（{1}）", appVersionText))]
+        comps.queryItems = [URLQueryItem(name: "subject", value: T("LeoCool 反馈（{1}）", appVersionText))]
         guard let url = comps.url, NSWorkspace.shared.open(url) else {
             showToast(T("没有可用的邮件客户端，请直接发到 {1}", MacLegal.contactEmail))
             return
@@ -319,14 +319,14 @@ enum MacLegal {
     static var terms: String { MacLang.current == .zh ? termsZH : termsEN }
 
     private static let privacyPolicyZH = """
-    LeogotoPlay 隐私政策
+    LeoCool 隐私政策
     更新日期：2026 年 11 月 28 日
 
     一、我们不收集什么
-    LeogotoPlay 的视频导入、播放、剪辑、分割、人脸打码、文字提取全部在你的 Mac 本地完成。我们不上传你的视频、图片或识别文字，App 内也没有接入任何第三方统计、广告或行为追踪 SDK。
+    LeoCool 的视频导入、播放、剪辑、分割、人脸打码、文字提取全部在你的 Mac 本地完成。我们不上传你的视频、图片或识别文字，App 内也没有接入任何第三方统计、广告或行为追踪 SDK。
 
     二、数据存在哪里
-    · 视频与缩略图：~/Library/Application Support/LeogotoPlay/（你随时可在 App 内删除）
+    · 视频与缩略图：~/Library/Application Support/LeoCool/（你随时可在 App 内删除）
     · 剪辑草稿：同一目录下的草稿文件
     · 分割、打码的中间成片：系统临时目录，关闭窗口即自动删除
 
@@ -342,14 +342,14 @@ enum MacLegal {
     """
 
     private static let privacyPolicyEN = """
-    LeogotoPlay Privacy Policy
+    LeoCool Privacy Policy
     Last updated: November 28, 2026
 
     1. What we don't collect
     Importing, playback, editing, splitting, face blurring and text extraction all run locally on your Mac. We never upload your videos, images or recognized text, and the app bundles no third-party analytics, advertising or tracking SDKs.
 
     2. Where your data lives
-    · Videos and thumbnails: ~/Library/Application Support/LeogotoPlay/ (you can delete them in the app at any time)
+    · Videos and thumbnails: ~/Library/Application Support/LeoCool/ (you can delete them in the app at any time)
     · Editing drafts: draft files in the same folder
     · Intermediate split / blurred outputs: the system temp folder, deleted automatically when the window closes
 
@@ -365,11 +365,11 @@ enum MacLegal {
     """
 
     private static let termsZH = """
-    LeogotoPlay 用户协议
+    LeoCool 用户协议
     更新日期：2026 年 11 月 28 日
 
     一、服务内容
-    LeogotoPlay 提供本地视频管理、播放、剪辑、一键分割、人脸打码、文字提取、人脸提取等功能，全部在本机离线运行。
+    LeoCool 提供本地视频管理、播放、剪辑、一键分割、人脸打码、文字提取、人脸提取等功能，全部在本机离线运行。
 
     二、素材与版权
     你导入、编辑、导出的视频与图片须为你有合法使用权的内容。因素材侵权、肖像权或隐私争议产生的责任由你自行承担。
@@ -391,11 +391,11 @@ enum MacLegal {
     """
 
     private static let termsEN = """
-    LeogotoPlay Terms of Use
+    LeoCool Terms of Use
     Last updated: November 28, 2026
 
     1. The service
-    LeogotoPlay offers a local video library, playback, editing, one-click splitting, face blurring, text extraction and face extraction. Everything runs offline on this Mac.
+    LeoCool offers a local video library, playback, editing, one-click splitting, face blurring, text extraction and face extraction. Everything runs offline on this Mac.
 
     2. Media and copyright
     You must hold the rights to any video or image you import, edit or export. You are responsible for any claim arising from copyright, portrait rights or privacy disputes.

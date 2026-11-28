@@ -124,14 +124,14 @@ enum IOSLegal {
     static var terms: String { IOSLang.current == .zh ? termsZH : termsEN }
 
     private static let privacyPolicyZH = """
-    LeogotoPlay 隐私政策
+    LeoCool 隐私政策
     更新日期：2026 年 11 月 28 日
 
     一、我们不收集什么
-    LeogotoPlay 的视频导入、播放、剪辑、分割、人脸打码、文字提取全部在你的 iPhone / iPad 本地完成。我们不上传你的视频、图片或识别文字，App 内也没有接入任何第三方统计、广告或行为追踪 SDK。
+    LeoCool 的视频导入、播放、剪辑、分割、人脸打码、文字提取全部在你的 iPhone / iPad 本地完成。我们不上传你的视频、图片或识别文字，App 内也没有接入任何第三方统计、广告或行为追踪 SDK。
 
     二、数据存在哪里
-    · 视频与缩略图：App 沙盒内的 LeogotoPlay 目录（你随时可在 App 内删除）
+    · 视频与缩略图：App 沙盒内的 LeoCool 目录（你随时可在 App 内删除）
     · 剪辑草稿：同一目录下的草稿文件
     · 分割、打码的中间成片：App 临时目录，关闭页面即自动删除
     · 相册访问：仅在你主动「保存到相册」时写入
@@ -148,14 +148,14 @@ enum IOSLegal {
     """
 
     private static let privacyPolicyEN = """
-    LeogotoPlay Privacy Policy
+    LeoCool Privacy Policy
     Last updated: November 28, 2026
 
     1. What we don't collect
     Importing, playback, editing, splitting, face blurring and text extraction all run locally on your iPhone / iPad. We never upload your videos, images or recognized text, and the app bundles no third-party analytics, advertising or tracking SDKs.
 
     2. Where your data lives
-    · Videos and thumbnails: the LeogotoPlay folder inside the app sandbox (you can delete them in the app at any time)
+    · Videos and thumbnails: the LeoCool folder inside the app sandbox (you can delete them in the app at any time)
     · Editing drafts: draft files in the same folder
     · Intermediate split / blurred outputs: the app temp folder, deleted automatically when the page closes
     · Photo library: written only when you tap "Save to Photos"
@@ -172,11 +172,11 @@ enum IOSLegal {
     """
 
     private static let termsZH = """
-    LeogotoPlay 用户协议
+    LeoCool 用户协议
     更新日期：2026 年 11 月 28 日
 
     一、服务内容
-    LeogotoPlay 提供本地视频管理、播放、剪辑、一键分割、人脸打码、文字提取、人脸提取等功能，全部在本机离线运行。
+    LeoCool 提供本地视频管理、播放、剪辑、一键分割、人脸打码、文字提取、人脸提取等功能，全部在本机离线运行。
 
     二、素材与版权
     你导入、编辑、导出的视频与图片须为你有合法使用权的内容。因素材侵权、肖像权或隐私争议产生的责任由你自行承担。
@@ -198,7 +198,7 @@ enum IOSLegal {
     """
 
     private static let termsEN = """
-    LeogotoPlay Terms of Use
+    LeoCool Terms of Use
     Last updated: November 28, 2026
 
     1. What the app does
@@ -237,8 +237,8 @@ let iosStringsEN: [String: String] = [
     "10 秒（最省）": "10 s (fastest)",
     "3:4 裁切": "3:4 crop",
     "Cut · 剪辑台": "Cut · Editor",
-    "LeogotoPlay": "LeogotoPlay",
-    "LeogotoPlay 反馈（{1}）": "LeogotoPlay feedback ({1})",
+    "LeoCool": "LeoCool",
+    "LeoCool 反馈（{1}）": "LeoCool feedback ({1})",
     "Library · 视频库": "Library · Video Library",
     "clips": "clip",
     "files": "file",
@@ -466,7 +466,7 @@ let iosStringsEN: [String: String] = [
     "封装容器，画面编码都是 H.264，两者画质与体积基本一致，差别在\\\\\\\\\\\\\\\"外壳\\\\\\\\\\\\\\\"。\\\\\\\\n· MP4：通用性最好，微信、抖音、B 站、网页、Windows 播放器都直接认。\\\\\\\\n· MOV：苹果生态顺手，Final Cut / QuickTime 更友好，但部分平台或网页不认。\\\\\\\\n· 需要上传或发给别人，选 MP4；只在 Mac 上留着继续剪，MOV 更顺。": "Container format: both use H.264, so picture quality and file size are nearly identical — only the \\\\\\\\\\\\\\\"wrapper\\\\\\\\\\\\\\\" differs.\\\\\\\\n· MP4: the widest compatibility — WeChat, Douyin, Bilibili, web pages and Windows players all open it.\\\\\\\\n· MOV: native to Apple, friendlier for Final Cut / QuickTime, but some platforms and web pages reject it.\\\\\\\\n· Uploading or sharing? Pick MP4. Keeping it on the Mac for more editing? MOV is smoother.",
     "已保存": "Saved",
     "已保存 {1} 张到相册": "Saved {1} images to Photos",
-    "已保存到 图片/LeogotoPlay/{1}": "Saved to Photos/LeogotoPlay/{1}",
+    "已保存到 图片/LeoCool/{1}": "Saved to Photos/LeoCool/{1}",
     "已保存到相册": "Saved to Photos",
     "已创建文件夹「{1}」": "Created folder “{1}”",
     "已删除文件夹「{1}」及其中的视频": "Deleted folder “{1}” and its videos",
@@ -877,12 +877,12 @@ let iosStringsEN: [String: String] = [
     "正在把片段写入系统相册，请不要退出": "Writing the clips into Photos — please don’t quit",
     "切换后整个 App 立即生效，语言会记在本机。": "Applies to the whole app instantly; the choice is remembered on this device.",
     "我的": "Me",
-    "LeoCool 追求极致简约：实用、无广告、无追踪。": "LeoCool keeps it simple: useful, ad-free, no tracking.",
     "订阅规则": "Subscription terms",
     "· $9.99/年（按年付费一次，无月付打扰）": "· $9.99/year — one payment a year, no monthly nagging",
     "· 订阅到期后自动续费，可随时在 App Store 账户设置中取消": "· Renews automatically; cancel anytime in your App Store account settings",
     "· 付款由 Apple 处理，开发者不接触你的支付信息": "· Payment is handled by Apple — the developer never sees your payment details",
-    "LeoCool 由一个人开发和维护。\n你的订阅让它保持无广告、无追踪，并持续活下去。": "LeoCool is built and maintained by one person.\nYour subscription keeps it ad-free, tracking-free, and alive.",
+    "一人开发，你的订阅是它的燃料。": "Your subscription keeps it alive.",
+    "No ads · No tracking · No interruptions · Minimal": "No ads · No tracking · No interruptions · Minimal",
     "订阅": "Subscribe",
     "订阅 LeoCool Pro": "Subscribe to LeoCool Pro",
     "恢复购买": "Restore purchases",

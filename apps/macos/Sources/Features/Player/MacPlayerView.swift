@@ -924,11 +924,11 @@ struct MacPlayerView: View {
             let name = T("截图-{1}.png", formatter.string(from: Date()))
             let directory = FileManager.default
                 .urls(for: .picturesDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("LeogotoPlay", isDirectory: true)
+                .appendingPathComponent("LeoCool", isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let url = directory.appendingPathComponent(name)
             try data.write(to: url)
-            toast = T("已保存到 图片/LeogotoPlay/{1}", name)
+            toast = T("已保存到 图片/LeoCool/{1}", name)
             dismissToast()
         } catch {
             toast = T("截帧失败：{1}", error.localizedDescription)

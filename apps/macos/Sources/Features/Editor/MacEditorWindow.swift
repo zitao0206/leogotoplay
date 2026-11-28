@@ -65,7 +65,7 @@ final class MacEditorWindowManager: NSObject, NSWindowDelegate {
         // V3.0.0：项目名只留在窗口标题栏（编辑页左上角那一处去掉，避免重复）
         window.title = project.title
         window.titleVisibility = .visible
-        window.subtitle = "LeogotoPlay"
+        window.subtitle = "LeoCool"
         window.minSize = NSSize(width: 1040, height: 660)
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(calibratedRed: 0.06, green: 0.06, blue: 0.07, alpha: 1)
