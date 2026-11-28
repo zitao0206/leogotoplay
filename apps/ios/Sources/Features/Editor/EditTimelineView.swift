@@ -353,8 +353,15 @@ struct EditTimelineView: View {
                     .frame(width: block.drawWidth, height: trackHeight)
                     .offset(x: block.drawX - offset, y: 0)
                     .allowsHitTesting(false)
+            }
 
-                // V6.7.21：去掉选中态左右两条白色侧边栏，统一用整体外框；右边框直接贴片段右边缘
+            // 选中外框最后画，盖在相邻片段的 2pt 黑色分隔线上，四边都能完整包住片段
+            if let selected = layout(pps: pps).first(where: { $0.id == selectedClipID }) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(Color.white, lineWidth: 1.5)
+                    .frame(width: selected.drawWidth, height: trackHeight)
+                    .offset(x: selected.drawX - offset, y: 0)
+                    .allowsHitTesting(false)
             }
         }
         .frame(width: width, height: trackHeight, alignment: .topLeading)
