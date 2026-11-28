@@ -2,9 +2,9 @@
 <Workspace
    version = "1.0">
    <FileRef
-      location = "group:apps/ios/LeogotoPlay-iOS.xcodeproj">
+      location = "group:apps/macos/LeogotoPlay-macOS.xcodeproj">
    </FileRef>
    <FileRef
-      location = "group:apps/macos/LeogotoPlay-macOS.xcodeproj">
+      location = "group:apps/ios/LeogotoPlay-iOS.xcodeproj">
    </FileRef>
 </Workspace>
