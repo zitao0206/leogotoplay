@@ -5,16 +5,21 @@ import LeogotoPlayCore
 /// 导出参数面板（V6.6.1）：照 Mac 端的导出面板做，iOS 上换成底部卡片。
 ///
 /// 顺序：名称 → 当前视频配置 → 分辨率 / 帧率 / 码率 / 格式 → 时长与体积预估 → 取消 / 导出。
-/// V6.6.2：保存位置不再放在面板里，点「导出」时再问一次（相册 / 视频库）。
+/// V6.6.3：保存位置以「保存位置」下拉行的形式回到面板里，名称下面一行，默认相册。
 /// 打开时四项参数都按源片来（原始档位、跟随源帧率、按源码率折算的推荐码率、源容器）。
 struct IOSExportConfigSheet: View {
 
     @ObservedObject var model: EditorViewModel
     @Binding var options: IOSExportOptions
+    /// 有视频库页时才给「视频库」这个落点
+    let allowsLibrary: Bool
     let onCancel: () -> Void
     let onSubmit: (IOSExportOptions) -> Void
 
     @State private var helpTopic: IOSExportHelpTopic?
+
+    /// 参数控件统一宽度
+    private static let fieldWidth: CGFloat = 230
 
     private var isPassthrough: Bool { options.quality == .highest }
 
@@ -25,6 +30,14 @@ struct IOSExportConfigSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     titleRow
+                    optionRow(L("保存位置"), topic: nil) {
+                        menuField(options.destination.title) {
+                            Button(IOSExportDestination.album.title) { options.destination = .album }
+                            if allowsLibrary {
+                                Button(IOSExportDestination.library.title) { options.destination = .library }
+                            }
+                        }
+                    }
                     configRow
                     divider
 
@@ -210,9 +223,11 @@ struct IOSExportConfigSheet: View {
             Text(label)
                 .font(.system(size: 14))
                 .foregroundStyle(.white.opacity(0.75))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .frame(width: 78, alignment: .leading)
             content()
-                .frame(width: 230, alignment: .leading)
+                .frame(width: Self.fieldWidth, alignment: .leading)
             if let topic {
                 Button {
                     helpTopic = topic
@@ -240,7 +255,7 @@ struct IOSExportConfigSheet: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
-                Spacer(minLength: 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.5))
@@ -249,6 +264,8 @@ struct IOSExportConfigSheet: View {
             .padding(.vertical, 9)
             .background(fieldBackground)
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            // Menu 只按内容的理想宽度排版，这里钉死宽度，四行才会左右对齐
+            .frame(width: Self.fieldWidth)
         }
     }
 

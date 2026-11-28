@@ -12,9 +12,6 @@ struct VideoEditorView: View {
     @State private var toastMessage: String?
     /// V6.6.1：点导出先弹参数面板，参数在面板里现改，确认后才真正导出
     @State private var showExportSheet = false
-    /// V6.6.2：面板里点「导出」后再问一次落点（相册 / 视频库）
-    @State private var pendingExport: IOSExportOptions?
-    @State private var showDestinationDialog = false
     @State private var exportOptions = IOSExportOptions(
         title: "",
         destination: .album,
@@ -113,22 +110,13 @@ struct VideoEditorView: View {
             IOSExportConfigSheet(
                 model: viewModel,
                 options: $exportOptions,
+                allowsLibrary: showList,
                 onCancel: { showExportSheet = false },
                 onSubmit: { options in
                     showExportSheet = false
-                    submitExport(options)
+                    Task { await runExport(options) }
                 }
             )
-        }
-        .confirmationDialog(
-            L("导出到哪里？"),
-            isPresented: $showDestinationDialog,
-            titleVisibility: .visible,
-            presenting: pendingExport
-        ) { options in
-            Button(IOSExportDestination.album.title) { runPendingExport(options, to: .album) }
-            Button(IOSExportDestination.library.title) { runPendingExport(options, to: .library) }
-            Button(L("取消"), role: .cancel) { pendingExport = nil }
         }
         .sheet(isPresented: $showSpeedPanel) { speedPanel }
         .sheet(isPresented: $showVolumePanel) { volumePanel }
@@ -441,13 +429,6 @@ struct VideoEditorView: View {
             exportOptions = viewModel.defaultExportOptions()
             showExportSheet = true
         }
-        // 截图钩子：直接弹「导出到哪里」确认框
-        if defaults.bool(forKey: "showExportDialog") {
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            pendingExport = viewModel.defaultExportOptions()
-            showDestinationDialog = true
-            return
-        }
         guard defaults.bool(forKey: "autoExport") else { return }
         try? await Task.sleep(nanoseconds: 1_800_000_000)
         exportOptions = viewModel.defaultExportOptions()
@@ -487,25 +468,6 @@ struct VideoEditorView: View {
         print("[export-report] \(report)")
     }
     #endif
-
-    /// 面板点「导出」：能进视频库就问一次落点，List 被关掉就直接存相册
-    private func submitExport(_ options: IOSExportOptions) {
-        guard showList else {
-            var albumOnly = options
-            albumOnly.destination = .album
-            Task { await runExport(albumOnly) }
-            return
-        }
-        pendingExport = options
-        showDestinationDialog = true
-    }
-
-    private func runPendingExport(_ options: IOSExportOptions, to destination: IOSExportDestination) {
-        var chosen = options
-        chosen.destination = destination
-        pendingExport = nil
-        Task { await runExport(chosen) }
-    }
 
     /// 面板确认后才走这里：按参数导出，再按落点存到相册或视频库
     private func runExport(_ options: IOSExportOptions) async {
