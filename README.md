@@ -106,12 +106,14 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
-### iOS + Mac V6.5.0 · 德语 / 法语 / 西语 + 全量排查
+### iOS + Mac V6.5.0 · 德语 / 法语 / 西语全量本地化 + 全量排查
 
-- 语言枚举从 `en/zh` 扩到 `en/zh/de/fr/es`，语言列表顺序固定为 English → Deutsch → Français → Español → 中文（英文最上、中文最下）。
-- 只做「通用文案」一层：两端各新增 de/fr/es 三张表（每张 50 条，覆盖订阅卡、设置分区名、语言页、缓存清理、评分/更新提示），其余条目自动回退英文；中文仍是源语言，直接显示 key，不再被英文覆盖。
+- 语言枚举从 `en/zh` 扩到 `en/zh/de/fr/es`，列表顺序 English → Deutsch → Français → Español → 中文（英文最上、中文最下）。
+- 语言名称本身也跟随界面语言：中文界面显示「英语 / 德语 / 法语 / 西班牙语 / 中文」，德语界面显示 „Englisch / Deutsch / Französisch / Spanisch / Chinesisch“。
+- 两端界面文案全量补齐：iOS 350 条、macOS 424 条使用中的 key 全部有 de/fr/es 译文（iOS 表 366 条、macOS 表 592 条），Library / Cut / Me、编辑与打码、分割、文字提取、错误与权限提示、空状态、右键菜单都覆盖；只有法律正文（隐私政策 / 用户协议）仍以中英双语呈现。
+- 中文仍是源语言（直接显示 key），英文表保持原样；de/fr/es 缺条目按「本语言 → 英文 → key」回退，不会再掉回中文。
 - 修掉一个会直接崩的隐患：`条款` 在 DE/FR/ES 表里重复，Swift 字典字面量重复 key 会在启动即 `Fatal error: Dictionary literal contains duplicate keys`；已去重，并把「改字符串表先查重」写进流程。
-- 排查结果：双端 Debug 构建 0 error / 0 warning；iOS Library / Cut / Me（未订阅 + 已订阅 mock）+ 一键分割确认页冒烟通过；Mac Library / Cut / Me 冒烟通过，常驻内存约 135 MB；启动后无新增 `.ips` 崩溃报告，系统日志无非预期 fault。
+- 排查结果：双端 Debug 构建 0 error / 0 warning；iOS 与 Mac 分别以 de/fr/es 启动，Library / Cut / Me 三页逐一看过，无截断、无回退成中文；中文与英文模式回归正常；启动后无新增 `.ips` 崩溃报告。
 - 顺手清掉 `IOSLegal` 里过期的支持邮箱 TODO（邮箱早已统一为 634376133@qq.com）。
 
 ### iOS + Mac V6.4 · 订阅逻辑上架前复核

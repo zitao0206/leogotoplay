@@ -96,7 +96,7 @@ struct SettingsView: View {
                 HStack {
                     Text(L("界面语言"))
                     Spacer()
-                    Text(language.current.displayName)
+                    Text(language.current.label)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -276,7 +276,7 @@ struct LanguageSettingsView: View {
                         language.set(option)
                     } label: {
                         HStack {
-                            Text(option.displayName)
+                            Text(option.label)
                                 .foregroundStyle(.primary)
                             Spacer()
                             if language.current == option {
