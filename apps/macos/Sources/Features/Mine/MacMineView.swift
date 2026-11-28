@@ -119,7 +119,7 @@ struct MacMineView: View {
                     showLanguage = true
                 } label: {
                     HStack(spacing: 8) {
-                        Text(language.current.displayName)
+                        Text(language.current.label)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                         Image(systemName: "chevron.right")
@@ -479,7 +479,7 @@ struct MacLanguageSheet: View {
                         language.set(option)
                     } label: {
                         HStack(spacing: 8) {
-                            Text(option.displayName)
+                            Text(option.label)
                                 .font(.callout)
                             Spacer()
                             if language.current == option {
