@@ -118,14 +118,14 @@ private func iosArgText(_ value: Any) -> String {
 
 enum IOSLegal {
     /// TODO: 上架前换成正式支持邮箱
-    static let contactEmail = "support@leogotoplay.com"
+    static let contactEmail = "634376133@qq.com"
 
     static var privacyPolicy: String { IOSLang.current == .zh ? privacyPolicyZH : privacyPolicyEN }
     static var terms: String { IOSLang.current == .zh ? termsZH : termsEN }
 
     private static let privacyPolicyZH = """
     LeogotoPlay 隐私政策
-    更新日期：2026 年 11 月 27 日
+    更新日期：2026 年 11 月 28 日
 
     一、我们不收集什么
     LeogotoPlay 的视频导入、播放、剪辑、分割、人脸打码、文字提取全部在你的 iPhone / iPad 本地完成。我们不上传你的视频、图片或识别文字，App 内也没有接入任何第三方统计、广告或行为追踪 SDK。
@@ -149,7 +149,7 @@ enum IOSLegal {
 
     private static let privacyPolicyEN = """
     LeogotoPlay Privacy Policy
-    Last updated: November 27, 2026
+    Last updated: November 28, 2026
 
     1. What we don't collect
     Importing, playback, editing, splitting, face blurring and text extraction all run locally on your iPhone / iPad. We never upload your videos, images or recognized text, and the app bundles no third-party analytics, advertising or tracking SDKs.
@@ -173,7 +173,7 @@ enum IOSLegal {
 
     private static let termsZH = """
     LeogotoPlay 用户协议
-    更新日期：2026 年 11 月 27 日
+    更新日期：2026 年 11 月 28 日
 
     一、服务内容
     LeogotoPlay 提供本地视频管理、播放、剪辑、一键分割、人脸打码、文字提取、人脸提取等功能，全部在本机离线运行。
@@ -199,7 +199,7 @@ enum IOSLegal {
 
     private static let termsEN = """
     LeogotoPlay Terms of Use
-    Last updated: November 27, 2026
+    Last updated: November 28, 2026
 
     1. What the app does
     Local video management, playback, editing, one-tap splitting, face blurring, text extraction and face extraction — all offline on this device.
@@ -330,7 +330,8 @@ let iosStringsEN: [String: String] = [
     "共 {1} 段": "{1} parts",
     "共 {1} 段，预计 {2}": "{1} parts, about {2}",
     "关于": "About",
-    "关于 LeogotoPlay": "About LeogotoPlay",
+    "联系作者": "Contact the author",
+    "发邮件": "Send email",
     "关闭": "Close",
     "再打一次": "Blur again",
     "再提一次": "Extract again",
