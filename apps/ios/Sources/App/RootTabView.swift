@@ -15,6 +15,7 @@ struct RootTabView: View {
 
     // V6.3：未订阅时 Me 的 Tab 上挂一个红点
     @ObservedObject private var subscription = SubscriptionStore.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     @AppStorage(TabPrefs.showListKey) private var showList = true
     @AppStorage(TabPrefs.showCutKey) private var showCut = true
@@ -61,6 +62,10 @@ struct RootTabView: View {
         }
         // 设置里关掉当前所在 Tab 时，自动落到第一个可见 Tab
         .task { await subscription.start() }
+        .onChange(of: scenePhase) { phase in
+            guard phase == .active else { return }
+            Task { await subscription.refreshOnActive() }
+        }
         .onChange(of: showList) { _ in ensureSelection() }
         .onChange(of: showCut) { _ in ensureSelection() }
         // 深链：leogotoplay://cut / leogotoplay://list / leogotoplay://mine

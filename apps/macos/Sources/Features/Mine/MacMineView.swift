@@ -77,6 +77,9 @@ struct MacMineView: View {
         .task {
             await subscription.start()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await subscription.refreshOnActive() }
+        }
         .task {
             #if DEBUG
             // 调试钩子：-mineShowPolicy YES / -mineShowTerms YES 直接弹出文档页，省去手点
