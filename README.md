@@ -106,6 +106,13 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### iOS + Mac V6.4 · 订阅逻辑上架前复核
+
+- `SubscriptionStore` 加固：权益只认 `Transaction.currentEntitlements`（跳过未验签交易）、购买结果区分验签失败、恢复购买捕获 `AppStore.sync` 错误并给出可读提示、启动与回到前台各刷新一次、`Transaction.updates` 常驻。
+- 价格改为读 `product.displayPrice`（读不到才退回 $9.99），避免本地币种与文案不一致。
+- 管理订阅：iOS 走系统 `AppStore.showManageSubscriptions(in:)`（取不到窗口场景才退回网页），Mac 打开 App Store 订阅管理页。
+- 仍待外部条件：ASC 建商品、开通通用购买（双端同一订阅）、订阅需解锁实际功能、Mac 上架需 App Sandbox。
+
 ### iOS + Mac V6.3.10 · 口号行合并双端信息
 
 - 去掉了单独的「一次订阅…」提示行，`Mac & iOS` 直接接在口号行末尾：「无广告 · 无追踪 · 无打扰 · 极简 · Mac & iOS」。

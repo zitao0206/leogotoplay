@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 import LeogotoPlayCore
 
@@ -42,7 +43,7 @@ struct SubscriptionCardView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(L("订阅规则"))
                     .font(.system(size: 13, weight: .semibold))
-                Text(L("· $9.99/年（按年付费一次，无月付打扰）"))
+                Text(L("· {1}/年（按年付费一次，无月付打扰）", store.priceText))
                 Text(L("· 订阅到期后自动续费，可随时在 App Store 账户设置中取消"))
                 Text(L("· 付款由 Apple 处理，开发者不接触你的支付信息"))
             }
@@ -95,7 +96,7 @@ struct SubscriptionCardView: View {
 
             HStack(spacing: 14) {
                 Button {
-                    if let url = store.manageURL() { UIApplication.shared.open(url) }
+                    openManage()
                 } label: {
                     HStack(spacing: 2) {
                         Text(L("管理订阅"))
@@ -111,6 +112,17 @@ struct SubscriptionCardView: View {
             }
             .font(.system(size: 13))
         }
+    }
+
+    /// 苹果要求的订阅管理入口：优先用系统订阅管理页，取不到场景时退回 App Store 网页
+    private func openManage() {
+        if let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }) {
+            Task { try? await AppStore.showManageSubscriptions(in: scene) }
+            return
+        }
+        if let url = store.manageURL() { UIApplication.shared.open(url) }
     }
 
     private func link(_ title: String, action: @escaping () -> Void) -> some View {

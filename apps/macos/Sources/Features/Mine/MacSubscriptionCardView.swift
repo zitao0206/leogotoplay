@@ -34,7 +34,7 @@ struct MacSubscriptionCardView: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(T("订阅规则")).font(.system(size: 12, weight: .semibold))
-                Text(T("· $9.99/年（按年付费一次，无月付打扰）"))
+                Text(T("· {1}/年（按年付费一次，无月付打扰）", store.priceText))
                 Text(T("· 订阅到期后自动续费，可随时在 App Store 账户设置中取消"))
                 Text(T("· 付款由 Apple 处理，开发者不接触你的支付信息"))
             }
