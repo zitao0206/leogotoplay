@@ -26,8 +26,8 @@ struct EditTimelineView: View {
     @State private var dragStartTime: Double = 0
     @State private var isScrubbing = false
 
-    /// V6.6.4：轨道高度 84 → 74（整体操作台加高 20、时间轴让出 10）
-    private let trackHeight: CGFloat = 74
+    /// V6.6.4：轨道高度 84 → 74；V6.7.3 再缩 5pt，缩略图跟着 trackHeight 一起变正方形
+    private let trackHeight: CGFloat = 69
     private let rulerHeight: CGFloat = 22
     private let rulerGap: CGFloat = 6
     private let clipGap: CGFloat = 2

@@ -71,18 +71,24 @@ struct VideoEditorView: View {
 
     var body: some View {
         GeometryReader { geo in
-            VStack(spacing: 0) {
-                header
-                // 预览整体下移 30pt
-                preview(areaHeight: geo.size.height * 0.60 - 40, areaWidth: geo.size.width * 0.68)
-                    .padding(.top, 30)
-                transportRow
-                timeline
-                // 时间轴与功能条之间固定 30pt
-                Color.clear.frame(height: 30)
+            ZStack(alignment: .bottom) {
+                VStack(spacing: 0) {
+                    header
+                    // 预览整体下移 30pt
+                    preview(areaHeight: geo.size.height * 0.60 - 40, areaWidth: geo.size.width * 0.68)
+                        .padding(.top, 30)
+                    // V6.7.3：底部操作区拆成三段 —— 上：撤销 / 重做 / 缩放；中：刻度 + 时间轴 + 指针；下：工具条
+                    transportRow
+                    Spacer(minLength: 0)
+                    timeline
+                    Spacer(minLength: 0)
+                }
+                .padding(.bottom, 100)
+
+                // 工具条钉在屏幕底部，时间轴在两个 Spacer 之间上下居中
                 toolBar
-                Spacer(minLength: 0)
             }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
         }
         .background(Color.black.ignoresSafeArea())
         .contentShape(Rectangle())
@@ -292,8 +298,11 @@ struct VideoEditorView: View {
         }
         .padding(.horizontal, 6)
         // V6.6.4 加高 20pt、V6.6.5 再加高 20pt（预览区域相应再少 20pt）
+        .frame(maxWidth: .infinity)
         .frame(height: 98)
         .padding(.bottom, 2)
+        // V6.7.3：底部操作区整块换成品牌红，并铺到 Home 指示条下方
+        .background(Theme.accent)
     }
 
     private func toolButton(_ tool: Tool) -> some View {
@@ -366,8 +375,6 @@ struct VideoEditorView: View {
             )
             .padding(.horizontal, 12)
         }
-        // V6.6.6：时间轴整体下移 15pt，给上方刻度尺留位置
-        .padding(.top, 25)
     }
 
     // MARK: - 变速 / 音量面板
