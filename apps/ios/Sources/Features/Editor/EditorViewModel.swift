@@ -478,11 +478,12 @@ final class EditorViewModel: ObservableObject {
         selectedClipID = hadSelection ? tail.id : nil
     }
 
-    /// 删除当前选中的段：播放头留在原来的成片时间上（Mac 端逻辑），只夹到新的总时长里，
-    /// 不跟着被删段或后一段的段首乱跳。
+    /// 删除当前选中的段：播放头落到被删段原来的起点（左边视频边缘），
+    /// 且删除后不自动选中任何片段，等用户重新点时间轴。
     func deleteSelectedClip() {
         guard let index = selectedClipIndex else { return }
-        let oldOutput = outputTime
+        // 被删段在成片时间轴上的起点 = 它前面所有段的成片时长之和
+        let deleteStart = clips.prefix(index).reduce(0) { $0 + $1.outputDuration }
         pushHistory()
         clips.remove(at: index)
         if clips.isEmpty {
@@ -495,24 +496,14 @@ final class EditorViewModel: ObservableObject {
             return
         }
         let newTotal = outputDuration
-        let targetOutput = min(max(0, oldOutput), max(0, newTotal - 0.02))
-        selectedClipID = clipID(atOutput: targetOutput)
+        let targetOutput = min(max(0, deleteStart), max(0, newTotal - 0.02))
+        selectedClipID = nil
         let playhead = sourceTime(forCompositionTime: targetOutput)
         currentTime = playhead
         Task {
             await rebuildComposition(playhead: playhead)
             await refreshFilmstrip()
         }
-    }
-
-    /// 成片时间落在哪一段上（删除后重新选中用）。
-    private func clipID(atOutput seconds: Double) -> UUID? {
-        var acc: Double = 0
-        for clip in clips {
-            if seconds <= acc + clip.outputDuration { return clip.id }
-            acc += clip.outputDuration
-        }
-        return clips.last?.id
     }
 
     /// 当前段倍速（1 表示原速）。
