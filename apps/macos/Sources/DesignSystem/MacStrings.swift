@@ -422,6 +422,7 @@ let macStringsEN: [String: String] = [
     "注册": "Sign up",
     "注册并登录": "Sign up & sign in",
     "添加视频": "Add video",
+    "清理": "Clear",
     "清理缓存": "Clear cache",
     "清空": "Clear",
     "点上面的「开始编辑」，把素材拖进时间轴，剪完就会留在这里。": "Click “Start editing” above and drag media to the timeline — finished edits show up here.",
