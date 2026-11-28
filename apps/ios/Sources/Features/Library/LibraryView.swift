@@ -27,8 +27,9 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 16) {
                 // V1.0.4：搜索时隐藏统计卡，只留结果列表。
                 if searchText.isEmpty {
+                    // V6.7.30：空目录也保留视频数量 / 占用空间 / 总时长卡片。
+                    statsBar
                     if hasRootContent {
-                        statsBar
                         // 没有文件夹时不显示文件夹空态，视频直接排在最上面
                         if !library.rootFolders.isEmpty { folderSection }
                         if !rootVideos.isEmpty { rootVideoSection }
