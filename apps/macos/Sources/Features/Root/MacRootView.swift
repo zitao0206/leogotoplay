@@ -123,7 +123,7 @@ struct MacRootView: View {
                                 if section == .mine && !subscription.isActive {
                                     Circle()
                                         .fill(Color.red)
-                                        .frame(width: 14, height: 14)
+                                        .frame(width: 10, height: 10)
                                 }
                                 Spacer(minLength: 0)
                             }
