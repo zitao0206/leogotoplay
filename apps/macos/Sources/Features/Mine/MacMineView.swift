@@ -16,6 +16,9 @@ struct MacMineView: View {
     // V4.3：语言选择（默认 English，切换后整站文案即时换成对应语言）
     @ObservedObject private var language = MacLanguageStore.shared
 
+    // V6.3：订阅状态（Me 页最上方卡片）
+    @ObservedObject private var subscription = SubscriptionStore.shared
+
     // V4.2：隐私政策 / 用户协议 内置文本页；V6.2：联系作者走 mailto，评分走 StoreKit
     @State private var showLanguage = false
     @State private var showPrivacy = false
@@ -34,6 +37,12 @@ struct MacMineView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                // V6.3：订阅信息放最上面
+                MacSubscriptionCardView(
+                    store: subscription,
+                    onTerms: { showTerms = true },
+                    onPrivacy: { showPrivacy = true }
+                )
                 languageCard
                 featureCard
                 settingsCard
@@ -61,6 +70,12 @@ struct MacMineView: View {
                     .overlay(Capsule().stroke(Color.white.opacity(0.1), lineWidth: 1))
                     .padding(.bottom, 22)
             }
+        }
+        .onChange(of: subscription.message) { value in
+            if let value { showToast(T(value)); subscription.message = nil }
+        }
+        .task {
+            await subscription.start()
         }
         .task {
             #if DEBUG

@@ -15,7 +15,7 @@ enum MacSection: String, CaseIterable, Identifiable {
         switch self {
         case .cut: return "Cut"
         case .library: return "Library"
-        case .mine: return "Settings"
+        case .mine: return T("我的")
         }
     }
 
@@ -31,7 +31,7 @@ enum MacSection: String, CaseIterable, Identifiable {
         switch self {
         case .cut: return "scissors"
         case .library: return "square.grid.2x2"
-        case .mine: return "gearshape"
+        case .mine: return "person.crop.circle"
         }
     }
 }
@@ -46,6 +46,8 @@ struct MacRootView: View {
     @EnvironmentObject private var library: LibraryStore
     // V4.3：语言一变，侧栏与详情一起换文案（详情靠 .id 重建，侧栏随 body 重算）
     @ObservedObject private var language = MacLanguageStore.shared
+    // V6.3：未订阅时 Me 侧栏行挂红点
+    @ObservedObject private var subscription = SubscriptionStore.shared
 
     /// V4.3：当前分区持久化，语言切换重建根视图后仍停在原来的分区
     @AppStorage("tab.selected") private var selectedRaw: String = MacRootView.initialSection().rawValue
@@ -118,6 +120,11 @@ struct MacRootView: View {
                                 Text(section.title)
                                     .font(.system(size: 16, weight: .medium))
                                     .foregroundStyle(.primary)
+                                if section == .mine && !subscription.isActive {
+                                    Circle()
+                                        .fill(Color.red)
+                                        .frame(width: 7, height: 7)
+                                }
                                 Spacer(minLength: 0)
                             }
                             .padding(.vertical, 7)
@@ -159,6 +166,7 @@ struct MacRootView: View {
         }
         // V4.3.7：窗口标题跟着当前分区走（Library / Cut / Settings），不再固定 LeogotoPlay
         .navigationTitle(selection.title)
+        .task { await subscription.start() }
         .onAppear { reconcileSelection() }
         .onChange(of: showList) { _ in reconcileSelection() }
         .onChange(of: showCut) { _ in reconcileSelection() }

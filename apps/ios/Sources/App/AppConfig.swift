@@ -16,7 +16,7 @@ struct AppConfig {
             switch self {
             case .cut: return "Cut"
             case .list: return "Library"
-            case .mine: return "Settings"
+            case .mine: return L("我的")
             }
         }
 
@@ -24,7 +24,7 @@ struct AppConfig {
             switch self {
             case .cut: return L("剪辑")
             case .list: return L("视频库")
-            case .mine: return L("设置")
+            case .mine: return L("我的")
             }
         }
 
@@ -32,7 +32,7 @@ struct AppConfig {
             switch self {
             case .cut: return "scissors"
             case .list: return "square.grid.2x2.fill"
-            case .mine: return "gearshape.fill"
+            case .mine: return "person.crop.circle.fill"
             }
         }
     }
