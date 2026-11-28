@@ -103,6 +103,14 @@ struct CutHomeView: View {
             } else if UserDefaults.standard.bool(forKey: "faceMaskPageOnly") {
                 faceMaskRequest = FaceMaskRequest(url: nil)
             }
+            // 截图 / 调试钩子：用测试视频（Documents/export-test.mp4）直接打开剪辑页（导出面板验证用）
+            if UserDefaults.standard.bool(forKey: "openEditorTest") {
+                let testURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                    .appendingPathComponent("export-test.mp4")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    editorSource = .temporary(testURL, title: "测试视频")
+                }
+            }
             // 截图 / 调试钩子：用测试视频（Documents/split-test.mp4）直接打开「一键分割视频」
             if UserDefaults.standard.bool(forKey: "openSplitTest") {
                 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]

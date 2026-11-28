@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import LeogotoPlayCore
 
@@ -9,7 +10,13 @@ struct VideoEditorView: View {
     @StateObject private var viewModel: EditorViewModel
 
     @State private var toastMessage: String?
-    @State private var showExportOptions = false
+    /// V6.6.1：点导出先弹参数面板，参数在面板里现改，确认后才真正导出
+    @State private var showExportSheet = false
+    @State private var exportOptions = IOSExportOptions(
+        title: "",
+        destination: .album,
+        quality: .highest
+    )
     @State private var showSpeedPanel = false
     @State private var showVolumePanel = false
     @State private var volumeDraft: Double = 1
@@ -96,14 +103,20 @@ struct VideoEditorView: View {
             if phase != .active { viewModel.saveDraft() }
         }
         .toast($toastMessage)
-        .confirmationDialog(L("导出剪辑结果"), isPresented: $showExportOptions, titleVisibility: .visible) {
-            Button(L("保存到相册")) { Task { await exportToAlbum() } }
-            if showList {
-                Button(L("存入视频库")) { Task { await exportToLibrary() } }
-            }
-            Button(L("取消"), role: .cancel) {}
-        } message: {
-            Text(L("成片时长 {1}", viewModel.outputDuration.timecode))
+        #if DEBUG
+        .task { await runDebugHooks() }
+        #endif
+        .sheet(isPresented: $showExportSheet) {
+            IOSExportConfigSheet(
+                model: viewModel,
+                options: $exportOptions,
+                allowsLibrary: showList,
+                onCancel: { showExportSheet = false },
+                onSubmit: { options in
+                    showExportSheet = false
+                    Task { await runExport(options) }
+                }
+            )
         }
         .sheet(isPresented: $showSpeedPanel) { speedPanel }
         .sheet(isPresented: $showVolumePanel) { volumePanel }
@@ -138,7 +151,8 @@ struct VideoEditorView: View {
             // V3.2.1：顶栏只留关闭 + 导出，画面比例按钮去掉
             Button {
                 viewModel.pause()
-                showExportOptions = true
+                exportOptions = viewModel.defaultExportOptions()
+                showExportSheet = true
             } label: {
                 Text(L("导出"))
                     .font(.footnote.weight(.semibold))
@@ -405,26 +419,75 @@ struct VideoEditorView: View {
 
     // MARK: - 导出动作
 
-    private func exportToAlbum() async {
-        viewModel.pause()
-        guard let url = await viewModel.export() else { return }
-        do {
-            try await VideoExporter.saveToAlbum(url)
-            toastMessage = L("已保存到相册")
-        } catch {
-            viewModel.errorMessage = error.localizedDescription
+    #if DEBUG
+    /// 截图 / 回归钩子：`-openExportSheet YES` 直接弹导出参数面板；
+    /// `-autoExport YES` 用面板默认参数跑一次导出，把成片信息写进 Documents/export-report.txt。
+    private func runDebugHooks() async {
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "openExportSheet") {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            exportOptions = viewModel.defaultExportOptions()
+            showExportSheet = true
         }
-        try? FileManager.default.removeItem(at: url)
+        guard defaults.bool(forKey: "autoExport") else { return }
+        try? await Task.sleep(nanoseconds: 1_800_000_000)
+        exportOptions = viewModel.defaultExportOptions()
+        var report = "sheet-default-name=\(exportOptions.fileName)\n"
+        report += "source=\(viewModel.sourceConfigSummary)\n"
+        report += "resolution=\(viewModel.resolutionTitle(viewModel.defaultExportOptions().quality))\n"
+        guard let url = await viewModel.export(options: exportOptions) else {
+            report += "export=FAIL error=\(viewModel.errorMessage ?? "-")\n"
+            writeDebugReport(report)
+            return
+        }
+        let asset = AVURLAsset(url: url)
+        let duration = (try? await asset.load(.duration).seconds) ?? 0
+        let videoTrack = (try? await asset.loadTracks(withMediaType: .video))?.first
+        let audioTracks = (try? await asset.loadTracks(withMediaType: .audio))?.count ?? 0
+        var sizeText = "-"
+        var transformText = "-"
+        if let videoTrack {
+            if let size = try? await videoTrack.load(.naturalSize) {
+                sizeText = "\(Int(size.width))x\(Int(size.height))"
+            }
+            if let transform = try? await videoTrack.load(.preferredTransform) {
+                transformText = String(format: "[%.0f %.0f %.0f %.0f %.0f %.0f]",
+                                       transform.a, transform.b, transform.c, transform.d,
+                                       transform.tx, transform.ty)
+            }
+        }
+        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+        let bytes = (attrs?[.size] as? Int) ?? 0
+        report += "export=OK duration=\(String(format: "%.2f", duration)) size=\(sizeText) audio=\(audioTracks) transform=\(transformText) bytes=\(bytes) file=\(url.lastPathComponent)\n"
+        writeDebugReport(report)
     }
 
-    private func exportToLibrary() async {
+    private func writeDebugReport(_ report: String) {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? report.write(to: docs.appendingPathComponent("export-report.txt"), atomically: true, encoding: .utf8)
+        print("[export-report] \(report)")
+    }
+    #endif
+
+    /// 面板确认后才走这里：按参数导出，再按「保存位置」落到相册或视频库
+    private func runExport(_ options: IOSExportOptions) async {
         viewModel.pause()
-        guard let url = await viewModel.export() else { return }
-        do {
-            try await library.importExport(fileURL: url, title: L("{1} 剪辑版", viewModel.source.title))
-            toastMessage = L("已存入视频库")
-        } catch {
-            viewModel.errorMessage = error.localizedDescription
+        guard let url = await viewModel.export(options: options) else { return }
+        switch options.destination {
+        case .album:
+            do {
+                try await VideoExporter.saveToAlbum(url)
+                toastMessage = L("已保存到相册")
+            } catch {
+                viewModel.errorMessage = error.localizedDescription
+            }
+        case .library:
+            do {
+                try await library.importExport(fileURL: url, title: options.fileName)
+                toastMessage = L("已存入视频库")
+            } catch {
+                viewModel.errorMessage = error.localizedDescription
+            }
         }
         try? FileManager.default.removeItem(at: url)
     }
