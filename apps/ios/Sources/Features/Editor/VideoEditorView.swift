@@ -477,11 +477,18 @@ struct VideoEditorView: View {
                     try? await Task.sleep(nanoseconds: 600_000_000)
                     _ = viewModel.ensureSelectedClip()
                     viewModel.deleteSelectedClip()
+                } else if action == "splitdeleteRight" || action == "splitdeleteLeft" {
+                    viewModel.split()
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    if let head = viewModel.clips.first, let tail = viewModel.clips.last {
+                        viewModel.selectedClipID = action == "splitdeleteRight" ? tail.id : head.id
+                    }
+                    viewModel.deleteSelectedClip()
                 } else {
                     viewModel.deleteSelectedClip()
                 }
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
-                var report = "action=\(action) current=\(String(format: "%.2f", viewModel.currentTime)) output=\(String(format: "%.2f", viewModel.outputDuration))\n"
+                var report = "action=\(action) current=\(String(format: "%.2f", viewModel.currentTime)) output=\(String(format: "%.2f", viewModel.outputDuration)) playheadOut=\(String(format: "%.2f", viewModel.outputTime))\n"
                 for (i, clip) in viewModel.clips.enumerated() {
                     report += "  clip\(i) start=\(String(format: "%.2f", clip.start)) end=\(String(format: "%.2f", clip.end)) out=\(String(format: "%.2f", clip.outputDuration))\n"
                 }

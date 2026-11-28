@@ -114,6 +114,10 @@ final class EditorViewModel: ObservableObject {
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var isRebuilding = false
+    /// 组装合成 / 程序化 seek 期间屏蔽播放器时间回调，避免 replaceCurrentItem 后的一帧 0 秒把播放头顶回去
+    private var suppressTimeUpdates = false
+    /// 连续 seek 时只认最后一次的回调
+    private var seekGeneration = 0
 
     init(source: Source) {
         self.source = source
@@ -339,12 +343,23 @@ final class EditorViewModel: ObservableObject {
         }
 
         currentTime = target
+        seekGeneration += 1
+        let generation = seekGeneration
+        suppressTimeUpdates = true
         if let compTime = compositionTime(forSourceTime: target) {
             player.seek(
                 to: CMTime(seconds: compTime, preferredTimescale: 600),
                 toleranceBefore: .zero,
                 toleranceAfter: .zero
-            )
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.seekGeneration == generation else { return }
+                    self.currentTime = target
+                    self.suppressTimeUpdates = false
+                }
+            }
+        } else {
+            suppressTimeUpdates = false
         }
     }
 
@@ -434,18 +449,17 @@ final class EditorViewModel: ObservableObject {
 
     // MARK: - 剪辑操作
 
-    /// 在播放头处把当前选中的段一分为二。
+    /// 在播放头处把所在的段一分为二（Mac 端逻辑：不做「挪到中点再切」，避免时间轴自己跳）。
     func split() {
-        guard let index = selectedClipIndex else { return }
-        let clip = clips[index]
-        var cut = currentTime
-        if cut <= clip.start + minClipGap || cut >= clip.end - minClipGap {
-            // 播放头没落在这一段里，就从这一段中点下刀
-            cut = clip.start + clip.sourceDuration / 2
-            seek(sourceTime: cut)
+        guard !clips.isEmpty else { return }
+        let cut = currentTime
+        guard let index = clips.firstIndex(where: { cut >= $0.start - 0.001 && cut <= $0.end + 0.001 }) else {
+            ensureSelectedClip()
+            return
         }
+        let clip = clips[index]
         guard cut > clip.start + minClipGap, cut < clip.end - minClipGap else {
-            errorMessage = L("这一段太短，没法再分割")
+            errorMessage = L("播放头太靠近分段边缘，挪一下再分割")
             return
         }
         var head = clip
@@ -463,11 +477,13 @@ final class EditorViewModel: ObservableObject {
         }
     }
 
-    /// 删除当前选中的段。
+    /// 删除当前选中的段：播放头留在原来的成片时间上（Mac 端逻辑），只夹到新的总时长里，
+    /// 不跟着被删段或后一段的段首乱跳。
     func deleteSelectedClip() {
         guard let index = selectedClipIndex else { return }
+        let oldOutput = outputTime
         pushHistory()
-        let removed = clips.remove(at: index)
+        clips.remove(at: index)
         if clips.isEmpty {
             pause()
             player.replaceCurrentItem(with: nil)
@@ -477,14 +493,25 @@ final class EditorViewModel: ObservableObject {
             filmstrip = []
             return
         }
-        let next = clips[min(index, clips.count - 1)]
-        selectedClipID = next.id
-        let playhead = next.start
-        currentTime = min(removed.start, duration)
+        let newTotal = outputDuration
+        let targetOutput = min(max(0, oldOutput), max(0, newTotal - 0.02))
+        selectedClipID = clipID(atOutput: targetOutput)
+        let playhead = sourceTime(forCompositionTime: targetOutput)
+        currentTime = playhead
         Task {
             await rebuildComposition(playhead: playhead)
             await refreshFilmstrip()
         }
+    }
+
+    /// 成片时间落在哪一段上（删除后重新选中用）。
+    private func clipID(atOutput seconds: Double) -> UUID? {
+        var acc: Double = 0
+        for clip in clips {
+            if seconds <= acc + clip.outputDuration { return clip.id }
+            acc += clip.outputDuration
+        }
+        return clips.last?.id
     }
 
     /// 当前段倍速（1 表示原速）。
@@ -629,6 +656,7 @@ final class EditorViewModel: ObservableObject {
         composition = comp
         let item = AVPlayerItem(asset: comp)
         item.audioMix = audioMix
+        suppressTimeUpdates = true
         player.replaceCurrentItem(with: item)
         isPlaying = false
 
@@ -902,7 +930,7 @@ final class EditorViewModel: ObservableObject {
     }
 
     private func handleTick(_ compositionSeconds: Double) {
-        guard !clips.isEmpty else { return }
+        guard !clips.isEmpty, !suppressTimeUpdates, !isRebuilding else { return }
         currentTime = sourceTime(forCompositionTime: compositionSeconds)
         if isPlaying, compositionSeconds >= outputDuration - 0.05 {
             seek(sourceTime: clips[0].start)
