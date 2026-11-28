@@ -366,7 +366,8 @@ struct VideoEditorView: View {
             )
             .padding(.horizontal, 12)
         }
-        .padding(.top, 10)
+        // V6.6.6：时间轴整体下移 15pt，给上方刻度尺留位置
+        .padding(.top, 25)
     }
 
     // MARK: - 变速 / 音量面板
@@ -460,6 +461,33 @@ struct VideoEditorView: View {
         // 截图钩子：`-timelineZoom 3` 直接把时间轴铺到指定倍数
         if defaults.object(forKey: "timelineZoom") != nil {
             timelineZoom = min(max(defaults.double(forKey: "timelineZoom"), 1), Self.maxZoom)
+        }
+        // V6.6.6 回归钩子：`-seekTest YES` 把播放头放到中间；`-editTest split|delete` 再走一次分割 / 删除
+        if defaults.bool(forKey: "seekTest") || defaults.string(forKey: "editTest") != nil {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            viewModel.pause()
+            viewModel.seek(outputTime: viewModel.outputDuration / 2)
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            if let action = defaults.string(forKey: "editTest") {
+                _ = viewModel.ensureSelectedClip()
+                if action == "split" {
+                    viewModel.split()
+                } else if action == "splitdelete" {
+                    viewModel.split()
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                    _ = viewModel.ensureSelectedClip()
+                    viewModel.deleteSelectedClip()
+                } else {
+                    viewModel.deleteSelectedClip()
+                }
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                var report = "action=\(action) current=\(String(format: "%.2f", viewModel.currentTime)) output=\(String(format: "%.2f", viewModel.outputDuration))\n"
+                for (i, clip) in viewModel.clips.enumerated() {
+                    report += "  clip\(i) start=\(String(format: "%.2f", clip.start)) end=\(String(format: "%.2f", clip.end)) out=\(String(format: "%.2f", clip.outputDuration))\n"
+                }
+                let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                try? report.write(to: docs.appendingPathComponent("edit-report.txt"), atomically: true, encoding: .utf8)
+            }
         }
         guard defaults.bool(forKey: "autoExport") else { return }
         try? await Task.sleep(nanoseconds: 1_800_000_000)

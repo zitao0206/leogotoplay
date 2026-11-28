@@ -1,178 +1,282 @@
 import SwiftUI
 import LeogotoPlayCore
 
-/// 剪辑时间轴：按「成片时间」铺的胶片条 + 分段框 + 固定播放头。
-///
-/// 交互仿剪映：白色播放头固定在时间轴正中不动，胶片条在下面横向滑动，
-/// 滑到最左 / 最右时还有约半个屏幕的富余距离（左右各半屏 ≈ 一屏总行程）。
-/// 删掉的片段不再占位置，剩下的片段首尾相接，段间留 2pt 黑缝。
+/// 剪辑时间轴（V6.6.6 起仿 Mac 的锚定式布局）：
+/// - 上方一条时间刻度尺，刻度按「标签不挤」自动挑档；
+/// - 内容左端钉死在时间轴起点，播放头按时间画在对应 x 上、从刻度尺顶贯穿到轨道底；
+/// - 拖动轨道 = 拖播放头；拖刻度尺 = 平移时间轴（缩放到 1 倍以上时才需要平移）；
+/// - 每秒点数只跟「首次拿到的一屏时长」和缩放倍数有关，切割 / 删除不重排尺度，所以时间轴不会跳。
 struct EditTimelineView: View {
     let frames: [UIImage?]
     /// 成片总时长（已算进倍速、已去掉被删的片段）
     let outputDuration: Double
     let clips: [EditorViewModel.Clip]
     let selectedClipID: UUID?
-    /// 播放头（成片时间）：始终对齐到时间轴正中
+    /// 播放头（成片时间）
     let playhead: Double
     /// 时间轴缩放倍数：1 = 一屏放完整条片子，越大每秒占的点数越多
     var zoom: Double = 1
     var onScrub: (Double) -> Void
     var onSelect: (UUID?) -> Void
 
-    /// 播放头位置对应的成片时间（胶片条按它平移）
-    @State private var scrollTime: Double = 0
-    @State private var isDragging = false
+    @State private var scrollOffset: CGFloat = 0
+    /// 一屏尺度（首次拿到的总时长），切割/删除都不再改它，避免时间轴重排
+    @State private var baseSpan: Double = 0
+    @State private var panBase: CGFloat?
     @State private var dragStartTime: Double = 0
+    @State private var isScrubbing = false
 
     /// V6.6.4：轨道高度 84 → 74（整体操作台加高 20、时间轴让出 10）
     private let trackHeight: CGFloat = 74
+    private let rulerHeight: CGFloat = 22
+    private let rulerGap: CGFloat = 6
     private let clipGap: CGFloat = 2
     private let handleWidth: CGFloat = 18
+    private let trailingInset: CGFloat = 36
+
+    private var totalHeight: CGFloat { rulerHeight + rulerGap + trackHeight }
 
     var body: some View {
         GeometryReader { geo in
             let width = max(geo.size.width, 1)
             let total = max(outputDuration, 0.01)
-            let time = min(max(scrollTime, 0), total)
-            // 每秒占的点数：一屏 width 放 total 秒是 1 倍，放大后按倍数拉长
-            let pps = width / CGFloat(total) * CGFloat(max(zoom, 0.01))
-            // 成片时间 0 落在正中，往后按 pps 平移，左右各留半屏余量
-            let stripX = width / 2 - CGFloat(time) * pps
+            let span = baseSpan > 0.1 ? baseSpan : total
+            let pps = width / CGFloat(max(span, 0.01)) * CGFloat(max(zoom, 0.01))
+            let contentWidth = CGFloat(total) * pps + trailingInset
+            let maxOffset = max(0, contentWidth - width)
+            let offset = min(max(scrollOffset, 0), maxOffset)
+            let time = min(max(playhead, 0), total)
+            let playheadX = CGFloat(time) * pps - offset
 
             ZStack(alignment: .topLeading) {
-                content(width: width, total: total, stripX: stripX, pps: pps)
+                // 刻度尺（上方）：拖动平移时间轴
+                ruler(width: width, total: total, pps: pps, offset: offset)
+                    .frame(width: width, height: rulerHeight)
+                    .contentShape(Rectangle())
+                    .gesture(panGesture(offset: offset, maxOffset: maxOffset))
 
-                // 固定播放头
-                Rectangle()
-                    .fill(Color.white)
-                    .frame(width: 2, height: trackHeight + 6)
-                    .offset(x: width / 2 - 1, y: -3)
+                content(width: width, total: total, pps: pps, offset: offset)
+                    .offset(y: rulerHeight + rulerGap)
+
+                // 播放头：顶部小帽 + 通长指针，从刻度尺顶贯穿到轨道底
+                playheadShape
+                    .frame(width: 10, height: totalHeight, alignment: .top)
+                    .offset(x: playheadX - 5, y: 0)
                     .allowsHitTesting(false)
             }
+            .frame(width: width, height: totalHeight, alignment: .topLeading)
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        if !isDragging {
-                            isDragging = true
-                            dragStartTime = time
-                        }
-                        let moved = dragStartTime - Double(value.translation.width / pps)
-                        let target = min(max(moved, 0), total)
-                        if abs(target - scrollTime) > 0.0005 {
-                            scrollTime = target
-                            onScrub(target)
-                        }
-                    }
-                    .onEnded { value in
-                        isDragging = false
-                        let moved = abs(Double(value.translation.width))
-                        if moved < 6 {
-                            // 轻点：把被点的时间送到播放头位置（时间轴跟着走一格）
-                            let tapped = clamp(timeAt(x: value.location.x, width: width, pps: pps), total: total)
-                            scrollTime = tapped
-                            onScrub(tapped)
-                            onSelect(clipID(at: tapped))
-                        } else {
-                            // 拖动：保持松手时的位置，不重新对齐（否则会弹回拖动起点）
-                            let settled = clamp(scrollTime, total: total)
-                            scrollTime = settled
-                            onScrub(settled)
-                            onSelect(clipID(at: settled))
-                        }
-                    }
-            )
             .onAppear {
-                scrollTime = min(max(playhead, 0), total)
+                // 首次打开只把偏移夹回范围；尺度（baseSpan）等素材真正加载好再记
+                guard baseSpan > 0.1 else { return }
+                scrollOffset = min(max(0, playheadX - width / 2), maxOffset)
             }
-            .onChange(of: playhead) { newValue in
-                // 播放 / 外部 seek 时胶片条跟着走；手指拖动时不抢
-                guard !isDragging else { return }
-                scrollTime = min(max(newValue, 0), total)
+            .onChange(of: playhead) { _ in
+                followPlayhead(width: width, total: total, pps: pps, maxOffset: maxOffset)
             }
             .onChange(of: outputDuration) { _ in
-                scrollTime = min(max(scrollTime, 0), max(outputDuration, 0.01))
+                // 切割 / 删除只把偏移夹回新范围，不重新对齐，画面才不会跳
+                if baseSpan <= 0.1 { baseSpan = max(outputDuration, 0.01) }
+                scrollOffset = min(max(scrollOffset, 0), maxOffset)
+            }
+            .onChange(of: zoom) { _ in
+                scrollOffset = min(max(scrollOffset, 0), maxOffset)
             }
         }
-        .frame(height: trackHeight)
+        .frame(height: totalHeight)
+    }
+
+    // MARK: - 手势
+
+    /// 轨道：横向拖动 = 拖播放头（内容钉住不动，只有指针走）
+    private func trackGesture(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                if !isScrubbing {
+                    isScrubbing = true
+                    dragStartTime = min(max(playhead, 0), total)
+                }
+                let target = min(max(dragStartTime + Double(value.translation.width / pps), 0), total)
+                if abs(target - playhead) > 0.0005 {
+                    onScrub(target)
+                }
+            }
+            .onEnded { _ in isScrubbing = false }
+    }
+
+    /// 刻度尺：拖动平移
+    private func panGesture(offset: CGFloat, maxOffset: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 1)
+            .onChanged { value in
+                if panBase == nil { panBase = offset }
+                let base = panBase ?? offset
+                scrollOffset = min(max(base - value.translation.width, 0), maxOffset)
+            }
+            .onEnded { _ in panBase = nil }
+    }
+
+    private func followPlayhead(width: CGFloat, total: Double, pps: CGFloat, maxOffset: CGFloat) {
+        guard !isScrubbing else { return }
+        let x = CGFloat(min(max(playhead, 0), total)) * pps
+        // 只在指针滑出可视范围时把时间轴跟过去，留 1/7 屏的缓冲
+        let margin: CGFloat = width / 7
+        if x - scrollOffset > width - margin {
+            scrollOffset = min(max(0, x - (width - margin)), maxOffset)
+        } else if x - scrollOffset < margin {
+            scrollOffset = min(max(0, x - margin), maxOffset)
+        }
+    }
+
+    // MARK: - 刻度尺
+
+    /// 主刻度间隔：挑一档让两个标签之间至少留 58pt
+    private func majorTickInterval(pps: CGFloat) -> Double {
+        let candidates: [Double] = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300]
+        var step = candidates.first { CGFloat($0) * max(pps, 0.0001) >= 58 } ?? candidates[candidates.count - 1]
+        while CGFloat(step) * max(pps, 0.0001) < 58 { step *= 2 }
+        return step
+    }
+
+    private func tickLabel(_ t: Double, interval: Double) -> String {
+        if interval < 1 {
+            let tenths = Int((max(0, t) * 10).rounded())
+            return String(format: "%02d:%02d.%d", tenths / 600, (tenths / 10) % 60, tenths % 10)
+        }
+        let total = Int(max(0, t).rounded())
+        return String(format: "%02d:%02d", total / 60, total % 60)
+    }
+
+    private func ruler(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> some View {
+        Canvas { ctx, size in
+            let interval = majorTickInterval(pps: pps)
+            let minorCount = interval >= 60 ? 4 : 5
+            let minorStep = interval / Double(minorCount)
+            let drawMinor = CGFloat(minorStep) * pps >= 7
+
+            let startT = max(0, (Double(offset / pps) / interval).rounded(.down) * interval)
+            let endT = Double((offset + width) / pps) + interval
+
+            var t = startT
+            while t <= endT {
+                let x = CGFloat(t) * pps - offset
+                if drawMinor, t > 0.0001, t <= total {
+                    for i in 1..<minorCount {
+                        let mt = t + Double(i) * minorStep
+                        guard mt <= total else { continue }
+                        let mx = CGFloat(mt) * pps - offset
+                        var minor = Path()
+                        minor.move(to: CGPoint(x: mx, y: size.height))
+                        minor.addLine(to: CGPoint(x: mx, y: size.height - 5))
+                        ctx.stroke(minor, with: .color(.white.opacity(0.22)), lineWidth: 1)
+                    }
+                }
+
+                if t <= total + 0.0001 {
+                    var major = Path()
+                    major.move(to: CGPoint(x: x, y: size.height))
+                    major.addLine(to: CGPoint(x: x, y: size.height - 9))
+                    ctx.stroke(major, with: .color(.white.opacity(0.45)), lineWidth: 1)
+
+                    let label = Text(tickLabel(t, interval: interval))
+                        .font(.system(size: 9, weight: .medium).monospacedDigit())
+                        .foregroundColor(.white.opacity(0.55))
+                    ctx.draw(label, at: CGPoint(x: x + 3, y: 1), anchor: .topLeading)
+                }
+                t += interval
+            }
+        }
     }
 
     // MARK: - 内容（胶片 + 分段 + 把手）
 
     @MainActor
     @ViewBuilder
-    private func content(width: CGFloat, total: Double, stripX: CGFloat, pps: CGFloat) -> some View {
+    private func content(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
-            // 空轨道底色：胶片滑出去的空白处不会显得像被截断
+            // 空轨道底色
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Color.white.opacity(0.05))
                 .frame(width: width, height: trackHeight)
 
             filmstrip(total: total, pps: pps)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .offset(x: stripX)
+                .offset(x: -offset)
 
             ForEach(layout(pps: pps)) { block in
                 let isSelected = block.id == selectedClipID
 
-                // 段与段之间留约 2pt 的缝（宽度接近进度指针），缝里是纯黑，一眼看出是两段
                 if block.index > 0 {
                     Rectangle()
                         .fill(Color.black)
                         .frame(width: clipGap, height: trackHeight)
-                        .offset(x: stripX + block.x - clipGap / 2, y: 0)
+                        .offset(x: block.x - offset - clipGap / 2, y: 0)
                         .allowsHitTesting(false)
                 }
 
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(isSelected ? Color.white.opacity(0.05) : Color.clear)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(
-                                isSelected ? Color.white : Color.white.opacity(0.18),
-                                lineWidth: isSelected ? 3.5 : 1
-                            )
-                    )
-                    .overlay(alignment: .topLeading) {
-                        HStack(spacing: 4) {
-                            Text(EditorViewModel.durationLabel(block.outputDuration))
-                                .font(.system(size: 9, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(.white)
-                            if abs(block.speed - 1) > 0.001 {
-                                Text(EditorViewModel.speedLabel(block.speed))
-                                    .font(.system(size: 9, weight: .bold).monospacedDigit())
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 4)
-                                    .background(Theme.accent.opacity(0.9), in: Capsule())
-                            }
-                        }
-                        .padding(.horizontal, 3)
-                        .padding(.vertical, 1)
-                        .background(Color.black.opacity(0.35), in: Capsule())
-                        .padding(.leading, isSelected ? handleWidth + 6 : 3)
-                        .padding(.top, 4)
-                        .padding(.trailing, 3)
-                        .padding(.bottom, 3)
-                    }
+                blockFrame(block, isSelected: isSelected)
                     .frame(width: block.drawWidth, height: trackHeight)
-                    .offset(x: stripX + block.drawX, y: 0)
+                    .offset(x: block.drawX - offset, y: 0)
                     .allowsHitTesting(false)
 
-                // 选中段左右各一个白色夹持把手（参考图：白色圆角块 + 中间的深色竖条）
                 if isSelected {
                     handle(roundedOnLeft: true)
-                        .offset(x: stripX + block.drawX, y: 0)
+                        .offset(x: block.drawX - offset, y: 0)
                         .allowsHitTesting(false)
                     handle(roundedOnLeft: false)
-                        .offset(x: stripX + block.drawX + block.drawWidth - handleWidth, y: 0)
+                        .offset(x: block.drawX - offset + block.drawWidth - handleWidth, y: 0)
                         .allowsHitTesting(false)
                 }
             }
         }
+        .frame(width: width, height: trackHeight, alignment: .topLeading)
+        .clipped()
         .contentShape(Rectangle())
+        .gesture(trackGesture(width: width, total: total, pps: pps, offset: offset))
+        .simultaneousGesture(
+            SpatialTapGesture()
+                .onEnded { value in
+                    let tapped = clamp(timeAt(x: value.location.x, pps: pps, offset: offset), total: total)
+                    onScrub(tapped)
+                    onSelect(clipID(at: tapped))
+                }
+        )
     }
 
-    /// 选中段的夹持把手：白色圆角块，外侧圆角、内侧贴齐胶片，中间一根深色竖条
+    @MainActor
+    private func blockFrame(_ block: Block, isSelected: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .fill(isSelected ? Color.white.opacity(0.05) : Color.clear)
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? Color.white : Color.white.opacity(0.18),
+                        lineWidth: isSelected ? 3.5 : 1
+                    )
+            )
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: 4) {
+                    Text(EditorViewModel.durationLabel(block.outputDuration))
+                        .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                    if abs(block.speed - 1) > 0.001 {
+                        Text(EditorViewModel.speedLabel(block.speed))
+                            .font(.system(size: 9, weight: .bold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4)
+                            .background(Theme.accent.opacity(0.9), in: Capsule())
+                    }
+                }
+                .padding(.horizontal, 3)
+                .padding(.vertical, 1)
+                .background(Color.black.opacity(0.35), in: Capsule())
+                .padding(.leading, isSelected ? handleWidth + 6 : 3)
+                .padding(.top, 4)
+                .padding(.trailing, 3)
+                .padding(.bottom, 3)
+            }
+    }
+
+    /// 选中段的夹持把手
     private func handle(roundedOnLeft: Bool) -> some View {
         UnevenRoundedRectangle(
             topLeadingRadius: roundedOnLeft ? 8 : 0,
@@ -190,15 +294,25 @@ struct EditTimelineView: View {
         )
     }
 
+    private var playheadShape: some View {
+        VStack(spacing: 0) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(Color.white)
+                .frame(width: 10, height: 6)
+            Rectangle()
+                .fill(Color.white)
+                .frame(width: 2)
+        }
+        .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
+    }
+
     // MARK: - 布局
 
     struct Block: Identifiable {
         var clip: EditorViewModel.Clip
         var index: Int
-        /// 段在时间轴上的完整区间
         var x: CGFloat
         var width: CGFloat
-        /// 让出缝隙后真正用来画框的区间
         var drawX: CGFloat
         var drawWidth: CGFloat
         var outputDuration: Double
@@ -232,9 +346,8 @@ struct EditTimelineView: View {
         return blocks
     }
 
-    /// 播放头（时间轴正中）往右 x 处对应的成片时间
-    private func timeAt(x: CGFloat, width: CGFloat, pps: CGFloat) -> Double {
-        scrollTime + Double((x - width / 2) / pps)
+    private func timeAt(x: CGFloat, pps: CGFloat, offset: CGFloat) -> Double {
+        Double((x + offset) / pps)
     }
 
     private func clamp(_ value: Double, total: Double) -> Double {
