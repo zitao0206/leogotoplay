@@ -47,6 +47,9 @@ struct EditTimelineView: View {
             let offset = min(max(scrollOffset, 0), maxOffset)
             let time = min(max(playhead, 0), total)
             let playheadX = CGFloat(time) * pps - offset
+            // V6.7.6：刻度尺钉在区域最上方；轨道在区域里上下居中（区域够高时拉开与刻度尺的距离）
+            let regionHeight = max(geo.size.height, totalHeight)
+            let trackY = max(rulerHeight + rulerGap, (regionHeight - trackHeight) / 2)
 
             ZStack(alignment: .topLeading) {
                 // 刻度尺（上方）：拖动平移时间轴
@@ -56,15 +59,15 @@ struct EditTimelineView: View {
                     .gesture(panGesture(offset: offset, maxOffset: maxOffset))
 
                 content(width: width, total: total, pps: pps, offset: offset)
-                    .offset(y: rulerHeight + rulerGap)
+                    .offset(y: trackY)
 
                 // 播放头：顶部小帽 + 通长指针，从刻度尺顶贯穿到轨道底
                 playheadShape
-                    .frame(width: 10, height: totalHeight, alignment: .top)
+                    .frame(width: 10, height: trackY + trackHeight, alignment: .top)
                     .offset(x: playheadX - 5, y: 0)
                     .allowsHitTesting(false)
             }
-            .frame(width: width, height: totalHeight, alignment: .topLeading)
+            .frame(width: width, height: regionHeight, alignment: .topLeading)
             .contentShape(Rectangle())
             .onAppear {
                 // 首次打开只把偏移夹回范围；尺度（baseSpan）等素材真正加载好再记
@@ -83,7 +86,6 @@ struct EditTimelineView: View {
                 scrollOffset = min(max(scrollOffset, 0), maxOffset)
             }
         }
-        .frame(height: totalHeight)
     }
 
     // MARK: - 手势
