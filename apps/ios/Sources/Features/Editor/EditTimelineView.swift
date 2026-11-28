@@ -54,16 +54,26 @@ struct EditTimelineView: View {
             )
 
             ZStack(alignment: .topLeading) {
-                // V6.7.8：点绿区里没压到轨道的地方 = 点时间轴以外，取消选中
+                // V6.7.12：中间区域任何空白处点一下，也按点击 x 定位指针并选中对应片段
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture { onSelect(nil) }
+                    .gesture(
+                        SpatialTapGesture()
+                            .onEnded { value in
+                                seekToTap(
+                                    x: value.location.x,
+                                    total: total,
+                                    pps: pps,
+                                    offset: offset
+                                )
+                            }
+                    )
 
-                // 刻度尺（上方）：拖动平移时间轴
+                // 刻度尺（上方）：点按定位，拖动平移时间轴
                 ruler(width: width, total: total, pps: pps, offset: offset)
                     .frame(width: width, height: rulerHeight)
                     .contentShape(Rectangle())
-                    .gesture(panGesture(offset: offset, maxOffset: maxOffset))
+                    .gesture(panGesture(total: total, pps: pps, offset: offset, maxOffset: maxOffset))
 
                 content(width: width, total: total, pps: pps, offset: offset)
                     .offset(y: trackY)
@@ -117,15 +127,27 @@ struct EditTimelineView: View {
             }
     }
 
-    /// 刻度尺：拖动平移
-    private func panGesture(offset: CGFloat, maxOffset: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 1)
+    /// 刻度尺：拖动平移，轻点定位
+    private func panGesture(total: Double, pps: CGFloat, offset: CGFloat, maxOffset: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
             .onChanged { value in
+                guard abs(value.translation.width) >= 3 else { return }
                 if panBase == nil { panBase = offset }
                 let base = panBase ?? offset
                 scrollOffset = min(max(base - value.translation.width, 0), maxOffset)
             }
-            .onEnded { _ in panBase = nil }
+            .onEnded { value in
+                panBase = nil
+                guard abs(value.translation.width) < 3 else { return }
+                seekToTap(x: value.location.x, total: total, pps: pps, offset: offset)
+            }
+    }
+
+    /// 点按定位：把点击 x 换成成片时间，seek 过去并选中该位置的片段
+    private func seekToTap(x: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) {
+        let tapped = clamp(timeAt(x: x, pps: pps, offset: offset), total: total)
+        onScrub(tapped)
+        onSelect(clipID(at: tapped))
     }
 
     private func followPlayhead(width: CGFloat, total: Double, pps: CGFloat, maxOffset: CGFloat) {
