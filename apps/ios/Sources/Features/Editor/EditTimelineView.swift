@@ -47,9 +47,12 @@ struct EditTimelineView: View {
             let offset = min(max(scrollOffset, 0), maxOffset)
             let time = min(max(playhead, 0), total)
             let playheadX = CGFloat(time) * pps - offset
-            // V6.7.6：刻度尺钉在区域最上方；轨道在区域里上下居中（区域够高时拉开与刻度尺的距离）
+            // V6.7.6：刻度尺钉在区域最上方；V6.7.7：轨道在「减去刻度尺后的剩余区域」里上下居中
             let regionHeight = max(geo.size.height, totalHeight)
-            let trackY = max(rulerHeight + rulerGap, (regionHeight - trackHeight) / 2)
+            let trackY = max(
+                rulerHeight + rulerGap,
+                rulerHeight + (regionHeight - rulerHeight - trackHeight) / 2
+            )
 
             ZStack(alignment: .topLeading) {
                 // 刻度尺（上方）：拖动平移时间轴
