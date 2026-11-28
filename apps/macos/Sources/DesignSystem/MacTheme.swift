@@ -68,6 +68,16 @@ extension Double {
         }
         return String(format: "%02d:%02d", m, s)
     }
+
+    /// 统计卡 / 列表统一使用的完整时长，固定 hh:mm:ss；小时位是最小两位，超过 99 小时会自然变宽。
+    var listTimecode: String {
+        guard isFinite, self >= 0 else { return "00:00:00" }
+        let total = Int(rounded())
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        return String(format: "%02d:%02d:%02d", h, m, s)
+    }
 }
 
 extension Int64 {
