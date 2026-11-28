@@ -471,10 +471,10 @@ final class EditorViewModel: ObservableObject {
         clips[index] = head
         clips.insert(tail, at: index + 1)
         selectedClipID = tail.id
-        Task {
-            await rebuildComposition(playhead: cut)
-            await refreshFilmstrip()
-        }
+        // V6.7.9：分割后播放头落在右段内部（不是切点左侧），选中框跟指针都归右边；
+        // 切开两段拼起来和原来完全一样，所以不重建 composition、不重刷胶片，避免时间轴整条跳一下。
+        let rightStart = cut + min(0.1, tail.outputDuration / 2)
+        seek(sourceTime: rightStart)
     }
 
     /// 删除当前选中的段：播放头留在原来的成片时间上（Mac 端逻辑），只夹到新的总时长里，
