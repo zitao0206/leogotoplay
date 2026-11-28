@@ -17,6 +17,7 @@ struct VideoEditorView: View {
         destination: .album,
         quality: .highest
     )
+    @State private var timelineZoom: Double = 1
     @State private var showSpeedPanel = false
     @State private var showVolumePanel = false
     @State private var volumeDraft: Double = 1
@@ -30,57 +31,55 @@ struct VideoEditorView: View {
     }
 
     private enum Tool: String, Identifiable {
-        case split, delete, speed, volume, animation, filter, subtitle, sticker, transition
+        // V6.6.4：只留分割 / 左右裁剪 / 删除 / 变速 / 音量，后面几个入口先藏起来
+        case split, trimLeft, trimRight, delete, speed, volume
 
         var id: String { rawValue }
 
         var title: String {
             switch self {
             case .split: return L("分割")
+            case .trimLeft: return L("向左裁剪")
+            case .trimRight: return L("向右裁剪")
             case .delete: return L("删除")
             case .speed: return L("变速")
             case .volume: return L("音量")
-            case .animation: return L("动画")
-            case .filter: return L("滤镜")
-            case .subtitle: return L("字幕")
-            case .sticker: return L("贴纸")
-            case .transition: return L("转场")
             }
         }
 
         var icon: String {
             switch self {
             case .split: return "scissors"
+            // 实心那一半是保留下来的画面：左裁留右、右裁留左
+            case .trimLeft: return "rectangle.righthalf.inset.filled"
+            case .trimRight: return "rectangle.lefthalf.inset.filled"
             case .delete: return "trash"
             case .speed: return "speedometer"
             case .volume: return "speaker.wave.2.fill"
-            case .animation: return "sparkles"
-            case .filter: return "camera.filters"
-            case .subtitle: return "textformat"
-            case .sticker: return "face.smiling"
-            case .transition: return "rectangle.on.rectangle"
             }
         }
 
         var isReady: Bool {
             switch self {
-            case .split, .delete, .speed, .volume: return true
-            default: return false
+            case .split, .trimLeft, .trimRight, .delete, .speed, .volume: return true
             }
         }
     }
 
     private let tools: [Tool] = [
-        .split, .delete, .speed, .volume,
-        .animation, .filter, .subtitle, .sticker, .transition
+        .split, .trimLeft, .trimRight, .delete, .speed, .volume
     ]
+
+    /// 时间轴缩放档位（1 = 一屏看完整条片子）
+    private static let zoomInStep: Double = 1.5
+    private static let maxZoom: Double = 8
 
     var body: some View {
         GeometryReader { geo in
             VStack(spacing: 0) {
                 header
                 // 预览整体下移 30pt
-                preview(areaHeight: geo.size.height * 0.60, areaWidth: geo.size.width * 0.68)
+                preview(areaHeight: geo.size.height * 0.60 - 20, areaWidth: geo.size.width * 0.68)
                     .padding(.top, 30)
                 transportRow
                 timeline
@@ -237,10 +236,43 @@ struct VideoEditorView: View {
             historyButton(icon: "arrow.uturn.forward", enabled: viewModel.canRedo) {
                 viewModel.redo()
             }
+
+            // V6.6.4：撤销 / 重置右边加时间轴缩小、放大（参考 Mac 端）
+            Button {
+                setTimelineZoom(timelineZoom / Self.zoomInStep)
+            } label: {
+                zoomBadge(icon: "minus.magnifyingglass", enabled: canZoomOut)
+            }
+            .buttonStyle(.plain)
+            .disabled(!canZoomOut)
+            .padding(.leading, 6)
+
+            Button {
+                setTimelineZoom(timelineZoom * Self.zoomInStep)
+            } label: {
+                zoomBadge(icon: "plus.magnifyingglass", enabled: canZoomIn)
+            }
+            .buttonStyle(.plain)
+            .disabled(!canZoomIn)
         }
         .font(.caption.monospacedDigit())
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
+    }
+
+    private var canZoomOut: Bool { timelineZoom > 1.001 }
+    private var canZoomIn: Bool { timelineZoom < Self.maxZoom - 0.001 }
+
+    private func setTimelineZoom(_ value: Double) {
+        timelineZoom = min(max(value, 1), Self.maxZoom)
+    }
+
+    private func zoomBadge(icon: String, enabled: Bool) -> some View {
+        Image(systemName: icon)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white.opacity(enabled ? 0.85 : 0.25))
+            .frame(width: 34, height: 34)
+            .background(.white.opacity(enabled ? 0.12 : 0.05), in: Circle())
     }
 
     private func historyButton(icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
@@ -257,15 +289,15 @@ struct VideoEditorView: View {
     // MARK: - 工具条（横向滚动）
 
     private var toolBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                ForEach(tools) { tool in
-                    toolButton(tool)
-                }
+        // V6.6.4：六个键要在一屏里排开，改成等分宽度、不再横向滚动
+        HStack(spacing: 0) {
+            ForEach(tools) { tool in
+                toolButton(tool)
             }
-            .padding(.horizontal, 12)
         }
-        .frame(height: 58)
+        .padding(.horizontal, 6)
+        // V6.6.4：操作台整体加高 20pt（预览区域相应少 20pt）
+        .frame(height: 78)
         .padding(.bottom, 2)
     }
 
@@ -281,8 +313,10 @@ struct VideoEditorView: View {
                 Text(tool.title)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(tool.isReady ? Color.white.opacity(0.85) : Color.white.opacity(0.35))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
-            .frame(width: 68)
+            .frame(maxWidth: .infinity)
             .padding(.vertical, 2)
             .contentShape(Rectangle())
         }
@@ -303,6 +337,10 @@ struct VideoEditorView: View {
         switch tool {
         case .split:
             viewModel.split()
+        case .trimLeft:
+            if !viewModel.trimLeft() { toastMessage = L("左边没有可裁的内容") }
+        case .trimRight:
+            if !viewModel.trimRight() { toastMessage = L("右边没有可裁的内容") }
         case .delete:
             viewModel.deleteSelectedClip()
         case .speed:
@@ -311,8 +349,6 @@ struct VideoEditorView: View {
         case .volume:
             volumeDraft = clip.volume
             showVolumePanel = true
-        default:
-            break
         }
     }
 
@@ -326,6 +362,7 @@ struct VideoEditorView: View {
                 clips: viewModel.clips,
                 selectedClipID: viewModel.selectedClipID,
                 playhead: viewModel.outputTime,
+                zoom: timelineZoom,
                 onScrub: { time in
                     // 拖 / 点时间轴时先停下播放，避免边播边 seek 画面来回跳
                     viewModel.pauseForScrub()
@@ -428,6 +465,31 @@ struct VideoEditorView: View {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             exportOptions = viewModel.defaultExportOptions()
             showExportSheet = true
+        }
+        // 截图钩子：`-timelineZoom 3` 直接把时间轴铺到指定倍数
+        if defaults.object(forKey: "timelineZoom") != nil {
+            timelineZoom = min(max(defaults.double(forKey: "timelineZoom"), 1), Self.maxZoom)
+        }
+        // 回归钩子：`-trimTest left|right` 走一次裁剪，把前后段信息写进 Documents/trim-report.txt
+        if let side = defaults.string(forKey: "trimTest"), side == "left" || side == "right" {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            viewModel.pause()
+            viewModel.seek(outputTime: viewModel.outputDuration / 2)
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            var report = "side=\(side)\n"
+            report += "before currentTime=\(String(format: "%.2f", viewModel.currentTime)) output=\(String(format: "%.2f", viewModel.outputDuration))\n"
+            for (i, clip) in viewModel.clips.enumerated() {
+                report += "  clip\(i) start=\(String(format: "%.2f", clip.start)) end=\(String(format: "%.2f", clip.end)) out=\(String(format: "%.2f", clip.outputDuration))\n"
+            }
+            let ok = side == "left" ? viewModel.trimLeft() : viewModel.trimRight()
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            report += "trim=\(ok ? "OK" : "SKIPPED")\n"
+            report += "after currentTime=\(String(format: "%.2f", viewModel.currentTime)) output=\(String(format: "%.2f", viewModel.outputDuration))\n"
+            for (i, clip) in viewModel.clips.enumerated() {
+                report += "  clip\(i) start=\(String(format: "%.2f", clip.start)) end=\(String(format: "%.2f", clip.end)) out=\(String(format: "%.2f", clip.outputDuration))\n"
+            }
+            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            try? report.write(to: docs.appendingPathComponent("trim-report.txt"), atomically: true, encoding: .utf8)
         }
         guard defaults.bool(forKey: "autoExport") else { return }
         try? await Task.sleep(nanoseconds: 1_800_000_000)

@@ -388,5 +388,9 @@ extension IOSStrings {
         "每秒几张画面。这里的档位只降不升：选低于源片的帧率会抽掉多余帧，成片更小更顺，但动作快时容易顿；高于源片的档位不提供，因为不插帧只是白标数字。「跟随源」= 按源片帧率原样输出。": "Cuántos fotogramas por segundo. Las opciones solo bajan: una cadencia menor que la fuente elimina fotogramas, el archivo pesa menos y va más fluido, pero puede dar tirones en acción rápida; las cadencias superiores no se ofrecen porque sin interpolación solo cambiaría el número. «Igual que la fuente» mantiene la cadencia original.",
     "每秒分给画面的数据量，直接决定清晰度和体积：1080p 一般 4–8 Mbps，720p 2–4 Mbps。「推荐」按源片码率和目标像素折算，且不会超过源码率；想文件更小选「更低」（×0.6），要留后期余量选「更高」（×1.6），也可以自己填 Mbps。": "Cuántos datos recibe la imagen por segundo: de eso dependen la nitidez y el tamaño. 1080p suele ir a 4–8 Mbps y 720p a 2–4 Mbps. «Recomendado» se calcula desde la tasa de la fuente y los píxeles de destino, sin superar nunca la fuente; «Más bajo» (×0,6) para archivos menores, «Más alto» (×1,6) para más margen, o escribe los Mbps.",
     "导出到哪里？": "¿Exportar a?",
+    "向左裁剪": "Recortar izquierda",
+    "向右裁剪": "Recortar derecha",
+    "左边没有可裁的内容": "Nada que recortar a la izquierda",
+    "右边没有可裁的内容": "Nada que recortar a la derecha",
 ]
 }

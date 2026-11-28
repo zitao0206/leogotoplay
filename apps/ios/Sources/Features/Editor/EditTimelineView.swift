@@ -14,6 +14,8 @@ struct EditTimelineView: View {
     let selectedClipID: UUID?
     /// 播放头（成片时间）：始终对齐到时间轴正中
     let playhead: Double
+    /// 时间轴缩放倍数：1 = 一屏放完整条片子，越大每秒占的点数越多
+    var zoom: Double = 1
     var onScrub: (Double) -> Void
     var onSelect: (UUID?) -> Void
 
@@ -22,7 +24,8 @@ struct EditTimelineView: View {
     @State private var isDragging = false
     @State private var dragStartTime: Double = 0
 
-    private let trackHeight: CGFloat = 84
+    /// V6.6.4：轨道高度 84 → 74（整体操作台加高 20、时间轴让出 10）
+    private let trackHeight: CGFloat = 74
     private let clipGap: CGFloat = 2
     private let handleWidth: CGFloat = 18
 
@@ -31,11 +34,13 @@ struct EditTimelineView: View {
             let width = max(geo.size.width, 1)
             let total = max(outputDuration, 0.01)
             let time = min(max(scrollTime, 0), total)
-            // 成片时间 0 落在正中，往后每一屏扫过一个 width，左右各留半屏余量
-            let stripX = width / 2 - CGFloat(time / total) * width
+            // 每秒占的点数：一屏 width 放 total 秒是 1 倍，放大后按倍数拉长
+            let pps = width / CGFloat(total) * CGFloat(max(zoom, 0.01))
+            // 成片时间 0 落在正中，往后按 pps 平移，左右各留半屏余量
+            let stripX = width / 2 - CGFloat(time) * pps
 
             ZStack(alignment: .topLeading) {
-                content(width: width, total: total, stripX: stripX)
+                content(width: width, total: total, stripX: stripX, pps: pps)
 
                 // 固定播放头
                 Rectangle()
@@ -52,7 +57,7 @@ struct EditTimelineView: View {
                             isDragging = true
                             dragStartTime = time
                         }
-                        let moved = dragStartTime - Double(value.translation.width) / Double(width) * total
+                        let moved = dragStartTime - Double(value.translation.width / pps)
                         let target = min(max(moved, 0), total)
                         if abs(target - scrollTime) > 0.0005 {
                             scrollTime = target
@@ -64,7 +69,7 @@ struct EditTimelineView: View {
                         let moved = abs(Double(value.translation.width))
                         if moved < 6 {
                             // 轻点：把被点的时间送到播放头位置（时间轴跟着走一格）
-                            let tapped = clamp(timeAt(x: value.location.x, width: width, total: total), total: total)
+                            let tapped = clamp(timeAt(x: value.location.x, width: width, pps: pps), total: total)
                             scrollTime = tapped
                             onScrub(tapped)
                             onSelect(clipID(at: tapped))
@@ -96,18 +101,18 @@ struct EditTimelineView: View {
 
     @MainActor
     @ViewBuilder
-    private func content(width: CGFloat, total: Double, stripX: CGFloat) -> some View {
+    private func content(width: CGFloat, total: Double, stripX: CGFloat, pps: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
             // 空轨道底色：胶片滑出去的空白处不会显得像被截断
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Color.white.opacity(0.05))
                 .frame(width: width, height: trackHeight)
 
-            filmstrip(width: width)
+            filmstrip(total: total, pps: pps)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .offset(x: stripX)
 
-            ForEach(layout(width: width, total: total)) { block in
+            ForEach(layout(pps: pps)) { block in
                 let isSelected = block.id == selectedClipID
 
                 // 段与段之间留约 2pt 的缝（宽度接近进度指针），缝里是纯黑，一眼看出是两段
@@ -201,13 +206,13 @@ struct EditTimelineView: View {
         var id: UUID { clip.id }
     }
 
-    private func layout(width: CGFloat, total: Double) -> [Block] {
+    private func layout(pps: CGFloat) -> [Block] {
         var blocks: [Block] = []
         var acc: Double = 0
         let count = clips.count
         for (index, clip) in clips.enumerated() {
-            let fullX = CGFloat(acc / total) * width
-            let fullWidth = CGFloat(clip.outputDuration / total) * width
+            let fullX = CGFloat(acc) * pps
+            let fullWidth = CGFloat(clip.outputDuration) * pps
             let leading: CGFloat = index > 0 ? clipGap / 2 : 0
             let trailing: CGFloat = index < count - 1 ? clipGap / 2 : 0
             blocks.append(
@@ -228,8 +233,8 @@ struct EditTimelineView: View {
     }
 
     /// 播放头（时间轴正中）往右 x 处对应的成片时间
-    private func timeAt(x: CGFloat, width: CGFloat, total: Double) -> Double {
-        scrollTime + Double((x - width / 2) / width) * total
+    private func timeAt(x: CGFloat, width: CGFloat, pps: CGFloat) -> Double {
+        scrollTime + Double((x - width / 2) / pps)
     }
 
     private func clamp(_ value: Double, total: Double) -> Double {
@@ -248,27 +253,28 @@ struct EditTimelineView: View {
     // MARK: - 胶片
 
     @ViewBuilder
-    private func filmstrip(width: CGFloat) -> some View {
-        let count = max(frames.count, 1)
-        let slot = width / CGFloat(count)
-        if frames.isEmpty {
-            Rectangle().fill(Color.white.opacity(0.12))
-        } else {
-            HStack(spacing: 0) {
-                ForEach(Array(frames.enumerated()), id: \.offset) { _, image in
-                    ZStack {
-                        Color.white.opacity(0.12)
-                        if let image {
-                            Image(uiImage: image)
-                                .resizable()
-                                .scaledToFill()
-                        }
+    private func filmstrip(total: Double, pps: CGFloat) -> some View {
+        let side = trackHeight
+        let length = max(CGFloat(total) * pps, side)
+        let tiles = max(1, Int(ceil(length / side)))
+        let frameCount = max(frames.count, 1)
+
+        HStack(spacing: 0) {
+            ForEach(0..<tiles, id: \.self) { index in
+                let center = (Double(index) + 0.5) * Double(side) / Double(pps)
+                let frameIndex = min(max(Int(center / max(total, 0.01) * Double(frameCount)), 0), frameCount - 1)
+                ZStack {
+                    Color.white.opacity(0.12)
+                    if frames.indices.contains(frameIndex), let image = frames[frameIndex] {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
                     }
-                    .frame(width: slot, height: trackHeight)
-                    .clipped()
                 }
+                .frame(width: side, height: side)
+                .clipped()
             }
-            .frame(width: width, height: trackHeight, alignment: .leading)
         }
+        .frame(width: length, height: trackHeight, alignment: .leading)
     }
 }
