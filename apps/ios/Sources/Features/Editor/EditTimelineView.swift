@@ -21,6 +21,8 @@ struct EditTimelineView: View {
     let selectedClipID: UUID?
     /// 播放头（成片时间）
     let playhead: Double
+    /// 只有播放时才让时间轴自动跟随指针；点选 / 拖动定位不滚动整条时间轴
+    var isPlaying: Bool = false
     /// 时间轴缩放倍数：1 = 一屏放完整条片子，越大每秒占的点数越多
     var zoom: Double = 1
     var onScrub: (Double) -> Void
@@ -31,6 +33,8 @@ struct EditTimelineView: View {
     @State private var panBase: CGFloat?
     @State private var isScrubbing = false
     @State private var trackDragMode: TrackDragMode?
+    /// 点选后禁用自动跟随，直到下一次真正开始播放；避免 seek 回写晚于手势时把时间轴滚走
+    @State private var suppressFollow = false
 
     private enum TrackDragMode {
         case pan
@@ -111,8 +115,6 @@ struct EditTimelineView: View {
                 onViewportWidth(width)
                 // 素材在打开剪辑页前就已加载好时不会再触发 onChange，这里补记基准时长
                 if baseSpan <= 0.1, total > 0.1 { baseSpan = total }
-                guard baseSpan > 0.1 else { return }
-                scrollOffset = min(max(0, playheadX - width / 2), maxOffset)
             }
             .onChange(of: width) { newWidth in
                 onViewportWidth(newWidth)
@@ -126,6 +128,10 @@ struct EditTimelineView: View {
             .onChange(of: playhead) { _ in
                 followPlayhead(width: width, total: total, pps: pps, maxOffset: maxOffset)
             }
+            .onChange(of: isPlaying) { playing in
+                // 用户重新按播放后，恢复边缘自动跟随
+                if playing { suppressFollow = false }
+            }
             .onChange(of: outputDuration) { newDuration in
                 // 基准时长只在第一次拿到有效素材时记录；之后切割 / 删除只夹偏移，画面才不会跳
                 if baseSpan <= 0.1, newDuration > 0.1 { baseSpan = newDuration }
@@ -133,13 +139,6 @@ struct EditTimelineView: View {
             }
             .onChange(of: zoom) { _ in
                 // 缩放时锚在播放头，指针不会因为放大 / 缩小跑到屏幕外
-                let anchorX = CGFloat(min(max(playhead, 0), total)) * pps
-                scrollOffset = min(max(0, anchorX - width / 2), maxOffset)
-            }
-            .task(id: "viewport-\(Int(width))-\(Int(baseSpan * 1000))-\(Int(zoom * 1000))-\(Int(playhead))") {
-                // 初次进入或 -timelineZoom 调试启动时，宽度 / 尺度 / 倍率都就绪后再把指针居中
-                try? await Task.sleep(nanoseconds: 150_000_000)
-                guard !Task.isCancelled else { return }
                 let anchorX = CGFloat(min(max(playhead, 0), total)) * pps
                 scrollOffset = min(max(0, anchorX - width / 2), maxOffset)
             }
@@ -193,6 +192,7 @@ struct EditTimelineView: View {
                     return
                 }
                 let tapped = clamp(timeAt(x: value.location.x, pps: pps, offset: offset), total: total)
+                suppressFollow = true
                 onScrub(tapped)
                 // 只有点中真实片段（不是段间缝隙 / 轨道空白）才选中
                 onSelect(clipID(atContentX: value.location.x + offset, pps: pps))
@@ -232,6 +232,7 @@ struct EditTimelineView: View {
     /// 轨道外点按：只把指针挪到点击 x，不动选中态（清掉原有选中）
     private func seekTapMoveOnly(x: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) {
         let tapped = clamp(timeAt(x: x, pps: pps, offset: offset), total: total)
+        suppressFollow = true
         onScrub(tapped)
         onSelect(nil)
     }
@@ -245,7 +246,8 @@ struct EditTimelineView: View {
     }
 
     private func followPlayhead(width: CGFloat, total: Double, pps: CGFloat, maxOffset: CGFloat) {
-        guard !isScrubbing else { return }
+        // 点选 / 拖动定位都不滚时间轴，只有真正播放到边缘才跟随
+        guard isPlaying, !isScrubbing, !suppressFollow else { return }
         let x = CGFloat(min(max(playhead, 0), total)) * pps
         // 只在指针滑出可视范围时把时间轴跟过去，留 1/7 屏的缓冲
         let margin: CGFloat = width / 7
