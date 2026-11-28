@@ -546,7 +546,7 @@ final class EditorViewModel: ObservableObject {
             return
         }
         guard cut > clip.start + minClipGap, cut < clip.end - minClipGap else {
-            errorMessage = L("播放头太靠近分段边缘，挪一下再分割")
+            errorMessage = L("时间段太短，无法再继续分割")
             return
         }
         // V6.7.16：只有真的在播时才冻结时钟；校验失败不会误停播放。
