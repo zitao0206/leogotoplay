@@ -65,15 +65,17 @@ struct SettingsView: View {
 
     private var languageSection: some View {
         Section {
-            Picker(L("界面语言"), selection: Binding(
-                get: { language.current },
-                set: { language.set($0) }
-            )) {
-                ForEach(IOSLanguage.allCases) { option in
-                    Text(option.displayName).tag(option)
+            // V6.0：改成单独的语言页 + 列表选择（英文在最上、中文在最下）
+            NavigationLink {
+                LanguageSettingsView()
+            } label: {
+                HStack {
+                    Text(L("界面语言"))
+                    Spacer()
+                    Text(language.current.displayName)
+                        .foregroundStyle(.secondary)
                 }
             }
-            .pickerStyle(.segmented)
         } header: {
             Text(L("语言"))
         } footer: {
@@ -231,5 +233,40 @@ struct LegalTextView: View {
                 }
             }
         }
+    }
+}
+
+
+/// V6.0：界面语言选择页。英文排最上、中文排最下，点一行即时生效。
+struct LanguageSettingsView: View {
+    @ObservedObject private var language = IOSLanguageStore.shared
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(IOSLanguage.selectionOrder) { option in
+                    Button {
+                        language.set(option)
+                    } label: {
+                        HStack {
+                            Text(option.displayName)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if language.current == option {
+                                Image(systemName: "checkmark")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(Theme.accent)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            } footer: {
+                Text(L("切换后整个 App 立即生效，语言会记在本机。"))
+            }
+        }
+        .navigationTitle(L("界面语言"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
