@@ -95,8 +95,8 @@ struct RootTabView: View {
                                 if tab == .mine && !subscription.isActive {
                                     Circle()
                                         .fill(Color.red)
-                                        .frame(width: 8, height: 8)
-                                        .offset(x: 7, y: -1)
+                                        .frame(width: 16, height: 16)
+                                        .offset(x: 8, y: -7)
                                 }
                             }
                         Text(tab.title)
