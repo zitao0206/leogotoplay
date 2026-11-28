@@ -137,7 +137,7 @@ struct MacMineView: View {
                     Text(cacheBytes.fileSizeText)
                         .font(.caption.weight(.semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
-                    Button(T("清理缓存")) {
+                    Button(T("清理")) {
                         library.clearThumbnailCache()
                         MacImageCache.clear()
                         cacheBytes = Self.thumbnailCacheSize()
