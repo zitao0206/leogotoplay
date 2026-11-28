@@ -79,17 +79,17 @@ struct VideoEditorView: View {
             ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
                     header
-                    // 预览整体下移 30pt；V6.7.4 再让出 5pt 给上方区域
-                    preview(areaHeight: geo.size.height * 0.60 - 45, areaWidth: geo.size.width * 0.68)
+                    // 预览整体下移 30pt；V6.7.4 / V6.7.5 各让出 5pt 给上方区域
+                    preview(areaHeight: geo.size.height * 0.60 - 50, areaWidth: geo.size.width * 0.68)
                         .padding(.top, 30)
                     // V6.7.3：底部操作区拆成三段 —— 上：撤销 / 重做 / 缩放；中：刻度 + 时间轴 + 指针；下：工具条
                     transportRow
-                    // V6.7.4：中段铺绿色，时间轴在绿色区域内上下居中
-                    ZStack { timeline }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // V6.7.4：中段铺绿色；V6.7.5：刻度尺贴绿区最上沿，指针从刻度顶贯穿下来
+                    ZStack(alignment: .top) { timeline }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .background(Self.sectionGreen)
                 }
-                .padding(.bottom, 38)
+                .padding(.bottom, 48)
 
                 // 工具条钉在屏幕底部，四个按键贴红色区域最上沿
                 toolBar
@@ -264,8 +264,8 @@ struct VideoEditorView: View {
         }
         .font(.caption.monospacedDigit())
         .padding(.horizontal, 16)
-        // V6.7.4：上方区域加高 5pt，时间码与按钮在蓝底里上下居中
-        .frame(height: 47)
+        // V6.7.4 加高 5pt、V6.7.5 再 +5pt，时间码与按钮在蓝底里上下居中
+        .frame(height: 52)
         .frame(maxWidth: .infinity)
         .background(Self.sectionBlue)
     }
@@ -308,8 +308,8 @@ struct VideoEditorView: View {
         .padding(.horizontal, 6)
         // V6.6.4 加高 20pt、V6.6.5 再加高 20pt（预览区域相应再少 20pt）
         .frame(maxWidth: .infinity)
-        // V6.7.4：红色区域顶部下移 60pt，四个按键贴最上沿
-        .frame(height: 38, alignment: .top)
+        // V6.7.4 红色区域下移 60pt；V6.7.5 再上移 10pt，四个按键仍贴最上沿
+        .frame(height: 48, alignment: .top)
         .background(Self.sectionRed)
     }
 
