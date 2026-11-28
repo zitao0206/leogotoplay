@@ -28,7 +28,7 @@ struct MacSubscriptionCardView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(T("你的订阅是它前行的动力。"))
                 .font(.system(size: 14, weight: .semibold))
-            Text(T("No ads · No tracking · No interruptions · Minimal"))
+            Text(T("无广告 · 无追踪 · 无打扰 · 极简"))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
 
