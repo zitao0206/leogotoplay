@@ -335,9 +335,6 @@ struct EditTimelineView: View {
                 .fill(Color.white.opacity(0.05))
                 .frame(width: width, height: trackHeight)
 
-            filmstrip(width: width, total: total, pps: pps, offset: offset)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-
             ForEach(layout(pps: pps)) { block in
                 let isSelected = block.id == selectedClipID
 
@@ -348,6 +345,10 @@ struct EditTimelineView: View {
                         .offset(x: block.x - offset - clipGap / 2, y: 0)
                         .allowsHitTesting(false)
                 }
+
+                // 每个片段从自己的左边缘重新起格，选中框与画面严格对齐
+                filmstrip(for: block, viewportWidth: width, total: total, pps: pps, offset: offset)
+                    .offset(x: block.drawX - offset, y: 0)
 
                 blockFrame(block, isSelected: isSelected)
                     .frame(width: block.drawWidth, height: trackHeight)
@@ -379,12 +380,12 @@ struct EditTimelineView: View {
     @MainActor
     private func blockFrame(_ block: Block, isSelected: Bool) -> some View {
         RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .fill(isSelected ? Color.white.opacity(0.05) : Color.clear)
+            .fill(Color.clear)
             .overlay(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .strokeBorder(
-                        isSelected ? Color.white : Color.white.opacity(0.18),
-                        lineWidth: isSelected ? 1.5 : 1
+                        isSelected ? Color.clear : Color.white.opacity(0.18),
+                        lineWidth: 1
                     )
             )
             .overlay(alignment: .topLeading) {
@@ -483,39 +484,53 @@ struct EditTimelineView: View {
     // MARK: - 胶片
 
     private func frameRequestKey(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> String {
-        // 平移按 8pt 合并，避免一次拖动触发几十次取帧
-        "\(Int(total * 1000))-\(Int(offset / 8))-\(Int(pps))-\(Int(width))"
+        // 平移按 8pt 合并，避免一次拖动触发几十次取帧；片段边界变化也要重新取帧
+        let clipKey = clips.map { "\(Int($0.outputDuration * 1000))" }.joined(separator: ",")
+        return "\(clips.count)-\(clipKey)-\(Int(total * 1000))-\(Int(offset / 8))-\(Int(pps))-\(Int(width))"
     }
 
     /// 只请求当前可视窗口附近的帧；最大 30fps 时一屏只有 6～8 格，不会把整条长片一次解码。
     private func visibleFrameTimes(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> [Double] {
         let side = trackHeight
-        let length = max(CGFloat(total) * pps, side)
-        let tiles = max(1, Int(ceil(length / side)))
-        let first = max(0, Int(floor(max(0, offset) / side)) - 1)
-        let last = min(tiles - 1, Int(floor((max(0, offset) + width) / side)) + 1)
-        guard first <= last else { return [] }
-        return (first...last).map { index in
-            min(Double(index) * Double(side) / Double(max(pps, 0.0001)), max(total - 0.001, 0))
+        var times: [Double] = []
+
+        for block in layout(pps: pps) {
+            let span = max(block.drawWidth, side)
+            let tiles = max(1, Int(ceil(span / side)))
+            let localStart = max(0, offset - block.drawX)
+            let first = max(0, Int(floor(localStart / side)) - 1)
+            let last = min(tiles - 1, Int(floor((localStart + width) / side)) + 1)
+            guard first <= last else { continue }
+            for index in first...last {
+                let time = min(
+                    Double(block.drawX + CGFloat(index) * side) / Double(max(pps, 0.0001)),
+                    max(total - 0.001, 0)
+                )
+                times.append(time)
+            }
         }
+        return times
     }
 
     @ViewBuilder
-    private func filmstrip(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> some View {
+    private func filmstrip(for block: Block, viewportWidth: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> some View {
         let _ = frameRevision
         let side = trackHeight
-        let length = max(CGFloat(total) * pps, side)
-        let tiles = max(1, Int(ceil(length / side)))
-        // 只铺当前可视窗口附近的格子；30fps 最大缩放时不创建几百个占位视图
-        let first = max(0, Int(floor(max(0, offset) / side)) - 1)
-        let last = min(tiles - 1, Int(floor((max(0, offset) + width) / side)) + 1)
+        let span = max(block.drawWidth, side)
+        let tiles = max(1, Int(ceil(span / side)))
+        // 视口相对本片段左边缘的偏移；只铺看得见的几格
+        let localStart = max(0, offset - block.drawX)
+        let first = max(0, Int(floor(localStart / side)) - 1)
+        let last = min(tiles - 1, Int(floor((localStart + viewportWidth) / side)) + 1)
 
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
                 if first <= last {
                     ForEach(first...last, id: \.self) { index in
-                        // 用格子左边缘取帧：第一格就是第一帧，最小缩放时只剩这一帧
-                        let time = min(Double(index) * Double(side) / Double(max(pps, 0.0001)), max(total - 0.001, 0))
+                        let time = min(
+                            Double(block.drawX + CGFloat(index) * side) / Double(max(pps, 0.0001)),
+                            max(total - 0.001, 0)
+                        )
                         ZStack {
                             Color.white.opacity(0.12)
                             if let image = frameAt(time) {
@@ -526,13 +541,14 @@ struct EditTimelineView: View {
                         }
                         .frame(width: side, height: side)
                         .clipped()
-                        .position(x: CGFloat(index) * side - offset + side / 2, y: geo.size.height / 2)
+                        .position(x: CGFloat(index) * side + side / 2, y: geo.size.height / 2)
                     }
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
-        .frame(height: trackHeight)
+        .frame(width: block.drawWidth, height: trackHeight)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 
 }
