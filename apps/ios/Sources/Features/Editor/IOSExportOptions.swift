@@ -77,9 +77,11 @@ struct IOSExportOptions: Equatable {
     }
 }
 
-/// 「?」按钮对应的说明主题（只有分辨率、格式两行有）
+/// 「?」按钮对应的说明主题（分辨率 / 帧率 / 码率 / 格式四行都有）
 enum IOSExportHelpTopic: String, Identifiable, CaseIterable {
     case resolution
+    case frameRate
+    case bitrate
     case format
 
     var id: String { rawValue }
@@ -87,6 +89,8 @@ enum IOSExportHelpTopic: String, Identifiable, CaseIterable {
     var title: String {
         switch self {
         case .resolution: return L("分辨率")
+        case .frameRate: return L("帧率")
+        case .bitrate: return L("码率")
         case .format: return L("视频格式")
         }
     }
@@ -95,6 +99,10 @@ enum IOSExportHelpTopic: String, Identifiable, CaseIterable {
         switch self {
         case .resolution:
             return L("输出画面的像素尺寸（宽×高），是清晰度的天花板。只能缩不能提：放大会靠插值补像素，画面只会更软，选比源大的档位没有意义。体积大致随像素数线性涨，1080p 的面积是 720p 的 2.25 倍。要存档或留剪辑余量选「原始」或 1080p；只发社交平台，720p 也够。")
+        case .frameRate:
+            return L("每秒几张画面。这里的档位只降不升：选低于源片的帧率会抽掉多余帧，成片更小更顺，但动作快时容易顿；高于源片的档位不提供，因为不插帧只是把数字标高，画面并不会更顺。「跟随源」= 按源片帧率原样输出。")
+        case .bitrate:
+            return L("每秒分给画面的数据量，直接决定清晰度和体积：1080p 一般 4–8 Mbps，720p 2–4 Mbps。「推荐」按源片码率和目标像素折算，且不会超过源码率；想文件更小选「更低」（×0.6），要留后期余量选「更高」（×1.6），也可以自己填 Mbps。")
         case .format:
             return L("封装容器，画面编码都是 H.264，两者画质与体积基本一致，差别在「外壳」。MP4 通用性最好，微信、抖音、B 站、网页、Windows 播放器都直接认。MOV 在苹果生态里更顺，Final Cut / QuickTime 友好，但部分平台或网页不认。要上传或发给别人选 MP4；只留着自己继续剪，MOV 更顺手。")
         }
