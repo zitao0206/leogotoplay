@@ -60,7 +60,7 @@ struct EditTimelineView: View {
                     .gesture(
                         SpatialTapGesture()
                             .onEnded { value in
-                                seekToTap(
+                                seekTapMoveOnly(
                                     x: value.location.x,
                                     total: total,
                                     pps: pps,
@@ -123,7 +123,8 @@ struct EditTimelineView: View {
                 isScrubbing = false
                 let tapped = clamp(timeAt(x: value.location.x, pps: pps, offset: offset), total: total)
                 onScrub(tapped)
-                onSelect(clipID(at: tapped))
+                // V6.7.14：只有点中真实片段（不是段间缝隙 / 轨道空白）才选中
+                onSelect(clipID(atContentX: value.location.x + offset, pps: pps))
             }
     }
 
@@ -139,15 +140,23 @@ struct EditTimelineView: View {
             .onEnded { value in
                 panBase = nil
                 guard abs(value.translation.width) < 3 else { return }
-                seekToTap(x: value.location.x, total: total, pps: pps, offset: offset)
+                seekTapMoveOnly(x: value.location.x, total: total, pps: pps, offset: offset)
             }
     }
 
-    /// 点按定位：把点击 x 换成成片时间，seek 过去并选中该位置的片段
-    private func seekToTap(x: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) {
+    /// 轨道外点按：只把指针挪到点击 x，不动选中态（清掉原有选中）
+    private func seekTapMoveOnly(x: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) {
         let tapped = clamp(timeAt(x: x, pps: pps, offset: offset), total: total)
         onScrub(tapped)
-        onSelect(clipID(at: tapped))
+        onSelect(nil)
+    }
+
+    /// 点击 x 是否压在某段真实胶片上（考虑段间 2pt 缝隙与末尾空白）
+    private func clipID(atContentX x: CGFloat, pps: CGFloat) -> UUID? {
+        for block in layout(pps: pps) where x >= block.drawX && x <= block.drawX + block.drawWidth {
+            return block.id
+        }
+        return nil
     }
 
     private func followPlayhead(width: CGFloat, total: Double, pps: CGFloat, maxOffset: CGFloat) {
