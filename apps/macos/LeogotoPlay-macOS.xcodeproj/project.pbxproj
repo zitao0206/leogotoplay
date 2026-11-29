@@ -42,6 +42,7 @@
 		51C4453E998C36197320414F /* MacPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADDB27F5595ECB074727F72C /* MacPlayerView.swift */; };
 		BDA975E6F245C54B0C89A0EE /* MacRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E94FADB64E27DD2A08ECF1A8 /* MacRootView.swift */; };
 		59CA02C5F872121915116380 /* LeogotoPlayCore in Frameworks */ = {isa = PBXBuildFile; productRef = 27CCA653788515A23BB3A3F6 /* LeogotoPlayCore */; };
+		3DAD09E0E5F841B394805B5F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 92359A730FAF43A890462ABA /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -81,6 +82,7 @@
 		E94FADB64E27DD2A08ECF1A8 /* MacRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacRootView.swift; sourceTree = "<group>"; };
 		C253A81C97159B489983B4A8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		1B0ECB3D235CC12F856D13C6 /* LeogotoPlay.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LeogotoPlay.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		92359A730FAF43A890462ABA /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -227,6 +229,7 @@
 			isa = PBXGroup;
 			children = (
 				C253A81C97159B489983B4A8 /* child */,
+				92359A730FAF43A890462ABA /* PrivacyInfo.xcprivacy */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -306,6 +309,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3DAD09E0E5F841B394805B5F /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
