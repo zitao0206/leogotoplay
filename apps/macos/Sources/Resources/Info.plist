@@ -4,20 +4,20 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh-Hans</string>
-	<key>CFBundleLocalizations</key>
-	<array>
-		<string>zh-Hans</string>
-		<string>en</string>
-	</array>
+	<key>CFBundleDisplayName</key>
+	<string>LeoCool</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>zh-Hans</string>
+		<string>en</string>
+	</array>
 	<key>CFBundleName</key>
-	<string>LeoCool</string>
-	<key>CFBundleDisplayName</key>
 	<string>LeoCool</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
@@ -25,20 +25,22 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>LSMinimumSystemVersion</key>
-	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.video</string>
-	<key>NSHumanReadableCopyright</key>
-	<string>© 2026 LeoCool</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>需要访问相册，以便选择要剪辑的视频</string>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>需要写入相册，以便保存剪辑后的视频</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>需要语音识别，把视频里的说话内容转成文字</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 LeoCool</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>需要写入相册，以便保存剪辑后的视频</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>需要访问相册，以便选择要剪辑的视频</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>需要语音识别，把视频里的说话内容转成文字</string>
 	<key>NSSupportsAutomaticTermination</key>
 	<true/>
 </dict>
