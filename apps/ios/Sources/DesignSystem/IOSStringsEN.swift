@@ -4,6 +4,10 @@ import Foundation
 
 enum IOSStrings {
     static let en: [String: String] = [
+    "时间段太短，无法再继续分割": "The segment is too short to split again",
+    "时间轴至少要保留一个片段": "The timeline must keep at least one clip",
+    "根目录是空的，点击右上角可以创建文件夹或者导入视频。": "The root folder is empty. Tap the top right to create a folder or import a video.",
+    "每秒几张画面。这里的档位只降不升：选低于源片的帧率会抽掉多余帧，成片更小更顺，但动作快时容易顿；高于源片的档位不提供，因为不插帧只是把数字标高，画面并不会更顺。「跟随源」= 按源片帧率原样输出。": "Frames per second. These presets only go lower: choosing a rate below the source drops extra frames, making the file smaller and smoother, but fast motion may stutter; rates above the source are not offered because without frame interpolation only the number changes, not the smoothness. \"Follow source\" outputs at the source frame rate.",
     "支持": "Support",
     "清理": "Clear",
     "%.1f 倍": "%.1f×",

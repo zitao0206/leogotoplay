@@ -4,6 +4,19 @@ import Foundation
 
 extension IOSStrings {
     static let fr: [String: String] = [
+    "分辨率": "Résolution",
+    "名称": "Nom",
+    "帧率": "Fréquence d’images",
+    "时间段太短，无法再继续分割": "Le segment est trop court pour être encore divisé",
+    "时间轴至少要保留一个片段": "La chronologie doit conserver au moins un clip",
+    "更低": "Plus bas",
+    "更高": "Plus haut",
+    "未命名项目": "Projet sans titre",
+    "根目录是空的，点击右上角可以创建文件夹或者导入视频。": "Le dossier racine est vide. Touchez en haut à droite pour créer un dossier ou importer une vidéo.",
+    "格式": "Format",
+    "每秒几张画面。这里的档位只降不升：选低于源片的帧率会抽掉多余帧，成片更小更顺，但动作快时容易顿；高于源片的档位不提供，因为不插帧只是把数字标高，画面并不会更顺。「跟随源」= 按源片帧率原样输出。": "Images par seconde. Les paliers ne peuvent que descendre : une cadence inférieure à la source supprime les images en trop, le fichier est plus petit et plus fluide, mais les mouvements rapides peuvent saccader ; aucun palier supérieur à la source n’est proposé, car sans interpolation seule l’étiquette change et l’image ne gagne pas en fluidité. « Suivre la source » = conserver la cadence de la source.",
+    "码率": "Débit binaire",
+    "自定义": "Personnalisé",
     "语言": "Langue",
     "界面语言": "Langue de l’interface",
     "订阅规则": "Conditions d’abonnement",

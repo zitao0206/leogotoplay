@@ -1,0 +1,113 @@
+import Foundation
+
+/// 视频库文件系统：负责视频文件、缩略图、library.json 的物理存取。
+///
+/// 根目录按平台选择：
+/// - iOS：`Documents/LeoCool`（可从「文件」App 访问）
+/// - macOS：`Application Support/LeoCool`（不污染用户的文稿目录）
+public struct VideoFileStore {
+    public static let shared = VideoFileStore()
+
+    public let root: URL
+    public let mediaDirectory: URL
+    public let thumbnailDirectory: URL
+    public let libraryFileURL: URL
+
+    /// 传入 root 可自定义存储位置（测试或迁移时用）。
+    /// 自动化测试可用环境变量 `LEOGOTO_TEST_LIBRARY_ROOT` 指向临时目录，
+    /// 避免读写真实视频库、污染用户数据。
+    public init(root: URL? = nil) {
+        let resolvedRoot: URL
+        if let root {
+            resolvedRoot = root
+        } else if let testRoot = ProcessInfo.processInfo.environment["LEOGOTO_TEST_LIBRARY_ROOT"],
+                  !testRoot.isEmpty {
+            resolvedRoot = URL(fileURLWithPath: testRoot, isDirectory: true)
+        } else {
+            resolvedRoot = Self.defaultRoot()
+        }
+        self.root = resolvedRoot
+        mediaDirectory = resolvedRoot.appendingPathComponent("Media", isDirectory: true)
+        thumbnailDirectory = resolvedRoot.appendingPathComponent("Thumbnails", isDirectory: true)
+        libraryFileURL = resolvedRoot.appendingPathComponent("library.json")
+        ensureDirectories()
+    }
+
+    public static func defaultRoot() -> URL {
+        let fm = FileManager.default
+        #if os(macOS)
+        let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        #else
+        let base = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        #endif
+        let target = base.appendingPathComponent("LeoCool", isDirectory: true)
+        // V6.3.3 改名：老目录（LeogotoPlay）整包搬一次，新目录已在就跳过
+        let legacy = base.appendingPathComponent("LeogotoPlay", isDirectory: true)
+        if !fm.fileExists(atPath: target.path), fm.fileExists(atPath: legacy.path) {
+            try? fm.moveItem(at: legacy, to: target)
+        }
+        return target
+    }
+
+    public func ensureDirectories() {
+        let fm = FileManager.default
+        for dir in [root, mediaDirectory, thumbnailDirectory] where !fm.fileExists(atPath: dir.path) {
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+    }
+
+    public func videoURL(for fileName: String) -> URL {
+        mediaDirectory.appendingPathComponent(fileName)
+    }
+
+    public func thumbnailURL(named name: String) -> URL {
+        thumbnailDirectory.appendingPathComponent(name)
+    }
+
+    /// 把外部临时文件复制进沙盒视频库。
+    public func copyVideo(from sourceURL: URL, to fileName: String) throws {
+        let destination = videoURL(for: fileName)
+        let fm = FileManager.default
+        if fm.fileExists(atPath: destination.path) {
+            try fm.removeItem(at: destination)
+        }
+        try fm.copyItem(at: sourceURL, to: destination)
+    }
+
+    public func fileSize(of fileName: String) -> Int64 {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: videoURL(for: fileName).path)
+        return (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+    }
+
+    public func deleteVideo(named fileName: String) {
+        try? FileManager.default.removeItem(at: videoURL(for: fileName))
+    }
+
+    public func deleteThumbnail(named name: String?) {
+        guard let name else { return }
+        try? FileManager.default.removeItem(at: thumbnailURL(named: name))
+    }
+
+    /// 素材目录总占用。
+    public func mediaSize() -> Int64 {
+        let fm = FileManager.default
+        guard let urls = try? fm.contentsOfDirectory(at: mediaDirectory, includingPropertiesForKeys: [.fileSizeKey]) else {
+            return 0
+        }
+        return urls.reduce(into: Int64(0)) { result, url in
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey])
+            result += Int64(values?.fileSize ?? 0)
+        }
+    }
+
+    public func clearThumbnailCache() {
+        try? FileManager.default.removeItem(at: thumbnailDirectory)
+        try? FileManager.default.createDirectory(at: thumbnailDirectory, withIntermediateDirectories: true)
+    }
+
+    /// 生成安全的文件名。
+    public func makeFileName(fileExtension: String) -> String {
+        let ext = fileExtension.isEmpty ? "mp4" : fileExtension.lowercased()
+        return "\(UUID().uuidString).\(ext)"
+    }
+}

@@ -4,6 +4,10 @@ import Foundation
 
 extension MacStrings {
     static let de: [String: String] = [
+    "文件夹与视频": "Ordner und Videos",
+    "{1} 个文件夹 · {2} 个视频": "{1} Ordner · {2} Videos",
+    "当前目录是空的": "Dieser Ordner ist leer",
+    "点击右上角可以创建文件夹或者导入视频。": "Klicke oben rechts, um einen Ordner zu erstellen oder ein Video zu importieren.",
     "语言": "Sprache",
     "界面语言": "Oberflächensprache",
     "订阅规则": "Abo-Bedingungen",

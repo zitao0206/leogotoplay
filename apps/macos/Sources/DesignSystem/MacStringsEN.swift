@@ -4,6 +4,10 @@ import Foundation
 
 enum MacStrings {
     static let en: [String: String] = [
+    "文件夹与视频": "Folders and videos",
+    "{1} 个文件夹 · {2} 个视频": "{1} folders · {2} videos",
+    "当前目录是空的": "This folder is empty",
+    "点击右上角可以创建文件夹或者导入视频。": "Click the top right to create a folder or import a video.",
     "语言": "Language",
     "%.1f 倍": "%.1f×",
     "%.1f 秒": "%.1f s",

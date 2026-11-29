@@ -10,10 +10,12 @@ public final class LibraryStore: ObservableObject {
     @Published public private(set) var isImporting = false
     @Published public var lastErrorMessage: String?
 
-    private let files = VideoFileStore.shared
+    private let files: VideoFileStore
     private var saveTask: Task<Void, Never>?
 
-    public init(loadFromDisk: Bool = true) {
+    /// `files` 可注入临时目录，自动化测试不会读写真实视频库。
+    public init(loadFromDisk: Bool = true, files: VideoFileStore = .shared) {
+        self.files = files
         if loadFromDisk { load() }
     }
 
@@ -327,7 +329,7 @@ public final class LibraryStore: ObservableObject {
         videos = snapshot.videos
 
         // 清理已不存在的文件（被外部清理 / 手动删除）
-        let existing = videos.filter { FileManager.default.fileExists(atPath: $0.fileURL.path) }
+        let existing = videos.filter { FileManager.default.fileExists(atPath: files.videoURL(for: $0.fileName).path) }
         if existing.count != videos.count {
             videos = existing
             persistNow()
