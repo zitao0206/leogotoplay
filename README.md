@@ -106,6 +106,15 @@ iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，�
 - 整段除不尽时，最后一格的取帧时间夹到视频末帧（`assetDuration - 0.04`），尾部不会再留空槽位。
 - 缩放状态从「绝对间隔」改成「档位 `zoomLevel`」，间隔由档位和当前整段时长实时算出来：裁完片段后密度自动按新时长重算，不会留着旧时长的间隔；间隔一变胶片缓存整块作废重建。
 
+### Mac + iOS V6.7.34 · 自动化回归测试基础设施
+
+- `packages/LeogotoPlayCore` 新增 13 条 XCTest：文案占位符 / 英文单数化 / 语言模型 / 模型编解码 / 日期格式 / 文件夹 CRUD / 父子层级 / 防循环移动 / 持久化回读 / 搜索 / 统计 / 删文件夹保留视频。
+- 测试跑出三个真 bug 并修复：越界占位符 `{3}` 会重复输出 `{`；`singularizeEnglish("21 videos")` 会被误改成 `21 video`；注入临时目录的 `LibraryStore` 在加载时仍按全局真实目录校验视频文件，导致测试库视频被整批丢弃。
+- `LibraryStore` 支持注入 `VideoFileStore` 临时根目录；`VideoFileStore` 支持 `LEOGOTO_TEST_LIBRARY_ROOT` 环境变量，自动化测试不再读写真实视频库。
+- 新增 `scripts/test_localization.py`：检查 iOS / macOS 源码里的 L/T 词条、de/fr/es 覆盖、空译文、占位符对齐、中文残留、重复词条。补齐 54 条缺失翻译后，790 个在用词条 × en/zh/de/fr/es 全部通过。
+- 新增 `scripts/test_smoke.sh`：一条命令跑 Core 单测 + 本地化检查 + iOS/macOS 两端构建 + 5 语言 × 3 首页面的 30 张冒烟截图，产物写 `build/test-artifacts/`，不进 `docs/`。
+- 本轮 iOS / macOS 均 0 error / 0 warning，冒烟 30/30。
+
 ### Mac + iOS V6.7.33 · 未订阅 Tab 红点收敛
 - iOS 底部 Me Tab 红点 16 → 12pt，仍比原版 8pt 醒目，但不压住图标。
 - macOS 侧栏 Me 红点 14 → 10pt。

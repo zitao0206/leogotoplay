@@ -4,6 +4,19 @@ import Foundation
 
 extension IOSStrings {
     static let es: [String: String] = [
+    "分辨率": "Resolución",
+    "名称": "Nombre",
+    "帧率": "Velocidad de fotogramas",
+    "时间段太短，无法再继续分割": "El segmento es demasiado corto para seguir dividiéndolo",
+    "时间轴至少要保留一个片段": "La línea de tiempo debe conservar al menos un clip",
+    "更低": "Más bajo",
+    "更高": "Más alto",
+    "未命名项目": "Proyecto sin título",
+    "根目录是空的，点击右上角可以创建文件夹或者导入视频。": "La carpeta raíz está vacía. Toca arriba a la derecha para crear una carpeta o importar un vídeo.",
+    "格式": "Formato",
+    "每秒几张画面。这里的档位只降不升：选低于源片的帧率会抽掉多余帧，成片更小更顺，但动作快时容易顿；高于源片的档位不提供，因为不插帧只是把数字标高，画面并不会更顺。「跟随源」= 按源片帧率原样输出。": "Fotogramas por segundo. Los ajustes solo bajan: una tasa inferior a la fuente elimina fotogramas sobrantes, el archivo es más pequeño y fluido, pero el movimiento rápido puede entrecortarse; no se ofrecen tasas superiores a la fuente porque, sin interpolación, solo cambia el número y no la fluidez. «Seguir la fuente» = mantener la tasa de la fuente.",
+    "码率": "Tasa de bits",
+    "自定义": "Personalizado",
     "语言": "Idioma",
     "界面语言": "Idioma de la interfaz",
     "订阅规则": "Condiciones de suscripción",
