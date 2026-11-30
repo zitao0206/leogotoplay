@@ -13,6 +13,7 @@ struct LibraryView: View {
 
     @State private var searchText = ""
     @State private var photoItem: PhotosPickerItem?
+    @State private var showPhotoPicker = false
     @State private var textEdit: TextEditRequest?
     @State private var moveTarget: VideoItem?
     @State private var route: LibraryRoute?
@@ -60,30 +61,33 @@ struct LibraryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: L("搜索视频名称"))
         .toolbar {
-            // V1.0.3：顶部只保留「+」，并且移到右上角，只负责新建文件夹。
-            // 两个按钮当成一组整体左移：系统给 trailing 的默认 16pt 内边距偏右，
-            // 用 offset 把整组往左推，间距不受 toolbar 布局影响。
-            ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 12) {
-                    Button {
-                        textEdit = TextEditRequest(kind: .newFolder, parentID: nil)
-                    } label: {
-                        Image(systemName: "plus.circle")
-                    }
-                    // 「＋」圆形图标的实际像素中心比相册图标低 ~2px，上移 0.5pt 让两者严格水平对齐。
-                    .offset(y: -0.5)
-                    .accessibilityLabel(L("在视频库根目录新建文件夹"))
-
-                    if config.allowsPhotoImport {
-                        PhotosPicker(selection: $photoItem, matching: .videos, photoLibrary: .shared()) {
-                            Image(systemName: "photo.badge.plus")
-                        }
-                        .accessibilityLabel(L("从相册导入"))
-                    }
+            // V3.5：改用 ToolbarItemGroup，让系统自己排两个按钮。
+            // 旧写法把 HStack + PhotosPicker 塞进单个 ToolbarItem 再用 offset 硬挪，
+            // 真机上 PhotosPicker 的自有尺寸和 offset 不参与布局，导致两个图标互相挤压、错位。
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    textEdit = TextEditRequest(kind: .newFolder, parentID: nil)
+                } label: {
+                    Image(systemName: "folder.badge.plus")
                 }
-                .offset(x: -12)
+                .accessibilityLabel(L("在视频库根目录新建文件夹"))
+
+                if config.allowsPhotoImport {
+                    Button {
+                        showPhotoPicker = true
+                    } label: {
+                        Image(systemName: "photo.badge.plus")
+                    }
+                    .accessibilityLabel(L("从相册导入"))
+                }
             }
         }
+        .photosPicker(
+            isPresented: $showPhotoPicker,
+            selection: $photoItem,
+            matching: .videos,
+            photoLibrary: .shared()
+        )
         .onAppear {
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "openFirstFolder"), debugFolder == nil {
