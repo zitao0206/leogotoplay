@@ -67,6 +67,8 @@ final class PlayerViewModel: ObservableObject {
         self.queue = resolved
         self.index = resolved.firstIndex(where: { $0.id == item.id }) ?? 0
         duration = max(item.duration, 0.01)
+        // V6.8：进播放页先确保音频会话是 playback，静音拨片不再静音
+        AudioSessionConfigurator.activate()
         player = AVPlayer(url: item.fileURL)
         self.mode = mode
         observe()

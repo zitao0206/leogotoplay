@@ -130,6 +130,8 @@ final class EditorViewModel: ObservableObject {
 
     init(source: Source) {
         self.source = source
+        // V6.8：剪辑页同样要能出声，静音拨片不再影响
+        AudioSessionConfigurator.activate()
         self.player = AVPlayer(url: source.url)
         player.actionAtItemEnd = .pause
         observePlayer()
