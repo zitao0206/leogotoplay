@@ -1,5 +1,6 @@
 import AVFoundation
 import LeogotoPlayCore
+import Photos
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -44,6 +45,9 @@ struct VideoSplitView: View {
     @State private var exportDone = 0
     @State private var exportTotal = 0
     @State private var showExportSuccess = false
+    /// V6.8：相册写入权限被拒 / 导出失败都用弹窗说清楚，不再只漂一条 toast
+    @State private var showPermissionAlert = false
+    @State private var exportErrorMessage: String?
 
     @State private var taskBox = ProcessingTaskBox()
 
@@ -70,6 +74,24 @@ struct VideoSplitView: View {
             Button(L("好"), role: .cancel) {}
         } message: {
             Text(L("已把 {1} 段视频写入相册", exportDone))
+        }
+        .alert(L("需要相册权限"), isPresented: $showPermissionAlert) {
+            Button(L("去设置")) {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            Button(L("稍后"), role: .cancel) {}
+        } message: {
+            Text(L("请到系统设置里打开「照片 · 添加照片」权限，分好的片段才能存进相册。片段已经存进 App 的视频库，不会丢。"))
+        }
+        .alert(L("导出失败"), isPresented: Binding(
+            get: { exportErrorMessage != nil },
+            set: { if !$0 { exportErrorMessage = nil } }
+        )) {
+            Button(L("知道了"), role: .cancel) { exportErrorMessage = nil }
+        } message: {
+            Text(exportErrorMessage ?? "")
         }
         .alert(L("分割失败"), isPresented: Binding(
             get: { errorMessage != nil },
@@ -560,13 +582,9 @@ struct VideoSplitView: View {
                 result = split
                 resultItems = items
                 isProcessing = false
-                #if DEBUG
-                // 截图钩子：判断完结果页后自动导出一次，验证相册写入链路
-                if UserDefaults.standard.bool(forKey: "splitAutoExport") {
-                    try? await Task.sleep(nanoseconds: 900_000_000)
-                    await exportToAlbum(split)
-                }
-                #endif
+                // V6.8：切完直接写相册，用户不用再点一次「导出」才有片；
+                // 权限没给会弹可操作的提示，片段本身已经进了视频库。
+                await exportToAlbum(split)
             } catch is CancellationError {
                 isProcessing = false
                 errorMessage = L("已取消分割")
@@ -623,9 +641,16 @@ struct VideoSplitView: View {
     }
 
     private func exportToAlbum(_ result: SplitResult) async {
+        guard !isExporting, !hasExported else { return }
         isExporting = true
         exportDone = 0
         exportTotal = result.parts.count
+        // V6.8：先确认权限，没权限直接弹窗引导去设置，不再逐段静默失败
+        guard await VideoSplitter.ensureAddPermission() else {
+            isExporting = false
+            showPermissionAlert = true
+            return
+        }
         var saved = 0
         var failure: String?
         for part in result.parts {
@@ -643,7 +668,9 @@ struct VideoSplitView: View {
         if let failure {
             // 部分成功时也告知已写入几段，避免用户以为全丢
             exportDone = saved
-            toastMessage = saved > 0 ? L("已导出 {1} 段到相册，其余失败：{2}", saved, failure) : failure
+            exportErrorMessage = saved > 0
+                ? L("已导出 {1} 段到相册，其余失败：{2}", saved, failure)
+                : failure
         } else {
             hasExported = true
             exportDone = saved

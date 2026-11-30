@@ -193,6 +193,21 @@ enum VideoSplitter {
 
     // MARK: 保存
 
+    /// V6.8：先问一次「添加到相册」权限，拿不到就返回 false 交给界面弹可操作的提示，
+    /// 避免逐段写入时静默失败、用户以为没导出任何东西。
+    static func ensureAddPermission() async -> Bool {
+        let current = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+        switch current {
+        case .authorized, .limited:
+            return true
+        case .notDetermined:
+            let asked = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            return asked == .authorized || asked == .limited
+        default:
+            return false
+        }
+    }
+
     /// 把分好的某一段写进相册
     static func saveToPhotos(_ url: URL) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
