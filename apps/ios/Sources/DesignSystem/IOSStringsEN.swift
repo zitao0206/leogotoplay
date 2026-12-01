@@ -655,7 +655,7 @@ enum IOSStrings {
     "已把 {1} 段视频写入相册": "Saved {1} parts to your Photos library",
     "正在把片段写入系统相册，请不要退出": "Writing the clips into Photos — please don’t quit",
     "切换后整个 App 立即生效，语言会记在本机。": "Applies to the whole app instantly; the choice is remembered on this device.",
-    "我的": "Mine",
+    "我的": "Me",
     "订阅规则": "Subscription terms",
     "· {1}/年（按年付费一次，无月付打扰）": "· {1}/year — one payment a year, no monthly nagging",
     "· 订阅到期后自动续费，可随时在 App Store 账户设置中取消": "· Renews automatically; cancel anytime in your App Store account settings",
