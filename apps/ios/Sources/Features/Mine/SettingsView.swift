@@ -44,7 +44,7 @@ struct SettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.canvas)
-        .navigationTitle("Me")
+        .navigationTitle("Mine")
         .navigationBarTitleDisplayMode(.inline)
         .toast($toastMessage)
         .sheet(isPresented: $showPrivacy) {
