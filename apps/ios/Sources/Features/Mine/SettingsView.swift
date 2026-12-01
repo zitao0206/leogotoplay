@@ -26,11 +26,11 @@ struct SettingsView: View {
     @State private var showAbout = false
     @State private var toastMessage: String?
 
+    /// V6.8：只显示语义版本（v1.0 / v1.0.1），不再把内部构建号拼在后面
     private var appVersionText: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "0.0.0"
-        let build = info?["CFBundleVersion"] as? String ?? "0"
-        return "v\(short)（\(build)）"
+        return "v\(short)"
     }
 
     var body: some View {

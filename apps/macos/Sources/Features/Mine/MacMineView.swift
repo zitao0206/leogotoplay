@@ -26,12 +26,11 @@ struct MacMineView: View {
     @State private var toast: String?
     @State private var toastToken = 0
 
-    /// 版本号取自 Info.plist（MARKETING_VERSION / CURRENT_PROJECT_VERSION），不写死
+    /// 版本号取自 Info.plist 的 MARKETING_VERSION，不写死；V6.8 起不再拼内部构建号
     private var appVersionText: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "0.0.0"
-        let build = info?["CFBundleVersion"] as? String ?? "0"
-        return "v\(short)（\(build)）"
+        return "v\(short)"
     }
 
     var body: some View {
