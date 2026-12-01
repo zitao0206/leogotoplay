@@ -83,10 +83,10 @@ struct VideoEditorView: View {
                         .padding(.top, 30)
                     // V6.7.3：底部操作区拆成三段 —— 上：撤销 / 重做 / 缩放；中：刻度 + 时间轴 + 指针；下：工具条
                     transportRow
-                    // V6.7.19：中段改炭黑 canvas；刻度尺贴区顶，指针从刻度顶贯穿下来
+                    // V6.7.19：中段改炭黑 canvas；V6.8 底部三段统一纯黑，跟预览区一个底
                     ZStack(alignment: .top) { timeline }
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .background(Theme.canvas)
+                        .background(Color.black)
                 }
                 .padding(.bottom, 48)
 
@@ -270,10 +270,10 @@ struct VideoEditorView: View {
         }
         .font(.caption.monospacedDigit())
         .padding(.horizontal, 16)
-        // V6.7.4 加高 5pt、V6.7.5 再 +5pt，时间码与按钮在上段 surface 里上下居中
+        // V6.7.4 加高 5pt、V6.7.5 再 +5pt；V6.8 底色跟预览区统一成纯黑
         .frame(height: 52)
         .frame(maxWidth: .infinity)
-        .background(Theme.surface)
+        .background(Color.black)
     }
 
     private var effectiveTimelineSpan: Double {
@@ -340,7 +340,8 @@ struct VideoEditorView: View {
         .frame(maxWidth: .infinity)
         // V6.7.4 下移 60pt；V6.7.5 再上移 10pt；四个按键仍贴底栏最上沿
         .frame(height: 48, alignment: .top)
-        .background(Theme.surfaceElevated)
+        // V6.8：工具条底色也是纯黑，只留一条 0.5pt 分隔线区分区域
+        .background(Color.black)
         .overlay(alignment: .top) {
             Rectangle()
                 .fill(Theme.inkStroke)

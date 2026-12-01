@@ -332,9 +332,9 @@ struct EditTimelineView: View {
         playheadX: CGFloat
     ) -> some View {
         ZStack(alignment: .topLeading) {
-            // 空轨道底色
+            // 空轨道底色（V6.8：跟编辑页其它区域一样用纯黑，不再是一块浅灰）
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.white.opacity(0.05))
+                .fill(Color.black)
                 .frame(width: width, height: trackHeight)
 
             ForEach(layout(pps: pps)) { block in
