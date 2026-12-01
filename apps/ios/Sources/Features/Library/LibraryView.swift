@@ -61,25 +61,12 @@ struct LibraryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: L("搜索视频名称"))
         .toolbar {
-            // V3.5：改用 ToolbarItemGroup，让系统自己排两个按钮。
-            // 旧写法把 HStack + PhotosPicker 塞进单个 ToolbarItem 再用 offset 硬挪，
-            // 真机上 PhotosPicker 的自有尺寸和 offset 不参与布局，导致两个图标互相挤压、错位。
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    textEdit = TextEditRequest(kind: .newFolder, parentID: nil)
-                } label: {
-                    Image(systemName: "folder.badge.plus")
-                }
-                .accessibilityLabel(L("在视频库根目录新建文件夹"))
-
-                if config.allowsPhotoImport {
-                    Button {
-                        showPhotoPicker = true
-                    } label: {
-                        Image(systemName: "photo.badge.plus")
-                    }
-                    .accessibilityLabel(L("从相册导入"))
-                }
+            // V6.9：iOS 26 会给整组工具栏按钮套一层玻璃胶囊底，这里去掉，
+            // 两个图标直接浮在黑色导航栏上，和页面纯黑风格一致。
+            if #available(iOS 26.0, *) {
+                libraryToolbarItems.sharedBackgroundVisibility(.hidden)
+            } else {
+                libraryToolbarItems
             }
         }
         .photosPicker(
@@ -190,6 +177,30 @@ struct LibraryView: View {
             Button(L("取消"), role: .cancel) { pendingDelete = nil }
         } message: {
             Text(pendingDelete?.message ?? "")
+        }
+    }
+
+    /// 右上角两个入口：新建文件夹 + 从相册导入。
+    /// V3.5：用 ToolbarItemGroup 让系统自己排布（曾经用 HStack + offset 硬挪，
+    /// PhotosPicker 的固有尺寸不参与布局，真机上两个图标会互相挤压、错位）。
+    @ToolbarContentBuilder
+    private var libraryToolbarItems: some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button {
+                textEdit = TextEditRequest(kind: .newFolder, parentID: nil)
+            } label: {
+                Image(systemName: "folder.badge.plus")
+            }
+            .accessibilityLabel(L("在视频库根目录新建文件夹"))
+
+            if config.allowsPhotoImport {
+                Button {
+                    showPhotoPicker = true
+                } label: {
+                    Image(systemName: "photo.badge.plus")
+                }
+                .accessibilityLabel(L("从相册导入"))
+            }
         }
     }
 

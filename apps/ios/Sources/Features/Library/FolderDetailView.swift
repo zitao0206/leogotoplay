@@ -102,25 +102,11 @@ struct FolderDetailView: View {
         .navigationTitle(folder?.name ?? initialName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // V3.5：与视频库首页保持一致，交给 ToolbarItemGroup 排布，去掉 HStack + offset 的硬挪。
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                // 进入文件夹后，右上角仍然保留「+」，用于在当前目录新建子文件夹。
-                Button {
-                    textEdit = TextEditRequest(kind: .newFolder, parentID: folderID)
-                } label: {
-                    Image(systemName: "folder.badge.plus")
-                }
-                .accessibilityLabel(L("在当前文件夹新建子文件夹"))
-
-                // 原来的文件夹操作菜单换成首页的「添加视频」，导入直接落到当前文件夹。
-                if AppConfig.current.allowsPhotoImport {
-                    Button {
-                        showPhotoPicker = true
-                    } label: {
-                        Image(systemName: "photo.badge.plus")
-                    }
-                    .accessibilityLabel(L("从相册添加视频到当前文件夹"))
-                }
+            // V6.9：与视频库首页一致——iOS 26 默认给按钮组套玻璃胶囊底，这里去掉。
+            if #available(iOS 26.0, *) {
+                folderToolbarItems.sharedBackgroundVisibility(.hidden)
+            } else {
+                folderToolbarItems
             }
         }
         .photosPicker(
@@ -211,6 +197,30 @@ struct FolderDetailView: View {
             Button(L("取消"), role: .cancel) { pendingDelete = nil }
         } message: {
             Text(pendingDelete?.message ?? "")
+        }
+    }
+
+    /// 文件夹内的右上角入口；V3.5 起与视频库首页同款 ToolbarItemGroup 排布。
+    @ToolbarContentBuilder
+    private var folderToolbarItems: some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            // 进入文件夹后，右上角仍然保留「+」，用于在当前目录新建子文件夹。
+            Button {
+                textEdit = TextEditRequest(kind: .newFolder, parentID: folderID)
+            } label: {
+                Image(systemName: "folder.badge.plus")
+            }
+            .accessibilityLabel(L("在当前文件夹新建子文件夹"))
+
+            // 原来的文件夹操作菜单换成首页的「添加视频」，导入直接落到当前文件夹。
+            if AppConfig.current.allowsPhotoImport {
+                Button {
+                    showPhotoPicker = true
+                } label: {
+                    Image(systemName: "photo.badge.plus")
+                }
+                .accessibilityLabel(L("从相册添加视频到当前文件夹"))
+            }
         }
     }
 
