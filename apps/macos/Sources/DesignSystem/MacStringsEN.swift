@@ -436,7 +436,7 @@ enum MacStrings {
     "默认切 2–6 份，也可以手动分到 20 份": "Splits into 2–6 by default; you can go up to 20",
     "默认导出到「下载」文件夹：{1}": "Exports to the Downloads folder by default: {1}",
     "切换后整个 App 立即生效，语言会记在本机。": "Applies to the whole app instantly; the choice is remembered on this device.",
-    "我的": "Me",
+    "我的": "Mine",
     "订阅规则": "Subscription terms",
     "· {1}/年（按年付费一次，无月付打扰）": "· {1}/year — one payment a year, no monthly nagging",
     "· 订阅到期后自动续费，可随时在 App Store 账户设置中取消": "· Renews automatically; cancel anytime in your App Store account settings",
