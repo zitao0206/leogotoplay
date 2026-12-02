@@ -5,6 +5,8 @@ import Photos
 public enum ExportError: LocalizedError {
     case unableToCompose
     case exportFailed(String)
+    /// 音轨解不出来（源文件音频坏包）；调用方可降级成「只要画面」再导一次
+    case audioDecodeFailed(String)
     case photoAccessDenied
     case cancelled
 
@@ -12,6 +14,7 @@ public enum ExportError: LocalizedError {
         switch self {
         case .unableToCompose: return "该视频没有可用的视频轨道，无法导出"
         case .exportFailed(let reason): return "导出失败：\(reason)"
+        case .audioDecodeFailed(let reason): return "音轨解码失败：\(reason)"
         case .photoAccessDenied: return "没有相册写入权限，请在系统设置中允许访问"
         case .cancelled: return "已取消导出"
         }
@@ -534,6 +537,7 @@ public enum VideoExporter {
         fileType: AVFileType = .mp4,
         audioMix: ExportAudioMix? = nil,
         useTrackTransform: Bool = false,
+        includeAudio: Bool = true,
         progressHandler: (@MainActor (Double) -> Void)? = nil
     ) async throws -> URL {
         guard let videoTrack = composition.tracks(withMediaType: .video).first else {
@@ -569,40 +573,60 @@ public enum VideoExporter {
         instruction.layerInstructions = [layerInstruction]
         videoComposition.instructions = [instruction]
 
-        let reader = try AVAssetReader(asset: composition)
+        // 视频、音频各用一个 reader：以前共用一个，音频坏包让 reader 整体 failed，
+        // 视频轨跟着停，最后静默导出一段短文件。分开后音频挂了不影响画面。
+        let videoReader = try AVAssetReader(asset: composition)
         let videoOutput = AVAssetReaderVideoCompositionOutput(videoTracks: [videoTrack], videoSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
         ])
         videoOutput.videoComposition = videoComposition
         videoOutput.alwaysCopiesSampleData = false
-        guard reader.canAdd(videoOutput) else { throw ExportError.exportFailed("无法读取时间轴视频轨") }
-        reader.add(videoOutput)
+        guard videoReader.canAdd(videoOutput) else { throw ExportError.exportFailed("无法读取时间轴视频轨") }
+        videoReader.add(videoOutput)
 
-        let audioTrack = composition.tracks(withMediaType: .audio).first
-        // 有分段音量时必须走 AudioMixOutput：TrackOutput 会把混音整个丢掉
+        let audioTrack = includeAudio ? composition.tracks(withMediaType: .audio).first : nil
+        // 没有分段音量时音轨走「压缩直通」：不解码、不重编码，坏包原样带过去，
+        // 播放器怎么处理源文件，成片就怎么表现；有分段音量才必须解成 PCM 再混。
+        let audioPassthrough = audioMix?.value == nil
+        var audioReadSession: AVAssetReader?
         var audioOutput: AVAssetReaderOutput?
+        var audioWriterSettings: [String: Any]?
         if let audioTrack {
-            let settings: [String: Any] = [
-                AVFormatIDKey: kAudioFormatLinearPCM,
-                AVLinearPCMIsFloatKey: false,
-                AVLinearPCMBitDepthKey: 16,
-                AVLinearPCMIsNonInterleaved: false,
-                AVSampleRateKey: 44_100,
-                AVNumberOfChannelsKey: 2
-            ]
+            let reader = try AVAssetReader(asset: composition)
             let output: AVAssetReaderOutput
-            if let audioMix, let mix = audioMix.value {
-                let mixOutput = AVAssetReaderAudioMixOutput(audioTracks: [audioTrack], audioSettings: settings)
-                mixOutput.audioMix = mix
-                mixOutput.alwaysCopiesSampleData = false
-                output = mixOutput
-            } else {
-                let trackOutput = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: settings)
+            if audioPassthrough {
+                let trackOutput = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: nil)
                 trackOutput.alwaysCopiesSampleData = false
                 output = trackOutput
+            } else {
+                let settings: [String: Any] = [
+                    AVFormatIDKey: kAudioFormatLinearPCM,
+                    AVLinearPCMIsFloatKey: false,
+                    AVLinearPCMBitDepthKey: 16,
+                    AVLinearPCMIsNonInterleaved: false,
+                    AVSampleRateKey: 44_100,
+                    AVNumberOfChannelsKey: 2
+                ]
+                if let mix = audioMix?.value {
+                    let mixOutput = AVAssetReaderAudioMixOutput(audioTracks: [audioTrack], audioSettings: settings)
+                    mixOutput.audioMix = mix
+                    mixOutput.alwaysCopiesSampleData = false
+                    output = mixOutput
+                } else {
+                    let trackOutput = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: settings)
+                    trackOutput.alwaysCopiesSampleData = false
+                    output = trackOutput
+                }
+                audioWriterSettings = [
+                    AVFormatIDKey: kAudioFormatMPEG4AAC,
+                    AVSampleRateKey: 44_100,
+                    AVNumberOfChannelsKey: 2,
+                    AVEncoderBitRateKey: plan.audioBitrate
+                ]
             }
             if reader.canAdd(output) {
                 reader.add(output)
+                audioReadSession = reader
                 audioOutput = output
             }
         }
@@ -627,12 +651,8 @@ public enum VideoExporter {
 
         var audioInput: AVAssetWriterInput?
         if audioOutput != nil {
-            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                AVFormatIDKey: kAudioFormatMPEG4AAC,
-                AVSampleRateKey: 44_100,
-                AVNumberOfChannelsKey: 2,
-                AVEncoderBitRateKey: plan.audioBitrate
-            ])
+            // 直通时 outputSettings 给 nil：writer 按输入 buffer 自带的格式写，不再解一遍
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: audioWriterSettings)
             input.expectsMediaDataInRealTime = false
             if writer.canAdd(input) {
                 writer.add(input)
@@ -642,7 +662,8 @@ public enum VideoExporter {
 
         writer.startWriting()
         writer.startSession(atSourceTime: .zero)
-        reader.startReading()
+        videoReader.startReading()
+        audioReadSession?.startReading()
 
         let totalSeconds = max(0.001, compositionDuration.seconds)
         // 给并发任务用的不可变引用
@@ -655,7 +676,7 @@ public enum VideoExporter {
                 while let buffer = videoOutput.copyNextSampleBuffer() {
                     let seconds = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
                     while !videoInput.isReadyForMoreMediaData {
-                        if writer.status != .writing { return }
+                        if writer.status != .writing || videoReader.status == .failed { return }
                         try? await Task.sleep(nanoseconds: 2_000_000)
                     }
                     videoInput.append(buffer)
@@ -669,6 +690,7 @@ public enum VideoExporter {
                     guard let audioWriter else { break }
                     while !audioWriter.isReadyForMoreMediaData {
                         if writer.status != .writing { return }
+                        if audioReadSession?.status == .failed { return }
                         try? await Task.sleep(nanoseconds: 2_000_000)
                     }
                     audioWriter.append(buffer)
@@ -677,7 +699,24 @@ public enum VideoExporter {
             }
         }
 
-        reader.cancelReading()
+        videoReader.cancelReading()
+        audioReadSession?.cancelReading()
+
+        // 读失败必须显式报错：以前只管 writer.status，reader 挂了也「成功」收尾，
+        // 结果就是 30 分钟导成 5 分钟。
+        if videoReader.status == .failed {
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: outputURL)
+            let detail = videoReader.error.map { "\(($0 as NSError).domain) \(($0 as NSError).code) · \($0.localizedDescription)" } ?? "未知错误"
+            throw ExportError.exportFailed("视频轨读取失败：\(detail)")
+        }
+        if let session = audioReadSession, session.status == .failed, audioWriter != nil {
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: outputURL)
+            let detail = session.error.map { "\(($0 as NSError).domain) \(($0 as NSError).code) · \($0.localizedDescription)" } ?? "未知错误"
+            throw ExportError.audioDecodeFailed(detail)
+        }
+
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             writer.finishWriting { continuation.resume() }
         }
