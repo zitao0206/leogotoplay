@@ -181,8 +181,6 @@ extension MacStrings {
     "第 {1} 段在 {2} 处无法解码，已停止导出。可以跳过该片段后继续导出。": "No se pudo decodificar el clip {1} en {2}; la exportación se detuvo. Puedes omitir ese clip y continuar.",
     "导出在 {1} 处遇到无法解码的画面，已停止导出。": "La exportación encontró un fotograma no decodificable en {1} y se detuvo.",
     "跳过该片段并导出": "Omitir este clip y exportar",
-    "已用相邻帧修复了无法解码的画面": "Se han reparado fotogramas no decodificables con fotogramas vecinos",
-    "快路径在 {1} 处报了解码错误，已改用逐帧合成重新导出": "La ruta rápida informó un error de decodificación en {1}; se reexportó con composición fotograma a fotograma",
     "导出没有产出文件": "La exportación no generó ningún archivo",
     "导出完成": "Exportación completada",
     "导出没有完成": "Exportación incompleta",
