@@ -17,6 +17,36 @@ enum MacExportFormat: String, CaseIterable, Identifiable {
     var fileType: AVFileType { self == .mp4 ? .mp4 : .mov }
 }
 
+/// 导出分辨率：macOS 端自己的档位（不动两端共用的 `VideoExporter.Quality`）。
+/// 菜单里直接标出具体像素尺寸；最低档为 854×480。
+enum MacExportResolution: String, CaseIterable, Identifiable {
+    case original
+    case p1080
+    case p720
+    case p480
+
+    var id: String { rawValue }
+
+    /// 目标短边；`nil` 表示保持源片尺寸
+    var targetShortSide: Double? {
+        switch self {
+        case .original: return nil
+        case .p1080: return 1080
+        case .p720: return 720
+        case .p480: return 480
+        }
+    }
+
+    /// 共用设置里存的是旧的三档，打开面板时映射回来
+    init(_ quality: VideoExporter.Quality) {
+        switch quality {
+        case .highest: self = .original
+        case .p1080: self = .p1080
+        case .p720: self = .p720
+        }
+    }
+}
+
 /// 导出帧率：跟随源片，或手工降到更低的一档（只降不升，不插帧）
 enum MacExportFrameRate: Equatable {
     case followSource
@@ -55,7 +85,7 @@ enum MacExportBitrate: Equatable {
 struct MacExportOptions: Equatable {
     var title: String
     var directory: URL
-    var quality: VideoExporter.Quality
+    var quality: MacExportResolution
     var frameRate: MacExportFrameRate = .followSource
     var bitrate: MacExportBitrate = .recommended
     /// 「自定义」码率，单位 Mbps；0 表示还没填，按推荐值算
@@ -103,7 +133,7 @@ struct MacExportOptions: Equatable {
         return MacExportOptions(
             title: title.isEmpty ? T("未命名项目") : title,
             directory: FileManager.default.fileExists(atPath: dir.path) ? dir : MacExportPaths.downloads,
-            quality: ExportSettings.quality,
+            quality: MacExportResolution(ExportSettings.quality),
             frameRate: .followSource,
             bitrate: .recommended,
             customMbps: 0,
