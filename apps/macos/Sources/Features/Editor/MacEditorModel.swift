@@ -1095,19 +1095,22 @@ final class MacEditorModel: ObservableObject {
         outputDuration = built.total
         guard built.composition.tracks(withMediaType: .video).first != nil else { return }
 
-        let target = min(max(preserveTime ?? 0, 0), max(0, outputDuration - 0.02))
+        // 播放指针停在用户原来的位置（裁剪后不留 0.02 秒的倒退感）；只有真正 seek 时
+        // 才避开片的最后一帧，否则会黑屏/seek 不到
+        let uiTarget = min(max(preserveTime ?? 0, 0), outputDuration)
+        let seekTarget = min(uiTarget, max(0, outputDuration - 0.02))
         isRebuildingPlayer = true
         player.replaceCurrentItem(with: AVPlayerItem(asset: built.composition))
         player.isMuted = isMuted
-        currentTime = target
+        currentTime = uiTarget
         player.seek(
-            to: CMTime(seconds: target, preferredTimescale: 600),
+            to: CMTime(seconds: seekTarget, preferredTimescale: 600),
             toleranceBefore: .zero,
             toleranceAfter: .zero
         ) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
-                self.currentTime = target
+                self.currentTime = uiTarget
                 self.isRebuildingPlayer = false
             }
         }
