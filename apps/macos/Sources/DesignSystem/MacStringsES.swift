@@ -629,5 +629,6 @@ extension MacStrings {
     "正在以兼容模式重新渲染…": "Volviendo a renderizar en modo de compatibilidad…",
     "音轨无法解码，正在重新导出无声版本…": "No se puede decodificar el audio: reexportando sin sonido…",
     "导出设置（分辨率 / 帧率 / 码率 / 格式）": "Ajustes de exportación (resolución / fotogramas / tasa de bits / formato)",
+    "{1} 段 · {2}": "{1} clips · {2}",
     ]
 }
