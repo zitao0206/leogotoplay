@@ -84,8 +84,17 @@ struct MacEditorView: View {
                     model.splitAtPlayhead()
                     try? await Task.sleep(nanoseconds: 300_000_000)
                     model.undo()
-                case "reset":
-                    model.resetTimeline()
+                case "redo":
+                    // 切一刀 → 撤销（重置应该亮起）→ 重置（现场恢复）
+                    model.splitAtPlayhead()
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    model.undo()
+                    let afterUndo = "clips=\(model.clipCount) canUndo=\(model.canUndo) canRedo=\(model.canRedo)\n"
+                    try? afterUndo.write(to: URL(fileURLWithPath: "/tmp/mac_redo_report.txt"), atomically: true, encoding: .utf8)
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    model.redo()
+                    let afterRedo = "clips=\(model.clipCount) canUndo=\(model.canUndo) canRedo=\(model.canRedo) spans=\(model.clips.map { String(format: "%.1f-%.1f", $0.start, $0.end) }.joined(separator: ","))\n"
+                    try? afterRedo.write(to: URL(fileURLWithPath: "/tmp/mac_redo_report2.txt"), atomically: true, encoding: .utf8)
                 case "play":
                     model.togglePlay()
                     try? await Task.sleep(nanoseconds: 1_500_000_000)
@@ -93,7 +102,7 @@ struct MacEditorView: View {
                 default:
                     break
                 }
-                let line = "action=\(action) clips=\(model.clipCount) duration=\(String(format: "%.2f", model.outputDuration)) t=\(String(format: "%.2f", model.currentTime)) canUndo=\(model.canUndo)\n"
+                let line = "action=\(action) clips=\(model.clipCount) duration=\(String(format: "%.2f", model.outputDuration)) t=\(String(format: "%.2f", model.currentTime)) canUndo=\(model.canUndo) canRedo=\(model.canRedo)\n"
                 try? line.write(to: URL(fileURLWithPath: "/tmp/mac_editor_report.txt"), atomically: true, encoding: .utf8)
                 print("[editorTest] \(line)")
             }
@@ -665,8 +674,9 @@ struct MacEditorView: View {
             MacGlyphButton(title: T("撤销"), kind: .undo, enabled: model.canUndo) {
                 model.undo()
             }
-            MacGlyphButton(title: T("重置"), kind: .reset, enabled: true) {
-                model.resetTimeline()
+            // 重置 = 撤销的反操作：没撤过的时候灰掉，撤过几次就能恢复几次
+            MacGlyphButton(title: T("重置"), kind: .reset, enabled: model.canRedo) {
+                model.redo()
             }
             MacGlyphButton(title: T("分割"), kind: .split, enabled: true) {
                 model.splitAtPlayhead()
