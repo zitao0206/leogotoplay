@@ -41,6 +41,8 @@ struct MacTimelineView: View {
     /// V2.7.17：片段之间留缝（V2.7.20 起 3pt）。缝宽从每个片段自己的宽度里扣，而不是加到后面去，
     /// 所以第 i 段左边缘仍等于「前面所有时长 × pps」，播放指针、刻度尺不会随段数往后漂。
     private let clipGap: CGFloat = 3
+    /// 同一素材被 Cut 切开的两段之间只留 2px：看得出是两段，又不让缩略图明显错位
+    private let cutGap: CGFloat = 2
     private let rulerHeight: CGFloat = 26
     /// 底部拖动条区域总高（6 间距 + 10 条 + 2 底边距）
     private let bottomBarSpace: CGFloat = 18
@@ -349,14 +351,14 @@ struct MacTimelineView: View {
         .frame(height: trackHeight, alignment: .topLeading)
     }
 
-    /// 这一段左边的缝：组内相邻为 0；同一素材被切开的接口（首尾正好相接）也为 0，
-    /// 这样 Cut 是「无缝直接切断」，右侧片段不会被推开一点点；其余 clipGap
+    /// 这一段左边的缝：组内相邻为 0；同一素材被切开的接口（首尾正好相接）留 cutGap（2px），
+    /// 其余 clipGap
     private func gapBefore(_ index: Int) -> CGFloat {
         guard index > 0, index < clips.count else { return 0 }
         let prev = clips[index - 1]
         let cur = clips[index]
         if let gid = cur.groupID, gid == prev.groupID { return 0 }
-        if let a = prev.sourceID, let b = cur.sourceID, a == b, abs(prev.end - cur.start) < 0.02 { return 0 }
+        if let a = prev.sourceID, let b = cur.sourceID, a == b, abs(prev.end - cur.start) < 0.02 { return cutGap }
         return clipGap
     }
 
