@@ -857,15 +857,16 @@ final class MacEditorModel: ObservableObject {
     @Published var scrollToStartToken = 0
     var currentClipIndex: Int? { isClipSelected ? clipAt(currentTime)?.index : nil }
     var clipCount: Int { clips.count }
-    /// 播放头落在某段「里面」、且这一侧还有余量，才能对这一段做裁剪
-    var canTrimBefore: Bool {
+    /// 播放头要落在某段「里面」（离两头都还有内容）才能裁剪：
+    /// 刚 Cut 完播放头就压在刀口上，两边都裁不出东西，这时两个裁剪按钮都应该是灰的，
+    /// 否则向右裁会把右段整段裁没、向左裁会把左段整段裁没。
+    private var canTrimAtPlayhead: Bool {
         guard let anchor = clipAt(currentTime) else { return false }
-        return anchor.sourceTime - clips[anchor.index].start > 0.05
+        let clip = clips[anchor.index]
+        return anchor.sourceTime - clip.start > 0.05 && clip.end - anchor.sourceTime > 0.05
     }
-    var canTrimAfter: Bool {
-        guard let anchor = clipAt(currentTime) else { return false }
-        return clips[anchor.index].end - anchor.sourceTime > 0.05
-    }
+    var canTrimBefore: Bool { canTrimAtPlayhead }
+    var canTrimAfter: Bool { canTrimAtPlayhead }
 
     /// 删除播放头所在的片段；删到一段不剩就回到「拖素材进来」的空状态
     func deleteClipAtPlayhead() {
@@ -884,7 +885,7 @@ final class MacEditorModel: ObservableObject {
     func trimBeforePlayhead() {
         guard let anchor = clipAt(currentTime) else { return }
         let clip = clips[anchor.index]
-        guard anchor.sourceTime - clip.start > 0.02 else { return }
+        guard anchor.sourceTime - clip.start > 0.05, clip.end - anchor.sourceTime > 0.05 else { return }
         let oldInterval = thumbnailInterval
         pushUndo()
         let trimmed = MacClip(id: clip.id, sourceID: clip.sourceID, start: anchor.sourceTime, end: clip.end, groupID: clip.groupID)
@@ -908,7 +909,7 @@ final class MacEditorModel: ObservableObject {
     func trimAfterPlayhead() {
         guard let anchor = clipAt(currentTime) else { return }
         let clip = clips[anchor.index]
-        guard clip.end - anchor.sourceTime > 0.02 else { return }
+        guard anchor.sourceTime - clip.start > 0.05, clip.end - anchor.sourceTime > 0.05 else { return }
         let oldInterval = thumbnailInterval
         pushUndo()
         let trimmed = MacClip(id: clip.id, sourceID: clip.sourceID, start: clip.start, end: anchor.sourceTime, groupID: clip.groupID)

@@ -167,10 +167,10 @@ struct MacEditorView: View {
                     let report = "clips=\(model.clips.count) spans=\(spans) before=\(String(format: "%.3f", before)) time=\(String(format: "%.3f", model.currentTime)) pps=\(String(format: "%.2f", ppsBefore))->\(String(format: "%.2f", model.pixelsPerSecond))\n"
                     try? report.write(to: URL(fileURLWithPath: "/tmp/mac_trim_report.txt"), atomically: true, encoding: .utf8)
                 }
-                let immediate = "left=\(count(leftID)) right=\(count(rightID)) clips=\(model.clips.count)\n"
+                let immediate = "left=\(count(leftID)) right=\(count(rightID)) clips=\(model.clips.count) canTrimBefore=\(model.canTrimBefore) canTrimAfter=\(model.canTrimAfter)\n"
                 try? immediate.write(to: URL(fileURLWithPath: "/tmp/mac_split_report.txt"), atomically: true, encoding: .utf8)
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
-                let later = "left=\(count(leftID)) right=\(count(rightID)) clips=\(model.clips.count)\n"
+                let later = "left=\(count(leftID)) right=\(count(rightID)) clips=\(model.clips.count) canTrimBefore=\(model.canTrimBefore) canTrimAfter=\(model.canTrimAfter) time=\(String(format: "%.2f", model.currentTime))\n"
                 try? later.write(to: URL(fileURLWithPath: "/tmp/mac_split_report.txt"), atomically: true, encoding: .utf8)
             }
             // 调试参数 `-autoCancelExportAfter 6`：导出 N 秒后自动按「取消导出」，验证取消真的能停
