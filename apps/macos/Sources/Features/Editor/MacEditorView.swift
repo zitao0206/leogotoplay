@@ -945,6 +945,7 @@ struct MacEditorView: View {
         Task { await runExport(options: options) }
     }
 
+    @MainActor
     private func runExport(options: MacExportOptions) async {
         guard let exported = await model.export(quality: options.quality,
                                                 fileType: options.format.fileType,
@@ -952,15 +953,54 @@ struct MacEditorView: View {
             // 失败信息放进弹框里，同时清掉全局 alert 的文案，避免两层弹窗叠一起
             exportErrorText = model.errorMessage ?? T("导出失败，请稍后再试")
             model.errorMessage = nil
+            model.exportedURL = nil
             return
         }
 
         let destination = options.destinationURL
         do {
-            try VideoExporter.moveExport(exported, to: destination)
+            try moveExportWithScope(exported, to: destination, directory: options.directory)
             model.exportedURL = destination
+            exportErrorText = nil
+        } catch {
+            // 写不进去就别谎报完成：清掉临时路径当成功结果，改成失败态
+            model.exportedURL = nil
+            exportErrorText = T("无法写入「{1}」：{2}", options.directory.lastPathComponent,
+                                error.localizedDescription)
+            // 兜底：文件已经渲染好了，让用户当场另存一个位置
+            if let saved = saveExportedFile(exported, suggestedName: destination.lastPathComponent) {
+                model.exportedURL = saved
+                exportErrorText = nil
+            }
+        }
+    }
+
+    /// 沙盒里写「用户选过的目录」要显式开权限，否则会报「没有访问权限」
+    @MainActor
+    @discardableResult
+    private func moveExportWithScope(_ exported: URL, to destination: URL, directory: URL) throws -> Bool {
+        let scoped = directory.startAccessingSecurityScopedResource()
+        defer { if scoped { directory.stopAccessingSecurityScopedResource() } }
+        try VideoExporter.moveExport(exported, to: destination)
+        return scoped
+    }
+
+    /// 备用保存面板：目录没权限时把渲染好的临时文件搬到用户此刻选的位置
+    @MainActor
+    private func saveExportedFile(_ source: URL, suggestedName: String) -> URL? {
+        let panel = NSSavePanel()
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = suggestedName
+        panel.message = T("选择保存位置")
+        panel.prompt = T("保存")
+        guard panel.runModal() == .OK, let target = panel.url else { return nil }
+        do {
+            try VideoExporter.moveExport(source, to: target)
+            MacExportOptions.rememberDirectory(target.deletingLastPathComponent())
+            return target
         } catch {
             exportErrorText = error.localizedDescription
+            return nil
         }
     }
 

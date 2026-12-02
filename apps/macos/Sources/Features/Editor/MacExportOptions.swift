@@ -64,10 +64,42 @@ struct MacExportOptions: Equatable {
 
     /// 上次用过的目录记在 UserDefaults 里，下次打开还停在那儿
     static let directoryKey = "leogotoplay.mac.exportDirectory"
+    /// 目录的 security-scoped bookmark：沙盒里只存路径，重启后就没有写权限了
+    static let directoryBookmarkKey = "leogotoplay.mac.exportDirectoryBookmark"
+
+    /// 用户在面板里选过目录后调用：路径给 UI 用，书签留给下次真正写入时换授权
+    static func rememberDirectory(_ url: URL) {
+        UserDefaults.standard.set(url.path, forKey: directoryKey)
+        if let scoped = try? url.bookmarkData(options: .withSecurityScope,
+                                             includingResourceValuesForKeys: nil,
+                                             relativeTo: nil) {
+            UserDefaults.standard.set(scoped, forKey: directoryBookmarkKey)
+        }
+    }
+
+    /// 取出上次的目录：优先解书签（能拿到沙盒授权），解不开再退回纯路径
+    static func savedDirectory() -> URL? {
+        if let data = UserDefaults.standard.data(forKey: directoryBookmarkKey) {
+            var stale = false
+            if let url = try? URL(resolvingBookmarkData: data,
+                                  options: [.withSecurityScope],
+                                  relativeTo: nil,
+                                  bookmarkDataIsStale: &stale),
+               FileManager.default.fileExists(atPath: url.path) {
+                if stale {
+                    // 目录被移动/重命名过：重新签一张，下次就不用再解旧的
+                    rememberDirectory(url)
+                }
+                return url
+            }
+        }
+        guard let path = UserDefaults.standard.string(forKey: directoryKey) else { return nil }
+        let url = URL(fileURLWithPath: path)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
 
     static func defaultOptions(title: String) -> MacExportOptions {
-        let saved = UserDefaults.standard.string(forKey: directoryKey).map { URL(fileURLWithPath: $0) }
-        let dir = saved ?? MacExportPaths.downloads
+        let dir = savedDirectory() ?? MacExportPaths.downloads
         return MacExportOptions(
             title: title.isEmpty ? T("未命名项目") : title,
             directory: FileManager.default.fileExists(atPath: dir.path) ? dir : MacExportPaths.downloads,

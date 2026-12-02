@@ -331,7 +331,8 @@ struct MacExportConfigSheet: View {
         panel.directoryURL = options.directory
         if panel.runModal() == .OK, let url = panel.url {
             options.directory = url
-            UserDefaults.standard.set(url.path, forKey: MacExportOptions.directoryKey)
+            // 存书签而不只是路径：沙盒授权的有效期只到本次会话
+            MacExportOptions.rememberDirectory(url)
         }
     }
 }
