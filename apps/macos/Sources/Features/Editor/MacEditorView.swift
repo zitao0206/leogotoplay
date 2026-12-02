@@ -158,11 +158,13 @@ struct MacEditorView: View {
                 let trimAt = UserDefaults.standard.double(forKey: "autoTrimAfterAt")
                 if trimAt > 0 {
                     model.seek(to: trimAt)
-                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    let before = model.currentTime
+                    let ppsBefore = model.pixelsPerSecond
                     model.trimAfterPlayhead()
                     try? await Task.sleep(nanoseconds: 300_000_000)
                     let spans = model.clips.map { "\(String(format: "%.2f", $0.start))-\(String(format: "%.2f", $0.end))" }.joined(separator: ",")
-                    let report = "clips=\(model.clips.count) spans=\(spans) time=\(String(format: "%.2f", model.currentTime))\n"
+                    let report = "clips=\(model.clips.count) spans=\(spans) before=\(String(format: "%.3f", before)) time=\(String(format: "%.3f", model.currentTime)) pps=\(String(format: "%.2f", ppsBefore))->\(String(format: "%.2f", model.pixelsPerSecond))\n"
                     try? report.write(to: URL(fileURLWithPath: "/tmp/mac_trim_report.txt"), atomically: true, encoding: .utf8)
                 }
                 let immediate = "left=\(count(leftID)) right=\(count(rightID)) clips=\(model.clips.count)\n"
