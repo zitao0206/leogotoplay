@@ -101,6 +101,10 @@ struct VideoPlayerView: View {
             if UserDefaults.standard.bool(forKey: "showCastSheet") { showCastSheet = true }
             // 截图钩子：直接弹出「更多」菜单（模拟器里点不到顶部小圆钮时用）
             if UserDefaults.standard.bool(forKey: "showMoreMenu") { showMoreMenu = true }
+            // 截图钩子：从播放页直接进剪辑台，验证剪辑页安全区（这一入口以前会被压到状态栏）
+            if UserDefaults.standard.bool(forKey: "openEditorFromPlayer") {
+                editorSource = .library(viewModel.item)
+            }
         }
         #endif
         .toast($toastMessage)

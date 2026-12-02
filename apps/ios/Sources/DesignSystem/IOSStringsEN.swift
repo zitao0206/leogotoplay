@@ -4,6 +4,23 @@ import Foundation
 
 enum IOSStrings {
     static let en: [String: String] = [
+    "还没有编辑记录": "No edits yet",
+    "在剪辑台剪过的视频会留在这里，方便接着上次的现场继续。": "Videos you edit in Cut stay here, so you can pick up where you left off.",
+    "找不到源视频": "Source video not found",
+    "从最近编辑移除": "Remove from recent edits",
+    "从最近编辑移除「{1}」？": "Remove “{1}” from recent edits?",
+    "从最近编辑移除？": "Remove from recent edits?",
+    "移除": "Remove",
+    "只会去掉这条编辑记录，视频库里的文件和原片都不受影响。": "Only this edit record is removed — files in your library and the original stay untouched.",
+    "已从最近编辑移除，视频库里的文件没有动": "Removed from recent edits; your library files were left alone",
+    "源视频已经不在了，这条记录可以移除": "The source video is gone; you can remove this entry",
+    "源文件不见了，可能已经在视频库里删掉": "The source file is gone — it may have been deleted from your library",
+    "去订阅": "Subscribe",
+    "订阅解锁全部高级工具": "Unlock every Pro tool with a subscription",
+    "高级工具": "Pro tools",
+    "订阅解锁": "Unlock",
+    "这是高级功能": "This is a Pro feature",
+    "订阅后即可保存、导出或复制结果，解锁全部高级工具。": "Subscribe to save, export or copy your results, and unlock every Pro tool.",
     "时间段太短，无法再继续分割": "The segment is too short to split again",
     "时间轴至少要保留一个片段": "The timeline must keep at least one clip",
     "根目录是空的，点击右上角可以创建文件夹或者导入视频。": "The root folder is empty. Tap the top right to create a folder or import a video.",

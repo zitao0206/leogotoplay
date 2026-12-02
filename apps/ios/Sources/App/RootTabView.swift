@@ -13,7 +13,8 @@ struct RootTabView: View {
     /// V5.0：语言切换后整页重建，保证三个 Tab 同时换语言
     @ObservedObject private var language = IOSLanguageStore.shared
 
-    // V6.3：未订阅时 Me 的 Tab 上挂一个红点
+    // V6.9：订阅状态只剩「启动加载 + 回前台刷新」，Tab 上不再挂红点，
+    // 未订阅的引导改成 Cut 首页「高级工具」卡片右上角的订阅入口。
     @ObservedObject private var subscription = SubscriptionStore.shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -68,6 +69,14 @@ struct RootTabView: View {
         }
         .onChange(of: showList) { _ in ensureSelection() }
         .onChange(of: showCut) { _ in ensureSelection() }
+        // V6.9：App 内跳 Tab（高级工具的「去订阅」、Cut 卡片右上角订阅入口）走通知，
+        // 比 openURL 稳：自己开自己的 scheme 会被系统拦成「是否在 App 中打开」的确认框。
+        .onReceive(NotificationCenter.default.publisher(for: .leocoolSwitchTab)) { note in
+            guard let raw = note.userInfo?["tab"] as? String,
+                  let tab = AppConfig.Tab(rawValue: raw),
+                  tabs.contains(tab) else { return }
+            selection = tab
+        }
         // 深链：leogotoplay://cut / leogotoplay://list / leogotoplay://mine
         .onOpenURL { url in
             guard url.scheme == "leogotoplay",
@@ -91,14 +100,6 @@ struct RootTabView: View {
                         Image(systemName: tab.systemImage)
                             .font(.system(size: 20, weight: .regular))
                             .frame(height: 26)
-                            .overlay(alignment: .topTrailing) {
-                                if tab == .mine && !subscription.isActive {
-                                    Circle()
-                                        .fill(Color.red)
-                                        .frame(width: 12, height: 12)
-                                        .offset(x: 6, y: -5)
-                                }
-                            }
                         Text(tab.title)
                             .font(.system(size: 10, weight: .medium))
                     }
@@ -141,4 +142,19 @@ struct RootTabView: View {
             NavigationStack { SettingsView() }
         }
     }
+}
+
+extension Notification.Name {
+    /// V6.9：App 内切 Tab，userInfo = ["tab": AppConfig.Tab.rawValue]
+    static let leocoolSwitchTab = Notification.Name("leocool.switchTab")
+}
+
+/// 方便调用：切到某个 Tab
+@MainActor
+func switchTab(to tab: AppConfig.Tab) {
+    NotificationCenter.default.post(
+        name: .leocoolSwitchTab,
+        object: nil,
+        userInfo: ["tab": tab.rawValue]
+    )
 }

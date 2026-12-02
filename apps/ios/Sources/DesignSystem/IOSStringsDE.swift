@@ -4,6 +4,23 @@ import Foundation
 
 extension IOSStrings {
     static let de: [String: String] = [
+    "还没有编辑记录": "Noch keine Bearbeitungen",
+    "在剪辑台剪过的视频会留在这里，方便接着上次的现场继续。": "In Cut bearbeitete Videos bleiben hier, damit du dort weitermachen kannst, wo du aufgehört hast.",
+    "找不到源视频": "Quellvideo nicht gefunden",
+    "从最近编辑移除": "Aus letzten Bearbeitungen entfernen",
+    "从最近编辑移除「{1}」？": "„{1}“ aus den letzten Bearbeitungen entfernen?",
+    "从最近编辑移除？": "Aus den letzten Bearbeitungen entfernen?",
+    "移除": "Entfernen",
+    "只会去掉这条编辑记录，视频库里的文件和原片都不受影响。": "Nur dieser Bearbeitungseintrag wird entfernt – Dateien in der Mediathek und das Original bleiben unberührt.",
+    "已从最近编辑移除，视频库里的文件没有动": "Aus den letzten Bearbeitungen entfernt; Dateien in der Mediathek bleiben unverändert",
+    "源视频已经不在了，这条记录可以移除": "Das Quellvideo ist weg; dieser Eintrag kann entfernt werden",
+    "源文件不见了，可能已经在视频库里删掉": "Die Quelldatei fehlt – vielleicht wurde sie aus der Mediathek gelöscht",
+    "去订阅": "Abonnieren",
+    "订阅解锁全部高级工具": "Alle Pro-Werkzeuge mit einem Abo freischalten",
+    "高级工具": "Pro-Werkzeuge",
+    "订阅解锁": "Freischalten",
+    "这是高级功能": "Dies ist eine Pro-Funktion",
+    "订阅后即可保存、导出或复制结果，解锁全部高级工具。": "Mit einem Abo kannst du Ergebnisse sichern, exportieren oder kopieren – und alle Pro-Werkzeuge nutzen.",
     "分辨率": "Auflösung",
     "名称": "Name",
     "帧率": "Bildrate",

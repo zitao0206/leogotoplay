@@ -284,6 +284,17 @@ enum MacAlerts {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
+    /// V6.10：纯提示（例如「找不到源视频」）
+    @MainActor
+    static func info(title: String, message: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: T("知道了"))
+        alert.alertStyle = .informational
+        alert.runModal()
+    }
+
     @MainActor
     static func confirmDelete(title: String, message: String) -> Bool {
         let alert = NSAlert()

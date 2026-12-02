@@ -48,6 +48,8 @@ struct VideoSplitView: View {
     /// V6.8：相册写入权限被拒 / 导出失败都用弹窗说清楚，不再只漂一条 toast
     @State private var showPermissionAlert = false
     @State private var exportErrorMessage: String?
+    /// V6.9：未订阅时点「导出」弹付费墙
+    @State private var showProAlert = false
 
     @State private var taskBox = ProcessingTaskBox()
 
@@ -70,6 +72,8 @@ struct VideoSplitView: View {
         }
         .modifier(SheetBackground(isDark: isProcessing))
         .toast($toastMessage)
+        // V6.9：高级功能的统一付费墙
+        .proGateAlert(isPresented: $showProAlert)
         .alert(L("导出完成"), isPresented: $showExportSuccess) {
             Button(L("好"), role: .cancel) {}
         } message: {
@@ -414,6 +418,8 @@ struct VideoSplitView: View {
                     .font(.headline)
                 Spacer()
                 Button {
+                    // V6.9：导出是高级功能，未订阅先引导订阅
+                    guard requireSubscription($showProAlert) else { return }
                     Task { await exportToAlbum(result) }
                 } label: {
                     Text(isExporting ? L("导出中…") : (hasExported ? L("已导出") : L("导出")))
@@ -582,9 +588,8 @@ struct VideoSplitView: View {
                 result = split
                 resultItems = items
                 isProcessing = false
-                // V6.8：切完直接写相册，用户不用再点一次「导出」才有片；
-                // 权限没给会弹可操作的提示，片段本身已经进了视频库。
-                await exportToAlbum(split)
+                // V6.9（bugfix）：这里不再自动写相册，导出交给用户点右上角「导出」自己决定；
+                // 片段已经进了 App 的视频库，不会丢。
             } catch is CancellationError {
                 isProcessing = false
                 errorMessage = L("已取消分割")

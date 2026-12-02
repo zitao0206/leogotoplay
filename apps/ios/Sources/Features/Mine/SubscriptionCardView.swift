@@ -54,7 +54,8 @@ struct SubscriptionCardView: View {
             Button {
                 Task { await store.purchase() }
             } label: {
-                Text(store.isBusy ? L("正在处理…") : L("订阅"))
+                Text(store.isBusy ? L("正在处理…")
+                     : (store.isLoadingProduct ? L("正在连接 App Store…") : L("订阅")))
                     .font(.system(size: 15, weight: .semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
@@ -62,7 +63,17 @@ struct SubscriptionCardView: View {
                     .foregroundStyle(.white)
             }
             .buttonStyle(.plain)
-            .disabled(store.isBusy)
+            .disabled(store.isBusy || store.isLoadingProduct)
+
+            #if DEBUG
+            // 真机排查用：商品没拉到时直接把原因摊在卡片上，免得只看到一句「请稍后再试」。
+            if store.product == nil, let failure = store.productLoadFailure {
+                Text("DEBUG 商品未就绪：\(failure)")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            #endif
 
             HStack(spacing: 6) {
                 link(L("恢复购买")) { Task { await store.restore() } }

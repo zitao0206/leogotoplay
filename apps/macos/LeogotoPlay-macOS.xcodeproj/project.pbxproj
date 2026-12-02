@@ -36,6 +36,7 @@
 		BDA975E6F245C54B0C89A0EE /* MacRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E94FADB64E27DD2A08ECF1A8 /* MacRootView.swift */; };
 		BE767F8847BFE6C230DE6148 /* MacVideoSplit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D6E26102B61DE05E153E3C9 /* MacVideoSplit.swift */; };
 		C318E8E910977A635BFFD336 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F28C0127765C68DA329D02AF /* Assets.xcassets */; };
+		C7F12B2F1F54FBE01EB6E53A /* MacProGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F894EA2F7BAB8C09AD4EF1B /* MacProGate.swift */; };
 		D5A494ABD0A6316BB0111322 /* MacLegal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91D906D04C9DA6733A85FD79 /* MacLegal.swift */; };
 		D70B07DE70937A46A2F652DB /* MacLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18471F00CABBF1A2BD58C50 /* MacLanguage.swift */; };
 		D7EC5A78AEF6C909CD74DF92 /* MacMineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44140F0613B8E4E4131ECD79 /* MacMineView.swift */; };
@@ -66,6 +67,7 @@
 		44140F0613B8E4E4131ECD79 /* MacMineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacMineView.swift; sourceTree = "<group>"; };
 		49D81204525A2BA4C63FBE1A /* MacTextExtract.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacTextExtract.swift; sourceTree = "<group>"; };
 		5EC4907B57A01DF664F4C9B1 /* MacTrimSlider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacTrimSlider.swift; sourceTree = "<group>"; };
+		6F894EA2F7BAB8C09AD4EF1B /* MacProGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacProGate.swift; sourceTree = "<group>"; };
 		77260733F6B08921844A102D /* MacEditorDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEditorDraft.swift; sourceTree = "<group>"; };
 		8A2736FD12E6CEC4DFAC2F06 /* MacSubscriptionCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSubscriptionCardView.swift; sourceTree = "<group>"; };
 		91D906D04C9DA6733A85FD79 /* MacLegal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLegal.swift; sourceTree = "<group>"; };
@@ -178,6 +180,7 @@
 			children = (
 				B65467B156477125DD466742 /* MacComponents.swift */,
 				B18471F00CABBF1A2BD58C50 /* MacLanguage.swift */,
+				6F894EA2F7BAB8C09AD4EF1B /* MacProGate.swift */,
 				0269D5B850DF8C9C7459B418 /* MacStringsDE.swift */,
 				DE74BC9622278F8E32E546A0 /* MacStringsEN.swift */,
 				D769777202D302A0F9D7700A /* MacStringsES.swift */,
@@ -326,6 +329,7 @@
 				FB60F17F2CBD3F0C8D31F37D /* LeogotoPlayMacApp.swift in Sources */,
 				8E94A5B34DFFBA18D86B0BFE /* MacComponents.swift in Sources */,
 				D70B07DE70937A46A2F652DB /* MacLanguage.swift in Sources */,
+				C7F12B2F1F54FBE01EB6E53A /* MacProGate.swift in Sources */,
 				A3315811C7FD6007FB21AA1F /* MacStringsDE.swift in Sources */,
 				998F14AFDEB7C58EE759D1F8 /* MacStringsEN.swift in Sources */,
 				DB7438B3834EB34F2241975E /* MacStringsES.swift in Sources */,
@@ -372,7 +376,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = F928GFBZ5T;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = NO;
@@ -459,7 +463,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = F928GFBZ5T;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = NO;

@@ -514,6 +514,8 @@ struct MacFaceExtractView: View {
     @State private var isExporting = false
     @State private var exportedCount: Int?
     @State private var showCancelAlert = false
+    /// V6.9：未订阅时点「导出到文件夹…」弹付费墙
+    @State private var showProAlert = false
     @State private var runTask: Task<Void, Never>?
 
     var body: some View {
@@ -564,6 +566,8 @@ struct MacFaceExtractView: View {
         } message: {
             Text(T("已经扫过的部分会丢弃，原视频不受影响。"))
         }
+        // V6.9：导出是高级功能的付费墙
+        .proGateAlert(isPresented: $showProAlert)
     }
 
     // MARK: 选片页
@@ -833,6 +837,8 @@ struct MacFaceExtractView: View {
                 trailing: AnyView(
                     HStack(spacing: 10) {
                         Button(isExporting ? T("导出中…") : (exportedCount != nil ? T("已导出") : T("导出到文件夹…"))) {
+                            // V6.9：导出是高级功能，未订阅先引导订阅
+                            guard requireSubscription($showProAlert) else { return }
                             export(result)
                         }
                         .buttonStyle(MacAccentButtonStyle())

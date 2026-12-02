@@ -269,7 +269,15 @@ final class EditorViewModel: ObservableObject {
             EditorDraft.ClipData(start: $0.start, end: $0.end, speed: $0.speed, volume: $0.volume)
         }
         EditorDraftStore.save(
-            EditorDraft(clips: data, playhead: currentTime, isAspectFill: isAspectFill, updatedAt: Date()),
+            EditorDraft(
+                clips: data,
+                playhead: currentTime,
+                isAspectFill: isAspectFill,
+                updatedAt: Date(),
+                title: item.title,
+                duration: duration,
+                thumbnailName: item.thumbnailName
+            ),
             for: item
         )
     }

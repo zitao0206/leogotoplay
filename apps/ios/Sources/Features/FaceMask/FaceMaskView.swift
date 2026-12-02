@@ -31,6 +31,8 @@ struct FaceMaskView: View {
     @State private var toastMessage: String?
     @State private var errorMessage: String?
     @State private var isSaving = false
+    /// V6.9：未订阅时点「保存」弹付费墙
+    @State private var showProAlert = false
 
     // 用 @State 持有，保证 SwiftUI 重绘时取消仍能命中正在运行的那个 Task
     @State private var taskBox = ProcessingTaskBox()
@@ -57,6 +59,8 @@ struct FaceMaskView: View {
         }
         .modifier(SheetBackground(isDark: isProcessing))
         .toast($toastMessage)
+        // V6.9：保存是高级功能的付费墙
+        .proGateAlert(isPresented: $showProAlert)
     }
 
     // MARK: - 选片页
@@ -325,6 +329,8 @@ struct FaceMaskView: View {
                     .font(.headline)
                 Spacer()
                 Button {
+                    // V6.9：保存是高级功能，未订阅先引导订阅
+                    guard requireSubscription($showProAlert) else { return }
                     Task { await saveToAlbum(result) }
                 } label: {
                     Text(isSaving ? L("保存中…") : L("保存"))

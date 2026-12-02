@@ -29,6 +29,8 @@ struct FaceExtractView: View {
     @State private var errorMessage: String?
     @State private var isSaving = false
     @State private var hasSaved = false
+    /// V6.9：未订阅时点「保存」弹付费墙
+    @State private var showProAlert = false
 
     @State private var taskBox = ProcessingTaskBox()
     private let debugURL: URL?
@@ -53,6 +55,8 @@ struct FaceExtractView: View {
         }
         .modifier(SheetBackground(isDark: isProcessing))
         .toast($toastMessage)
+        // V6.9：保存是高级功能的付费墙
+        .proGateAlert(isPresented: $showProAlert)
         .alert(L("提取失败"), isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -583,6 +587,8 @@ struct FaceExtractView: View {
 
     @MainActor
     private func saveToAlbum(_ result: FaceExtractResult) async {
+        // V6.9：保存是高级功能，未订阅先引导订阅（按钮和 DEBUG 自动保存都走这里）
+        guard requireSubscription($showProAlert) else { return }
         isSaving = true
         defer { isSaving = false }
         do {

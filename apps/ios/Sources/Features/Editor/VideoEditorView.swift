@@ -72,14 +72,43 @@ struct VideoEditorView: View {
     private static let zoomStep: Double = 2
     private static let timelineTrackHeight: CGFloat = 69
     private static let maxFramesPerSecond: Double = 30
+    /// 工具条高度（图标 28 + 间距 9 + 文字），比原来的 48 高一点，文字不再被裁
+    private static let toolBarHeight: CGFloat = 54
+
+    /// V6.9.7：剪辑页自己铺满全屏，安全区从窗口读。
+    /// 之前依赖环境安全区，一旦被外层页面（播放入口）忽略掉整条顶栏就压到状态栏、
+    /// 工具条文字掉出屏幕底边。这里取「几何安全区」和「窗口安全区」的较大值兜底。
+    private func resolvedSafeInsets(_ proxy: GeometryProxy) -> EdgeInsets {
+        var top = proxy.safeAreaInsets.top
+        var bottom = proxy.safeAreaInsets.bottom
+        if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+            if let window = scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first {
+                top = max(top, window.safeAreaInsets.top)
+                bottom = max(bottom, window.safeAreaInsets.bottom)
+            }
+            // 安全区读到 0 时退回状态栏真实高度，别把顶栏压到时间下面
+            if let bar = scene.statusBarManager?.statusBarFrame.height, bar > 0 {
+                top = max(top, min(bar, 60))
+            }
+        }
+        // 状态栏始终显示，最差也要让开它的高度
+        if top < 20 { top = 20 }
+        return EdgeInsets(top: top, leading: 0, bottom: bottom, trailing: 0)
+    }
 
     var body: some View {
         GeometryReader { geo in
+            let insets = resolvedSafeInsets(geo)
+            // 工具条离屏幕底边 / Home 指示条至少留一点缝，文字不再贴边
+            let bottomGap = max(insets.bottom, 12) + 6
+            // 预览按「扣掉安全区之后」的高度算，底栏变高也不会把时间轴挤没
+            let stageHeight = max(240, geo.size.height - insets.top - insets.bottom)
             ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
                     header
+                        .padding(.top, insets.top)
                     // 预览整体下移 30pt；V6.7.4 / V6.7.5 各让出 5pt 给上方区域
-                    preview(areaHeight: geo.size.height * 0.60 - 50, areaWidth: geo.size.width * 0.68)
+                    preview(areaHeight: stageHeight * 0.60 - 50, areaWidth: geo.size.width * 0.68)
                         .padding(.top, 30)
                     // V6.7.3：底部操作区拆成三段 —— 上：撤销 / 重做 / 缩放；中：刻度 + 时间轴 + 指针；下：工具条
                     transportRow
@@ -88,14 +117,18 @@ struct VideoEditorView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .background(Color.black)
                 }
-                .padding(.bottom, 48)
+                .padding(.bottom, Self.toolBarHeight + bottomGap)
+                // V6.9.7：提示条挂在内容层上，不再被整页 ignoresSafeArea 顶到屏幕最底
+                .toast($toastMessage)
 
-                // 工具条钉在屏幕底部，四个按键贴底栏最上沿
+                // 工具条贴安全区底边，Home 指示条不再压住文字
                 toolBar
+                    .padding(.bottom, bottomGap)
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
         }
-        .background(Color.black.ignoresSafeArea())
+        .ignoresSafeArea()
+        .background(Color.black)
         .contentShape(Rectangle())
         .onTapGesture {
             // 点时间轴选区以外的地方，选中框消失
@@ -113,7 +146,6 @@ struct VideoEditorView: View {
         .onChange(of: timelineBaseSpan) { _ in
             setTimelineZoom(timelineZoom)
         }
-        .toast($toastMessage)
         #if DEBUG
         .task { await runDebugHooks() }
         #endif
@@ -338,8 +370,8 @@ struct VideoEditorView: View {
         .padding(.horizontal, 6)
         // V6.6.4 加高 20pt、V6.6.5 再加高 20pt（预览区域相应再少 20pt）
         .frame(maxWidth: .infinity)
-        // V6.7.4 下移 60pt；V6.7.5 再上移 10pt；四个按键仍贴底栏最上沿
-        .frame(height: 48, alignment: .top)
+        // V6.7.4 下移 60pt；V6.7.5 再上移 10pt；V6.9.7 高度放到 54，文字不再被底边裁掉
+        .frame(height: Self.toolBarHeight, alignment: .top)
         // V6.8：工具条底色也是纯黑，只留一条 0.5pt 分隔线区分区域
         .background(Color.black)
         .overlay(alignment: .top) {

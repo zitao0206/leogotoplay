@@ -27,6 +27,7 @@
 		5F413C777A378839A7417704 /* TextExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E456CA667BF535D927BC3C3 /* TextExtractor.swift */; };
 		6F6CECC4BA4ECB85991542BB /* AppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAF3D747DD6F9524D54342C5 /* AppConfig.swift */; };
 		6F899793D35B4D6C7B18361C /* IOSLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3421102F1AB34009F5F1E6A5 /* IOSLanguage.swift */; };
+		E216D4CE4360CC4B58B429D0 /* ProGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99DD285B121F6D1F1B367DC9 /* ProGate.swift */; };
 		70B4D027FAD946DDE8F3CB4F /* VideoSplitService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4324208F14F4E137CEFA12D /* VideoSplitService.swift */; };
 		73EC1D1FC8EFB00BCB21ED84 /* VideoPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F902B796281382F1AA49F5E1 /* VideoPlayerView.swift */; };
 		7954330BA5C78BB7A79266D1 /* LeogotoPlayApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 308F6FB6E3C2B005E25BA814 /* LeogotoPlayApp.swift */; };
@@ -62,6 +63,7 @@
 		308F6FB6E3C2B005E25BA814 /* LeogotoPlayApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeogotoPlayApp.swift; sourceTree = "<group>"; };
 		32001E290A3B0319EF700D91 /* VideoEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoEditorView.swift; sourceTree = "<group>"; };
 		3421102F1AB34009F5F1E6A5 /* IOSLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSLanguage.swift; sourceTree = "<group>"; };
+		99DD285B121F6D1F1B367DC9 /* ProGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProGate.swift; sourceTree = "<group>"; };
 		38E620E8CD6AEDA97579D0BB /* SystemVolumeController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemVolumeController.swift; sourceTree = "<group>"; };
 		3931ACED7CBD7A66386BCCB5 /* OrientationSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationSupport.swift; sourceTree = "<group>"; };
 		3ED241251D38E370EB8DCA82 /* IOSStringsES.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSStringsES.swift; sourceTree = "<group>"; };
@@ -112,6 +114,7 @@
 			children = (
 				5ABE4BAF20BE696B82A432B9 /* Components.swift */,
 				3421102F1AB34009F5F1E6A5 /* IOSLanguage.swift */,
+				99DD285B121F6D1F1B367DC9 /* ProGate.swift */,
 				67C4F5C4D094533776E65F64 /* IOSLegal.swift */,
 				28D6CB92D79A9F76967CB682 /* IOSStringsDE.swift */,
 				C6F89779F51ED43A6D20063E /* IOSStringsEN.swift */,
@@ -365,6 +368,7 @@
 				33C83AAC4C9EB1AF4A0E91A3 /* RootTabView.swift in Sources */,
 				7FB333775397EA09813D365C /* Components.swift in Sources */,
 				6F899793D35B4D6C7B18361C /* IOSLanguage.swift in Sources */,
+				E216D4CE4360CC4B58B429D0 /* ProGate.swift in Sources */,
 				24006BEDE14407AB502954A2 /* IOSLegal.swift in Sources */,
 				868F6E7FDA1D7AF49CB2D1F2 /* IOSStringsDE.swift in Sources */,
 				103AA12682EDB79ABD1D170C /* IOSStringsEN.swift in Sources */,

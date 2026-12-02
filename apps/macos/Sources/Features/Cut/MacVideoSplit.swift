@@ -259,6 +259,8 @@ struct MacVideoSplitView: View {
     @State private var errorMessage: String?
     @State private var showCancelAlert = false
     @State private var isSaving = false
+    /// V6.9：未订阅时点「存入视频库 / 导出到文件夹」弹付费墙
+    @State private var showProAlert = false
     @State private var runTask: Task<Void, Never>?
 
     var body: some View {
@@ -311,6 +313,8 @@ struct MacVideoSplitView: View {
         } message: {
             Text(T("已经切好的片段会一并丢掉，原视频不受影响。"))
         }
+        // V6.9：保存 / 导出是高级功能的付费墙
+        .proGateAlert(isPresented: $showProAlert)
     }
 
     // MARK: 选片页
@@ -727,11 +731,15 @@ struct MacVideoSplitView: View {
                 trailing: AnyView(
                     HStack(spacing: 10) {
                         Button(T("存入视频库")) {
+                            // V6.9：存入视频库是高级功能，未订阅先引导订阅
+                            guard requireSubscription($showProAlert) else { return }
                             saveToLibrary(result)
                         }
                         .buttonStyle(MacSplitAccentButtonStyle())
                         .disabled(isSaving)
                         Button(T("导出到文件夹…")) {
+                            // V6.9：导出到文件夹同样是高级功能
+                            guard requireSubscription($showProAlert) else { return }
                             exportToFolder(result)
                         }
                         .buttonStyle(.bordered)
