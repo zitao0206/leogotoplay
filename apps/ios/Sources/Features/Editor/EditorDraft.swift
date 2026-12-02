@@ -19,6 +19,12 @@ struct EditorDraft: Codable, Equatable {
     var isAspectFill: Bool
     var updatedAt: Date
 
+    // V6.10：「最近编辑」改成独立于视频库的记录，库里把源视频删了也要能继续占位，
+    // 所以把卡片需要的标题 / 时长 / 缩略图在存草稿时一起快照下来。旧草稿没有这几个字段，按 nil 处理。
+    var title: String? = nil
+    var duration: Double? = nil
+    var thumbnailName: String? = nil
+
     /// 成片时长，用来在「最近编辑」卡片上标草稿的时长
     var outputDuration: Double {
         clips.reduce(0) { $0 + max(0, $1.end - $1.start) / max($1.speed, 0.01) }
@@ -59,6 +65,22 @@ enum EditorDraftStore {
     static func clear(for item: VideoItem) {
         var drafts = all()
         drafts.removeValue(forKey: key(for: item.id))
+        write(drafts)
+    }
+
+    /// 最近编辑：按最近一次保存草稿的时间倒序
+    static func recent(limit: Int = 8) -> [(id: UUID, draft: EditorDraft)] {
+        all()
+            .compactMap { key, draft in UUID(uuidString: key).map { ($0, draft) } }
+            .sorted { $0.1.updatedAt > $1.1.updatedAt }
+            .prefix(limit)
+            .map { $0 }
+    }
+
+    /// V6.10：只删这条编辑记录，视频库里的文件不动
+    static func remove(id: UUID) {
+        var drafts = all()
+        drafts.removeValue(forKey: key(for: id))
         write(drafts)
     }
 }

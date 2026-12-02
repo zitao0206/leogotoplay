@@ -634,6 +634,8 @@ struct MacTextExtractView: View {
     @State private var toastToken = 0
     @State private var errorMessage: String?
     @State private var showCancelAlert = false
+    /// V6.9：未订阅时点「复制全部文字 / 导出 txt」弹付费墙
+    @State private var showProAlert = false
     @State private var runTask: Task<Void, Never>?
 
     var body: some View {
@@ -681,6 +683,8 @@ struct MacTextExtractView: View {
         } message: {
             Text(T("已经识别出来的文字会一并丢弃，视频本身不受影响。"))
         }
+        // V6.9：复制 / 导出是高级功能的付费墙
+        .proGateAlert(isPresented: $showProAlert)
     }
 
     // MARK: 选片页
@@ -1007,11 +1011,15 @@ struct MacTextExtractView: View {
                 trailing: AnyView(
                     HStack(spacing: 10) {
                         Button(T("复制全部文字")) {
+                            // V6.9：复制全部文字是高级功能，未订阅先引导订阅
+                            guard requireSubscription($showProAlert) else { return }
                             copyAll(result)
                         }
                         .buttonStyle(MacTextAccentButtonStyle())
                         .disabled(result.lines.isEmpty)
                         Button(T("导出 txt…")) {
+                            // V6.9：导出 txt 同样属于「拿走结果」
+                            guard requireSubscription($showProAlert) else { return }
                             exportTxt(result)
                         }
                         .buttonStyle(.bordered)

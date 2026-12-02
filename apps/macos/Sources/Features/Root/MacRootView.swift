@@ -46,7 +46,7 @@ struct MacRootView: View {
     @EnvironmentObject private var library: LibraryStore
     // V4.3：语言一变，侧栏与详情一起换文案（详情靠 .id 重建，侧栏随 body 重算）
     @ObservedObject private var language = MacLanguageStore.shared
-    // V6.3：未订阅时 Me 侧栏行挂红点
+    // V6.9：订阅状态仍用于启动加载，侧栏不再挂红点
     @ObservedObject private var subscription = SubscriptionStore.shared
 
     /// V4.3：当前分区持久化，语言切换重建根视图后仍停在原来的分区
@@ -120,11 +120,7 @@ struct MacRootView: View {
                                 Text(section.title)
                                     .font(.system(size: 16, weight: .medium))
                                     .foregroundStyle(.primary)
-                                if section == .mine && !subscription.isActive {
-                                    Circle()
-                                        .fill(Color.red)
-                                        .frame(width: 10, height: 10)
-                                }
+                                // V6.9：去掉未订阅的红点，改由 Cut 页「高级工具」右上角的订阅入口引导
                                 Spacer(minLength: 0)
                             }
                             .padding(.vertical, 7)

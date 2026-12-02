@@ -138,6 +138,16 @@ extension Notification.Name {
     static let macProjectRenamed = Notification.Name("leogotoplay.mac.projectRenamed")
 }
 
+extension MacProjectRecord {
+    /// V6.10：最近编辑的源素材是否还在。视频库删了视频、或外部文件被移走，这里就变成 true，
+    /// 卡片改为「找不到源视频」占位，不再联动删除记录。
+    var isSourceMissing: Bool {
+        guard let first = materials.first else { return true }
+        let url = MacProjectStore.materialURL(for: first, projectID: id)
+        return !FileManager.default.fileExists(atPath: url.path)
+    }
+}
+
 /// 一个剪辑项目的完整现场：素材清单 + 时间轴片段 + 播放状态。
 struct MacProjectRecord: Codable, Equatable, Identifiable {
     var id: UUID

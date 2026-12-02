@@ -13,7 +13,7 @@ public final class SubscriptionStore: ObservableObject {
     public static let shared = SubscriptionStore()
 
     /// App Store Connect 里建的同款自动续期订阅商品 ID
-    public static let productID = "com.leogotoplay.leocool.pro.yearly"
+    public static let productID = "com.leogotoplay.leocool.yearly"
 
     @Published public private(set) var product: Product?
     @Published public private(set) var isActive = false
@@ -21,6 +21,9 @@ public final class SubscriptionStore: ObservableObject {
     @Published public private(set) var isBusy = false
     /// 商品正在从 App Store 拉取（首屏可显示加载态）
     @Published public private(set) var isLoadingProduct = false
+    /// 最近一次拉商品失败的原因：区分「StoreKit 报错」与「App Store 没返回这个商品」
+    /// （后者几乎都是 ASC 侧问题：商品 ID 不在当前 App 记录下 / 状态未就绪 / 包与 ASC 记录 Bundle ID 对不上）
+    @Published public private(set) var productLoadFailure: String?
     /// 一次性提示（购买失败、待处理、恢复结果等），由界面弹 toast
     @Published public var message: String?
 
@@ -83,16 +86,32 @@ public final class SubscriptionStore: ObservableObject {
         await refreshEntitlements()
     }
 
-    public func loadProduct() async {
-        guard product == nil, !isLoadingProduct else { return }
+    /// 拉商品。`force` 为 true 时即使已有商品也重新拉（购买失败后重试用）。
+    ///
+    /// 关键点：`Product.products(for:)` 查不到商品时**不抛错**，只返回空数组。
+    /// 旧实现把「抛错」和「空数组」一起吞成 `product = nil`，界面上只能看到一句
+    /// 「暂时无法连接 App Store」，没法判断到底是网络问题还是 ASC 侧商品不可见。
+    /// 现在把两者分开记在 `productLoadFailure` 里。
+    public func loadProduct(force: Bool = false) async {
+        guard !isLoadingProduct else { return }
+        if !force, product != nil { return }
         isLoadingProduct = true
         defer { isLoadingProduct = false }
+        productLoadFailure = nil
         do {
             let products = try await Product.products(for: [Self.productID])
             product = products.first
+            if product == nil {
+                productLoadFailure = "App Store 没有返回商品 \(Self.productID)"
+            }
         } catch {
             product = nil
+            productLoadFailure = error.localizedDescription
         }
+        #if DEBUG
+        print("[Subscription] bundle=\(Bundle.main.bundleIdentifier ?? "-") id=\(Self.productID) "
+              + "count=\(product == nil ? 0 : 1) failure=\(productLoadFailure ?? "nil")")
+        #endif
     }
 
     /// 以当前有效权益刷新状态（含自动续期的下一次到期日）
@@ -140,9 +159,15 @@ public final class SubscriptionStore: ObservableObject {
         }
         #endif
 
-        if product == nil { await loadProduct() }
+        // 商品还没拿到时先重拉一次；仍为空就再过一遍 App Store 同步（用户已明确点了订阅，
+        // 这里出现登录框是可接受的），很多「首启没连上商店」的设备就是这么恢复的。
+        if product == nil { await loadProduct(force: true) }
+        if product == nil {
+            try? await AppStore.sync()
+            await loadProduct(force: true)
+        }
         guard let product else {
-            message = "暂时无法连接 App Store，请稍后再试。"
+            message = Self.unavailableMessage(detail: productLoadFailure)
             return
         }
 
@@ -168,6 +193,18 @@ public final class SubscriptionStore: ObservableObject {
         } catch {
             message = error.localizedDescription
         }
+    }
+
+    /// 商品拿不到时的提示：把真实原因带上，避免所有失败都变成一句「请稍后再试」。
+    /// 真机上出现「没有返回商品」基本只有三种原因：商品 ID 不在当前 App 记录下、
+    /// 商品状态没到 Ready to Submit、真机包的 Bundle ID 与 ASC 记录不一致。
+    static func unavailableMessage(detail: String?) -> String {
+        #if DEBUG
+        if let detail, !detail.isEmpty {
+            return "暂时无法连接 App Store：\(detail)"
+        }
+        #endif
+        return "暂时无法连接 App Store，请稍后再试。"
     }
 
     public func restore() async {

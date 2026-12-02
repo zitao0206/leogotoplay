@@ -1,6 +1,7 @@
 import AVFoundation
 import PhotosUI
 import SwiftUI
+import UIKit
 import LeogotoPlayCore
 
 /// V5.0：一键分割视频的 sheet 载体
@@ -19,6 +20,8 @@ struct TextExtractRequest: Identifiable {
 struct CutHomeView: View {
     @EnvironmentObject private var library: LibraryStore
     private let config = AppConfig.current
+    /// V6.9：高级工具卡片的订阅入口与「已订阅」判断
+    @ObservedObject private var subscription = SubscriptionStore.shared
 
     @State private var photoItem: PhotosPickerItem?
     @State private var editorSource: EditorViewModel.Source?
@@ -36,8 +39,8 @@ struct CutHomeView: View {
     @State private var faceExtractRequest: FaceExtractRequest?
     /// 丢弃草稿后让「最近编辑」重新读一遍草稿状态
     @State private var draftRevision = 0
-    /// 最近编辑里待删除的视频
-    @State private var pendingDeleteVideo: VideoItem?
+    /// V6.10：最近编辑里待移除的一条记录（只删记录，不动视频库）
+    @State private var pendingRemove: RecentEntry?
 
     var body: some View {
         ScrollView {
@@ -51,25 +54,25 @@ struct CutHomeView: View {
         }
         .background(Theme.canvas)
         .confirmationDialog(
-            pendingDeleteVideo.map { L("删除「{1}」？", $0.title) } ?? L("删除视频？"),
+            pendingRemove.map { L("从最近编辑移除「{1}」？", $0.title) } ?? L("从最近编辑移除？"),
             isPresented: Binding(
-                get: { pendingDeleteVideo != nil },
-                set: { if !$0 { pendingDeleteVideo = nil } }
+                get: { pendingRemove != nil },
+                set: { if !$0 { pendingRemove = nil } }
             ),
             titleVisibility: .visible
         ) {
-            Button(L("删除视频"), role: .destructive) {
-                if let item = pendingDeleteVideo {
-                    EditorDraftStore.clear(for: item)
-                    library.deleteVideo(item.id)
+            Button(L("移除"), role: .destructive) {
+                if let entry = pendingRemove {
+                    // V6.10：只删这条编辑记录，视频库里的视频原样保留
+                    EditorDraftStore.remove(id: entry.id)
                     draftRevision += 1
-                    toastMessage = L("视频已删除")
+                    toastMessage = L("已从最近编辑移除，视频库里的文件没有动")
                 }
-                pendingDeleteVideo = nil
+                pendingRemove = nil
             }
-            Button(L("取消"), role: .cancel) { pendingDeleteVideo = nil }
+            Button(L("取消"), role: .cancel) { pendingRemove = nil }
         } message: {
-            Text(L("会连同视频库里的文件、缩略图和草稿一起删掉，相册里的原片不受影响。"))
+            Text(L("只会去掉这条编辑记录，视频库里的文件和原片都不受影响。"))
         }
         #if DEBUG
         .onAppear {
@@ -92,7 +95,7 @@ struct CutHomeView: View {
             }
             // 截图钩子：直接弹「删除视频」确认框（取消即可，不会真删）
             if UserDefaults.standard.bool(forKey: "cutDeleteDialog") {
-                pendingDeleteVideo = library.recentVideos.first
+                pendingRemove = recentEntries.first
             }
             // 截图钩子：直接打开「一键人脸打码」
             if UserDefaults.standard.bool(forKey: "openFaceMask") {
@@ -180,16 +183,42 @@ struct CutHomeView: View {
 
     // MARK: - Hero
 
+    /// V6.9：订阅入口——切到 Me，订阅卡片就在那儿
+    private func openSubscription() {
+        switchTab(to: .mine)
+    }
+
     private var heroCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(L("热门工具"))
+            HStack(spacing: 8) {
+                Text(L("高级工具"))
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(.white)
                 Spacer()
-                Image(systemName: "flame.fill")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Theme.accent.opacity(0.9))
+                // V6.9：原「热门工具」的火苗图标换成订阅入口；已订阅就不推销，只留图标。
+                if subscription.isActive {
+                    Image(systemName: "crown.fill")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Theme.accent.opacity(0.9))
+                } else {
+                    Button {
+                        openSubscription()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "crown.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text(L("订阅解锁"))
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Theme.accent.opacity(0.18), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.35), lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L("订阅解锁全部高级工具"))
+                }
             }
 
             // V3.0：原本文案位置换成工具入口，全部待开发，点了只提示。
@@ -297,23 +326,39 @@ struct CutHomeView: View {
 
     // MARK: - 最近编辑
 
+    /// V6.10：最近编辑是一条独立的编辑记录（存在草稿里），不再等于「视频库最近添加的 8 条」。
+    /// 源视频可能已经从视频库删掉，这时 item 为 nil，卡片显示「找不到源视频」占位。
+    private struct RecentEntry: Identifiable {
+        let id: UUID
+        let draft: EditorDraft
+        let item: VideoItem?
+
+        var title: String { item?.title ?? draft.title ?? L("视频") }
+        var duration: Double { item?.duration ?? draft.duration ?? 0 }
+    }
+
+    private var recentEntries: [RecentEntry] {
+        EditorDraftStore.recent().map { pair in
+            RecentEntry(id: pair.id, draft: pair.draft, item: library.video(with: pair.id))
+        }
+    }
+
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: L("最近编辑"))
 
-            if library.recentVideos.isEmpty {
-                // V3.4：这里不再给「从文件导入」按钮，导入入口统一留在上面的相册入口
+            if recentEntries.isEmpty {
                 EmptyStateView(
                     symbol: "film",
-                    title: L("还没有视频"),
-                    message: L("先从相册选一个视频剪一次，它就会出现在这里。")
+                    title: L("还没有编辑记录"),
+                    message: L("在剪辑台剪过的视频会留在这里，方便接着上次的现场继续。")
                 )
                 .cardBackground()
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
-                        ForEach(library.recentVideos) { item in
-                            recentCard(item)
+                        ForEach(recentEntries) { entry in
+                            recentCard(entry)
                         }
                     }
                     .padding(.vertical, 2)
@@ -323,45 +368,89 @@ struct CutHomeView: View {
         }
     }
 
-    /// 最近编辑里的一张卡：一律按草稿处理，角标写草稿的成片时长（还没打开过的按原片时长）
-    private func recentCard(_ item: VideoItem) -> some View {
-        let draft = EditorDraftStore.draft(for: item)
-        let badgeDuration = draft?.outputDuration ?? item.duration
-        return Button {
-            // 编辑器载入时会自动还原上次的现场；没打开过的从完整片段开始
-            editorSource = .library(item)
-        } label: {
-            VideoCard(item: item)
-                .frame(width: 148)
-                .overlay(alignment: .topTrailing) {
-                    HStack(spacing: 3) {
-                        Image(systemName: "square.and.pencil")
-                            .font(.system(size: 9, weight: .bold))
-                        Text(L("草稿"))
-                            .font(.caption2.weight(.bold))
-                        Text(badgeDuration.timecode)
-                            .font(.caption2.monospacedDigit())
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 4)
-                    .background(Theme.accent, in: Capsule())
-                    .padding(6)
-                }
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
+    /// 最近编辑里的一张卡：源片还在就正常打开编辑台，源片没了就只留占位
+    @ViewBuilder
+    private func recentCard(_ entry: RecentEntry) -> some View {
+        if let item = entry.item {
             Button {
+                // 编辑器载入时会自动还原上次的现场
                 editorSource = .library(item)
             } label: {
-                Label(L("编辑"), systemImage: "scissors")
+                VideoCard(item: item)
+                    .frame(width: 148)
+                    .overlay(alignment: .topTrailing) {
+                        draftBadge(entry.draft.outputDuration)
+                    }
             }
-            Button(role: .destructive) {
-                pendingDeleteVideo = item
+            .buttonStyle(.plain)
+            .contextMenu {
+                Button {
+                    editorSource = .library(item)
+                } label: {
+                    Label(L("编辑"), systemImage: "scissors")
+                }
+                Button(role: .destructive) {
+                    pendingRemove = entry
+                } label: {
+                    Label(L("从最近编辑移除"), systemImage: "trash")
+                }
+            }
+        } else {
+            Button {
+                toastMessage = L("源视频已经不在了，这条记录可以移除")
             } label: {
-                Label(L("删除"), systemImage: "trash")
+                missingSourceCard(entry)
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                Button(role: .destructive) {
+                    pendingRemove = entry
+                } label: {
+                    Label(L("从最近编辑移除"), systemImage: "trash")
+                }
             }
         }
+    }
+
+    private func draftBadge(_ duration: Double) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: "square.and.pencil")
+                .font(.system(size: 9, weight: .bold))
+            Text(L("草稿"))
+                .font(.caption2.weight(.bold))
+            Text(duration.timecode)
+                .font(.caption2.monospacedDigit())
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background(Theme.accent, in: Capsule())
+        .padding(6)
+    }
+
+    /// 源视频被删掉之后的占位卡：标题还在，缩略图位显示「找不到源视频」
+    private func missingSourceCard(_ entry: RecentEntry) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Theme.surface)
+                    .aspectRatio(16 / 10, contentMode: .fit)
+                VStack(spacing: 6) {
+                    Image(systemName: "video.slash")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.32))
+                    Text(L("找不到源视频"))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+            }
+            Text(entry.title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.55))
+                .lineLimit(1)
+        }
+        .frame(width: 148)
+        .contentShape(Rectangle())
     }
 
     // MARK: - 导入

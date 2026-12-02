@@ -2,9 +2,11 @@ import AppKit
 import SwiftUI
 import LeogotoPlayCore
 
-/// macOS 剪辑台（V2.0）：深色淡红底，首页三段式 —— 热门工具 / 添加并开始编辑 / 最近编辑。
+/// macOS 剪辑台（V2.0）：深色淡红底，首页三段式 —— 高级工具 / 添加并开始编辑 / 最近编辑。
 struct MacCutView: View {
     @EnvironmentObject private var library: LibraryStore
+    /// V6.9：高级工具卡片右上角的订阅入口（未订阅才显示）
+    @ObservedObject private var subscription = SubscriptionStore.shared
 
     @State private var toast: String?
     /// 最近编辑的项目（V2.8.6：来自项目存档，每条都是动过时间轴的现场）
@@ -13,7 +15,7 @@ struct MacCutView: View {
     @State private var renamingProject: MacProjectRecord?
     @State private var renameDraft = ""
 
-    /// 热门工具：macOS 端先把入口摆齐，能力后续逐个接（点只提示）。
+    /// 高级工具：macOS 端先把入口摆齐，能力后续逐个接（点只提示）。
     private enum ToolKind: String {
         case split, faceExtract, faceMask, textExtract
     }
@@ -118,23 +120,51 @@ struct MacCutView: View {
         projects = MacProjectStore.recentProjects()
     }
 
+    /// V6.9：订阅入口——切到侧栏的 Mine，订阅卡片在那儿
+    private func openSubscription() {
+        UserDefaults.standard.set(MacSection.mine.rawValue, forKey: "tab.selected")
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) })?.makeKeyAndOrderFront(nil)
+    }
+
     private func beginRename(_ project: MacProjectRecord) {
         renameDraft = project.title
         renamingProject = project
     }
 
-    // MARK: - 热门工具
+    // MARK: - 高级工具
 
     private var hotTools: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 6) {
-                Text(T("热门工具"))
+            HStack(spacing: 8) {
+                Text(T("高级工具"))
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(.white)
                 Spacer()
-                Image(systemName: "flame.fill")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(MacTheme.accent.opacity(0.92))
+                // V6.9：原火苗图标换成订阅入口；已订阅只留图标，不再推销
+                if subscription.isActive {
+                    Image(systemName: "crown.fill")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(MacTheme.accent.opacity(0.92))
+                } else {
+                    Button {
+                        openSubscription()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "crown.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text(T("订阅解锁"))
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .foregroundStyle(MacTheme.accent)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(MacTheme.accent.opacity(0.18), in: Capsule())
+                        .overlay(Capsule().strokeBorder(MacTheme.accent.opacity(0.35), lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                    .help(T("订阅解锁全部高级工具"))
+                }
             }
 
             LazyVGrid(
@@ -158,7 +188,7 @@ struct MacCutView: View {
             }
         }
         .padding(18)
-        // 热门工具卡片：底部再多留 10pt，让四颗按钮离卡片下沿松一点
+        // 高级工具卡片：底部再多留 10pt，让四颗按钮离卡片下沿松一点
         .padding(.bottom, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
@@ -265,9 +295,7 @@ struct MacCutView: View {
                     ForEach(projects) { project in
                         MacRecentProjectCard(
                             project: project,
-                            onOpen: {
-                                MacEditorWindowManager.shared.open(projectID: project.id, library: library)
-                            },
+                            onOpen: { open(project) },
                             onDelete: { delete(project) },
                             onRename: { beginRename(project) }
                         )
@@ -280,6 +308,18 @@ struct MacCutView: View {
 
     // MARK: - 动作
 
+    /// V6.10：源素材已经不在了（视频库里删了、外部文件被移动）就不再进编辑台，只提示
+    private func open(_ project: MacProjectRecord) {
+        guard !project.isSourceMissing else {
+            MacAlerts.info(
+                title: T("找不到源视频"),
+                message: T("源文件不见了，可能已经在视频库里删掉。可以从最近编辑里删除这个项目。")
+            )
+            return
+        }
+        MacEditorWindowManager.shared.open(projectID: project.id, library: library)
+    }
+
     private func delete(_ project: MacProjectRecord) {
         guard MacAlerts.confirmDelete(
             title: T("删除「{1}」？", project.title),
@@ -291,7 +331,7 @@ struct MacCutView: View {
     }
 }
 
-// MARK: - 热门工具格子
+// MARK: - 高级工具格子
 
 private struct MacToolTile: View {
     let icon: String
@@ -403,6 +443,8 @@ private struct MacRecentProjectCard: View {
     @State private var hovering = false
     /// 右下角「…」的小菜单
     @State private var showMenu = false
+    /// V6.10：源素材是否已经不在（视频库删了 / 外部文件被移动）
+    @State private var sourceMissing = false
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
@@ -420,6 +462,21 @@ private struct MacRecentProjectCard: View {
             cover
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .clipped()
+
+            // V6.10：源片没了就盖一层暗罩 + 「找不到源视频」，记录本身不跟着视频库删
+            if sourceMissing {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(.black.opacity(0.58))
+                VStack(spacing: 4) {
+                    Image(systemName: "video.slash")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.62))
+                    Text(T("找不到源视频"))
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.72))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
 
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
@@ -526,7 +583,9 @@ private struct MacRecentProjectCard: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
         .onHover { hovering = $0 }
-        .help(T("继续上次的时间轴现场"))
+        .onAppear { sourceMissing = project.isSourceMissing }
+        .onChange(of: project.id) { _ in sourceMissing = project.isSourceMissing }
+        .help(sourceMissing ? T("源文件不见了，可能已经在视频库里删掉") : T("继续上次的时间轴现场"))
     }
 
     @ViewBuilder

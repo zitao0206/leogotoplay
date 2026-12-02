@@ -652,6 +652,8 @@ struct MacFaceMaskView: View {
     @State private var errorMessage: String?
     @State private var isSaving = false
     @State private var isExporting = false
+    /// V6.9：未订阅时点「存入视频库 / 另存为」弹付费墙
+    @State private var showProAlert = false
     @State private var runTask: Task<Void, Never>?
 
     private var style: MacFaceMaskStyle {
@@ -707,6 +709,8 @@ struct MacFaceMaskView: View {
         } message: {
             Text(T("这一段处理进度会丢弃，原视频不受影响。"))
         }
+        // V6.9：保存是高级功能的付费墙
+        .proGateAlert(isPresented: $showProAlert)
     }
 
     // MARK: 选片页
@@ -1003,11 +1007,15 @@ struct MacFaceMaskView: View {
                 trailing: AnyView(
                     HStack(spacing: 10) {
                         Button(isSaving ? T("保存中…") : T("存入视频库")) {
+                            // V6.9：存入视频库是高级功能，未订阅先引导订阅
+                            guard requireSubscription($showProAlert) else { return }
                             saveToLibrary(result)
                         }
                         .buttonStyle(MacMaskAccentButtonStyle())
                         .disabled(isSaving || isExporting)
                         Button(isExporting ? T("导出中…") : T("另存为…")) {
+                            // V6.9：另存为同样属于「拿走结果」，一并门禁
+                            guard requireSubscription($showProAlert) else { return }
                             exportCopy(result)
                         }
                         .buttonStyle(.bordered)

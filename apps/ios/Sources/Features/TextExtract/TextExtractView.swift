@@ -23,6 +23,8 @@ struct TextExtractView: View {
     @State private var toastMessage: String?
     @State private var errorMessage: String?
     @State private var showCancelProcessing = false
+    /// V6.9：未订阅时点「复制全部文字」弹付费墙
+    @State private var showProAlert = false
     private let processingTaskBox = ProcessingTaskBox()
 
     /// Debug 用：直接拿一个本地视频跑整条链路（模拟器里没法操作系统相册选片器）
@@ -42,6 +44,8 @@ struct TextExtractView: View {
         .toolbar(isProcessing ? .hidden : .visible, for: .navigationBar)
         .interactiveDismissDisabled(isProcessing)
         .modifier(SheetBackground(isDark: isProcessing))
+        // V6.9：复制全部文字是高级功能的付费墙
+        .proGateAlert(isPresented: $showProAlert)
     }
 
     private var navigationContent: some View {
@@ -396,6 +400,8 @@ struct TextExtractView: View {
     private func copyBar(_ result: TextExtractResult) -> some View {
         VStack(spacing: 8) {
             Button {
+                // V6.9：复制全部文字是高级功能，未订阅先引导订阅
+                guard requireSubscription($showProAlert) else { return }
                 UIPasteboard.general.string = result.plainText
                 toastMessage = L("已复制 {1} 条文字", result.lines.count)
             } label: {

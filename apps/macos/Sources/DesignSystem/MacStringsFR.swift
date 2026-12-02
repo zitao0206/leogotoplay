@@ -4,6 +4,23 @@ import Foundation
 
 extension MacStrings {
     static let fr: [String: String] = [
+    "还没有编辑记录": "Aucune modification",
+    "在剪辑台剪过的视频会留在这里，方便接着上次的现场继续。": "Les vidéos modifiées dans Cut restent ici, pour reprendre là où vous en étiez.",
+    "找不到源视频": "Vidéo source introuvable",
+    "从最近编辑移除": "Retirer des modifications récentes",
+    "从最近编辑移除「{1}」？": "Retirer « {1} » des modifications récentes ?",
+    "从最近编辑移除？": "Retirer des modifications récentes ?",
+    "移除": "Retirer",
+    "只会去掉这条编辑记录，视频库里的文件和原片都不受影响。": "Seule cette entrée est supprimée — les fichiers de la bibliothèque et l'original restent intacts.",
+    "已从最近编辑移除，视频库里的文件没有动": "Retiré des modifications récentes ; les fichiers de la bibliothèque sont intacts",
+    "源视频已经不在了，这条记录可以移除": "La vidéo source a disparu ; vous pouvez retirer cette entrée",
+    "源文件不见了，可能已经在视频库里删掉": "Le fichier source a disparu — il a peut-être été supprimé de la bibliothèque",
+    "去订阅": "S'abonner",
+    "订阅解锁全部高级工具": "Débloquer tous les outils Pro avec un abonnement",
+    "高级工具": "Outils Pro",
+    "订阅解锁": "Débloquer",
+    "这是高级功能": "Fonctionnalité Pro",
+    "订阅后即可保存、导出或复制结果，解锁全部高级工具。": "Abonnez-vous pour enregistrer, exporter ou copier vos résultats et débloquer tous les outils Pro.",
     "文件夹与视频": "Dossiers et vidéos",
     "{1} 个文件夹 · {2} 个视频": "{1} dossiers · {2} vidéos",
     "当前目录是空的": "Ce dossier est vide",
