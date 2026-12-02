@@ -142,6 +142,9 @@ struct MacEditorView: View {
             let splitAt = UserDefaults.standard.double(forKey: "autoSplitAt")
             if splitAt > 0 {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
+                let zoom = UserDefaults.standard.double(forKey: "autoSplitZoom")
+                if zoom != 0 { model.setZoomLevel(zoom) }
+                try? await Task.sleep(nanoseconds: 500_000_000)
                 model.seek(to: splitAt)
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 model.splitAtPlayhead()
