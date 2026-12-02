@@ -1,0 +1,702 @@
+import AVFoundation
+import Foundation
+import Photos
+
+public enum ExportError: LocalizedError {
+    case unableToCompose
+    case exportFailed(String)
+    case photoAccessDenied
+    case cancelled
+
+    public var errorDescription: String? {
+        switch self {
+        case .unableToCompose: return "该视频没有可用的视频轨道，无法导出"
+        case .exportFailed(let reason): return "导出失败：\(reason)"
+        case .photoAccessDenied: return "没有相册写入权限，请在系统设置中允许访问"
+        case .cancelled: return "已取消导出"
+        }
+    }
+}
+
+/// 剪辑导出：按裁剪区间重组轨道（可静音），导出 mp4 / 写入系统相册。
+/// AVFoundation + Photos 在 iOS 与 macOS 上通用。
+public enum VideoExporter {
+
+    public enum Quality: String, CaseIterable, Identifiable {
+        case highest
+        case p1080
+        case p720
+
+        public var id: String { rawValue }
+
+        public var title: String {
+            switch self {
+            case .highest: return "最高质量"
+            case .p1080: return "1080p"
+            case .p720: return "720p"
+            }
+        }
+
+        public var preset: String {
+            switch self {
+            case .highest: return AVAssetExportPresetHighestQuality
+            case .p1080: return AVAssetExportPreset1920x1080
+            case .p720: return AVAssetExportPreset1280x720
+            }
+        }
+    }
+
+    /// 按裁剪区间导出到临时目录，返回 mp4 文件 URL。
+    public static func export(
+        videoURL: URL,
+        trimRange: ClosedRange<Double>,
+        isMuted: Bool,
+        quality: Quality,
+        progressHandler: (@MainActor (Double) -> Void)? = nil
+    ) async throws -> URL {
+        let asset = AVURLAsset(url: videoURL)
+        let composition = AVMutableComposition()
+
+        let start = CMTime(seconds: max(0, trimRange.lowerBound), preferredTimescale: 600)
+        let end = CMTime(seconds: max(trimRange.lowerBound + 0.1, trimRange.upperBound), preferredTimescale: 600)
+        let range = CMTimeRange(start: start, end: end)
+
+        guard let videoTrack = try await asset.loadTracks(withMediaType: .video).first,
+              let compositionVideo = composition.addMutableTrack(
+                withMediaType: .video,
+                preferredTrackID: kCMPersistentTrackID_Invalid
+              ) else {
+            throw ExportError.unableToCompose
+        }
+
+        try compositionVideo.insertTimeRange(range, of: videoTrack, at: .zero)
+        let transform = try await videoTrack.load(.preferredTransform)
+        compositionVideo.preferredTransform = transform
+
+        if !isMuted,
+           let audioTrack = try await asset.loadTracks(withMediaType: .audio).first,
+           let compositionAudio = composition.addMutableTrack(
+                withMediaType: .audio,
+                preferredTrackID: kCMPersistentTrackID_Invalid
+           ) {
+            // 音轨常常比视频轨短一点（甚至起点有偏移），直接插整段会抛错；
+            // 以前用 try? 吞掉，结果就是导出一个完全没有声音的片子。这里只插真正覆盖到的部分。
+            let audioTimeRange = (try? await audioTrack.load(.timeRange)) ?? range
+            let audioStart = max(range.start, audioTimeRange.start)
+            let audioEnd = min(range.end, audioTimeRange.end)
+            if audioEnd > audioStart {
+                try compositionAudio.insertTimeRange(
+                    CMTimeRange(start: audioStart, end: audioEnd),
+                    of: audioTrack,
+                    at: audioStart - range.start
+                )
+            }
+        }
+
+        return try await export(composition: composition, quality: quality, progressHandler: progressHandler)
+    }
+
+    /// 一段要导出的素材：源文件里的 [start, end] 区间 + 倍速 + 音量。
+    public struct Clip: Sendable {
+        public let start: Double
+        public let end: Double
+        public let speed: Double
+        public let volume: Float
+
+        public init(start: Double, end: Double, speed: Double = 1, volume: Float = 1) {
+            self.start = start
+            self.end = end
+            self.speed = speed
+            self.volume = volume
+        }
+
+        var range: CMTimeRange {
+            CMTimeRange(
+                start: CMTime(seconds: max(0, start), preferredTimescale: 600),
+                end: CMTime(seconds: max(start + 0.01, end), preferredTimescale: 600)
+            )
+        }
+    }
+
+    /// 按分段导出（支持逐段倍速 / 音量）。
+    ///
+    /// 之所以要分两遍：`AVAssetExportSession` 对「同一条 composition 里既有原速段又有变速段」
+    /// 会直接报 AVFoundationErrorDomain -11800（底层 -16364），而把整条 composition 整体缩放
+    /// 又是正常的。所以只要存在变速段，就先按「组」逐段导出（每组内部倍速一致、整组统一缩放），
+    /// 最后再用 passthrough 把这些中间文件无损拼起来。
+    public static func export(
+        sourceURL: URL,
+        clips: [Clip],
+        quality: Quality,
+        progressHandler: (@MainActor (Double) -> Void)? = nil
+    ) async throws -> URL {
+        guard !clips.isEmpty else { throw ExportError.exportFailed("没有可导出的片段") }
+        let needsRetime = clips.contains { abs($0.speed - 1) > 0.001 }
+        guard needsRetime else {
+            return try await exportSinglePass(
+                sourceURL: sourceURL,
+                clips: clips,
+                quality: quality,
+                progressHandler: progressHandler
+            )
+        }
+
+        // 相邻且倍速相同的段合成一组，减少中间文件
+        var groups: [[Clip]] = []
+        for clip in clips {
+            if var last = groups.last, let lastSpeed = last.first?.speed, abs(lastSpeed - clip.speed) < 0.001 {
+                last.append(clip)
+                groups[groups.count - 1] = last
+            } else {
+                groups.append([clip])
+            }
+        }
+
+        var intermediates: [URL] = []
+        defer { intermediates.forEach { try? FileManager.default.removeItem(at: $0) } }
+
+        for (index, group) in groups.enumerated() {
+            let base = Double(index) / Double(groups.count + 1)
+            let share = 1.0 / Double(groups.count + 1)
+            let url = try await exportGroup(
+                sourceURL: sourceURL,
+                clips: group,
+                quality: quality,
+                progressHandler: { value in
+                    progressHandler?(base + value * share)
+                }
+            )
+            intermediates.append(url)
+        }
+
+        let merged = try await merge(
+            urls: intermediates,
+            progressHandler: { value in
+                let base = Double(groups.count) / Double(groups.count + 1)
+                progressHandler?(base + value / Double(groups.count + 1))
+            }
+        )
+        return merged
+    }
+
+    // MARK: - 分段导出的内部实现
+
+    private static func exportSinglePass(
+        sourceURL: URL,
+        clips: [Clip],
+        quality: Quality,
+        progressHandler: (@MainActor (Double) -> Void)?
+    ) async throws -> URL {
+        let composition = try await buildComposition(sourceURL: sourceURL, clips: clips)
+        return try await export(
+            composition: composition.composition,
+            audioMix: composition.audioMix,
+            quality: quality,
+            progressHandler: progressHandler
+        )
+    }
+
+    /// 导出一组倍速相同的段：整组一起缩放，避开上面说的 -11800。
+    private static func exportGroup(
+        sourceURL: URL,
+        clips: [Clip],
+        quality: Quality,
+        progressHandler: (@MainActor (Double) -> Void)?
+    ) async throws -> URL {
+        let built = try await buildComposition(sourceURL: sourceURL, clips: clips, scaleWholeRange: true)
+        return try await export(
+            composition: built.composition,
+            audioMix: built.audioMix,
+            quality: quality,
+            progressHandler: progressHandler
+        )
+    }
+
+    /// 把若干中间文件按顺序无损拼成一条（passthrough，不重新编码）。
+    private static func merge(
+        urls: [URL],
+        progressHandler: (@MainActor (Double) -> Void)?
+    ) async throws -> URL {
+        let composition = AVMutableComposition()
+        guard let compVideo = composition.addMutableTrack(
+            withMediaType: .video,
+            preferredTrackID: kCMPersistentTrackID_Invalid
+        ) else {
+            throw ExportError.unableToCompose
+        }
+        let compAudio = composition.addMutableTrack(
+            withMediaType: .audio,
+            preferredTrackID: kCMPersistentTrackID_Invalid
+        )
+        var cursor = CMTime.zero
+
+        for url in urls {
+            let asset = AVURLAsset(url: url)
+            let duration = try await asset.load(.duration)
+            let range = CMTimeRange(start: .zero, duration: duration)
+            if let videoTrack = try await asset.loadTracks(withMediaType: .video).first {
+                try compVideo.insertTimeRange(range, of: videoTrack, at: cursor)
+                if let transform = try? await videoTrack.load(.preferredTransform) {
+                    compVideo.preferredTransform = transform
+                }
+            }
+            if let audioTrack = try await asset.loadTracks(withMediaType: .audio).first, let compAudio {
+                try? compAudio.insertTimeRange(range, of: audioTrack, at: cursor)
+            }
+            cursor = cursor + duration
+        }
+
+        guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
+            throw ExportError.exportFailed("当前设备不支持合并导出")
+        }
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LeogotoPlay-export-\(UUID().uuidString).mp4")
+        try? FileManager.default.removeItem(at: outputURL)
+        session.outputURL = outputURL
+        let types = session.supportedFileTypes
+        session.outputFileType = types.contains(.mp4) ? .mp4 : (types.first ?? .mov)
+
+        let progressTask = Task { @MainActor in
+            while !Task.isCancelled {
+                progressHandler?(Double(session.progress))
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            session.exportAsynchronously { continuation.resume() }
+        }
+        progressTask.cancel()
+
+        switch session.status {
+        case .completed:
+            return outputURL
+        default:
+            try? FileManager.default.removeItem(at: outputURL)
+            throw ExportError.exportFailed(session.error?.localizedDescription ?? "合并失败")
+        }
+    }
+
+    /// 组一条 composition：多段插入 + 分段音量，可选整条缩放（倍速）。
+    private static func buildComposition(
+        sourceURL: URL,
+        clips: [Clip],
+        scaleWholeRange: Bool = false
+    ) async throws -> (composition: AVMutableComposition, audioMix: AVAudioMix?) {
+        let asset = AVURLAsset(url: sourceURL)
+        let composition = AVMutableComposition()
+        guard let videoTrack = try await asset.loadTracks(withMediaType: .video).first,
+              let compVideo = composition.addMutableTrack(
+                withMediaType: .video,
+                preferredTrackID: kCMPersistentTrackID_Invalid
+              ) else {
+            throw ExportError.unableToCompose
+        }
+        let audioTrack = try await asset.loadTracks(withMediaType: .audio).first
+        let compAudio = audioTrack == nil ? nil : composition.addMutableTrack(
+            withMediaType: .audio,
+            preferredTrackID: kCMPersistentTrackID_Invalid
+        )
+
+        let mediaEnd = max(0, try await asset.load(.duration).seconds)
+        var audioStart: Double = 0
+        var audioEnd = mediaEnd
+        if let audioTrack, let audioRange = try? await audioTrack.load(.timeRange) {
+            audioStart = max(0, audioRange.start.seconds)
+            audioEnd = audioRange.end.seconds
+        }
+        let transform = try? await videoTrack.load(.preferredTransform)
+
+        let parameters = compAudio.map { AVMutableAudioMixInputParameters(track: $0) }
+        var cursor = CMTime.zero
+
+        for clip in clips {
+            let start = max(0, min(clip.start, mediaEnd))
+            let end = min(clip.end, mediaEnd)
+            guard end - start > 0.01 else { continue }
+            let range = CMTimeRange(
+                start: CMTime(seconds: start, preferredTimescale: 600),
+                end: CMTime(seconds: end, preferredTimescale: 600)
+            )
+            try compVideo.insertTimeRange(range, of: videoTrack, at: cursor)
+            if let transform {
+                compVideo.preferredTransform = transform
+            }
+            if let audioTrack, let compAudio {
+                let aStart = max(start, audioStart)
+                let aEnd = min(end, audioEnd)
+                if aEnd - aStart > 0.01 {
+                    let offset = CMTime(seconds: aStart - start, preferredTimescale: 600)
+                    let audioRange = CMTimeRange(
+                        start: CMTime(seconds: aStart, preferredTimescale: 600),
+                        end: CMTime(seconds: aEnd, preferredTimescale: 600)
+                    )
+                    try? compAudio.insertTimeRange(audioRange, of: audioTrack, at: cursor + offset)
+                }
+            }
+            parameters?.setVolume(clip.volume, at: cursor)
+            cursor = cursor + range.duration
+        }
+
+        if scaleWholeRange,
+           let speed = clips.first?.speed,
+           abs(speed - 1) > 0.001,
+           cursor.seconds > 0 {
+            composition.scaleTimeRange(
+                CMTimeRange(start: .zero, duration: cursor),
+                toDuration: CMTime(seconds: cursor.seconds / speed, preferredTimescale: 6000)
+            )
+        }
+
+        let mix: AVAudioMix?
+        if let parameters {
+            let audioMix = AVMutableAudioMix()
+            audioMix.inputParameters = [parameters]
+            mix = audioMix
+        } else {
+            mix = nil
+        }
+        return (composition, mix)
+    }
+
+    /// 直接导出调用方拼好的 composition，不带音量混音（时间轴多素材导出用这个）。
+    /// V2.9.0：`fileType` 让导出面板可以选 MP4 / MOV 容器，默认仍是 MP4。
+    public static func export(
+        composition: AVMutableComposition,
+        quality: Quality,
+        fileType: AVFileType = .mp4,
+        progressHandler: (@MainActor (Double) -> Void)? = nil
+    ) async throws -> URL {
+        try await export(
+            composition: composition,
+            audioMix: nil,
+            quality: quality,
+            fileType: fileType,
+            progressHandler: progressHandler
+        )
+    }
+
+    /// 直接导出调用方拼好的 composition（多段 / 变速 / 分段音量），供编辑器复用。
+    public static func export(
+        composition: AVMutableComposition,
+        audioMix: AVAudioMix?,
+        quality: Quality,
+        fileType: AVFileType = .mp4,
+        progressHandler: (@MainActor (Double) -> Void)? = nil
+    ) async throws -> URL {
+        guard let session = AVAssetExportSession(asset: composition, presetName: quality.preset) else {
+            throw ExportError.exportFailed("当前设备不支持该导出预设")
+        }
+        session.audioMix = audioMix
+
+        guard session.supportedFileTypes.contains(fileType) else {
+            throw ExportError.exportFailed("当前预设不支持该封装格式")
+        }
+        let ext = fileType == .mov ? "mov" : "mp4"
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LeogotoPlay-export-\(UUID().uuidString).\(ext)")
+        try? FileManager.default.removeItem(at: outputURL)
+
+        session.outputURL = outputURL
+        session.outputFileType = fileType
+        session.shouldOptimizeForNetworkUse = true
+
+        let progressTask = Task { @MainActor in
+            while !Task.isCancelled {
+                progressHandler?(Double(session.progress))
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+        }
+
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            session.exportAsynchronously {
+                continuation.resume()
+            }
+        }
+        progressTask.cancel()
+        await progressHandler?(1)
+
+        switch session.status {
+        case .completed:
+            return outputURL
+        case .cancelled:
+            try? FileManager.default.removeItem(at: outputURL)
+            throw ExportError.cancelled
+        default:
+            try? FileManager.default.removeItem(at: outputURL)
+            let underlying = session.error as NSError?
+            let detail = underlying.map { "\($0.domain) \($0.code) · \($0.localizedDescription)" }
+                ?? "未知错误"
+            throw ExportError.exportFailed(detail)
+        }
+    }
+
+    /// 写入系统相册（只需要「添加」权限）。
+    public static func saveToAlbum(_ videoURL: URL) async throws {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else {
+            throw ExportError.photoAccessDenied
+        }
+        try await PHPhotoLibrary.shared().performChanges {
+            let request = PHAssetCreationRequest.forAsset()
+            request.creationDate = Date()
+            request.addResource(with: .video, fileURL: videoURL, options: nil)
+        }
+    }
+
+    // MARK: - 按目标码率导出（V2.9.1）
+
+    /// 分段音量混音的传参壳：`AVAudioMix` 不是 Sendable，直接跨 actor 传会报警告，
+    /// 这里用 `@unchecked Sendable` 声明「构造后只读」，调用方负责不再改它。
+    public struct ExportAudioMix: @unchecked Sendable {
+        public let value: AVAudioMix?
+
+        public init(_ value: AVAudioMix?) {
+            self.value = value
+        }
+    }
+
+    /// 目标画面 + 码率 + 编码，由调用方按源视频算好。
+    public struct ExportPlan: Sendable {
+        public var width: Int
+        public var height: Int
+        public var frameRate: Double
+        public var bitrate: Int
+        /// "h264" / "hevc"
+        public var codec: String
+        /// 目标音频码率（没有音轨时忽略）
+        public var audioBitrate: Int
+
+        public init(width: Int, height: Int, frameRate: Double, bitrate: Int,
+                    codec: String = "h264", audioBitrate: Int = 128_000) {
+            self.width = width
+            self.height = height
+            self.frameRate = frameRate
+            self.bitrate = bitrate
+            self.codec = codec
+            self.audioBitrate = audioBitrate
+        }
+    }
+
+    /// 原始画质：不重编码，直接换封装，体积和源基本一致（最快）
+    public static func exportPassthrough(
+        composition: AVMutableComposition,
+        fileType: AVFileType = .mp4,
+        progressHandler: (@MainActor (Double) -> Void)? = nil
+    ) async throws -> URL {
+        guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough),
+              session.supportedFileTypes.contains(fileType) else {
+            throw ExportError.exportFailed("当前素材不支持原样导出")
+        }
+        let ext = fileType == .mov ? "mov" : "mp4"
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LeogotoPlay-export-\(UUID().uuidString).\(ext)")
+        try? FileManager.default.removeItem(at: outputURL)
+        session.outputURL = outputURL
+        session.outputFileType = fileType
+        session.shouldOptimizeForNetworkUse = true
+
+        let progressTask = Task { @MainActor in
+            while !Task.isCancelled {
+                progressHandler?(Double(session.progress))
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            session.exportAsynchronously { continuation.resume() }
+        }
+        progressTask.cancel()
+        await progressHandler?(1)
+
+        switch session.status {
+        case .completed:
+            return outputURL
+        case .cancelled:
+            try? FileManager.default.removeItem(at: outputURL)
+            throw ExportError.cancelled
+        default:
+            try? FileManager.default.removeItem(at: outputURL)
+            let underlying = session.error as NSError?
+            let detail = underlying.map { "\($0.domain) \($0.code) · \($0.localizedDescription)" } ?? "未知错误"
+            throw ExportError.exportFailed(detail)
+        }
+    }
+
+    /// 按 `ExportPlan` 用 AVAssetWriter 重编码：码率是我们自己定的，
+    /// 不会像 `AVAssetExportPreset*` 那样无论源码率多低都按固定档位重新灌一遍。
+    /// - Parameters:
+    ///   - audioMix: 分段音量混音；`AVAssetReader` 不认 `AVAssetExportSession` 那套，
+    ///     必须换成 `AVAssetReaderAudioMixOutput` 才会真的按段调音量
+    ///   - useTrackTransform: 竖屏视频的像素是横着存的，靠 `preferredTransform` 转 90° 显示。
+    ///     writer 路径默认按原始像素直出，竖屏成片就会躺倒，这里开了才按轨道变换摆正。
+    public static func exportWithPlan(
+        composition: AVMutableComposition,
+        plan: ExportPlan,
+        fileType: AVFileType = .mp4,
+        audioMix: ExportAudioMix? = nil,
+        useTrackTransform: Bool = false,
+        progressHandler: (@MainActor (Double) -> Void)? = nil
+    ) async throws -> URL {
+        guard let videoTrack = composition.tracks(withMediaType: .video).first else {
+            throw ExportError.unableToCompose
+        }
+        let ext = fileType == .mov ? "mov" : "mp4"
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LeogotoPlay-export-\(UUID().uuidString).\(ext)")
+        try? FileManager.default.removeItem(at: outputURL)
+
+        let compositionDuration = try await composition.load(.duration)
+
+        // 用 video composition 把输出帧率钉在 frameDuration 上：低于源帧率时自动丢帧、帧时序精确
+        let videoComposition = AVMutableVideoComposition()
+        videoComposition.renderSize = CGSize(width: plan.width, height: plan.height)
+        videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, Int(plan.frameRate.rounded()))))
+        let instruction = AVMutableVideoCompositionInstruction()
+        instruction.timeRange = CMTimeRange(start: .zero, duration: compositionDuration)
+        let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
+        if useTrackTransform {
+            // 先按轨道自带的旋转 / 镜像把画面摆正，再等比缩到目标尺寸
+            let sourceTransform = videoTrack.preferredTransform
+            let box = CGRect(origin: .zero, size: videoTrack.naturalSize).applying(sourceTransform)
+            let scaleX = CGFloat(plan.width) / max(1, abs(box.width))
+            let scaleY = CGFloat(plan.height) / max(1, abs(box.height))
+            let transform = sourceTransform
+                .concatenating(CGAffineTransform(translationX: -box.minX, y: -box.minY))
+                .concatenating(CGAffineTransform(scaleX: scaleX, y: scaleY))
+            layerInstruction.setTransform(transform, at: .zero)
+        } else {
+            layerInstruction.setTransform(.identity, at: .zero)
+        }
+        instruction.layerInstructions = [layerInstruction]
+        videoComposition.instructions = [instruction]
+
+        let reader = try AVAssetReader(asset: composition)
+        let videoOutput = AVAssetReaderVideoCompositionOutput(videoTracks: [videoTrack], videoSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ])
+        videoOutput.videoComposition = videoComposition
+        videoOutput.alwaysCopiesSampleData = false
+        guard reader.canAdd(videoOutput) else { throw ExportError.exportFailed("无法读取时间轴视频轨") }
+        reader.add(videoOutput)
+
+        let audioTrack = composition.tracks(withMediaType: .audio).first
+        // 有分段音量时必须走 AudioMixOutput：TrackOutput 会把混音整个丢掉
+        var audioOutput: AVAssetReaderOutput?
+        if let audioTrack {
+            let settings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsNonInterleaved: false,
+                AVSampleRateKey: 44_100,
+                AVNumberOfChannelsKey: 2
+            ]
+            let output: AVAssetReaderOutput
+            if let audioMix, let mix = audioMix.value {
+                let mixOutput = AVAssetReaderAudioMixOutput(audioTracks: [audioTrack], audioSettings: settings)
+                mixOutput.audioMix = mix
+                mixOutput.alwaysCopiesSampleData = false
+                output = mixOutput
+            } else {
+                let trackOutput = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: settings)
+                trackOutput.alwaysCopiesSampleData = false
+                output = trackOutput
+            }
+            if reader.canAdd(output) {
+                reader.add(output)
+                audioOutput = output
+            }
+        }
+
+        let writer = try AVAssetWriter(outputURL: outputURL, fileType: fileType)
+        let codecType: AVVideoCodecType = plan.codec == "hevc" ? .hevc : .h264
+        var compression: [String: Any] = [
+            AVVideoAverageBitRateKey: plan.bitrate,
+            AVVideoMaxKeyFrameIntervalKey: max(1, Int(plan.frameRate.rounded() * 2)),
+            AVVideoExpectedSourceFrameRateKey: Int(max(1, plan.frameRate.rounded()))
+        ]
+        if codecType == .h264 { compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel }
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: codecType,
+            AVVideoWidthKey: plan.width,
+            AVVideoHeightKey: plan.height,
+            AVVideoCompressionPropertiesKey: compression
+        ])
+        videoInput.expectsMediaDataInRealTime = false
+        guard writer.canAdd(videoInput) else { throw ExportError.exportFailed("无法创建视频编码器") }
+        writer.add(videoInput)
+
+        var audioInput: AVAssetWriterInput?
+        if audioOutput != nil {
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: 44_100,
+                AVNumberOfChannelsKey: 2,
+                AVEncoderBitRateKey: plan.audioBitrate
+            ])
+            input.expectsMediaDataInRealTime = false
+            if writer.canAdd(input) {
+                writer.add(input)
+                audioInput = input
+            }
+        }
+
+        writer.startWriting()
+        writer.startSession(atSourceTime: .zero)
+        reader.startReading()
+
+        let totalSeconds = max(0.001, compositionDuration.seconds)
+        // 给并发任务用的不可变引用
+        let audioReader = audioOutput
+        let audioWriter = audioInput
+
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                // 目标帧率低于源帧率时按时间网格抽帧（不插帧，只丢帧）
+                while let buffer = videoOutput.copyNextSampleBuffer() {
+                    let seconds = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
+                    while !videoInput.isReadyForMoreMediaData {
+                        if writer.status != .writing { return }
+                        try? await Task.sleep(nanoseconds: 2_000_000)
+                    }
+                    videoInput.append(buffer)
+                    await progressHandler?(min(0.98, max(0, seconds / totalSeconds)))
+                }
+                videoInput.markAsFinished()
+            }
+            group.addTask {
+                guard let audioReader else { return }
+                while let buffer = audioReader.copyNextSampleBuffer() {
+                    guard let audioWriter else { break }
+                    while !audioWriter.isReadyForMoreMediaData {
+                        if writer.status != .writing { return }
+                        try? await Task.sleep(nanoseconds: 2_000_000)
+                    }
+                    audioWriter.append(buffer)
+                }
+                audioWriter?.markAsFinished()
+            }
+        }
+
+        reader.cancelReading()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            writer.finishWriting { continuation.resume() }
+        }
+        await progressHandler?(1)
+
+        guard writer.status == .completed else {
+            try? FileManager.default.removeItem(at: outputURL)
+            let detail = writer.error.map { "\(($0 as NSError).domain) \(($0 as NSError).code) · \($0.localizedDescription)" } ?? "未知错误"
+            throw ExportError.exportFailed(detail)
+        }
+        return outputURL
+    }
+
+    /// 把导出结果另存到用户选择的目录（macOS 用 NSSavePanel 后调用）。
+    public static func moveExport(_ sourceURL: URL, to destinationURL: URL) throws {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: destinationURL.path) {
+            try fm.removeItem(at: destinationURL)
+        }
+        try fm.moveItem(at: sourceURL, to: destinationURL)
+    }
+}
