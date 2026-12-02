@@ -154,6 +154,17 @@ struct MacEditorView: View {
                     guard let id else { return -1 }
                     return model.filmstrip.keys.filter { $0.clipID == id }.count
                 }
+                // 可选：切完再在 trimAt 处点「向右裁剪」，验证碎条会被整段删掉
+                let trimAt = UserDefaults.standard.double(forKey: "autoTrimAfterAt")
+                if trimAt > 0 {
+                    model.seek(to: trimAt)
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    model.trimAfterPlayhead()
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    let spans = model.clips.map { "\(String(format: "%.2f", $0.start))-\(String(format: "%.2f", $0.end))" }.joined(separator: ",")
+                    let report = "clips=\(model.clips.count) spans=\(spans) time=\(String(format: "%.2f", model.currentTime))\n"
+                    try? report.write(to: URL(fileURLWithPath: "/tmp/mac_trim_report.txt"), atomically: true, encoding: .utf8)
+                }
                 let immediate = "left=\(count(leftID)) right=\(count(rightID)) clips=\(model.clips.count)\n"
                 try? immediate.write(to: URL(fileURLWithPath: "/tmp/mac_split_report.txt"), atomically: true, encoding: .utf8)
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
