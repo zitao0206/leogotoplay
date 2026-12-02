@@ -109,7 +109,12 @@ struct MacEditorView: View {
                 var options = model.defaultExportOptions(title: "export-test")
                 options.directory = URL(fileURLWithPath: "/tmp")
                 let url = options.destinationURL
+                let savedDir = MacExportOptions.savedDirectory()
                 startExport(options: options)
+                // 测试实例和正式 App 共用一个 defaults，别把临时目录 /tmp 记成用户的选择
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    if let savedDir { MacExportOptions.rememberDirectory(savedDir) }
+                }
                 Task { @MainActor in
                     // 等到导出真的结束再回报，30 秒一刀切经常还没导完
                     var waited = 0.0
@@ -123,18 +128,49 @@ struct MacEditorView: View {
                     print("[autoExport] \(line)")
                 }
             }
+            // 调试参数 `-quickExportTest YES`：模拟点「导出」，检查是否只弹进度框
+            if UserDefaults.standard.bool(forKey: "quickExportTest") {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                startQuickExport()
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                let line = "configSheet=\(isExportConfigPresented) progressSheet=\(isExportSheetPresented) exporting=\(model.isExporting)\n"
+                try? line.write(to: URL(fileURLWithPath: "/tmp/mac_quick_export_report.txt"), atomically: true, encoding: .utf8)
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                cancelExport()
+            }
+            // 调试参数 `-autoSplitAt 3`：定位后切一刀，立刻统计左右两段已有的缩略图数量
+            let splitAt = UserDefaults.standard.double(forKey: "autoSplitAt")
+            if splitAt > 0 {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                model.seek(to: splitAt)
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                model.splitAtPlayhead()
+                let leftID = model.clips.first?.id
+                let rightID = model.clips.count > 1 ? model.clips[1].id : nil
+                let count: (UUID?) -> Int = { id in
+                    guard let id else { return -1 }
+                    return model.filmstrip.keys.filter { $0.clipID == id }.count
+                }
+                let immediate = "left=\(count(leftID)) right=\(count(rightID)) clips=\(model.clips.count)\n"
+                try? immediate.write(to: URL(fileURLWithPath: "/tmp/mac_split_report.txt"), atomically: true, encoding: .utf8)
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                let later = "left=\(count(leftID)) right=\(count(rightID)) clips=\(model.clips.count)\n"
+                try? later.write(to: URL(fileURLWithPath: "/tmp/mac_split_report.txt"), atomically: true, encoding: .utf8)
+            }
             // 调试参数 `-autoCancelExportAfter 6`：导出 N 秒后自动按「取消导出」，验证取消真的能停
             let cancelAfter = UserDefaults.standard.double(forKey: "autoCancelExportAfter")
             if cancelAfter > 0 {
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: UInt64(cancelAfter * 1_000_000_000))
+                // 主队列定时器：不跟 .task 生命周期绑定，视图重建也不会把「取消」这一步吞掉
+                DispatchQueue.main.asyncAfter(deadline: .now() + cancelAfter) {
                     let wasExporting = model.isExporting
                     let progressThen = model.exportProgress
                     cancelExport()
-                    try? await Task.sleep(nanoseconds: 4_000_000_000)
-                    let line = "wasExporting=\(wasExporting) progressThen=\(String(format: "%.2f", progressThen)) stillExporting=\(model.isExporting) progressNow=\(String(format: "%.2f", model.exportProgress)) sheetShown=\(isExportSheetPresented)\n"
-                    try? line.write(to: URL(fileURLWithPath: "/tmp/mac_export_cancel_report.txt"), atomically: true, encoding: .utf8)
-                    print("[autoCancel] \(line)")
+                    let stamp = Date()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                        let stopAfter = Date().timeIntervalSince(stamp)
+                        let line = "wasExporting=\(wasExporting) progress=\(String(format: "%.2f", progressThen)) stillExporting=\(model.isExporting) progressNow=\(String(format: "%.2f", model.exportProgress)) sheetShown=\(isExportSheetPresented) stoppedIn=\(String(format: "%.1f", stopAfter))s\n"
+                        try? line.write(to: URL(fileURLWithPath: "/tmp/mac_export_cancel_report.txt"), atomically: true, encoding: .utf8)
+                    }
                 }
             }
             #endif
@@ -733,24 +769,43 @@ struct MacEditorView: View {
 
     private var exportButton: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            Button {
-                presentExportConfig()
-            } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 14, weight: .semibold))
-                    Text(T("导出"))
-                        .font(.system(size: 15, weight: .semibold))
+            HStack(spacing: 6) {
+                // 主按钮：沿用上次的分辨率/码率/格式直接开跑，只弹进度框
+                Button {
+                    startQuickExport()
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text(T("导出"))
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .background(MacTheme.accentGradient, in: Capsule())
+                    .contentShape(Capsule())
+                    .opacity(model.hasClips && !model.isExporting ? 1 : 0.45)
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
-                .background(MacTheme.accentGradient, in: Capsule())
-                .contentShape(Capsule())
-                .opacity(model.hasClips && !model.isExporting ? 1 : 0.45)
+                .buttonStyle(.plain)
+                .disabled(!model.hasClips || model.isExporting)
+
+                // 小箭头：改分辨率 / 帧率 / 码率 / 格式时才打开配置面板
+                Button {
+                    presentExportConfig()
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 26, height: 26)
+                        .background(Color.white.opacity(0.12), in: Circle())
+                        .contentShape(Circle())
+                        .opacity(model.hasClips && !model.isExporting ? 1 : 0.45)
+                }
+                .buttonStyle(.plain)
+                .disabled(!model.hasClips || model.isExporting)
+                .help(T("导出设置（分辨率 / 帧率 / 码率 / 格式）"))
             }
-            .buttonStyle(.plain)
-            .disabled(!model.hasClips || model.isExporting)
 
             if model.isExporting {
                 ProgressView(value: model.exportProgress)
@@ -956,6 +1011,12 @@ struct MacEditorView: View {
     // MARK: - 导出（V2.8.0 起带进度弹框，默认落到「下载」文件夹）
 
     /// 点导出：先弹配置面板（标题 / 目录 / 分辨率 / 格式）
+    /// 点「导出」直接开跑：用上次记住的分辨率/码率/格式，只弹进度框，不再先弹配置面板
+    private func startQuickExport() {
+        guard !model.clips.isEmpty, !model.isExporting else { return }
+        startExport(options: model.defaultExportOptions(title: model.title))
+    }
+
     private func presentExportConfig() {
         guard !model.clips.isEmpty, !model.isExporting else { return }
         exportDraft = model.defaultExportOptions(title: model.title)
@@ -966,6 +1027,7 @@ struct MacEditorView: View {
     private func startExport(options: MacExportOptions) {
         guard !model.clips.isEmpty, !model.isExporting else { return }
         lastExportOptions = options
+        MacExportOptions.remember(options)
         model.pause()
         model.exportedURL = nil
         exportErrorText = nil
@@ -984,7 +1046,7 @@ struct MacEditorView: View {
             isExportSheetPresented = false
             return
         }
-        model.exportStatusText = T("正在取消导出…")
+        model.cancelExport()
         exportTask?.cancel()
     }
 

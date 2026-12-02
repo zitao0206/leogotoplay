@@ -71,6 +71,26 @@ enum MacExportBitrate: Equatable {
     case higher
     case custom
 
+    /// 存进 UserDefaults 用的键，不跟随语言变化
+    var storageKey: String {
+        switch self {
+        case .recommended: return "recommended"
+        case .lower: return "lower"
+        case .higher: return "higher"
+        case .custom: return "custom"
+        }
+    }
+
+    init?(storageKey: String) {
+        switch storageKey {
+        case "recommended": self = .recommended
+        case "lower": self = .lower
+        case "higher": self = .higher
+        case "custom": self = .custom
+        default: return nil
+        }
+    }
+
     var title: String {
         switch self {
         case .recommended: return T("推荐")
@@ -94,6 +114,12 @@ struct MacExportOptions: Equatable {
 
     /// 上次用过的目录记在 UserDefaults 里，下次打开还停在那儿
     static let directoryKey = "leogotoplay.mac.exportDirectory"
+    /// 上次用过的分辨率 / 帧率 / 码率 / 格式：点「导出」直接开跑，不再每次都弹配置面板
+    static let qualityKey = "leogotoplay.mac.exportQuality"
+    static let frameRateKey = "leogotoplay.mac.exportFrameRate"
+    static let bitrateKey = "leogotoplay.mac.exportBitrate"
+    static let customMbpsKey = "leogotoplay.mac.exportCustomMbps"
+    static let formatKey = "leogotoplay.mac.exportFormat"
     /// 目录的 security-scoped bookmark：沙盒里只存路径，重启后就没有写权限了
     static let directoryBookmarkKey = "leogotoplay.mac.exportDirectoryBookmark"
 
@@ -128,16 +154,33 @@ struct MacExportOptions: Equatable {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
+    /// 记住这次的选择，下次点「导出」直接沿用
+    static func remember(_ options: MacExportOptions) {
+        let defaults = UserDefaults.standard
+        defaults.set(options.quality.rawValue, forKey: qualityKey)
+        defaults.set(options.frameRate.value ?? 0, forKey: frameRateKey)
+        defaults.set(options.bitrate.storageKey, forKey: bitrateKey)
+        defaults.set(options.customMbps, forKey: customMbpsKey)
+        defaults.set(options.format.rawValue, forKey: formatKey)
+        rememberDirectory(options.directory)
+    }
+
     static func defaultOptions(title: String) -> MacExportOptions {
         let dir = savedDirectory() ?? MacExportPaths.downloads
+        let defaults = UserDefaults.standard
+        let quality = defaults.string(forKey: qualityKey).flatMap(MacExportResolution.init(rawValue:))
+            ?? MacExportResolution(ExportSettings.quality)
+        let fps = defaults.double(forKey: frameRateKey)
+        let bitrate = defaults.string(forKey: bitrateKey).flatMap(MacExportBitrate.init(storageKey:)) ?? .recommended
+        let format = defaults.string(forKey: formatKey).flatMap(MacExportFormat.init(rawValue:)) ?? .mp4
         return MacExportOptions(
             title: title.isEmpty ? T("未命名项目") : title,
             directory: FileManager.default.fileExists(atPath: dir.path) ? dir : MacExportPaths.downloads,
-            quality: MacExportResolution(ExportSettings.quality),
-            frameRate: .followSource,
-            bitrate: .recommended,
-            customMbps: 0,
-            format: .mp4
+            quality: quality,
+            frameRate: fps > 0 ? .fps(fps) : .followSource,
+            bitrate: bitrate,
+            customMbps: defaults.double(forKey: customMbpsKey),
+            format: format
         )
     }
 

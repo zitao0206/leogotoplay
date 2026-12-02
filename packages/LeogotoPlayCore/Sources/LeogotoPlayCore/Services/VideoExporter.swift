@@ -2,6 +2,28 @@ import AVFoundation
 import Foundation
 import Photos
 
+/// 导出取消令牌：SwiftUI 里按钮触发的 Task 取消不一定传得到读写循环，
+/// 所以除了 Task.isCancelled 之外再加一个显式标记，循环每帧都会看它。
+public final class ExportCancelToken: @unchecked Sendable {
+    private let lock = NSLock()
+    private var flag = false
+
+    public init() {}
+
+    public var isCancelled: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return flag
+    }
+
+    public func cancel() {
+        lock.lock(); flag = true; lock.unlock()
+    }
+
+    public func reset() {
+        lock.lock(); flag = false; lock.unlock()
+    }
+}
+
 public enum ExportError: LocalizedError {
     case unableToCompose
     case exportFailed(String)
@@ -557,6 +579,7 @@ public enum VideoExporter {
         useTrackTransform: Bool = false,
         includeAudio: Bool = true,
         optimizeForSpeed: Bool = false,
+        cancelToken: ExportCancelToken? = nil,
         progressHandler: (@MainActor (Double) -> Void)? = nil,
         recoveryHandler: (@MainActor (ExportRecoveryInfo) -> Void)? = nil
     ) async throws -> URL {
@@ -567,6 +590,11 @@ public enum VideoExporter {
         let outputURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("LeogotoPlay-export-\(UUID().uuidString).\(ext)")
         try? FileManager.default.removeItem(at: outputURL)
+
+        let cancelled: () -> Bool = {
+            if Task.isCancelled { return true }
+            return cancelToken?.isCancelled ?? false
+        }
 
         let compositionDuration = try await composition.load(.duration)
         let naturalSize = try await videoTrack.load(.naturalSize)
@@ -790,7 +818,7 @@ public enum VideoExporter {
 
                 func appendWithBackpressure(_ buffer: CMSampleBuffer) async throws {
                     while !videoInput.isReadyForMoreMediaData {
-                        if writer.status != .writing || Task.isCancelled {
+                        if writer.status != .writing || cancelled() {
                             throw ExportError.cancelled
                         }
                         try? await Task.sleep(nanoseconds: 2_000_000)
@@ -809,14 +837,14 @@ public enum VideoExporter {
                 }
 
                 while true {
-                    if Task.isCancelled { throw ExportError.cancelled }
+                    if cancelled() { throw ExportError.cancelled }
                     let (reader, output) = try makeVideoReader(startingAt: nextStart)
                     reader.startReading()
                     var appendedThisPass = 0
 
                     while let buffer = output.copyNextSampleBuffer() {
                         // 取消要立刻生效：长片读一帧就要拷贝一次，别等整段读完才发现用户点了取消
-                        if Task.isCancelled {
+                        if cancelled() {
                             reader.cancelReading()
                             throw ExportError.cancelled
                         }
@@ -955,10 +983,10 @@ public enum VideoExporter {
             group.addTask {
                 guard let audioReader else { return nil }
                 while let buffer = audioReader.copyNextSampleBuffer() {
-                    if Task.isCancelled { break }
+                    if cancelled() { break }
                     guard let audioWriter else { break }
                     while !audioWriter.isReadyForMoreMediaData {
-                        if writer.status != .writing || Task.isCancelled { return nil }
+                        if writer.status != .writing || cancelled() { return nil }
                         if audioReadSession?.status == .failed { return nil }
                         try? await Task.sleep(nanoseconds: 2_000_000)
                     }
@@ -994,8 +1022,22 @@ public enum VideoExporter {
             throw ExportError.audioDecodeFailed(detail)
         }
 
+        // 收尾前再确认一次：用户在最后几帧点了取消，别把成片写出来
+        if cancelled() {
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: outputURL)
+            throw ExportError.cancelled
+        }
+
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             writer.finishWriting { continuation.resume() }
+        }
+        if cancelled(), writer.status != .cancelled {
+            writer.cancelWriting()
+        }
+        if cancelled() {
+            try? FileManager.default.removeItem(at: outputURL)
+            throw ExportError.cancelled
         }
         await progressHandler?(1)
 

@@ -489,5 +489,6 @@ enum MacStrings {
     "正在取消导出…": "Cancelling export…",
     "正在以兼容模式重新渲染…": "Re-rendering in compatibility mode…",
     "音轨无法解码，正在重新导出无声版本…": "Audio track can't be decoded — re-exporting without sound…",
+    "导出设置（分辨率 / 帧率 / 码率 / 格式）": "Export settings (resolution / frame rate / bitrate / format)",
     ]
 }

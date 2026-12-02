@@ -628,5 +628,6 @@ extension MacStrings {
     "正在取消导出…": "Annulation de l’exportation…",
     "正在以兼容模式重新渲染…": "Nouveau rendu en mode compatibilité…",
     "音轨无法解码，正在重新导出无声版本…": "Piste audio illisible : nouvel export sans son…",
+    "导出设置（分辨率 / 帧率 / 码率 / 格式）": "Réglages d’exportation (résolution / images/s / débit / format)",
     ]
 }
