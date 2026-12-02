@@ -335,8 +335,12 @@ struct MacCutView: View {
                         .stroke(MacTheme.inkStroke, lineWidth: 1)
                 )
             } else {
-                // V3.0.3：格子固定正方形 128pt，只有列数随窗口宽度变
-                MacSquareGrid(fixedSide: MacRecentProjectCard.side, minSide: 128, maxSide: 128, spacing: 10) {
+                // V6.11：缩略图 + 项目名 + 段数/时长，名字放在图下面，不会再被裁成「-2 (06)」
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 150, maximum: 190), spacing: 10, alignment: .top)],
+                    alignment: .leading,
+                    spacing: 12
+                ) {
                     ForEach(projects) { project in
                         MacRecentProjectCard(
                             project: project,
@@ -417,63 +421,6 @@ private struct MacToolTile: View {
     }
 }
 
-// MARK: - 正方形宫格布局（V3.0.2）
-
-/// 按可用宽度算列数，每格边长 = 该列宽度，因此永远是正方形；窗口拖宽多排一列，拖窄自动回收。
-private struct MacSquareGrid: Layout {
-    /// 给了就把格子钉死成这个边长，只让列数随宽度变化
-    var fixedSide: CGFloat? = nil
-    var minSide: CGFloat = 208
-    var maxSide: CGFloat = 320
-    var spacing: CGFloat = 12
-
-    private struct Metrics {
-        let columns: Int
-        let side: CGFloat
-    }
-
-    /// 同尺寸格子：先按最小边长定列数，边长超过上限再增加列数
-    private func metrics(for width: CGFloat) -> Metrics {
-        guard width > 0 else { return Metrics(columns: 1, side: fixedSide ?? minSide) }
-        if let fixedSide {
-            let columns = max(1, Int((width + spacing) / (fixedSide + spacing)))
-            return Metrics(columns: columns, side: fixedSide)
-        }
-        func side(forColumns columns: Int) -> CGFloat {
-            (width - CGFloat(columns - 1) * spacing) / CGFloat(columns)
-        }
-        var columns = max(1, Int((width + spacing) / (minSide + spacing)))
-        var s = side(forColumns: columns)
-        if s > maxSide {
-            columns = max(1, Int((width + spacing) / (maxSide + spacing)))
-            s = side(forColumns: columns)
-        }
-        return Metrics(columns: columns, side: floor(s * 2) / 2)
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? minSide
-        let m = metrics(for: width)
-        let rows = Int(ceil(Double(subviews.count) / Double(m.columns)))
-        let height = CGFloat(rows) * m.side + CGFloat(max(0, rows - 1)) * spacing
-        return CGSize(width: width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let m = metrics(for: bounds.width)
-        let size = ProposedViewSize(width: m.side, height: m.side)
-        for (index, subview) in subviews.enumerated() {
-            let row = index / m.columns
-            let column = index % m.columns
-            let origin = CGPoint(
-                x: bounds.minX + CGFloat(column) * (m.side + spacing),
-                y: bounds.minY + CGFloat(row) * (m.side + spacing)
-            )
-            subview.place(at: origin, proposal: size)
-        }
-    }
-}
-
 // MARK: - 最近编辑卡片（V2.8.6：一个项目一张卡，缩略图取首条素材的首帧）
 
 private struct MacRecentProjectCard: View {
@@ -482,120 +429,119 @@ private struct MacRecentProjectCard: View {
     let onDelete: () -> Void
     let onRename: () -> Void
 
-    /// 卡片边长（正方形，改这一个数就能整体缩放）
-    static let side: CGFloat = 128
-
     @State private var hovering = false
     /// 右下角「…」的小菜单
     @State private var showMenu = false
     /// V6.10：源素材是否已经不在（视频库删了 / 外部文件被移动）
     @State private var sourceMissing = false
 
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
+    /// 相对时间按界面语言走，不再固定 zh_CN（英文界面下曾显示「4分钟前」）
+    private static var relativeLocale: Locale {
+        switch MacLang.current {
+        case .zh: return Locale(identifier: "zh_CN")
+        case .en: return Locale(identifier: "en_US")
+        case .de: return Locale(identifier: "de_DE")
+        case .fr: return Locale(identifier: "fr_FR")
+        case .es: return Locale(identifier: "es_ES")
+        }
+    }
+
+    private var relativeText: String {
         let formatter = RelativeDateTimeFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.locale = Self.relativeLocale
         formatter.unitsStyle = .short
-        return formatter
-    }()
+        return formatter.localizedString(for: project.updatedAt, relativeTo: Date())
+    }
 
     var body: some View {
-        // V3.0.0：每个格子固定正方形（缩略图铺满，标题压在底部渐变上）
-        ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(MacTheme.surface)
-
-            cover
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .clipped()
-
-            // V6.10：源片没了就盖一层暗罩 + 「找不到源视频」，记录本身不跟着视频库删
-            if sourceMissing {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(.black.opacity(0.58))
-                VStack(spacing: 4) {
-                    Image(systemName: "video.slash")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.62))
-                    Text(T("找不到源视频"))
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.72))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(project.title)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .padding(.trailing, 16)
-                    Text(Self.relativeFormatter.localizedString(for: project.updatedAt, relativeTo: Date()))
-                        .font(.system(size: 9))
-                        .foregroundStyle(.white.opacity(0.62))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .padding(.trailing, 16)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 7)
-                .padding(.bottom, 6)
-                .padding(.top, 18)
-                .background(
-                    LinearGradient(
-                        colors: [.clear, .black.opacity(0.15), .black.opacity(0.78)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-            }
-
-            HStack(spacing: 2) {
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: 7, weight: .bold))
-                Text(T("{1} 段", project.clips.count))
-                    .font(.system(size: 9, weight: .bold))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 2)
-            .background(MacTheme.accent, in: Capsule())
-            .padding(5)
-
-            Text(project.outputDuration.timecode)
-                .font(.system(size: 9, weight: .semibold).monospacedDigit())
+        // V6.11：缩略图在上，项目名 + 「段数 · 时长」在下（和参考的最近编辑列表一致），
+        // 名字有自己的一行，不会再被缩略图上的渐变和角标挤成「-2 (06)」
+        VStack(alignment: .leading, spacing: 6) {
+            thumbnail
+            Text(project.title)
+                .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(.white)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1)
-                .background(.black.opacity(0.72), in: Capsule())
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(5)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            HStack(spacing: 4) {
+                Text(T("{1} 段 · {2}", project.clips.count, project.outputDuration.timecode))
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(Color.white.opacity(0.5))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Text(relativeText)
+                    .font(.system(size: 9))
+                    .foregroundStyle(Color.white.opacity(0.38))
+                    .lineLimit(1)
+            }
         }
-        // V3.0.4：显式写死 128×128，内容再怎么撑也不会变成长方形
-        .frame(width: MacRecentProjectCard.side, height: MacRecentProjectCard.side)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(6)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(hovering ? Color.white.opacity(0.07) : MacTheme.surface)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.white.opacity(hovering ? 0.18 : 0.06), lineWidth: 1)
+                .stroke(Color.white.opacity(hovering ? 0.16 : 0.06), lineWidth: 1)
         )
-        .overlay(alignment: .bottomTrailing) {
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onOpen)
+        .onHover { hovering = $0 }
+        .onAppear { sourceMissing = project.isSourceMissing }
+        .onChange(of: project.id) { _ in sourceMissing = project.isSourceMissing }
+        .help(sourceMissing ? T("源文件不见了，可能已经在视频库里删掉") : T("继续上次的时间轴现场"))
+    }
+
+
+    /// 缩略图（16:10）：时长角标、右上角菜单、缺源暗罩都在这一层，名字在下面独立一行
+    private var thumbnail: some View {
+        Color.clear
+            .aspectRatio(16.0 / 10.0, contentMode: .fit)
+            .overlay { cover }
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(alignment: .bottomTrailing) {
+                Text(project.outputDuration.timecode)
+                    .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(.black.opacity(0.72), in: Capsule())
+                    .padding(5)
+            }
+            .overlay {
+                // V6.10：源片没了就盖一层暗罩 + 「找不到源视频」，记录本身不跟着视频库删
+                if sourceMissing {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(.black.opacity(0.58))
+                        VStack(spacing: 4) {
+                            Image(systemName: "video.slash")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.62))
+                            Text(T("找不到源视频"))
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.72))
+                        }
+                    }
+                }
+            }
+        .overlay(alignment: .topTrailing) {
             Button {
                 showMenu.toggle()
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.white.opacity(hovering ? 0.95 : 0.6))
+                    .foregroundStyle(.white.opacity(hovering ? 0.95 : 0.75))
                     .frame(width: 15, height: 13)
-                    .background(Color.white.opacity(hovering ? 0.18 : 0.08),
+                    .background(Color.black.opacity(hovering ? 0.55 : 0.35),
                                 in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             }
             .buttonStyle(.plain)
             .frame(width: 15, height: 13)
             .padding(5)
             .help(T("重命名 / 删除"))
-            .popover(isPresented: $showMenu, arrowEdge: .bottom) {
+            .popover(isPresented: $showMenu, arrowEdge: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Button {
                         showMenu = false
@@ -625,12 +571,6 @@ private struct MacRecentProjectCard: View {
                 .frame(width: 120)
             }
         }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onOpen)
-        .onHover { hovering = $0 }
-        .onAppear { sourceMissing = project.isSourceMissing }
-        .onChange(of: project.id) { _ in sourceMissing = project.isSourceMissing }
-        .help(sourceMissing ? T("源文件不见了，可能已经在视频库里删掉") : T("继续上次的时间轴现场"))
     }
 
     @ViewBuilder
