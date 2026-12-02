@@ -7,6 +7,8 @@ public enum ExportError: LocalizedError {
     case exportFailed(String)
     /// 音轨解不出来（源文件音频坏包）；调用方可降级成「只要画面」再导一次
     case audioDecodeFailed(String)
+    /// 视频在时间轴某个位置解码失败，且自动跳过损坏区间的恢复也失败
+    case videoDecodeFailed(position: Double, detail: String)
     case photoAccessDenied
     case cancelled
 
@@ -15,9 +17,24 @@ public enum ExportError: LocalizedError {
         case .unableToCompose: return "该视频没有可用的视频轨道，无法导出"
         case .exportFailed(let reason): return "导出失败：\(reason)"
         case .audioDecodeFailed(let reason): return "音轨解码失败：\(reason)"
+        case .videoDecodeFailed(let position, let detail):
+            return "导出失败：视频在 \(String(format: "%.2f", position)) 秒处无法解码（\(detail)）"
         case .photoAccessDenied: return "没有相册写入权限，请在系统设置中允许访问"
         case .cancelled: return "已取消导出"
         }
+    }
+}
+
+/// 导出过程中自动修复损坏画面的结果。
+public struct ExportRecoveryInfo: Sendable {
+    /// 一共跳过并重连了多少个损坏区间
+    public let repairedRegions: Int
+    /// 因损坏被跳过的总时长（秒）
+    public let skippedSeconds: Double
+
+    public init(repairedRegions: Int, skippedSeconds: Double) {
+        self.repairedRegions = repairedRegions
+        self.skippedSeconds = skippedSeconds
     }
 }
 
@@ -539,7 +556,8 @@ public enum VideoExporter {
         useTrackTransform: Bool = false,
         includeAudio: Bool = true,
         optimizeForSpeed: Bool = false,
-        progressHandler: (@MainActor (Double) -> Void)? = nil
+        progressHandler: (@MainActor (Double) -> Void)? = nil,
+        recoveryHandler: (@MainActor (ExportRecoveryInfo) -> Void)? = nil
     ) async throws -> URL {
         guard let videoTrack = composition.tracks(withMediaType: .video).first else {
             throw ExportError.unableToCompose
@@ -555,29 +573,24 @@ public enum VideoExporter {
 
         // 视频、音频各用一个 reader：以前共用一个，音频坏包让 reader 整体 failed，
         // 视频轨跟着停，最后静默导出一段短文件。分开后音频挂了不影响画面。
-        let videoReader = try AVAssetReader(asset: composition)
-
-        // 目标尺寸与源一致、帧率也不降时，直接读轨道：省掉逐帧合成，长片导出快很多。
-        // 走合成器时也能用 NV12——硬件 H.264 编码器直接吃它，省掉 BGRA → NV12 的软件转换。
+        //
+        // 视频轨不再只建一个 reader 读到底：读到坏帧时把损坏区间丢掉、从后面重新
+        // 开 reader 接着写，能救回大部分「只坏了几帧」的源片。
         let sourceW = Int(abs(naturalSize.width).rounded())
         let sourceH = Int(abs(naturalSize.height).rounded())
+        let identityTransform = videoTrack.preferredTransform.isIdentity
         let canReadTrackDirectly = optimizeForSpeed
-            && !useTrackTransform
+            && (!useTrackTransform || identityTransform)
             && sourceW == plan.width
             && sourceH == plan.height
             && (sourceFrameRate < 1 || plan.frameRate >= sourceFrameRate - 0.5)
-        let videoOutput: AVAssetReaderOutput
-        if canReadTrackDirectly {
-            let trackOutput = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-            ])
-            trackOutput.alwaysCopiesSampleData = false
-            videoOutput = trackOutput
-        } else {
+
+        let videoComposition: AVMutableVideoComposition? = {
+            guard !canReadTrackDirectly else { return nil }
             // 用 video composition 把输出帧率钉在 frameDuration 上：低于源帧率时自动丢帧、帧时序精确
-            let videoComposition = AVMutableVideoComposition()
-            videoComposition.renderSize = CGSize(width: plan.width, height: plan.height)
-            videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, Int(plan.frameRate.rounded()))))
+            let composition = AVMutableVideoComposition()
+            composition.renderSize = CGSize(width: plan.width, height: plan.height)
+            composition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, Int(plan.frameRate.rounded()))))
             let instruction = AVMutableVideoCompositionInstruction()
             instruction.timeRange = CMTimeRange(start: .zero, duration: compositionDuration)
             let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
@@ -592,11 +605,24 @@ public enum VideoExporter {
                     .concatenating(CGAffineTransform(scaleX: scaleX, y: scaleY))
                 layerInstruction.setTransform(transform, at: .zero)
             } else {
-                layerInstruction.setTransform(.identity, at: .zero)
+                // 即使不处理旋转也必须缩放到目标尺寸：identity 在 renderSize 变小时会把画面裁掉
+                let scaleX = CGFloat(plan.width) / max(1, naturalSize.width)
+                let scaleY = CGFloat(plan.height) / max(1, naturalSize.height)
+                layerInstruction.setTransform(CGAffineTransform(scaleX: scaleX, y: scaleY), at: .zero)
             }
             instruction.layerInstructions = [layerInstruction]
-            videoComposition.instructions = [instruction]
+            composition.instructions = [instruction]
+            return composition
+        }()
 
+        func makeVideoOutput() -> AVAssetReaderOutput {
+            if canReadTrackDirectly {
+                let trackOutput = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+                ])
+                trackOutput.alwaysCopiesSampleData = false
+                return trackOutput
+            }
             let compositionOutput = AVAssetReaderVideoCompositionOutput(
                 videoTracks: [videoTrack],
                 videoSettings: [
@@ -607,15 +633,31 @@ public enum VideoExporter {
             )
             compositionOutput.videoComposition = videoComposition
             compositionOutput.alwaysCopiesSampleData = false
-            videoOutput = compositionOutput
+            return compositionOutput
         }
-        guard videoReader.canAdd(videoOutput) else { throw ExportError.exportFailed("无法读取时间轴视频轨") }
-        videoReader.add(videoOutput)
+
+        /// 从指定时间开始建一个 reader；损坏恢复时就是靠它从断点后面重新读。
+        func makeVideoReader(startingAt start: CMTime) throws -> (AVAssetReader, AVAssetReaderOutput) {
+            let clamped = CMTimeMaximum(.zero, CMTimeMinimum(start, compositionDuration))
+            let reader = try AVAssetReader(asset: composition)
+            reader.timeRange = CMTimeRange(start: clamped,
+                                           duration: CMTimeSubtract(compositionDuration, clamped))
+            let output = makeVideoOutput()
+            guard reader.canAdd(output) else { throw ExportError.exportFailed("无法读取时间轴视频轨") }
+            reader.add(output)
+            return (reader, output)
+        }
 
         let audioTrack = includeAudio ? composition.tracks(withMediaType: .audio).first : nil
+        // 压缩直通必须带 sourceFormatHint，否则 AVAssetWriter 不接受 nil outputSettings 的音频输入
+        // （canAdd 返回 false，音轨会被静默丢掉，成片就完全没有声音）。
+        var audioFormatHint: CMFormatDescription?
+        if let audioTrack {
+            audioFormatHint = (try? await audioTrack.load(.formatDescriptions))?.first
+        }
         // 没有分段音量时音轨走「压缩直通」：不解码、不重编码，坏包原样带过去，
         // 播放器怎么处理源文件，成片就怎么表现；有分段音量才必须解成 PCM 再混。
-        let audioPassthrough = audioMix?.value == nil
+        let audioPassthrough = audioMix?.value == nil && audioFormatHint != nil
         var audioReadSession: AVAssetReader?
         var audioOutput: AVAssetReaderOutput?
         var audioWriterSettings: [String: Any]?
@@ -680,71 +722,230 @@ public enum VideoExporter {
         var audioInput: AVAssetWriterInput?
         if audioOutput != nil {
             // 直通时 outputSettings 给 nil：writer 按输入 buffer 自带的格式写，不再解一遍
-            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: audioWriterSettings)
+            let input = AVAssetWriterInput(mediaType: .audio,
+                                           outputSettings: audioWriterSettings,
+                                           sourceFormatHint: audioFormatHint)
             input.expectsMediaDataInRealTime = false
-            if writer.canAdd(input) {
-                writer.add(input)
-                audioInput = input
+            // 不允许静默丢音轨：加不进去就报错，让上层降级成「无声 + 明确提示」
+            guard writer.canAdd(input) else {
+                try? FileManager.default.removeItem(at: outputURL)
+                throw ExportError.audioDecodeFailed("音频编码器无法初始化")
             }
+            writer.add(input)
+            audioInput = input
         }
 
         writer.startWriting()
         writer.startSession(atSourceTime: .zero)
-        videoReader.startReading()
         audioReadSession?.startReading()
 
         let totalSeconds = max(0.001, compositionDuration.seconds)
+        let frameInterval = CMTime(value: 1, timescale: CMTimeScale(max(1, Int(plan.frameRate.rounded()))))
+        let dropFrames = sourceFrameRate >= 1 && plan.frameRate < sourceFrameRate - 0.5
         // 给并发任务用的不可变引用
         let audioReader = audioOutput
         let audioWriter = audioInput
 
-        await withTaskGroup(of: Void.self) { group in
+        /// 单个损坏区间最多连续重试几次；连续失败说明不是「坏几帧」，而是整段解不了
+        let maxEmptyRetries = 5
+        /// 整片最多自动修补多少个区间，防止坏文件把导出拖成无限循环
+        let maxRepairedRegions = 20
+
+        var recoveryInfo: ExportRecoveryInfo?
+        do {
+            try await withThrowingTaskGroup(of: ExportRecoveryInfo?.self) { group in
             group.addTask {
-                // 目标帧率低于源帧率时按时间网格抽帧（不插帧，只丢帧）
+                var lastAppendedPTS = CMTime.invalid
+                /// 保留最后一帧，坏帧位置用它顶替，保证时间轴不断档
+                var lastAppendedBuffer: CMSampleBuffer?
+                var nextStart = CMTime.zero
+                var damageStart = CMTime.invalid
+                var emptyAttempts = 0
+                var repairedRegions = 0
+                var patchedFrames = 0
+                var skippedSeconds: Double = 0
                 var lastReported = -1.0
-                while let buffer = videoOutput.copyNextSampleBuffer() {
-                    let seconds = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
+                // 单次损坏最多补 2 秒；超过这个量就不是零星坏帧，不再用静止帧硬填
+                let maxPatchedFrames = max(1, Int(ceil(2.0 / max(0.001, frameInterval.seconds))))
+
+                /// 复制一帧并换上新时间戳：像素数据复用，只改 PTS / 时长
+                func retimedCopy(_ buffer: CMSampleBuffer, at pts: CMTime) -> CMSampleBuffer? {
+                    var timing = CMSampleTimingInfo(duration: frameInterval,
+                                                    presentationTimeStamp: pts,
+                                                    decodeTimeStamp: .invalid)
+                    var copy: CMSampleBuffer?
+                    let status = CMSampleBufferCreateCopyWithNewTiming(
+                        allocator: kCFAllocatorDefault,
+                        sampleBuffer: buffer,
+                        sampleTimingEntryCount: 1,
+                        sampleTimingArray: &timing,
+                        sampleBufferOut: &copy
+                    )
+                    return status == noErr ? copy : nil
+                }
+
+                func appendWithBackpressure(_ buffer: CMSampleBuffer) async throws {
                     while !videoInput.isReadyForMoreMediaData {
-                        if writer.status != .writing || videoReader.status == .failed { return }
+                        if writer.status != .writing || Task.isCancelled {
+                            throw ExportError.cancelled
+                        }
                         try? await Task.sleep(nanoseconds: 2_000_000)
                     }
                     videoInput.append(buffer)
+                }
+
+                func reportProgress(_ pts: CMTime) async {
                     // 每帧都回调主线程会让 SwiftUI 每帧重绘一次，长片导出被拖慢；
                     // 进度按 1% 粒度上报，几十次足矣。
-                    let value = min(0.98, max(0, seconds / totalSeconds))
+                    let value = min(0.98, max(0, pts.seconds / totalSeconds))
                     if value - lastReported >= 0.01 {
                         lastReported = value
                         await progressHandler?(value)
                     }
                 }
+
+                while true {
+                    let (reader, output) = try makeVideoReader(startingAt: nextStart)
+                    reader.startReading()
+                    var appendedThisPass = 0
+
+                    while let buffer = output.copyNextSampleBuffer() {
+                        let pts = CMSampleBufferGetPresentationTimeStamp(buffer)
+                        // 断点续读后严格保持时间递增
+                        if lastAppendedPTS.isValid, CMTimeCompare(pts, lastAppendedPTS) <= 0 {
+                            continue
+                        }
+
+                        // 解码器恢复后，用相邻帧把损坏期间缺的帧位补齐：
+                        // 时间戳仍按原网格走，总时长和音轨保持对齐。
+                        if damageStart.isValid {
+                            let gap = CMTimeGetSeconds(CMTimeSubtract(pts, damageStart))
+                            let missing = max(0, Int(((gap + 1e-6) / max(0.001, frameInterval.seconds)).rounded(.down)))
+                            if missing > 0, missing <= maxPatchedFrames {
+                                // 有上一帧就用上一帧顶替；片头损坏则用读到的下一帧回填
+                                let template = lastAppendedBuffer ?? buffer
+                                for index in 0..<missing {
+                                    let time = CMTimeAdd(damageStart,
+                                                         CMTimeMultiply(frameInterval, multiplier: Int32(index)))
+                                    if let copy = retimedCopy(template, at: time) {
+                                        try await appendWithBackpressure(copy)
+                                        lastAppendedPTS = time
+                                        patchedFrames += 1
+                                    }
+                                }
+                            }
+                            damageStart = .invalid
+                        }
+
+                        // 目标帧率低于源帧率时按时间网格抽帧（不插帧，只丢帧）
+                        if dropFrames,
+                           lastAppendedPTS.isValid,
+                           CMTimeGetSeconds(CMTimeSubtract(pts, lastAppendedPTS)) < frameInterval.seconds * 0.9 {
+                            continue
+                        }
+
+                        try await appendWithBackpressure(buffer)
+                        lastAppendedPTS = pts
+                        lastAppendedBuffer = buffer
+                        appendedThisPass += 1
+                        await reportProgress(pts)
+                    }
+
+                    guard reader.status == .failed else { break }
+
+                    let detail = reader.error.map {
+                        "\(($0 as NSError).domain) \(($0 as NSError).code) · \($0.localizedDescription)"
+                    } ?? "未知错误"
+
+                    // 快路径（NV12 直读）遇到解码错误时不要就地冻结或跳段：同一位置逐帧合成
+                    // 往往能正常解码，直接上抛让上层降级重导，避免把好画面填成静止帧。
+                    if canReadTrackDirectly {
+                        let at = lastAppendedPTS.isValid
+                            ? CMTimeAdd(lastAppendedPTS, frameInterval)
+                            : nextStart
+                        throw ExportError.videoDecodeFailed(position: CMTimeGetSeconds(at), detail: detail)
+                    }
+                    let anchor = lastAppendedPTS.isValid
+                        ? CMTimeAdd(lastAppendedPTS, frameInterval)
+                        : nextStart
+                    let failedAt = CMTimeCompare(anchor, nextStart) < 0 ? nextStart : anchor
+                    if !damageStart.isValid || appendedThisPass > 0 {
+                        damageStart = failedAt
+                    }
+
+                    // 已经到尾帧：丢掉最后这一小段就结束，没必要报错
+                    let remaining = CMTimeSubtract(compositionDuration, failedAt)
+                    if CMTimeCompare(remaining, CMTimeMultiply(frameInterval, multiplier: 2)) <= 0 {
+                        repairedRegions += 1
+                        skippedSeconds += max(0, CMTimeGetSeconds(remaining))
+                        break
+                    }
+
+                    if appendedThisPass == 0 {
+                        emptyAttempts += 1
+                    } else {
+                        emptyAttempts = 0
+                    }
+                    if emptyAttempts >= maxEmptyRetries || repairedRegions >= maxRepairedRegions {
+                        throw ExportError.videoDecodeFailed(
+                            position: CMTimeGetSeconds(damageStart.isValid ? damageStart : failedAt),
+                            detail: detail
+                        )
+                    }
+
+                    // 有正常帧时只跳过坏掉的那一帧，下一轮读到新帧后用它/上一帧补齐；
+                    // 从断点开头就解不出来才逐步拉大跳过区间。
+                    // 0.5s → 1s → 2s → 4s 逐步拉大：坏 GOP 通常是 2 秒左右一结
+                    let skipSeconds = appendedThisPass == 0
+                        ? min(4.0, 0.5 * pow(2.0, Double(emptyAttempts - 1)))
+                        : frameInterval.seconds
+                    let resumeAt = CMTimeAdd(failedAt, CMTime(seconds: skipSeconds, preferredTimescale: 600))
+                    if CMTimeCompare(resumeAt, compositionDuration) >= 0 { break }
+                    nextStart = resumeAt
+                    skippedSeconds += skipSeconds
+                    repairedRegions += 1
+                }
+
                 videoInput.markAsFinished()
+                guard repairedRegions > 0 || patchedFrames > 0 else { return nil }
+                return ExportRecoveryInfo(repairedRegions: repairedRegions, skippedSeconds: skippedSeconds)
             }
+
             group.addTask {
-                guard let audioReader else { return }
+                guard let audioReader else { return nil }
                 while let buffer = audioReader.copyNextSampleBuffer() {
+                    if Task.isCancelled { break }
                     guard let audioWriter else { break }
                     while !audioWriter.isReadyForMoreMediaData {
-                        if writer.status != .writing { return }
-                        if audioReadSession?.status == .failed { return }
+                        if writer.status != .writing || Task.isCancelled { return nil }
+                        if audioReadSession?.status == .failed { return nil }
                         try? await Task.sleep(nanoseconds: 2_000_000)
                     }
                     audioWriter.append(buffer)
                 }
                 audioWriter?.markAsFinished()
+                return nil
             }
-        }
 
-        videoReader.cancelReading()
-        audioReadSession?.cancelReading()
-
-        // 读失败必须显式报错：以前只管 writer.status，reader 挂了也「成功」收尾，
-        // 结果就是 30 分钟导成 5 分钟。
-        if videoReader.status == .failed {
+                for try await info in group {
+                    if let info { recoveryInfo = info }
+                }
+            }
+        } catch {
+            // 视频恢复失败或其他中断：收尾掉写了一半的文件，别把残留留在临时目录
             writer.cancelWriting()
+            audioReadSession?.cancelReading()
             try? FileManager.default.removeItem(at: outputURL)
-            let detail = videoReader.error.map { "\(($0 as NSError).domain) \(($0 as NSError).code) · \($0.localizedDescription)" } ?? "未知错误"
-            throw ExportError.exportFailed("视频轨读取失败：\(detail)")
+            throw error
         }
+
+        audioReadSession?.cancelReading()
+        if let recoveryInfo {
+            await recoveryHandler?(recoveryInfo)
+        }
+
+        // 音频读失败必须显式报错：以前只管 writer.status，reader 挂了也「成功」收尾，
+        // 结果就是 30 分钟导成 5 分钟。视频轨的失败已经在读取循环里处理/抛出。
         if let session = audioReadSession, session.status == .failed, audioWriter != nil {
             writer.cancelWriting()
             try? FileManager.default.removeItem(at: outputURL)

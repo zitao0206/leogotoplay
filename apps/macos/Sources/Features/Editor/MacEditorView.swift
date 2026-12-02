@@ -25,6 +25,8 @@ struct MacEditorView: View {
     @State private var isExportSheetPresented = false
     /// 导出失败文案（弹框内展示，不走全局 alert）
     @State private var exportErrorText: String?
+    /// 这次导出的配置：跳过损坏片段后按同一套参数重导
+    @State private var lastExportOptions: MacExportOptions?
     /// 空编辑区是否正被拖拽悬停
     @State private var isDropTargeted = false
     /// 素材区是否正被 Finder 里的文件拖拽悬停
@@ -142,7 +144,9 @@ struct MacEditorView: View {
             )
         }
         .sheet(isPresented: $isExportSheetPresented) {
-            MacExportSheet(model: model, errorText: exportErrorText) {
+            MacExportSheet(model: model,
+                           errorText: exportErrorText,
+                           onSkipClip: skipBrokenClipAndExport) {
                 isExportSheetPresented = false
             }
         }
@@ -938,6 +942,7 @@ struct MacEditorView: View {
     /// 确认配置后：进度弹框顶上来，后台按所选分辨率/封装渲染时间轴
     private func startExport(options: MacExportOptions) {
         guard !model.clips.isEmpty, !model.isExporting else { return }
+        lastExportOptions = options
         model.pause()
         model.exportedURL = nil
         exportErrorText = nil
@@ -945,11 +950,23 @@ struct MacEditorView: View {
         Task { await runExport(options: options) }
     }
 
+    /// 坏画面自动恢复失败后：用户确认跳过该片段，用同一套导出参数重跑
+    private func skipBrokenClipAndExport() {
+        guard let clipID = model.pendingExportFailure?.clipID,
+              let options = lastExportOptions,
+              !model.isExporting else { return }
+        model.pendingExportFailure = nil
+        exportErrorText = nil
+        model.exportedURL = nil
+        Task { await runExport(options: options, excludingClipID: clipID) }
+    }
+
     @MainActor
-    private func runExport(options: MacExportOptions) async {
+    private func runExport(options: MacExportOptions, excludingClipID: UUID? = nil) async {
         guard let exported = await model.export(quality: options.quality,
                                                 fileType: options.format.fileType,
-                                                options: options) else {
+                                                options: options,
+                                                excludingClipID: excludingClipID) else {
             // 失败信息放进弹框里，同时清掉全局 alert 的文案，避免两层弹窗叠一起
             exportErrorText = model.errorMessage ?? T("导出失败，请稍后再试")
             model.errorMessage = nil
