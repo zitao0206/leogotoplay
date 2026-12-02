@@ -55,6 +55,10 @@ final class MacEditorModel: ObservableObject {
     @Published var isLoading = false
     @Published var isExporting = false
     @Published var exportProgress: Double = 0
+    /// 导出阶段说明（重试 / 降级时告诉用户「为什么进度没动」）
+    @Published var exportStatusText: String?
+    /// 这一轮导出是被用户取消的：调用方据此静默收尾，不要弹「导出失败」
+    @Published var exportCancelled = false
     @Published var errorMessage: String?
     @Published var exportedURL: URL?
     /// 导出成功但有降级（例如音轨解不出来、只导了画面），弹框里用黄字说明
@@ -91,6 +95,12 @@ final class MacEditorModel: ObservableObject {
         var fileSize: Int64 = 0
     }
     private var materialTracks: [UUID: MaterialTracks] = [:]
+    /// 哪些素材的 NV12 直读快路径会假报解码错（该素材用逐帧合成才稳定）：
+    /// 记下来，下次同素材导出直接走慢路径，不用再白跑一遍几十万帧
+    private var unreliableFastPathSources: Set<String> = Set(
+        UserDefaults.standard.stringArray(forKey: MacEditorModel.fastPathBlacklistKey) ?? []
+    )
+    private static let fastPathBlacklistKey = "mac.export.fastPathUnreliableSources"
 
     private var undoStack: [[MacClip]] = []
     private var timeObserver: Any?
@@ -1258,8 +1268,13 @@ final class MacEditorModel: ObservableObject {
         }
         var notices: [String] = []
 
-        func attempt(includeAudio: Bool, optimize: Bool) async throws -> URL {
-            try await VideoExporter.exportWithPlan(
+        let sourceKeys = Set(clips.compactMap { $0.sourceID?.uuidString })
+        let skipFastPath = !sourceKeys.isDisjoint(with: unreliableFastPathSources)
+
+        // 每一轮都从 0 渲染，但进度条不再往回跳：阶段说明负责讲清「为什么百分比停住了」
+        func attempt(includeAudio: Bool, optimize: Bool, status: String?) async throws -> URL {
+            exportStatusText = status
+            return try await VideoExporter.exportWithPlan(
                 composition: composition,
                 plan: plan,
                 fileType: fileType,
@@ -1271,24 +1286,29 @@ final class MacEditorModel: ObservableObject {
             )
         }
 
+        let silentStatus = T("音轨无法解码，正在重新导出无声版本…")
         var url: URL?
         do {
-            url = try await attempt(includeAudio: true, optimize: true)
+            url = try await attempt(includeAudio: true, optimize: !skipFastPath, status: nil)
         } catch ExportError.audioDecodeFailed(let reason) {
-            exportProgress = 0
-            url = try await attempt(includeAudio: false, optimize: true)
+            url = try await attempt(includeAudio: false, optimize: !skipFastPath, status: silentStatus)
             notices.append(T("源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本", reason))
-        } catch ExportError.videoDecodeFailed(let position, _) {
-            // NV12 直读是快路径，遇到个别坏 GOP 会把整段判成不可解（实测同一文件逐帧合成能正常解）。
-            // 先退回逐帧合成重来一遍，还不行才让用户选「跳过该片段」。
-            exportProgress = 0
+        } catch ExportError.videoDecodeFailed(let position, let detail, let canRetrySlow) {
+            // 只有「快路径」才值得换条路重来：NV12 直读遇到个别 GOP 会把整段判成不可解，
+            // 同一文件逐帧合成能正常解。已经在逐帧合成了还报错，重试同一条路只会白跑一遍。
+            guard canRetrySlow else {
+                throw ExportError.videoDecodeFailed(position: position, detail: detail, canRetrySlow: false)
+            }
             repaired = false
+            // 记下这个素材：下次不用再拿快路径试错
+            unreliableFastPathSources.formUnion(sourceKeys)
+            UserDefaults.standard.set(Array(unreliableFastPathSources), forKey: MacEditorModel.fastPathBlacklistKey)
             do {
-                url = try await attempt(includeAudio: true, optimize: false)
+                url = try await attempt(includeAudio: true, optimize: false,
+                                        status: T("正在以兼容模式重新渲染…"))
                 notices.append(T("快路径在 {1} 处报了解码错误，已改用逐帧合成重新导出", position.timecode))
             } catch ExportError.audioDecodeFailed(let reason) {
-                exportProgress = 0
-                url = try await attempt(includeAudio: false, optimize: false)
+                url = try await attempt(includeAudio: false, optimize: false, status: silentStatus)
                 notices.append(T("源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本", reason))
             }
         }
@@ -1313,8 +1333,13 @@ final class MacEditorModel: ObservableObject {
         isExporting = true
         exportProgress = 0
         exportNotice = nil
+        exportStatusText = nil
+        exportCancelled = false
         pendingExportFailure = nil
-        defer { isExporting = false }
+        defer {
+            isExporting = false
+            exportStatusText = nil
+        }
 
         let built = makeComposition(includeAudio: !isMuted, excludingClipID: excludingClipID)
         guard built.total > 0.1 else {
@@ -1325,8 +1350,10 @@ final class MacEditorModel: ObservableObject {
                               frameRateChoice: options?.frameRate ?? .followSource,
                               bitrateChoice: options?.bitrate ?? .recommended,
                               customMbps: options?.customMbps ?? 0)
+        // 降级重导会从 0 再来一遍；进度条只许前进，别让用户以为任务被打回原点
         let progress: @MainActor (Double) -> Void = { [weak self] value in
-            self?.exportProgress = value
+            guard let self else { return }
+            self.exportProgress = max(self.exportProgress, value)
         }
         do {
             let url: URL
@@ -1369,7 +1396,12 @@ final class MacEditorModel: ObservableObject {
             }
             exportedURL = url
             return url
-        } catch ExportError.videoDecodeFailed(let position, _) {
+        } catch ExportError.cancelled {
+            // 用户点了「取消导出」：静默收尾，别弹「导出失败」
+            exportCancelled = true
+            exportProgress = 0
+            return nil
+        } catch ExportError.videoDecodeFailed(let position, _, _) {
             // 自动恢复也救不回来：记下位置和对应片段，弹框里让用户选择跳过该片段重导
             let mapped = clip(atCompositionTime: position, excludingClipID: excludingClipID)
             pendingExportFailure = MacExportFailure(position: position,

@@ -18,6 +18,7 @@ struct MacExportSheet: View {
     @ObservedObject var model: MacEditorModel
     let errorText: String?
     var onSkipClip: (() -> Void)? = nil
+    var onCancel: (() -> Void)? = nil
     let onClose: () -> Void
 
     private var progress: Double { min(max(model.exportProgress, 0), 1) }
@@ -58,7 +59,7 @@ struct MacExportSheet: View {
                     .progressViewStyle(.linear)
                     .tint(MacTheme.accent)
                 HStack {
-                    Text(T("正在渲染时间轴…"))
+                    Text(model.exportStatusText ?? T("正在渲染时间轴…"))
                         .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.55))
                     Spacer()
@@ -133,9 +134,14 @@ struct MacExportSheet: View {
                 Spacer()
 
                 Button {
-                    onClose()
+                    // 导出中这个按钮就是「取消导出」：关弹框不取消任务，用户会以为还在后台偷偷跑
+                    if model.isExporting, let onCancel {
+                        onCancel()
+                    } else {
+                        onClose()
+                    }
                 } label: {
-                    Text(isDone ? T("完成") : T("关闭"))
+                    Text(model.isExporting ? T("取消导出") : (isDone ? T("完成") : T("关闭")))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 18)

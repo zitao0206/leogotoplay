@@ -27,6 +27,8 @@ struct MacEditorView: View {
     @State private var exportErrorText: String?
     /// 这次导出的配置：跳过损坏片段后按同一套参数重导
     @State private var lastExportOptions: MacExportOptions?
+    /// 正在跑的导出任务：只有拿着它才能真的「取消导出」
+    @State private var exportTask: Task<Void, Never>?
     /// 空编辑区是否正被拖拽悬停
     @State private var isDropTargeted = false
     /// 素材区是否正被 Finder 里的文件拖拽悬停
@@ -116,6 +118,20 @@ struct MacEditorView: View {
                     print("[autoExport] \(line)")
                 }
             }
+            // 调试参数 `-autoCancelExportAfter 6`：导出 N 秒后自动按「取消导出」，验证取消真的能停
+            let cancelAfter = UserDefaults.standard.double(forKey: "autoCancelExportAfter")
+            if cancelAfter > 0 {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: UInt64(cancelAfter * 1_000_000_000))
+                    let wasExporting = model.isExporting
+                    let progressThen = model.exportProgress
+                    cancelExport()
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    let line = "wasExporting=\(wasExporting) progressThen=\(String(format: "%.2f", progressThen)) stillExporting=\(model.isExporting) progressNow=\(String(format: "%.2f", model.exportProgress)) sheetShown=\(isExportSheetPresented)\n"
+                    try? line.write(to: URL(fileURLWithPath: "/tmp/mac_export_cancel_report.txt"), atomically: true, encoding: .utf8)
+                    print("[autoCancel] \(line)")
+                }
+            }
             #endif
         }
         .onDisappear { model.persist() }
@@ -146,9 +162,11 @@ struct MacEditorView: View {
         .sheet(isPresented: $isExportSheetPresented) {
             MacExportSheet(model: model,
                            errorText: exportErrorText,
-                           onSkipClip: skipBrokenClipAndExport) {
+                           onSkipClip: skipBrokenClipAndExport,
+                           onCancel: cancelExport) {
                 isExportSheetPresented = false
             }
+            .interactiveDismissDisabled(model.isExporting)
         }
         .overlay(alignment: .bottom) {
             if let toast {
@@ -947,7 +965,22 @@ struct MacEditorView: View {
         model.exportedURL = nil
         exportErrorText = nil
         isExportSheetPresented = true
-        Task { await runExport(options: options) }
+        exportTask?.cancel()
+        exportTask = Task {
+            await runExport(options: options)
+            exportTask = nil
+        }
+    }
+
+    /// 取消导出：真的取消 Task（读写循环里会立刻退出），不是只把弹框关掉
+    @MainActor
+    private func cancelExport() {
+        guard model.isExporting else {
+            isExportSheetPresented = false
+            return
+        }
+        model.exportStatusText = T("正在取消导出…")
+        exportTask?.cancel()
     }
 
     /// 坏画面自动恢复失败后：用户确认跳过该片段，用同一套导出参数重跑
@@ -958,7 +991,11 @@ struct MacEditorView: View {
         model.pendingExportFailure = nil
         exportErrorText = nil
         model.exportedURL = nil
-        Task { await runExport(options: options, excludingClipID: clipID) }
+        exportTask?.cancel()
+        exportTask = Task {
+            await runExport(options: options, excludingClipID: clipID)
+            exportTask = nil
+        }
     }
 
     @MainActor
@@ -967,6 +1004,13 @@ struct MacEditorView: View {
                                                 fileType: options.format.fileType,
                                                 options: options,
                                                 excludingClipID: excludingClipID) else {
+            if model.exportCancelled {
+                // 用户自己取消的，不要报错，直接把弹框收掉
+                model.exportCancelled = false
+                exportErrorText = nil
+                isExportSheetPresented = false
+                return
+            }
             // 失败信息放进弹框里，同时清掉全局 alert 的文案，避免两层弹窗叠一起
             exportErrorText = model.errorMessage ?? T("导出失败，请稍后再试")
             model.errorMessage = nil
