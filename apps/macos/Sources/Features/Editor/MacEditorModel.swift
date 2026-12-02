@@ -78,6 +78,8 @@ final class MacEditorModel: ObservableObject {
         var codec: String = "h264"
         /// 源码率（kbps，按文件大小/时长粗算）
         var bitrateKbps: Double = 0
+        /// 源文件字节数（导出面板「视频大小」用）
+        var fileSize: Int64 = 0
     }
     private var materialTracks: [UUID: MaterialTracks] = [:]
 
@@ -340,7 +342,7 @@ final class MacEditorModel: ObservableObject {
                 codec = "hevc"
             }
         }
-        let fileSize = (try? FileManager.default.attributesOfItem(atPath: material.url.path)[.size] as? Int) ?? 0
+        let fileSize = Int64((try? FileManager.default.attributesOfItem(atPath: material.url.path)[.size] as? Int) ?? 0)
         let bitrateKbps = duration > 0.1 ? Double(fileSize) * 8 / duration / 1000 : 0
         materialTracks[material.id] = MaterialTracks(
             asset: asset,
@@ -353,7 +355,8 @@ final class MacEditorModel: ObservableObject {
             pixelSize: pixelSize,
             frameRate: frameRate,
             codec: codec,
-            bitrateKbps: bitrateKbps
+            bitrateKbps: bitrateKbps,
+            fileSize: fileSize
         )
         if let index = materials.firstIndex(where: { $0.id == material.id }) {
             materials[index].duration = duration
@@ -1034,7 +1037,7 @@ final class MacEditorModel: ObservableObject {
     /// 以前用 `AVAssetExportPreset1280x720`，那是「固定码率档」：源码率再低也会按
     /// 720p 的高码率重灌一遍，于是 1080p 300MB 的片子导成 720p 反而 800MB。
     /// 现在码率跟着源码率走：目标码率 = 源码率 × (目标像素/源像素)^0.9，并且不超过源码率。
-    func exportPlan(for quality: VideoExporter.Quality,
+    func exportPlan(for quality: MacExportResolution,
                     frameRateChoice: MacExportFrameRate = .followSource,
                     bitrateChoice: MacExportBitrate = .recommended,
                     customMbps: Double = 0) -> VideoExporter.ExportPlan {
@@ -1046,12 +1049,7 @@ final class MacEditorModel: ObservableObject {
         let srcKbps = tracks?.bitrateKbps ?? 0
         let codec = tracks?.codec ?? "h264"
 
-        let targetShortSide: Double
-        switch quality {
-        case .highest: targetShortSide = Double(min(srcW, srcH))
-        case .p1080: targetShortSide = 1080
-        case .p720: targetShortSide = 720
-        }
+        let targetShortSide = quality.targetShortSide ?? Double(min(srcW, srcH))
         let shortSide = Double(min(srcW, srcH))
         let scale = min(1, targetShortSide / shortSide)
         let even = { (value: Double) in max(2, Int((value / 2).rounded()) * 2) }
@@ -1134,11 +1132,12 @@ final class MacEditorModel: ObservableObject {
     }
 
     /// 「默认配置成源片参数」用的分辨率档：1080 附近→1080p、720 附近→720p，其它（含竖屏/方形）→原始
-    var sourceMatchingQuality: VideoExporter.Quality {
+    var sourceMatchingQuality: MacExportResolution {
         let short = sourceShortSide
         if abs(short - 1080) <= 60 { return .p1080 }
         if abs(short - 720) <= 60 { return .p720 }
-        return .highest
+        if abs(short - 480) <= 40 { return .p480 }
+        return .original
     }
 
     /// 源片容器：.mov 就默认 MOV，其余默认 MP4
@@ -1160,19 +1159,53 @@ final class MacEditorModel: ObservableObject {
     }
 
     /// 推荐档的码率（kbps），给「自定义」输入框做默认值
-    func recommendedBitrateMbps(for quality: VideoExporter.Quality) -> Double {
+    func recommendedBitrateMbps(for quality: MacExportResolution) -> Double {
         Double(exportPlan(for: quality).bitrate) / 1_000_000
     }
 
     /// 导出面板的体积预估：直接用上面的码率方案 × 时长 + 128kbps 音轨，和实际产出基本一致
-    func estimatedExportBytes(quality: VideoExporter.Quality, duration: Double, options: MacExportOptions) -> Int64 {
+    func estimatedExportBytes(quality: MacExportResolution, duration: Double, options: MacExportOptions) -> Int64 {
         guard duration > 0 else { return 0 }
         let plan = exportPlan(for: quality,
                               frameRateChoice: options.frameRate,
                               bitrateChoice: options.bitrate,
                               customMbps: options.customMbps)
-        let totalKbps = Double(plan.bitrate) / 1000 + 128
+        // 「原始」档源码率本来就含音轨，再补 128kbps 会重复计算
+        let audioKbps: Double = quality == .original ? 0 : 128
+        let totalKbps = Double(plan.bitrate) / 1000 + audioKbps
         return Int64(totalKbps * 1000 * duration / 8)
+    }
+
+    /// 导出耗时预估（秒）：按「目标像素 × 帧率」折算硬件编码吞吐。
+    /// 「原始」档只换封装，几乎不耗时；其它档随分辨率 / 帧率变化。
+    func estimatedExportSeconds(quality: MacExportResolution, duration: Double, options: MacExportOptions) -> Double {
+        guard duration > 0.1 else { return 0 }
+        if quality == .original {
+            // 换封装基本是磁盘 IO：按约 80 MB/s 估
+            let bytes = estimatedExportBytes(quality: .original, duration: duration, options: options)
+            return max(1, Double(bytes) / 80_000_000 + 0.5)
+        }
+        let plan = exportPlan(for: quality,
+                              frameRateChoice: options.frameRate,
+                              bitrateChoice: options.bitrate,
+                              customMbps: options.customMbps)
+        let pixelsPerSecond = Double(plan.width) * Double(plan.height) * max(1, plan.frameRate)
+        // 硬件 H.264 编码吞吐约 260 MP/s，另加 15% 解码 / 合成开销
+        let encodeSeconds = duration * pixelsPerSecond / 260_000_000
+        return max(1, encodeSeconds * 1.15 + 0.5)
+    }
+
+    /// 源视频总大小：只算时间轴上真正用到的素材，多素材项目按文件累加
+    var sourceSizeBytes: Int64 {
+        var seen = Set<UUID>()
+        var total: Int64 = 0
+        for clip in clips {
+            guard let id = clip.sourceID, seen.insert(id).inserted else { continue }
+            total += materialTracks[id]?.fileSize ?? 0
+        }
+        guard total == 0 else { return total }
+        // 时间轴还没铺内容时退回全部素材，面板里仍能看到一个有意义的大小
+        return materials.reduce(Int64(0)) { $0 + (materialTracks[$1.id]?.fileSize ?? 0) }
     }
 
     /// 音轨解不出来就降级：重跑一次「只导画面」，返回 (url, 提示文案)
@@ -1187,6 +1220,7 @@ final class MacEditorModel: ObservableObject {
                 composition: composition,
                 plan: plan,
                 fileType: fileType,
+                optimizeForSpeed: true,
                 progressHandler: progress
             )
             return (url, nil)
@@ -1196,14 +1230,16 @@ final class MacEditorModel: ObservableObject {
                 composition: composition,
                 plan: plan,
                 fileType: fileType,
+                useTrackTransform: false,
                 includeAudio: false,
+                optimizeForSpeed: true,
                 progressHandler: progress
             )
             return (url, T("源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本", reason))
         }
     }
 
-    func export(quality: VideoExporter.Quality = ExportSettings.quality,
+    func export(quality: MacExportResolution = .p1080,
                 fileType: AVFileType = .mp4,
                 options: MacExportOptions? = nil) async -> URL? {
         guard !clips.isEmpty, outputDuration > 0.1 else {
@@ -1227,7 +1263,7 @@ final class MacEditorModel: ObservableObject {
         }
         do {
             let url: URL
-            if quality == .highest {
+            if quality == .original {
                 // 原始：不重编码，换封装即可（体积≈源、最快）；素材编码混着来时退回重编码
                 do {
                     url = try await VideoExporter.exportPassthrough(

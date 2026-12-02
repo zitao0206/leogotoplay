@@ -32,6 +32,18 @@ struct MacExportConfigSheet: View {
         return String(format: "%.0f MB", mb)
     }
 
+    /// 导出耗时预估（秒 → 用户可读文本），随分辨率 / 帧率 / 码率切换实时变化
+    private var estimatedTimeText: String {
+        let seconds = model.estimatedExportSeconds(quality: options.quality,
+                                                   duration: model.outputDuration,
+                                                   options: options)
+        let total = max(1, Int(seconds.rounded()))
+        if total < 60 { return T("{1} 秒", total) }
+        let m = total / 60
+        let s = total % 60
+        return s == 0 ? T("{1} 分钟", m) : T("{1} 分 {2} 秒", m, s)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(T("导出"))
@@ -83,8 +95,8 @@ struct MacExportConfigSheet: View {
                 Text(configSummary)
                     .font(.system(size: 11.5))
                     .foregroundStyle(.white.opacity(0.8))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
             }
             .padding(.top, 10)
@@ -97,8 +109,8 @@ struct MacExportConfigSheet: View {
 
             optionRow(T("分辨率"), topic: .resolution) {
                 menuField(resolutionTitle(options.quality)) {
-                    ForEach(VideoExporter.Quality.allCases, id: \.self) { quality in
-                        Button(resolutionTitle(quality)) { options.quality = quality }
+                    ForEach(MacExportResolution.allCases) { resolution in
+                        Button(resolutionTitle(resolution)) { options.quality = resolution }
                     }
                 }
             }
@@ -179,9 +191,12 @@ struct MacExportConfigSheet: View {
                 Image(systemName: "film")
                     .font(.system(size: 12))
                     .foregroundStyle(.white.opacity(0.45))
-                Text(T("时长：{1} ｜ 大小：{2}（估计）", durationText, sizeText))
-                    .font(.system(size: 12).monospacedDigit())
+                Text(T("时长：{1} ｜ 大小：{2}（估计） ｜ 导出时间：约 {3}",
+                       durationText, sizeText, estimatedTimeText))
+                    .font(.system(size: 11.5).monospacedDigit())
                     .foregroundStyle(.white.opacity(0.62))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Spacer(minLength: 12)
                 Button {
                     onCancel()
@@ -215,16 +230,27 @@ struct MacExportConfigSheet: View {
         .background(MacTheme.surface)
     }
 
-    private var isPassthrough: Bool { options.quality == .highest }
+    private var isPassthrough: Bool { options.quality == .original }
 
-    /// 「导入视频参数：分辨率，帧率，码率」——描述导入的源片本身，不随后面四项变
+    /// 「导入视频参数：大小，分辨率，帧率，码率，格式」——描述导入的源片本身，不随后面四项变
     private var configSummary: String {
         let size = model.sourcePixelSize
         let resolution = "\(Int(size.width))×\(Int(size.height))"
         let fps = "\(MacExportFrameRate.label(model.sourceFrameRate))fps"
         let mbps = String(format: "%.2f Mbps", model.sourceBitrateMbps)
         let format = "\(model.sourceFormat.shortTitle)（\(model.sourceCodecLabel)）"
-        return T("分辨率：{1}，帧率：{2}，码率：{3}，格式：{4}", resolution, fps, mbps, format)
+        return T("大小：{1}，分辨率：{2}，帧率：{3}，码率：{4}，格式：{5}",
+                 compactSizeText(model.sourceSizeBytes), resolution, fps, mbps, format)
+    }
+
+    /// 源片大小用紧凑写法（879M / 1.2G），和参数行其余项更协调
+    private func compactSizeText(_ bytes: Int64) -> String {
+        guard bytes > 0 else { return "—" }
+        let mb = Double(bytes) / 1_000_000
+        if mb >= 1_000 { return String(format: "%.1fG", mb / 1_000) }
+        if mb >= 10 { return String(format: "%.0fM", mb) }
+        if mb >= 1 { return String(format: "%.1fM", mb) }
+        return String(format: "%.0fK", Double(bytes) / 1_000)
     }
 
     private var frameRateTitle: String {
@@ -252,13 +278,14 @@ struct MacExportConfigSheet: View {
         value >= 10 ? String(format: "%.1f Mbps", value) : String(format: "%.2f Mbps", value)
     }
 
-    private func resolutionTitle(_ quality: VideoExporter.Quality) -> String {
+    private func resolutionTitle(_ quality: MacExportResolution) -> String {
         switch quality {
-        case .highest:
-            let plan = model.exportPlan(for: .highest)
+        case .original:
+            let plan = model.exportPlan(for: .original)
             return T("原始（{1}×{2}）", plan.width, plan.height)
-        case .p1080: return "1080p"
-        case .p720: return "720p"
+        case .p1080: return "1920×1080p"
+        case .p720: return "1280×720p"
+        case .p480: return "854×480p"
         }
     }
 

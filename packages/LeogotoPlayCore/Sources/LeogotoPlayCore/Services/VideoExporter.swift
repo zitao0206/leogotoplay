@@ -538,6 +538,7 @@ public enum VideoExporter {
         audioMix: ExportAudioMix? = nil,
         useTrackTransform: Bool = false,
         includeAudio: Bool = true,
+        optimizeForSpeed: Bool = false,
         progressHandler: (@MainActor (Double) -> Void)? = nil
     ) async throws -> URL {
         guard let videoTrack = composition.tracks(withMediaType: .video).first else {
@@ -549,38 +550,65 @@ public enum VideoExporter {
         try? FileManager.default.removeItem(at: outputURL)
 
         let compositionDuration = try await composition.load(.duration)
-
-        // 用 video composition 把输出帧率钉在 frameDuration 上：低于源帧率时自动丢帧、帧时序精确
-        let videoComposition = AVMutableVideoComposition()
-        videoComposition.renderSize = CGSize(width: plan.width, height: plan.height)
-        videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, Int(plan.frameRate.rounded()))))
-        let instruction = AVMutableVideoCompositionInstruction()
-        instruction.timeRange = CMTimeRange(start: .zero, duration: compositionDuration)
-        let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
-        if useTrackTransform {
-            // 先按轨道自带的旋转 / 镜像把画面摆正，再等比缩到目标尺寸
-            let sourceTransform = videoTrack.preferredTransform
-            let box = CGRect(origin: .zero, size: videoTrack.naturalSize).applying(sourceTransform)
-            let scaleX = CGFloat(plan.width) / max(1, abs(box.width))
-            let scaleY = CGFloat(plan.height) / max(1, abs(box.height))
-            let transform = sourceTransform
-                .concatenating(CGAffineTransform(translationX: -box.minX, y: -box.minY))
-                .concatenating(CGAffineTransform(scaleX: scaleX, y: scaleY))
-            layerInstruction.setTransform(transform, at: .zero)
-        } else {
-            layerInstruction.setTransform(.identity, at: .zero)
-        }
-        instruction.layerInstructions = [layerInstruction]
-        videoComposition.instructions = [instruction]
+        let naturalSize = try await videoTrack.load(.naturalSize)
+        let sourceFrameRate = (try? await videoTrack.load(.nominalFrameRate)).map(Double.init) ?? 0
 
         // 视频、音频各用一个 reader：以前共用一个，音频坏包让 reader 整体 failed，
         // 视频轨跟着停，最后静默导出一段短文件。分开后音频挂了不影响画面。
         let videoReader = try AVAssetReader(asset: composition)
-        let videoOutput = AVAssetReaderVideoCompositionOutput(videoTracks: [videoTrack], videoSettings: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
-        ])
-        videoOutput.videoComposition = videoComposition
-        videoOutput.alwaysCopiesSampleData = false
+
+        // 目标尺寸与源一致、帧率也不降时，直接读轨道：省掉逐帧合成，长片导出快很多。
+        // 走合成器时也能用 NV12——硬件 H.264 编码器直接吃它，省掉 BGRA → NV12 的软件转换。
+        let sourceW = Int(abs(naturalSize.width).rounded())
+        let sourceH = Int(abs(naturalSize.height).rounded())
+        let canReadTrackDirectly = optimizeForSpeed
+            && !useTrackTransform
+            && sourceW == plan.width
+            && sourceH == plan.height
+            && (sourceFrameRate < 1 || plan.frameRate >= sourceFrameRate - 0.5)
+        let videoOutput: AVAssetReaderOutput
+        if canReadTrackDirectly {
+            let trackOutput = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+            ])
+            trackOutput.alwaysCopiesSampleData = false
+            videoOutput = trackOutput
+        } else {
+            // 用 video composition 把输出帧率钉在 frameDuration 上：低于源帧率时自动丢帧、帧时序精确
+            let videoComposition = AVMutableVideoComposition()
+            videoComposition.renderSize = CGSize(width: plan.width, height: plan.height)
+            videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, Int(plan.frameRate.rounded()))))
+            let instruction = AVMutableVideoCompositionInstruction()
+            instruction.timeRange = CMTimeRange(start: .zero, duration: compositionDuration)
+            let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
+            if useTrackTransform {
+                // 先按轨道自带的旋转 / 镜像把画面摆正，再等比缩到目标尺寸
+                let sourceTransform = videoTrack.preferredTransform
+                let box = CGRect(origin: .zero, size: naturalSize).applying(sourceTransform)
+                let scaleX = CGFloat(plan.width) / max(1, abs(box.width))
+                let scaleY = CGFloat(plan.height) / max(1, abs(box.height))
+                let transform = sourceTransform
+                    .concatenating(CGAffineTransform(translationX: -box.minX, y: -box.minY))
+                    .concatenating(CGAffineTransform(scaleX: scaleX, y: scaleY))
+                layerInstruction.setTransform(transform, at: .zero)
+            } else {
+                layerInstruction.setTransform(.identity, at: .zero)
+            }
+            instruction.layerInstructions = [layerInstruction]
+            videoComposition.instructions = [instruction]
+
+            let compositionOutput = AVAssetReaderVideoCompositionOutput(
+                videoTracks: [videoTrack],
+                videoSettings: [
+                    kCVPixelBufferPixelFormatTypeKey as String: optimizeForSpeed
+                        ? kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+                        : kCVPixelFormatType_32BGRA
+                ]
+            )
+            compositionOutput.videoComposition = videoComposition
+            compositionOutput.alwaysCopiesSampleData = false
+            videoOutput = compositionOutput
+        }
         guard videoReader.canAdd(videoOutput) else { throw ExportError.exportFailed("无法读取时间轴视频轨") }
         videoReader.add(videoOutput)
 
@@ -673,6 +701,7 @@ public enum VideoExporter {
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
                 // 目标帧率低于源帧率时按时间网格抽帧（不插帧，只丢帧）
+                var lastReported = -1.0
                 while let buffer = videoOutput.copyNextSampleBuffer() {
                     let seconds = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
                     while !videoInput.isReadyForMoreMediaData {
@@ -680,7 +709,13 @@ public enum VideoExporter {
                         try? await Task.sleep(nanoseconds: 2_000_000)
                     }
                     videoInput.append(buffer)
-                    await progressHandler?(min(0.98, max(0, seconds / totalSeconds)))
+                    // 每帧都回调主线程会让 SwiftUI 每帧重绘一次，长片导出被拖慢；
+                    // 进度按 1% 粒度上报，几十次足矣。
+                    let value = min(0.98, max(0, seconds / totalSeconds))
+                    if value - lastReported >= 0.01 {
+                        lastReported = value
+                        await progressHandler?(value)
+                    }
                 }
                 videoInput.markAsFinished()
             }
