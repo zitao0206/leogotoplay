@@ -59,6 +59,8 @@ final class MacEditorModel: ObservableObject {
     @Published var exportStatusText: String?
     /// 这一轮导出是被用户取消的：调用方据此静默收尾，不要弹「导出失败」
     @Published var exportCancelled = false
+    /// 取消令牌：SwiftUI 的 Task 取消不一定传得到 Core 的读写循环，按钮改用它直接喊停
+    let exportCancelToken = ExportCancelToken()
     @Published var errorMessage: String?
     @Published var exportedURL: URL?
     /// 导出成功但有降级（例如音轨解不出来、只导了画面），弹框里用黄字说明
@@ -579,6 +581,24 @@ final class MacEditorModel: ObservableObject {
         if filled > 0 { filmstrip = merged }
     }
 
+    /// 结构性编辑（切割 / 向左裁剪）后按「素材时间」把旧槽位搬到新槽位：
+    /// 同一张画面在新片段的哪一格，就填到那一格，避免大片灰块和随后的闪烁。
+    private func remapFilmstrip(clipID: UUID, oldStart: Double, newClip: MacClip, to newID: UUID? = nil) {
+        let targetID = newID ?? newClip.id
+        var moved: [MacFilmKey: CGImage] = [:]
+        for (key, image) in filmstrip where key.clipID == clipID && key.step > 0 {
+            let step = Double(key.step) / 1000
+            let time = oldStart + Double(key.slot) * step
+            guard time >= newClip.start - 1e-6, time < newClip.end - 1e-6 else { continue }
+            let slot = Int(((time - newClip.start) / step).rounded(.down))
+            moved[MacFilmKey(clipID: targetID, slot: max(0, slot), step: key.step)] = image
+        }
+        guard !moved.isEmpty else { return }
+        var merged = filmstrip
+        merged.merge(moved) { current, _ in current }
+        filmstrip = merged
+    }
+
     /// 旧档位的键已经没人渲染，条数过多时整批丢掉，只留当前档位
     private func pruneFilmstrip(step: Double) {
         let token = MacFilmKey.token(step)
@@ -802,12 +822,13 @@ final class MacEditorModel: ObservableObject {
         guard anchor.sourceTime - clip.start > 0.05, clip.end - anchor.sourceTime > 0.05 else { return }
         pushUndo()
         // V2.7.13：左段沿用原 id，右段新建，切割只重画右段，不整条闪
+        let right = MacClip(sourceID: clip.sourceID, start: anchor.sourceTime, end: clip.end, groupID: clip.groupID)
         clips[anchor.index] = MacClip(id: clip.id, sourceID: clip.sourceID, start: clip.start, end: anchor.sourceTime, groupID: clip.groupID)
-        clips.insert(
-            MacClip(sourceID: clip.sourceID, start: anchor.sourceTime, end: clip.end, groupID: clip.groupID),
-            at: anchor.index + 1
-        )
+        clips.insert(right, at: anchor.index + 1)
+        // 右段换了 id，旧槽位不搬过去就会先灰一片再慢慢补图（用户看到的就是闪/消失）
+        remapFilmstrip(clipID: clip.id, oldStart: clip.start, newClip: right, to: right.id)
         rebuildComposition(preserveTime: currentTime)
+        requestFilmstrip()
         persist()
     }
 
@@ -848,10 +869,13 @@ final class MacEditorModel: ObservableObject {
         guard anchor.sourceTime - clip.start > 0.02 else { return }
         let oldInterval = thumbnailInterval
         pushUndo()
-        clips[anchor.index] = MacClip(id: clip.id, sourceID: clip.sourceID, start: anchor.sourceTime, end: clip.end, groupID: clip.groupID)
+        let trimmed = MacClip(id: clip.id, sourceID: clip.sourceID, start: anchor.sourceTime, end: clip.end, groupID: clip.groupID)
+        clips[anchor.index] = trimmed
+        remapFilmstrip(clipID: clip.id, oldStart: clip.start, newClip: trimmed)
         // 播放头对准这一段的起点：它前面所有片段的时长之和
         let head = clips[..<anchor.index].reduce(0) { $0 + $1.duration }
         rebuildComposition(preserveTime: head)
+        requestFilmstrip()
         keepScale(oldInterval)
         persist()
     }
@@ -864,8 +888,11 @@ final class MacEditorModel: ObservableObject {
         guard clip.end - anchor.sourceTime > 0.02 else { return }
         let oldInterval = thumbnailInterval
         pushUndo()
-        clips[anchor.index] = MacClip(id: clip.id, sourceID: clip.sourceID, start: clip.start, end: anchor.sourceTime, groupID: clip.groupID)
+        let trimmed = MacClip(id: clip.id, sourceID: clip.sourceID, start: clip.start, end: anchor.sourceTime, groupID: clip.groupID)
+        clips[anchor.index] = trimmed
+        remapFilmstrip(clipID: clip.id, oldStart: clip.start, newClip: trimmed)
         rebuildComposition(preserveTime: currentTime)
+        requestFilmstrip()
         keepScale(oldInterval)
         persist()
     }
@@ -1281,6 +1308,7 @@ final class MacEditorModel: ObservableObject {
                 useTrackTransform: true,
                 includeAudio: includeAudio,
                 optimizeForSpeed: optimize,
+                cancelToken: exportCancelToken,
                 progressHandler: progress,
                 recoveryHandler: recovery
             )
@@ -1321,6 +1349,13 @@ final class MacEditorModel: ObservableObject {
         return (url, notices.isEmpty ? nil : notices.joined(separator: "\n"))
     }
 
+    /// 取消当前导出：置位令牌，Core 的循环下一帧就会抛 .cancelled
+    func cancelExport() {
+        guard isExporting else { return }
+        exportCancelToken.cancel()
+        exportStatusText = T("正在取消导出…")
+    }
+
     func export(quality: MacExportResolution = .p1080,
                 fileType: AVFileType = .mp4,
                 options: MacExportOptions? = nil,
@@ -1332,6 +1367,7 @@ final class MacEditorModel: ObservableObject {
         guard !isExporting else { return nil }
 
         isExporting = true
+        exportCancelToken.reset()
         exportProgress = 0
         exportNotice = nil
         exportStatusText = nil
