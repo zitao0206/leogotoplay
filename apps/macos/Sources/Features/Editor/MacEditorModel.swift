@@ -64,6 +64,8 @@ final class MacEditorModel: ObservableObject {
         let videoTrack: AVAssetTrack?
         let audioTrack: AVAssetTrack?
         let audioRange: CMTimeRange
+        /// 视频轨真实覆盖的范围（容器时长可能比它长，见 loadTracks 里的截断防护）
+        var videoRange: CMTimeRange = .zero
         let transform: CGAffineTransform
         let duration: Double
         /// 源视频的像素尺寸（导出体积预估按它挑码率）
@@ -303,6 +305,19 @@ final class MacEditorModel: ObservableObject {
         }
         let video = try? await asset.loadTracks(withMediaType: .video).first
         let audio = try? await asset.loadTracks(withMediaType: .audio).first
+        // 容器时长 ≠ 视频轨真实长度的情况（录屏中断、下载半截、moov 被改坏）
+        // 以前直接信容器时长：时间轴显示 30 分钟，插进 composition 只有 5 分钟，导出就跟着截断。
+        var videoRange = CMTimeRange.zero
+        if let video, let range = try? await video.load(.timeRange), range.duration > .zero {
+            videoRange = range
+            let mediaEnd = CMTimeGetSeconds(range.end)
+            if mediaEnd > 0.1, mediaEnd < duration - 1.0 {
+                let container = duration
+                duration = mediaEnd
+                errorMessage = T("该文件容器标注 {1}，实际视频轨只有 {2}，已按实际时长导入",
+                                 container.timecode, mediaEnd.timecode)
+            }
+        }
         var audioRange = CMTimeRange.zero
         if let audio, let range = try? await audio.load(.timeRange) {
             audioRange = range
@@ -330,6 +345,7 @@ final class MacEditorModel: ObservableObject {
             videoTrack: video,
             audioTrack: audio,
             audioRange: audioRange,
+            videoRange: videoRange,
             transform: transform,
             duration: duration,
             pixelSize: pixelSize,
@@ -873,7 +889,9 @@ final class MacEditorModel: ObservableObject {
     /// 导出时如果静音，干脆不入音轨（省得再走 audioMix）。
     private func makeComposition(includeAudio: Bool = true) -> (composition: AVMutableComposition, total: Double) {
         let composition = AVMutableComposition()
-        let total = max(clips.reduce(0) { $0 + $1.duration }, 0)
+        // total 只统计「真的插进 composition 的时长」：源文件视频轨不够长时，
+        // 时间轴数字和成片长度必须一致，不能各自算一套。
+        var total: Double = 0
         guard let compositionVideo = composition.addMutableTrack(
             withMediaType: .video,
             preferredTrackID: kCMPersistentTrackID_Invalid
@@ -892,11 +910,18 @@ final class MacEditorModel: ObservableObject {
                 compositionVideo.preferredTransform = tracks.transform
                 transformApplied = true
             }
-            let range = CMTimeRange(
+            var range = CMTimeRange(
                 start: CMTime(seconds: max(0, clip.start), preferredTimescale: 600),
                 duration: CMTime(seconds: max(0.01, clip.duration), preferredTimescale: 600)
             )
+            // 源视频轨覆盖不到整段时（容器时长写着 30 分钟、轨道只到 5 分钟），
+            // 按交集插，宁可如实变短也不留一段黑屏空档。
+            if tracks.videoRange.duration > .zero {
+                let clipped = range.intersection(tracks.videoRange)
+                if clipped.duration > .zero { range = clipped }
+            }
             try? compositionVideo.insertTimeRange(range, of: videoTrack, at: cursor)
+            total += CMTimeGetSeconds(range.duration)
 
             if includeAudio, let audioTrack = tracks.audioTrack, tracks.audioRange.duration > .zero {
                 let start = CMTimeMaximum(range.start, tracks.audioRange.start)
@@ -1194,6 +1219,15 @@ final class MacEditorModel: ObservableObject {
                     fileType: fileType,
                     progressHandler: progress
                 )
+            }
+            let expected = built.total
+            let actual = (try? await AVURLAsset(url: url).load(.duration)).map { CMTimeGetSeconds($0) } ?? 0
+            if expected > 1, actual > 0, actual < expected - max(2.0, expected * 0.005) {
+                // 以前这里静默返回：文件短了也照样上报成功，用户只看到「30 分钟导成 5 分钟」。
+                try? FileManager.default.removeItem(at: url)
+                errorMessage = T("导出结果只有 {1}，时间轴是 {2}，已停止保存。多为源文件视频轨不完整（容器时长与实际轨道不符），请重新导入或换一个源文件",
+                                 actual.timecode, expected.timecode)
+                return nil
             }
             exportedURL = url
             return url
