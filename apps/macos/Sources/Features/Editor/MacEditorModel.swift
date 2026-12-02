@@ -888,6 +888,11 @@ final class MacEditorModel: ObservableObject {
         let oldInterval = thumbnailInterval
         pushUndo()
         let trimmed = MacClip(id: clip.id, sourceID: clip.sourceID, start: anchor.sourceTime, end: clip.end, groupID: clip.groupID)
+        // 裁到只剩不到最短时长的碎屑，就当这整段被裁掉（用户看到的是「右边这段应该消失」）
+        guard trimmed.duration >= Self.minClipDuration else {
+            removeClipWithoutUndo(at: anchor.index)
+            return
+        }
         clips[anchor.index] = trimmed
         remapFilmstrip(clipID: clip.id, oldStart: clip.start, newClip: trimmed)
         // 播放头对准这一段的起点：它前面所有片段的时长之和
@@ -907,9 +912,33 @@ final class MacEditorModel: ObservableObject {
         let oldInterval = thumbnailInterval
         pushUndo()
         let trimmed = MacClip(id: clip.id, sourceID: clip.sourceID, start: clip.start, end: anchor.sourceTime, groupID: clip.groupID)
+        // 往右裁到几乎不留东西：整段删掉，不留一条几像素宽的碎条
+        guard trimmed.duration >= Self.minClipDuration else {
+            removeClipWithoutUndo(at: anchor.index)
+            return
+        }
         clips[anchor.index] = trimmed
         remapFilmstrip(clipID: clip.id, oldStart: clip.start, newClip: trimmed)
         rebuildComposition(preserveTime: currentTime)
+        requestFilmstrip()
+        keepScale(oldInterval)
+        persist()
+    }
+
+    /// 短于这个时长的片段在时间轴上只会剩一条几像素的碎条，裁剪时直接整段去掉
+    static let minClipDuration = 0.1
+
+    /// 裁剪把一段裁没了：连段带缩略图一起清掉，播放头落在它原来的位置（已被前一段吸附）
+    private func removeClipWithoutUndo(at index: Int) {
+        let oldInterval = thumbnailInterval
+        clips.remove(at: index)
+        if clips.isEmpty {
+            filmAnchorDuration = nil
+            filmstrip = [:]
+        } else {
+            let head = clips[..<min(index, clips.count)].reduce(0) { $0 + $1.duration }
+            rebuildComposition(preserveTime: min(currentTime, head))
+        }
         requestFilmstrip()
         keepScale(oldInterval)
         persist()
