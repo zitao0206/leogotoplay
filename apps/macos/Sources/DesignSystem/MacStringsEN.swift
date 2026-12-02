@@ -487,5 +487,9 @@ enum MacStrings {
     "法语": "French",
     "西班牙语": "Spanish",
     "中文": "Chinese",
+    "取消导出": "Cancel Export",
+    "正在取消导出…": "Cancelling export…",
+    "正在以兼容模式重新渲染…": "Re-rendering in compatibility mode…",
+    "音轨无法解码，正在重新导出无声版本…": "Audio track can't be decoded — re-exporting without sound…",
     ]
 }

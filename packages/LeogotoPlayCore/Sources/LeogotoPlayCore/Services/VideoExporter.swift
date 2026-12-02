@@ -8,7 +8,8 @@ public enum ExportError: LocalizedError {
     /// 音轨解不出来（源文件音频坏包）；调用方可降级成「只要画面」再导一次
     case audioDecodeFailed(String)
     /// 视频在时间轴某个位置解码失败，且自动跳过损坏区间的恢复也失败
-    case videoDecodeFailed(position: Double, detail: String)
+    /// - canRetrySlow: 失败发生在 NV12 直读快路径上，换逐帧合成还有救；已经是逐帧合成时再试是白跑
+    case videoDecodeFailed(position: Double, detail: String, canRetrySlow: Bool = false)
     case photoAccessDenied
     case cancelled
 
@@ -17,7 +18,7 @@ public enum ExportError: LocalizedError {
         case .unableToCompose: return "该视频没有可用的视频轨道，无法导出"
         case .exportFailed(let reason): return "导出失败：\(reason)"
         case .audioDecodeFailed(let reason): return "音轨解码失败：\(reason)"
-        case .videoDecodeFailed(let position, let detail):
+        case .videoDecodeFailed(let position, let detail, _):
             return "导出失败：视频在 \(String(format: "%.2f", position)) 秒处无法解码（\(detail)）"
         case .photoAccessDenied: return "没有相册写入权限，请在系统设置中允许访问"
         case .cancelled: return "已取消导出"
@@ -805,11 +806,17 @@ public enum VideoExporter {
                 }
 
                 while true {
+                    if Task.isCancelled { throw ExportError.cancelled }
                     let (reader, output) = try makeVideoReader(startingAt: nextStart)
                     reader.startReading()
                     var appendedThisPass = 0
 
                     while let buffer = output.copyNextSampleBuffer() {
+                        // 取消要立刻生效：长片读一帧就要拷贝一次，别等整段读完才发现用户点了取消
+                        if Task.isCancelled {
+                            reader.cancelReading()
+                            throw ExportError.cancelled
+                        }
                         let pts = CMSampleBufferGetPresentationTimeStamp(buffer)
                         // 断点续读后严格保持时间递增
                         if lastAppendedPTS.isValid, CMTimeCompare(pts, lastAppendedPTS) <= 0 {
@@ -863,7 +870,9 @@ public enum VideoExporter {
                         let at = lastAppendedPTS.isValid
                             ? CMTimeAdd(lastAppendedPTS, frameInterval)
                             : nextStart
-                        throw ExportError.videoDecodeFailed(position: CMTimeGetSeconds(at), detail: detail)
+                        throw ExportError.videoDecodeFailed(position: CMTimeGetSeconds(at),
+                                                            detail: detail,
+                                                            canRetrySlow: true)
                     }
                     let anchor = lastAppendedPTS.isValid
                         ? CMTimeAdd(lastAppendedPTS, frameInterval)

@@ -626,5 +626,9 @@ extension MacStrings {
     "预计需要": "Durée estimée",
     "默认切 2–6 份，也可以手动分到 20 份": "2–6 parties par défaut, jusqu’à 20 manuellement",
     "默认导出到「下载」文件夹：{1}": "Export par défaut dans « Téléchargements » : {1}",
+    "取消导出": "Annuler l’exportation",
+    "正在取消导出…": "Annulation de l’exportation…",
+    "正在以兼容模式重新渲染…": "Nouveau rendu en mode compatibilité…",
+    "音轨无法解码，正在重新导出无声版本…": "Piste audio illisible : nouvel export sans son…",
     ]
 }
