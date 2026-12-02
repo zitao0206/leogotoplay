@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 import LeogotoPlayCore
 
@@ -80,7 +81,51 @@ struct MacCutView: View {
             reloadProjects()
             openFirstVideoIfNeeded()
             openToolIfNeeded()
+            runLongExportTestIfNeeded()
         }
+    }
+
+    /// Debug 启动参数 `-longExportTest <path>`：走一遍「导入素材 → 拖上时间轴 → 导出」，回报时长，
+    /// 用来定位长视频导出被截断的问题（不落库、不改草稿）。
+    private func log(_ line: String) {
+        let url = URL(fileURLWithPath: "/tmp/longexport_report.txt")
+        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        try? (old + line + "\n").write(to: url, atomically: true, encoding: .utf8)
+        NSLog("%@", line)
+    }
+
+    private func runLongExportTestIfNeeded() {
+        #if DEBUG
+        guard let path = UserDefaults.standard.string(forKey: "longExportTest") else { return }
+        Task { @MainActor in
+            let url = URL(fileURLWithPath: path)
+            let project = MacProjectStore.newBlankProject()
+            let model = MacEditorModel(project: project)
+            await model.load()
+            guard let material = await model.importMaterial(from: url) else {
+                log("[longExport] import failed: \(model.errorMessage ?? "-")")
+                return
+            }
+            model.appendMaterials([material.id])
+            log("[longExport] material=\(material.duration) timeline=\(model.outputDuration)")
+
+            var options = model.defaultExportOptions(title: "long-export")
+            options.directory = FileManager.default.temporaryDirectory
+            for quality in [options.quality, .p720] {
+                let started = Date()
+                guard let out = await model.export(quality: quality,
+                                                   fileType: options.format.fileType,
+                                                   options: options) else {
+                    log("[longExport] quality=\(quality) failed: \(model.errorMessage ?? "-")")
+                    model.errorMessage = nil
+                    continue
+                }
+                let exported = (try? await AVURLAsset(url: out).load(.duration))?.seconds ?? -1
+                let cost = String(format: "%.1f", Date().timeIntervalSince(started))
+                log("[longExport] quality=\(quality) exported=\(exported) cost=\(cost)s path=\(out.path)")
+            }
+        }
+        #endif
     }
 
     /// Debug 启动参数 `-openTool faceMask|faceExtract|split|textExtract`：直接开对应工具窗口，方便多语言截图。
