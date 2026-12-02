@@ -81,6 +81,13 @@ struct MacExportSheet: View {
                 }
             }
 
+            if let notice = model.exportNotice, !model.isExporting {
+                Text(notice)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color(hex: 0xFFC15A))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if let errorText {
                 Text(errorText)
                     .font(.system(size: 12))

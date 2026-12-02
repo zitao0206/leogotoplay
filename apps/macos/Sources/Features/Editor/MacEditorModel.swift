@@ -50,6 +50,8 @@ final class MacEditorModel: ObservableObject {
     @Published var exportProgress: Double = 0
     @Published var errorMessage: String?
     @Published var exportedURL: URL?
+    /// 导出成功但有降级（例如音轨解不出来、只导了画面），弹框里用黄字说明
+    @Published var exportNotice: String?
     @Published var canUndo = false
     /// 时间轴胶片（V2.7.4）：缩略图缓存，key 带片段 id（多素材时间轴同一秒可能来自不同素材）
     @Published private(set) var filmstrip: [MacFilmKey: CGImage] = [:]
@@ -1173,6 +1175,34 @@ final class MacEditorModel: ObservableObject {
         return Int64(totalKbps * 1000 * duration / 8)
     }
 
+    /// 音轨解不出来就降级：重跑一次「只导画面」，返回 (url, 提示文案)
+    private func exportWithPlanOrSilentFallback(
+        composition: AVMutableComposition,
+        plan: VideoExporter.ExportPlan,
+        fileType: AVFileType,
+        progress: @escaping @MainActor (Double) -> Void
+    ) async throws -> (URL, String?) {
+        do {
+            let url = try await VideoExporter.exportWithPlan(
+                composition: composition,
+                plan: plan,
+                fileType: fileType,
+                progressHandler: progress
+            )
+            return (url, nil)
+        } catch ExportError.audioDecodeFailed(let reason) {
+            exportProgress = 0
+            let url = try await VideoExporter.exportWithPlan(
+                composition: composition,
+                plan: plan,
+                fileType: fileType,
+                includeAudio: false,
+                progressHandler: progress
+            )
+            return (url, T("源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本", reason))
+        }
+    }
+
     func export(quality: VideoExporter.Quality = ExportSettings.quality,
                 fileType: AVFileType = .mp4,
                 options: MacExportOptions? = nil) async -> URL? {
@@ -1184,6 +1214,7 @@ final class MacEditorModel: ObservableObject {
 
         isExporting = true
         exportProgress = 0
+        exportNotice = nil
         defer { isExporting = false }
 
         let built = makeComposition(includeAudio: !isMuted)
@@ -1205,27 +1236,31 @@ final class MacEditorModel: ObservableObject {
                         progressHandler: progress
                     )
                 } catch {
-                    url = try await VideoExporter.exportWithPlan(
+                    let result = try await exportWithPlanOrSilentFallback(
                         composition: built.composition,
                         plan: plan,
                         fileType: fileType,
-                        progressHandler: progress
+                        progress: progress
                     )
+                    url = result.0
+                    exportNotice = result.1
                 }
             } else {
-                url = try await VideoExporter.exportWithPlan(
+                let result = try await exportWithPlanOrSilentFallback(
                     composition: built.composition,
                     plan: plan,
                     fileType: fileType,
-                    progressHandler: progress
+                    progress: progress
                 )
+                url = result.0
+                exportNotice = result.1
             }
             let expected = built.total
             let actual = (try? await AVURLAsset(url: url).load(.duration)).map { CMTimeGetSeconds($0) } ?? 0
             if expected > 1, actual > 0, actual < expected - max(2.0, expected * 0.005) {
                 // 以前这里静默返回：文件短了也照样上报成功，用户只看到「30 分钟导成 5 分钟」。
                 try? FileManager.default.removeItem(at: url)
-                errorMessage = T("导出结果只有 {1}，时间轴是 {2}，已停止保存。多为源文件视频轨不完整（容器时长与实际轨道不符），请重新导入或换一个源文件",
+                errorMessage = T("导出结果只有 {1}，时间轴是 {2}，已停止保存。多为源文件轨道数据不完整（容器时长与实际轨道不符），请重新导入或换一个源文件",
                                  actual.timecode, expected.timecode)
                 return nil
             }
