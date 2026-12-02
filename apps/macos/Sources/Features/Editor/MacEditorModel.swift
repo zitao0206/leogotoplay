@@ -68,6 +68,8 @@ final class MacEditorModel: ObservableObject {
     /// 视频坏到自动恢复也救不回来时，记下失败位置和片段，弹框里提供「跳过该片段并导出」
     @Published var pendingExportFailure: MacExportFailure?
     @Published var canUndo = false
+    /// 只有撤过至少一次、还有现场可恢复时才亮起
+    @Published var canRedo = false
     /// 时间轴胶片（V2.7.4）：缩略图缓存，key 带片段 id（多素材时间轴同一秒可能来自不同素材）
     @Published private(set) var filmstrip: [MacFilmKey: CGImage] = [:]
     /// 缩放档位：0 = 默认（整段 t 秒取 8 张，间隔 t/8），＋1 档分母 ×1.5，－1 档间隔 ×2（t/4、t/2）
@@ -105,6 +107,8 @@ final class MacEditorModel: ObservableObject {
     private static let fastPathBlacklistKey = "mac.export.fastPathUnreliableSources"
 
     private var undoStack: [[MacClip]] = []
+    /// 撤销过的现场：点「重置」按后进先出恢复（和撤销正好相反）
+    private var redoStack: [[MacClip]] = []
     private var timeObserver: Any?
     /// 重建 composition 期间屏蔽播放器的周期回调：新 item 在 seek 完成前会把时间报成 0，
     /// 不挡住的话切割完播放头会跳回第一帧，选中态也跟着跑到最左边那段
@@ -808,27 +812,32 @@ final class MacEditorModel: ObservableObject {
 
     // MARK: - 编辑操作
 
-    /// 撤销：片段表快照回退
+    /// 撤销：片段表快照回退，退下来的现场压进重置栈
     func undo() {
         guard let previous = undoStack.popLast() else { return }
         let oldInterval = thumbnailInterval
+        redoStack.append(clips)
         clips = previous
         if clips.isEmpty { filmAnchorDuration = nil }
         canUndo = !undoStack.isEmpty
+        canRedo = true
         rebuildComposition(preserveTime: currentTime)
         keepScale(oldInterval)
         persist()
     }
 
-    /// 重置：按素材列表顺序，每条素材整段依次排开
-    func resetTimeline() {
-        pushUndo()
-        clips = materials.compactMap { material in
-            guard let duration = materialTracks[material.id]?.duration, duration > 0.05 else { return nil }
-            return MacClip(sourceID: material.id, start: 0, end: duration)
-        }
-        filmAnchorDuration = clips.first?.duration
-        rebuildComposition(preserveTime: 0)
+    /// 重置：撤销的反操作——把最近一次撤掉的现场按原样铺回来，可以一直恢复到最新
+    func redo() {
+        guard let next = redoStack.popLast() else { return }
+        let oldInterval = thumbnailInterval
+        undoStack.append(clips)
+        if undoStack.count > 30 { undoStack.removeFirst() }
+        clips = next
+        if clips.isEmpty { filmAnchorDuration = nil }
+        canUndo = true
+        canRedo = !redoStack.isEmpty
+        rebuildComposition(preserveTime: currentTime)
+        keepScale(oldInterval)
         persist()
     }
 
@@ -965,6 +974,11 @@ final class MacEditorModel: ObservableObject {
         undoStack.append(clips)
         if undoStack.count > 30 { undoStack.removeFirst() }
         canUndo = true
+        // 撤销之后再动一下时间轴，旧的「重置」分支就作废了
+        if !redoStack.isEmpty {
+            redoStack.removeAll()
+            canRedo = false
+        }
     }
 
     /// 输出时间 -> 落在哪个片段、对应源视频的哪一秒
