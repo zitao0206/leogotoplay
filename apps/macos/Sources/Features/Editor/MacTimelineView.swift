@@ -349,10 +349,14 @@ struct MacTimelineView: View {
         .frame(height: trackHeight, alignment: .topLeading)
     }
 
-    /// 这一段左边的缝：组内相邻为 0（无缝），其余 clipGap；第一段不占缝
+    /// 这一段左边的缝：组内相邻为 0；同一素材被切开的接口（首尾正好相接）也为 0，
+    /// 这样 Cut 是「无缝直接切断」，右侧片段不会被推开一点点；其余 clipGap
     private func gapBefore(_ index: Int) -> CGFloat {
         guard index > 0, index < clips.count else { return 0 }
-        if let gid = clips[index].groupID, gid == clips[index - 1].groupID { return 0 }
+        let prev = clips[index - 1]
+        let cur = clips[index]
+        if let gid = cur.groupID, gid == prev.groupID { return 0 }
+        if let a = prev.sourceID, let b = cur.sourceID, a == b, abs(prev.end - cur.start) < 0.02 { return 0 }
         return clipGap
     }
 
@@ -448,16 +452,20 @@ struct MacTimelineView: View {
     private func filmstrip(for clip: MacClip, timelineStart: Double, visibleRange: ClosedRange<Double>) -> some View {
         // V2.8.14：所有段共用同一个间隔（第一次拖入的视频 t1 → t1/8，其它段按 t2/(t1/8) 出张数）
         let step = max(thumbnailInterval, 1.0 / 30)
-        let slotCount = max(1, Int(ceil(clip.duration / step - 1e-9)))
         let width = max(CGFloat(clip.duration) * pps, 4)
         let slotWidth = CGFloat(step) * pps
         let token = MacFilmKey.token(step)
 
+        // 槽位按「素材时间」绝对编号（第 k 格 = k·step 秒），与片段起点无关：
+        // 同一条素材切成两段后共用同一条刻度，刀口处只是把缩略图切断，不会重新起一格
+        let ownFirst = max(0, Int(floor(clip.start / step + 1e-9)))
+        let ownLast = max(ownFirst, Int(ceil(clip.end / step - 1e-9)) - 1)
+
         // 可视窗口先夹回本段自己的区间，再夹索引，保证 renderFirst < renderLast（绝不构造倒置区间）
         let localStart = max(0, visibleRange.lowerBound - timelineStart)
         let localEnd = min(clip.duration, max(localStart, visibleRange.upperBound - timelineStart))
-        let renderFirst = min(max(0, Int(floor(localStart / step)) - 1), slotCount - 1)
-        let renderLast = max(renderFirst + 1, min(slotCount, Int(ceil(localEnd / step)) + 1))
+        let renderFirst = max(ownFirst, Int(floor((clip.start + localStart) / step)) - 1)
+        let renderLast = max(renderFirst + 1, min(ownLast + 1, Int(ceil((clip.start + localEnd) / step)) + 1))
 
         return ZStack(alignment: .topLeading) {
             Rectangle()
@@ -475,7 +483,8 @@ struct MacTimelineView: View {
                 }
                 .frame(width: slotWidth, height: trackHeight)
                 .clipped()
-                .offset(x: CGFloat(slot) * slotWidth)
+                // 槽位 x 由「素材时间 → 像素」算出来，首格压在片段左边（负偏移）时被外层裁掉
+                .offset(x: CGFloat(Double(slot) * step - clip.start) * pps)
             }
         }
         // 必须 topLeading：默认居中对齐会在「只渲染了一部分槽位」时把胶片整体挪位

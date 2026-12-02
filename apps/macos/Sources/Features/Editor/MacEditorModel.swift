@@ -563,11 +563,10 @@ final class MacEditorModel: ObservableObject {
         var filled = 0
         for clip in clips {
             guard let sourceID = clip.sourceID else { continue }
-            let slotCount = max(1, Int(ceil(clip.duration / step - 1e-9)))
-            for slot in 0..<slotCount {
+            for slot in Self.sourceSlots(from: clip.start, to: clip.end, step: step) {
                 let key = MacFilmKey(clipID: clip.id, slot: slot, step: token)
                 guard merged[key] == nil else { continue }
-                let time = clip.start + Double(slot) * step
+                let time = Double(slot) * step
                 if let exact = cachedSourceFrame(sourceID, time: time) {
                     merged[key] = exact
                     filled += 1
@@ -586,17 +585,33 @@ final class MacEditorModel: ObservableObject {
     private func remapFilmstrip(clipID: UUID, oldStart: Double, newClip: MacClip, to newID: UUID? = nil) {
         let targetID = newID ?? newClip.id
         var moved: [MacFilmKey: CGImage] = [:]
+        // 槽位按「素材时间」编号（slot·step 是源片里的绝对秒数），切割/裁剪不用重新编号，
+        // 换到新片段的 id 下即可：两侧共用同一条刻度，缩略图在刀口处刚好被切断，不会错位。
         for (key, image) in filmstrip where key.clipID == clipID && key.step > 0 {
             let step = Double(key.step) / 1000
-            let time = oldStart + Double(key.slot) * step
-            guard time >= newClip.start - 1e-6, time < newClip.end - 1e-6 else { continue }
-            let slot = Int(((time - newClip.start) / step).rounded(.down))
-            moved[MacFilmKey(clipID: targetID, slot: max(0, slot), step: key.step)] = image
+            let time = Double(key.slot) * step
+            guard time >= newClip.start - step, time < newClip.end + step else { continue }
+            moved[MacFilmKey(clipID: targetID, slot: key.slot, step: key.step)] = image
         }
         guard !moved.isEmpty else { return }
         var merged = filmstrip
         merged.merge(moved) { current, _ in current }
         filmstrip = merged
+    }
+
+    /// 槽位按素材绝对时间编号：第 k 格覆盖 [k·step, (k+1)·step)，与片段起点无关
+    static func firstSourceSlot(_ start: Double, step: Double) -> Int {
+        max(0, Int(floor(start / step + 1e-9)))
+    }
+
+    static func lastSourceSlot(_ end: Double, step: Double) -> Int {
+        max(firstSourceSlot(end - 1e-9, step: step), Int(ceil(end / step - 1e-9)) - 1)
+    }
+
+    static func sourceSlots(from start: Double, to end: Double, step: Double) -> ClosedRange<Int> {
+        let first = firstSourceSlot(start, step: step)
+        let last = max(first, lastSourceSlot(end, step: step))
+        return first...last
     }
 
     /// 旧档位的键已经没人渲染，条数过多时整批丢掉，只留当前档位
@@ -631,18 +646,21 @@ final class MacEditorModel: ObservableObject {
             // V2.8.14：所有段共用同一个间隔（基准 t1/8，缩放档位在它上面乘倍数）
             let step = max(thumbnailInterval, Self.minThumbnailInterval)
             let token = MacFilmKey.token(step)
-            let slotCount = max(1, Int(ceil(clip.duration / step - 1e-9)))
-            let localFrom = from - clipStart
-            let localTo = to - clipStart
-            let first = max(0, Int(floor(localFrom / step)))
-            let last = min(slotCount - 1, Int(ceil(localTo / step)))
+            // 槽位编号取「素材时间」绝对刻度：同一条素材切成的两段共用同一套槽位，
+            // 刀口处不会重新起一格，缩略图是连续被切开的
+            let absFrom = clip.start + (from - clipStart)
+            let absTo = clip.start + (to - clipStart)
+            let ownFirst = Self.firstSourceSlot(clip.start, step: step)
+            let ownLast = Self.lastSourceSlot(clip.end, step: step)
+            let first = max(ownFirst, Int(floor(absFrom / step)))
+            let last = min(ownLast, Int(ceil(absTo / step)))
             guard last >= first else { continue }
             var group = groups[sourceID] ?? (asset: tracks.asset, keys: [], times: [])
             for slot in first...last {
                 let key = MacFilmKey(clipID: clip.id, slot: slot, step: token)
                 guard !pendingSlots.contains(key) else { continue }
                 guard filmstrip[key] == nil || provisionalSlots.contains(key) else { continue }
-                let time = clip.start + Double(slot) * step
+                let time = Double(slot) * step
                 // 缓存命中就直接上屏，不再走解码
                 if let image = cachedSourceFrame(sourceID, time: time) {
                     provisionalSlots.remove(key)
