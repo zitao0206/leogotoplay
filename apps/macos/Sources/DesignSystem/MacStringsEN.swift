@@ -184,8 +184,6 @@ enum MacStrings {
     "第 {1} 段在 {2} 处无法解码，已停止导出。可以跳过该片段后继续导出。": "Clip {1} couldn't be decoded at {2}, so the export stopped. You can skip that clip and continue exporting.",
     "导出在 {1} 处遇到无法解码的画面，已停止导出。": "The export hit an undecodable frame at {1} and stopped.",
     "跳过该片段并导出": "Skip This Clip and Export",
-    "已用相邻帧修复了无法解码的画面": "Repaired undecodable frames with neighboring frames",
-    "快路径在 {1} 处报了解码错误，已改用逐帧合成重新导出": "Fast path hit a decode error at {1}; re-exported with frame-by-frame compositing",
     "导出没有产出文件": "The export produced no file",
     "导出完成": "Export finished",
     "导出打码视频": "Export blurred video",

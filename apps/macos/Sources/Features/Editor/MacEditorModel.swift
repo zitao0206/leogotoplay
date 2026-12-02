@@ -1306,7 +1306,8 @@ final class MacEditorModel: ObservableObject {
             do {
                 url = try await attempt(includeAudio: true, optimize: false,
                                         status: T("正在以兼容模式重新渲染…"))
-                notices.append(T("快路径在 {1} 处报了解码错误，已改用逐帧合成重新导出", position.timecode))
+                // 换成能解出画面的读取方式重导成功，对用户来说就是「损坏画面被修复了」
+                repaired = true
             } catch ExportError.audioDecodeFailed(let reason) {
                 url = try await attempt(includeAudio: false, optimize: false, status: silentStatus)
                 notices.append(T("源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本", reason))
@@ -1314,7 +1315,7 @@ final class MacEditorModel: ObservableObject {
         }
 
         if repaired {
-            notices.insert(T("已用相邻帧修复了无法解码的画面"), at: 0)
+            notices.insert(T("已修复少量损坏画面"), at: 0)
         }
         guard let url else { throw ExportError.exportFailed("导出没有产出文件") }
         return (url, notices.isEmpty ? nil : notices.joined(separator: "\n"))

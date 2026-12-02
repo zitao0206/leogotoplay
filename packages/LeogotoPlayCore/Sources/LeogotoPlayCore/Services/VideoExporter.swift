@@ -742,6 +742,9 @@ public enum VideoExporter {
 
         let totalSeconds = max(0.001, compositionDuration.seconds)
         let frameInterval = CMTime(value: 1, timescale: CMTimeScale(max(1, Int(plan.frameRate.rounded()))))
+        // 源帧率低于输出帧率时，相邻两帧本来就隔得更远，不能当成丢包补
+        let expectedStep = max(frameInterval.seconds,
+                               sourceFrameRate >= 1 ? 1.0 / sourceFrameRate : frameInterval.seconds)
         let dropFrames = sourceFrameRate >= 1 && plan.frameRate < sourceFrameRate - 0.5
         // 给并发任务用的不可变引用
         let audioReader = audioOutput
@@ -821,6 +824,35 @@ public enum VideoExporter {
                         // 断点续读后严格保持时间递增
                         if lastAppendedPTS.isValid, CMTimeCompare(pts, lastAppendedPTS) <= 0 {
                             continue
+                        }
+
+                        // 解码器遇到坏帧大多是「静默丢包」：reader 不进 failed，只是 PTS 直接跳过一格。
+                        // 所以除了等 reader 报错，还要主动在时间网格上找空洞，用上一帧补齐，
+                        // 否则成片会在损坏处抖一下、时长也可能塌掉。
+                        if !dropFrames, !damageStart.isValid, lastAppendedPTS.isValid {
+                            let hole = CMTimeGetSeconds(CMTimeSubtract(pts, lastAppendedPTS)) - expectedStep
+                            if hole > expectedStep * 0.6 {
+                                let missing = Int((hole / frameInterval.seconds).rounded())
+                                if missing > 0, missing <= maxPatchedFrames {
+                                    let template = lastAppendedBuffer ?? buffer
+                                    var time = lastAppendedPTS
+                                    var filled = 0
+                                    for _ in 0..<missing {
+                                        time = CMTimeAdd(time, frameInterval)
+                                        guard let copy = retimedCopy(template, at: time) else { break }
+                                        try await appendWithBackpressure(copy)
+                                        lastAppendedPTS = time
+                                        filled += 1
+                                    }
+                                    if filled > 0 {
+                                        patchedFrames += filled
+                                        repairedRegions += 1
+                                    }
+                                } else if missing > maxPatchedFrames {
+                                    // 洞太大就不是零星坏帧了，硬填会变成几秒静止画面
+                                    skippedSeconds += hole
+                                }
+                            }
                         }
 
                         // 解码器恢复后，用相邻帧把损坏期间缺的帧位补齐：

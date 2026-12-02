@@ -111,9 +111,14 @@ struct MacEditorView: View {
                 let url = options.destinationURL
                 startExport(options: options)
                 Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 30_000_000_000)
+                    // 等到导出真的结束再回报，30 秒一刀切经常还没导完
+                    var waited = 0.0
+                    while model.isExporting, waited < 300 {
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        waited += 2
+                    }
                     let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? nil
-                    let line = "exists=\(FileManager.default.fileExists(atPath: url.path)) path=\(url.path) size=\(size ?? 0) error=\(exportErrorText ?? "none")\n"
+                    let line = "exists=\(FileManager.default.fileExists(atPath: url.path)) path=\(url.path) size=\(size ?? 0) error=\(exportErrorText ?? "none") notice=\(model.exportNotice ?? "none") elapsed=\(Int(waited))\n"
                     try? line.write(to: URL(fileURLWithPath: "/tmp/mac_export_report.txt"), atomically: true, encoding: .utf8)
                     print("[autoExport] \(line)")
                 }
