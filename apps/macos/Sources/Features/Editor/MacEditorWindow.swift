@@ -20,6 +20,9 @@ final class MacEditorWindowManager: NSObject, NSWindowDelegate {
 
     private var entries: [Entry] = []
 
+    /// 剪辑窗口的 identifier（键盘监听器按它认窗口）
+    static let windowIdentifier = "leogotoplay.editor"
+
 
     /// 首页 / 视频库入口：source 为 nil 就是全新空白项目；带视频库视频时复用它已有的项目。
     func open(source: MacEditorSource?, library: LibraryStore) {
@@ -64,6 +67,9 @@ final class MacEditorWindowManager: NSObject, NSWindowDelegate {
         window.isRestorable = false
         // V3.0.0：项目名只留在窗口标题栏（编辑页左上角那一处去掉，避免重复）
         window.title = project.title
+        // 剪辑窗口的身份标记：空格 / Delete 的键盘监听靠它判断「这个窗口是不是剪辑页」，
+        // 窗口标题是项目名，用标题匹配会立刻失效
+        window.identifier = NSUserInterfaceItemIdentifier(MacEditorWindowManager.windowIdentifier)
         window.titleVisibility = .visible
         window.subtitle = "LeoCool"
         window.minSize = NSSize(width: 1040, height: 660)

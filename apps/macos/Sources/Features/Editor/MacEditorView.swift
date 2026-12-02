@@ -27,6 +27,8 @@ struct MacEditorView: View {
     @State private var exportErrorText: String?
     /// 空编辑区是否正被拖拽悬停
     @State private var isDropTargeted = false
+    /// 素材区是否正被 Finder 里的文件拖拽悬停
+    @State private var isMaterialDropTargeted = false
 
     init(project: MacProjectRecord) {
         _model = StateObject(wrappedValue: MacEditorModel(project: project))
@@ -48,6 +50,7 @@ struct MacEditorView: View {
             }
         }
         .background(MacTheme.canvas)
+        .task { runDropTestIfNeeded() }
         .modifier(DeleteKeyMonitor { handleDeleteKey() })
         .modifier(SpaceKeyMonitor { model.togglePlay() })
         .onReceive(NotificationCenter.default.publisher(for: .macProjectRenamed)) { note in
@@ -271,6 +274,39 @@ struct MacEditorView: View {
                 .contentShape(Rectangle())
                 .onTapGesture { clearSelections() }
         )
+        // V6.x：素材区直接接 Finder 拖进来的视频文件（以前只能点「添加视频」进系统选择框）
+        .onDrop(of: [.fileURL], isTargeted: $isMaterialDropTargeted) { providers in
+            handleMaterialFileDrop(providers)
+        }
+        .overlay { materialDropHint }
+        .animation(.easeOut(duration: 0.12), value: isMaterialDropTargeted)
+    }
+
+    /// 拖文件悬停在素材区时的提示层
+    @ViewBuilder
+    private var materialDropHint: some View {
+        if isMaterialDropTargeted {
+            ZStack {
+                MacTheme.surface.opacity(0.78)
+                VStack(spacing: 8) {
+                    Image(systemName: "square.and.arrow.down")
+                        .font(.system(size: 22, weight: .medium))
+                    Text(T("松手导入到素材"))
+                        .font(.callout.weight(.medium))
+                }
+                .foregroundStyle(MacTheme.accent)
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(
+                        MacTheme.accent.opacity(0.85),
+                        style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])
+                    )
+                    .padding(4)
+            )
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        }
     }
 
     private var materialSide: CGFloat { 128 }
@@ -763,6 +799,73 @@ struct MacEditorView: View {
                 show(failed == urls.count ? failure : T("{1} 个视频导入失败", failed))
             }
         }
+    }
+
+    /// Debug 启动参数 `-dropTest <path>`：用 NSItemProvider 模拟一次 Finder 拖入，
+    /// 走的就是素材区的 onDrop 处理器（验证 file-url 解析 + 导入链路）。
+    private func runDropTestIfNeeded() {
+        #if DEBUG
+        guard let path = UserDefaults.standard.string(forKey: "dropTest") else { return }
+        let url = URL(fileURLWithPath: path)
+        let provider = NSItemProvider(item: url as NSURL,
+                                      typeIdentifier: UTType.fileURL.identifier)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            let accepted = self.handleMaterialFileDrop([provider])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                let line = "accepted=\(accepted) materials=\(self.model.materials.count) "
+                    + "titles=\(self.model.materials.map { $0.title })\n"
+                let out = URL(fileURLWithPath: "/tmp/drop_report.txt")
+                let old = (try? String(contentsOf: out, encoding: .utf8)) ?? ""
+                try? (old + line).write(to: out, atomically: true, encoding: .utf8)
+                NSLog("%@", line)
+            }
+        }
+        #endif
+    }
+
+    // MARK: - 拖进素材区（Finder 文件）
+
+    /// 素材区接 Finder 文件：只认视频，逐个拷进项目目录（跟「添加视频」走同一条导入路径）
+    private func handleMaterialFileDrop(_ providers: [NSItemProvider]) -> Bool {
+        let fileProviders = providers.filter {
+            $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
+        }
+        guard !fileProviders.isEmpty else { return false }
+
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var urls: [URL] = []
+        for provider in fileProviders {
+            group.enter()
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                defer { group.leave() }
+                var url: URL?
+                if let data = item as? Data {
+                    url = URL(dataRepresentation: data, relativeTo: nil)
+                } else if let direct = item as? URL {
+                    url = direct
+                }
+                guard let url else { return }
+                lock.lock()
+                urls.append(url)
+                lock.unlock()
+            }
+        }
+        group.notify(queue: .main) {
+            let videos = urls.filter { isVideoFile($0) }
+            guard !videos.isEmpty else {
+                show(T("只支持拖入视频文件"))
+                return
+            }
+            importVideos(from: videos)
+        }
+        return true
+    }
+
+    /// 按扩展名判类型：movie 已经覆盖 mp4 / mov / m4v，mkv 之类交给导入器自己报错
+    private func isVideoFile(_ url: URL) -> Bool {
+        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        return type.conforms(to: .movie) || type.conforms(to: .audiovisualContent)
     }
 
     // MARK: - 拖进时间轴

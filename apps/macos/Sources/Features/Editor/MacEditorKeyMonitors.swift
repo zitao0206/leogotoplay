@@ -17,7 +17,9 @@ struct SpaceKeyMonitor: ViewModifier {
             .onAppear {
                 guard monitor == nil else { return }
                 monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                    guard let window = event.window, window.title.contains(T("剪辑")) else { return event }
+                    guard let window = event.window,
+                          window.identifier?.rawValue == MacEditorWindowManager.windowIdentifier,
+                          window.attachedSheet == nil else { return event }
                     guard event.keyCode == 49 else { return event }
                     let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
                     if flags.contains(.command) || flags.contains(.option) || flags.contains(.control) { return event }
@@ -45,7 +47,9 @@ struct DeleteKeyMonitor: ViewModifier {
             .onAppear {
                 guard monitor == nil else { return }
                 monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                    guard let window = event.window, window.title.contains(T("剪辑")) else { return event }
+                    guard let window = event.window,
+                          window.identifier?.rawValue == MacEditorWindowManager.windowIdentifier,
+                          window.attachedSheet == nil else { return event }
                     guard event.keyCode == 51 || event.keyCode == 117 else { return event }
                     if window.firstResponder is NSTextView { return event }
                     onDelete()
