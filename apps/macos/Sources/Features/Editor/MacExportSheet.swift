@@ -17,6 +17,7 @@ enum MacExportPaths {
 struct MacExportSheet: View {
     @ObservedObject var model: MacEditorModel
     let errorText: String?
+    var onSkipClip: (() -> Void)? = nil
     let onClose: () -> Void
 
     private var progress: Double { min(max(model.exportProgress, 0), 1) }
@@ -96,6 +97,24 @@ struct MacExportSheet: View {
             }
 
             HStack(spacing: 10) {
+                if !model.isExporting,
+                   let failure = model.pendingExportFailure,
+                   failure.clipID != nil,
+                   let onSkipClip {
+                    Button {
+                        onSkipClip()
+                    } label: {
+                        Text(T("跳过该片段并导出"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(Color(hex: 0xFF7A63), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 if isDone, let url = model.exportedURL {
                     Button {
                         NSWorkspace.shared.activateFileViewerSelecting([url])

@@ -27,6 +27,13 @@ struct MacProjectMaterial: Identifiable, Equatable {
     var duration: Double
 }
 
+/// 自动恢复也救不回来的导出失败：记录时间轴位置和对应片段，供「跳过该片段」重导
+struct MacExportFailure: Equatable {
+    let position: Double
+    let clipIndex: Int?
+    let clipID: UUID?
+}
+
 @MainActor
 
 final class MacEditorModel: ObservableObject {
@@ -52,6 +59,8 @@ final class MacEditorModel: ObservableObject {
     @Published var exportedURL: URL?
     /// 导出成功但有降级（例如音轨解不出来、只导了画面），弹框里用黄字说明
     @Published var exportNotice: String?
+    /// 视频坏到自动恢复也救不回来时，记下失败位置和片段，弹框里提供「跳过该片段并导出」
+    @Published var pendingExportFailure: MacExportFailure?
     @Published var canUndo = false
     /// 时间轴胶片（V2.7.4）：缩略图缓存，key 带片段 id（多素材时间轴同一秒可能来自不同素材）
     @Published private(set) var filmstrip: [MacFilmKey: CGImage] = [:]
@@ -332,7 +341,9 @@ final class MacEditorModel: ObservableObject {
         var codec = "h264"
         if let video {
             if let natural = try? await video.load(.naturalSize) {
-                pixelSize = CGSize(width: abs(natural.width), height: abs(natural.height))
+                // 按 preferredTransform 摆正后的显示尺寸，竖屏素材才不会算成横屏分辨率
+                let box = CGRect(origin: .zero, size: natural).applying(transform)
+                pixelSize = CGSize(width: max(2, abs(box.width)), height: max(2, abs(box.height)))
             }
             if let fps = try? await video.load(.nominalFrameRate), fps > 1 {
                 frameRate = Double(fps)
@@ -892,7 +903,8 @@ final class MacEditorModel: ObservableObject {
 
     /// 按时间轴顺序把每条片段的素材拼成一条 composition（播放与导出共用）。
     /// 导出时如果静音，干脆不入音轨（省得再走 audioMix）。
-    private func makeComposition(includeAudio: Bool = true) -> (composition: AVMutableComposition, total: Double) {
+    private func makeComposition(includeAudio: Bool = true,
+                                 excludingClipID: UUID? = nil) -> (composition: AVMutableComposition, total: Double) {
         let composition = AVMutableComposition()
         // total 只统计「真的插进 composition 的时长」：源文件视频轨不够长时，
         // 时间轴数字和成片长度必须一致，不能各自算一套。
@@ -910,21 +922,15 @@ final class MacEditorModel: ObservableObject {
         var cursor = CMTime.zero
         var transformApplied = false
         for clip in clips {
+            if clip.id == excludingClipID { continue }
             guard let tracks = tracks(for: clip), let videoTrack = tracks.videoTrack else { continue }
             if !transformApplied {
                 compositionVideo.preferredTransform = tracks.transform
                 transformApplied = true
             }
-            var range = CMTimeRange(
-                start: CMTime(seconds: max(0, clip.start), preferredTimescale: 600),
-                duration: CMTime(seconds: max(0.01, clip.duration), preferredTimescale: 600)
-            )
             // 源视频轨覆盖不到整段时（容器时长写着 30 分钟、轨道只到 5 分钟），
             // 按交集插，宁可如实变短也不留一段黑屏空档。
-            if tracks.videoRange.duration > .zero {
-                let clipped = range.intersection(tracks.videoRange)
-                if clipped.duration > .zero { range = clipped }
-            }
+            let range = effectiveVideoRange(for: clip, tracks: tracks)
             try? compositionVideo.insertTimeRange(range, of: videoTrack, at: cursor)
             total += CMTimeGetSeconds(range.duration)
 
@@ -949,6 +955,36 @@ final class MacEditorModel: ObservableObject {
         }
 
         return (composition, total)
+    }
+
+    /// 片段实际能插进 composition 的视频范围（导出失败位置映射也用它，保证两边口径一致）
+    private func effectiveVideoRange(for clip: MacClip, tracks: MaterialTracks) -> CMTimeRange {
+        var range = CMTimeRange(
+            start: CMTime(seconds: max(0, clip.start), preferredTimescale: 600),
+            duration: CMTime(seconds: max(0.01, clip.duration), preferredTimescale: 600)
+        )
+        if tracks.videoRange.duration > .zero {
+            let clipped = range.intersection(tracks.videoRange)
+            if clipped.duration > .zero { range = clipped }
+        }
+        return range
+    }
+
+    /// 导出的时间轴位置 → 具体片段（用于「跳过该片段并导出」）
+    private func clip(atCompositionTime seconds: Double,
+                      excludingClipID: UUID?) -> (index: Int, clip: MacClip)? {
+        var cursor = 0.0
+        var last: (index: Int, clip: MacClip)?
+        for (index, clip) in clips.enumerated() {
+            if clip.id == excludingClipID { continue }
+            guard let tracks = tracks(for: clip), tracks.videoTrack != nil else { continue }
+            let length = CMTimeGetSeconds(effectiveVideoRange(for: clip, tracks: tracks).duration)
+            guard length > 0 else { continue }
+            if seconds <= cursor + length + 1e-6 { return (index, clip) }
+            cursor += length
+            last = (index, clip)
+        }
+        return last
     }
 
     private func tracks(for clip: MacClip) -> MaterialTracks? {
@@ -1208,40 +1244,66 @@ final class MacEditorModel: ObservableObject {
         return materials.reduce(Int64(0)) { $0 + (materialTracks[$1.id]?.fileSize ?? 0) }
     }
 
-    /// 音轨解不出来就降级：重跑一次「只导画面」，返回 (url, 提示文案)
+    /// 导出降级链：音轨解不出来 → 无声重导；NV12 直读路径假报解码错 → 换逐帧合成重导。
+    /// 只有逐帧合成也解不出来，才交给上层提示「跳过该片段」。
     private func exportWithPlanOrSilentFallback(
         composition: AVMutableComposition,
         plan: VideoExporter.ExportPlan,
         fileType: AVFileType,
         progress: @escaping @MainActor (Double) -> Void
     ) async throws -> (URL, String?) {
-        do {
-            let url = try await VideoExporter.exportWithPlan(
+        var repaired = false
+        let recovery: @MainActor (ExportRecoveryInfo) -> Void = { _ in
+            repaired = true
+        }
+        var notices: [String] = []
+
+        func attempt(includeAudio: Bool, optimize: Bool) async throws -> URL {
+            try await VideoExporter.exportWithPlan(
                 composition: composition,
                 plan: plan,
                 fileType: fileType,
-                optimizeForSpeed: true,
-                progressHandler: progress
+                useTrackTransform: true,
+                includeAudio: includeAudio,
+                optimizeForSpeed: optimize,
+                progressHandler: progress,
+                recoveryHandler: recovery
             )
-            return (url, nil)
+        }
+
+        var url: URL?
+        do {
+            url = try await attempt(includeAudio: true, optimize: true)
         } catch ExportError.audioDecodeFailed(let reason) {
             exportProgress = 0
-            let url = try await VideoExporter.exportWithPlan(
-                composition: composition,
-                plan: plan,
-                fileType: fileType,
-                useTrackTransform: false,
-                includeAudio: false,
-                optimizeForSpeed: true,
-                progressHandler: progress
-            )
-            return (url, T("源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本", reason))
+            url = try await attempt(includeAudio: false, optimize: true)
+            notices.append(T("源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本", reason))
+        } catch ExportError.videoDecodeFailed(let position, _) {
+            // NV12 直读是快路径，遇到个别坏 GOP 会把整段判成不可解（实测同一文件逐帧合成能正常解）。
+            // 先退回逐帧合成重来一遍，还不行才让用户选「跳过该片段」。
+            exportProgress = 0
+            repaired = false
+            do {
+                url = try await attempt(includeAudio: true, optimize: false)
+                notices.append(T("快路径在 {1} 处报了解码错误，已改用逐帧合成重新导出", position.timecode))
+            } catch ExportError.audioDecodeFailed(let reason) {
+                exportProgress = 0
+                url = try await attempt(includeAudio: false, optimize: false)
+                notices.append(T("源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本", reason))
+            }
         }
+
+        if repaired {
+            notices.insert(T("已用相邻帧修复了无法解码的画面"), at: 0)
+        }
+        guard let url else { throw ExportError.exportFailed("导出没有产出文件") }
+        return (url, notices.isEmpty ? nil : notices.joined(separator: "\n"))
     }
 
     func export(quality: MacExportResolution = .p1080,
                 fileType: AVFileType = .mp4,
-                options: MacExportOptions? = nil) async -> URL? {
+                options: MacExportOptions? = nil,
+                excludingClipID: UUID? = nil) async -> URL? {
         guard !clips.isEmpty, outputDuration > 0.1 else {
             errorMessage = T("时间轴里没有可导出的片段")
             return nil
@@ -1251,9 +1313,14 @@ final class MacEditorModel: ObservableObject {
         isExporting = true
         exportProgress = 0
         exportNotice = nil
+        pendingExportFailure = nil
         defer { isExporting = false }
 
-        let built = makeComposition(includeAudio: !isMuted)
+        let built = makeComposition(includeAudio: !isMuted, excludingClipID: excludingClipID)
+        guard built.total > 0.1 else {
+            errorMessage = T("时间轴里没有可导出的片段")
+            return nil
+        }
         let plan = exportPlan(for: quality,
                               frameRateChoice: options?.frameRate ?? .followSource,
                               bitrateChoice: options?.bitrate ?? .recommended,
@@ -1302,6 +1369,19 @@ final class MacEditorModel: ObservableObject {
             }
             exportedURL = url
             return url
+        } catch ExportError.videoDecodeFailed(let position, _) {
+            // 自动恢复也救不回来：记下位置和对应片段，弹框里让用户选择跳过该片段重导
+            let mapped = clip(atCompositionTime: position, excludingClipID: excludingClipID)
+            pendingExportFailure = MacExportFailure(position: position,
+                                                    clipIndex: mapped?.index,
+                                                    clipID: mapped?.clip.id)
+            if let mapped {
+                errorMessage = T("第 {1} 段在 {2} 处无法解码，已停止导出。可以跳过该片段后继续导出。",
+                                 mapped.index + 1, position.timecode)
+            } else {
+                errorMessage = T("导出在 {1} 处遇到无法解码的画面，已停止导出。", position.timecode)
+            }
+            return nil
         } catch {
             errorMessage = error.localizedDescription
             return nil
