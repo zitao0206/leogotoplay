@@ -1,0 +1,32 @@
+import AVFoundation
+import Foundation
+
+/// 编辑器数据源（macOS）：视频库视频，或从文件导入的视频。
+struct MacEditorSource: Identifiable {
+    let id: UUID
+    let url: URL
+    let title: String
+    let libraryVideoID: UUID?
+
+    init(id: UUID = UUID(), url: URL, title: String, libraryVideoID: UUID?) {
+        self.id = id
+        self.url = url
+        self.title = title
+        self.libraryVideoID = libraryVideoID
+    }
+}
+
+/// 编辑页里的项目素材（V2.8.5）：只属于当前项目，独立于视频库
+struct MacProjectMaterial: Identifiable, Equatable {
+    let id: UUID
+    let url: URL
+    var title: String
+    var duration: Double
+}
+
+/// 自动恢复也救不回来的导出失败：记录时间轴位置和对应片段，供「跳过该片段」重导
+struct MacExportFailure: Equatable {
+    let position: Double
+    let clipIndex: Int?
+    let clipID: UUID?
+}

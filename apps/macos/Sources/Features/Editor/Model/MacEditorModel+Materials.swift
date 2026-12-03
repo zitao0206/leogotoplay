@@ -1,0 +1,109 @@
+import AVFoundation
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import LeogotoPlayCore
+
+extension MacEditorModel {
+    // MARK: - 素材
+
+    /// 导入一条本地视频进项目（只进素材列表，不自动上时间轴，等用户拖）
+    @discardableResult
+    func importMaterial(from url: URL) async -> MacProjectMaterial? {
+        do {
+            let file = try await MacProjectStore.importMaterial(from: url, into: projectID)
+            let material = MacProjectMaterial(
+                id: file.id,
+                url: MacProjectStore.materialURL(for: file, projectID: projectID),
+                title: file.title,
+                duration: file.duration
+            )
+            materials.append(material)
+            if title == T("未命名项目") { title = file.title }
+            await loadTracks(for: material)
+            loadThumbnail(for: material)
+            persist()
+            return material
+        } catch {
+            errorMessage = T("导入失败：{1}", error.localizedDescription)
+            return nil
+        }
+    }
+
+    func material(id: UUID) -> MacProjectMaterial? {
+        materials.first { $0.id == id }
+    }
+
+    /// 把素材拖进时间轴：按拖入顺序整段追加（时间轴依次排开）
+    func appendMaterials(_ ids: [UUID], groupID: UUID? = nil) {
+        let valid = ids.filter { id in
+            materials.contains { $0.id == id } && materialTracks[id]?.videoTrack != nil
+        }
+        guard !valid.isEmpty else { return }
+        // 空时间轴没有「每秒像素」可言，拿来换算档位会算出天价放大，这里单独回默认档
+        let wasEmpty = clips.isEmpty
+        let oldInterval = thumbnailInterval
+        // 空时间轴：这一条视频就是缩略图基准（t1 → 间隔 t1/8）
+        if wasEmpty, let first = valid.first, let duration = materialTracks[first]?.duration, duration > 0.05 {
+            filmAnchorDuration = duration
+        }
+        pushUndo()
+        var appended = false
+        for id in valid {
+            guard let duration = materialTracks[id]?.duration, duration > 0.05 else { continue }
+            clips.append(MacClip(sourceID: id, start: 0, end: duration, groupID: groupID))
+            appended = true
+        }
+        guard appended else {
+            _ = undoStack.popLast()
+            canUndo = !undoStack.isEmpty
+            return
+        }
+        rebuildComposition(preserveTime: currentTime)
+        if wasEmpty {
+            setZoomLevel(0)
+        } else {
+            keepScale(oldInterval)
+        }
+        persist()
+    }
+
+    /// 删素材：连同引用它的片段一起删；素材文件留在项目目录里（只在删项目时清）
+    func removeMaterials(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        materials.removeAll { ids.contains($0.id) }
+        for id in ids {
+            materialTracks[id] = nil
+            materialThumbnails[id] = nil
+        }
+        let touchesTimeline = clips.contains { clip in
+            guard let sourceID = clip.sourceID else { return false }
+            return ids.contains(sourceID)
+        }
+        if touchesTimeline {
+            let oldInterval = thumbnailInterval
+            pushUndo()
+            clips.removeAll { clip in
+                guard let sourceID = clip.sourceID else { return false }
+                return ids.contains(sourceID)
+            }
+            if clips.isEmpty { filmAnchorDuration = nil }
+            rebuildComposition(preserveTime: currentTime)
+            keepScale(oldInterval)
+        }
+        persist()
+    }
+
+    /// 拖到某个位置：把这一位移到 insertionIndex（插入前的下标）
+    func moveClip(id: UUID, toInsertionIndex insertionIndex: Int) {
+        guard let from = clips.firstIndex(where: { $0.id == id }) else { return }
+        var target = min(max(insertionIndex, 0), clips.count)
+        if from < target { target -= 1 }
+        guard target != from else { return }
+        pushUndo()
+        let clip = clips.remove(at: from)
+        clips.insert(clip, at: min(max(target, 0), clips.count))
+        rebuildComposition(preserveTime: currentTime)
+        persist()
+    }
+}

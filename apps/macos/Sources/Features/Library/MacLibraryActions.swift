@@ -1,0 +1,165 @@
+import AppKit
+import PhotosUI
+import SwiftUI
+import LeogotoPlayCore
+
+extension MacLibraryView {
+    // MARK: - 视频操作（长按弹框 / 右键菜单共用一套）
+
+    func play(_ item: VideoItem) {
+        MacPlayerWindowManager.shared.open(item: item, library: library)
+    }
+
+    func showFolderActionsPanel(for folder: VideoFolder) {
+        actionFolder = folder
+        showFolderActions = true
+    }
+
+    func dismissFolderActions() {
+        showFolderActions = false
+    }
+
+    /// 长按 / 右键文件夹弹出的三项操作面板
+    @ViewBuilder
+    var folderActionsPanel: some View {
+        if showFolderActions, let folder = actionFolder {
+            ZStack {
+                Color.black.opacity(0.35)
+                    .ignoresSafeArea()
+                    .onTapGesture { dismissFolderActions() }
+
+                VStack(spacing: 0) {
+                    Text(folder.name)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+
+                    Divider().overlay(Color.white.opacity(0.08))
+
+                    MacActionPanelRow(title: T("重命名"), systemImage: "pencil") {
+                        dismissFolderActions()
+                        renameFolderTarget = folder
+                    }
+                    MacActionPanelRow(title: T("移动"), systemImage: "folder") {
+                        dismissFolderActions()
+                        moveFolderTarget = folder
+                    }
+                    MacActionPanelRow(title: T("删除"), systemImage: "trash", isDestructive: true) {
+                        dismissFolderActions()
+                        deleteFolderTarget = folder
+                    }
+                }
+                .frame(width: 268)
+                .background(MacTheme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(0.4), radius: 18, y: 8)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .transition(.opacity)
+        }
+    }
+
+    func showActions(for item: VideoItem) {
+        actionVideo = item
+        showVideoActions = true
+    }
+
+    func dismissActions() {
+        showVideoActions = false
+    }
+
+    func showToast(_ text: String) {
+        toastToken += 1
+        let token = toastToken
+        toast = text
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            // 用自增 token 判定，避免「同一句文案连续弹两次」时先到的计时器把新提示提前抹掉
+            if toastToken == token { toast = nil }
+        }
+    }
+
+    /// 复制视频库视频文件夹路径到剪贴板
+    func copyStoragePath() {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(VideoFileStore.shared.mediaDirectory.path, forType: .string)
+        showToast(T("路径已复制"))
+    }
+
+    /// 长按 / 右键弹出的四项操作面板
+    @ViewBuilder
+    var videoActionsPanel: some View {
+        if showVideoActions, let item = actionVideo {
+            ZStack {
+                Color.black.opacity(0.35)
+                    .ignoresSafeArea()
+                    .onTapGesture { dismissActions() }
+
+                VStack(spacing: 0) {
+                    Text(item.title)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+
+                    Divider().overlay(Color.white.opacity(0.08))
+
+                    MacActionPanelRow(title: T("播放"), systemImage: "play.fill") {
+                        dismissActions()
+                        play(item)
+                    }
+                    MacActionPanelRow(title: T("重命名"), systemImage: "pencil") {
+                        dismissActions()
+                        renameVideoTarget = item
+                    }
+                    MacActionPanelRow(title: T("移动到文件夹"), systemImage: "folder") {
+                        dismissActions()
+                        moveVideoTarget = item
+                    }
+                    MacActionPanelRow(title: T("删除"), systemImage: "trash", isDestructive: true) {
+                        dismissActions()
+                        confirmDelete(item)
+                    }
+                }
+                .frame(width: 268)
+                .background(MacTheme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(0.4), radius: 18, y: 8)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder
+    func videoMenuActions(for item: VideoItem) -> some View {
+        Button(T("播放")) { play(item) }
+        Button(T("重命名")) { renameVideoTarget = item }
+        Button(T("删除"), role: .destructive) { confirmDelete(item) }
+        Button(T("移动到文件夹")) { moveVideoTarget = item }
+    }
+
+    func confirmDelete(_ item: VideoItem) {
+        guard MacAlerts.confirmDelete(
+            title: T("删除「{1}」？", item.title),
+            message: T("视频文件会从视频库中移除，且不可恢复。")
+        ) else { return }
+        library.deleteVideo(item.id)
+    }
+}
