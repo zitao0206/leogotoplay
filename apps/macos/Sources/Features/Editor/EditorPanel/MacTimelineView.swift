@@ -41,9 +41,13 @@ struct MacTimelineView: View {
 
     let trackHeight: CGFloat = CGFloat(MacEditorModel.thumbnailSide)
     /// V6.13.2：封面按钮按缩略图的 0.6 倍，别比胶片格还抢眼
-    let coverSide: CGFloat = (CGFloat(MacEditorModel.thumbnailSide) * 0.6).rounded()
-    /// 左侧不留余量：时间轴起点永远贴住面板左边（滑杆拖到最左、内容不足一屏都不出现空白）
-    static let leadingInset: CGFloat = 0
+    static let coverSide: CGFloat = (CGFloat(MacEditorModel.thumbnailSide) * 0.6).rounded()
+    /// V6.13.3：封面按钮跟着时间轴一起滚，所以给它留一格内容宽度（封面 + 12pt 间隙），
+    /// 00:00 落在封面右边，往右平移时封面跟着片段一起滑出去
+    static let coverGap: CGFloat = 12
+    /// 封面左边留一点呼吸位，别贴着面板边缘
+    static let coverLead: CGFloat = 10
+    static let leadingInset: CGFloat = coverLead + coverSide + coverGap
     /// 右侧留 100pt 余量：滚到最右时末帧后面还有些空间，播放指针贴末尾也不会被裁
     static let trailingInset: CGFloat = 100
     /// V2.7.17：片段之间留缝（V2.7.20 起 3pt）。缝宽从每个片段自己的宽度里扣，而不是加到后面去，
@@ -73,10 +77,9 @@ struct MacTimelineView: View {
     }
 
     var body: some View {
-        // V6.13：左边留一条和缩略图同宽的封面栏，时间轴 00:00 从它右边开始（和参考图一致）
-        HStack(spacing: 0) {
-            coverRail
-            GeometryReader { geo in
+        // V6.13.3：封面不再钉在左边一栏，而是画在时间轴内容里（00:00 左边那一格），
+        // 平移时间轴时它跟着片段一起滑动、一起被裁掉
+        GeometryReader { geo in
             let width = max(geo.size.width, 1)
             let maxOffset = max(0, contentWidth(for: width, pps: pps) - width)
             let offset = min(max(0, scrollOffset), maxOffset)
@@ -136,6 +139,14 @@ struct MacTimelineView: View {
                         .padding(.bottom, 2)
                 }
 
+                // 封面格：画在内容层里（00:00 左边那一格），跟着时间轴一起平移、一起被裁掉
+                coverBadge
+                    .frame(width: Self.coverSide, height: Self.coverSide)
+                    .offset(
+                        x: Self.coverLead - offset,
+                        y: rulerTop + rulerHeight + trackTopGap + 8 + (trackHeight - Self.coverSide) / 2
+                    )
+
                 // 播放指针：顶部小圆帽 + 通长指针，从刻度尺顶贯穿到拖动条上沿
                 playhead
                     .frame(height: max(geo.size.height - bottomBarSpace - rulerTop, 20), alignment: .top)
@@ -186,67 +197,53 @@ struct MacTimelineView: View {
                 // 时长 / 档位 / 窗口宽度任何一个变了都会重算可滚范围，状态里的旧偏移跟着夹一遍
                 scrollOffset = min(max(0, scrollOffset), maxOffset)
             }
-            }
         }
     }
 
-    /// 时间轴最左边的封面按钮：与胶片带里的缩略图同尺寸、上下对齐整条时间轴
-    private var coverRail: some View {
-        GeometryReader { geo in
-            let rulerTop: CGFloat = 4
-            let available = max(geo.size.height - rulerTop - rulerHeight - bottomBarSpace, 0)
-            let trackTopGap = max(6, (available - trackHeight - 8) / 2 - 50)
-            // V6.13.2：按 0.6 倍收一档；仍以胶片带的中线为准，上下照样对齐时间轴
-            let side = coverSide
-            let bandTop = rulerTop + rulerHeight + trackTopGap + 8
-            let top = bandTop + (trackHeight - side) / 2
-
-            Button(action: onOpenCover) {
-                // V6.13.1：图片单独装进定尺的 ZStack 再裁，图标/文字放在 overlay 里，
-                // 这样 scaledToFill 撑大布局时也不会把铅笔图标顶出 44×50 的裁切框（之前时隐时现的根因）
-                ZStack {
-                    if let coverImage {
-                        Image(nsImage: coverImage)
-                            .resizable()
-                            .scaledToFill()
-                    }
+    /// 时间轴 00:00 左边的封面按钮：位置由内容层决定，平移时间轴时它跟着片段一起走
+    private var coverBadge: some View {
+        Button(action: onOpenCover) {
+            // V6.13.1：图片单独装进定尺的 ZStack 再裁，图标/文字放在 overlay 里，
+            // 这样 scaledToFill 撑大布局时也不会把铅笔图标顶出裁切框（之前时隐时现的根因）
+            ZStack {
+                if let coverImage {
+                    Image(nsImage: coverImage)
+                        .resizable()
+                        .scaledToFill()
                 }
-                .frame(width: side, height: side)
-                .clipped()
-                .background(Color.white.opacity(0.05))
-                .overlay(Color.black.opacity(coverImage == nil ? 0 : 0.28))
-                .overlay(
-                    // 缩略图深浅不一，图标/文字自己带一层压暗 + 阴影，避免「时有时无」地糊在画面里
-                    LinearGradient(
-                        colors: [Color.black.opacity(0), Color.black.opacity(0.55)],
-                        startPoint: .center,
-                        endPoint: .bottom
-                    )
-                    .opacity(coverImage == nil ? 0 : 1)
-                )
-                .overlay(
-                    VStack(spacing: 2) {
-                        Image(systemName: "pencil")
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(T("封面"))
-                            .font(.system(size: 9, weight: .semibold))
-                    }
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.65), radius: 2, y: 1)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
-            .buttonStyle(.plain)
-            .help(T("设置封面"))
-            .frame(width: side, height: side)
-            .position(x: geo.size.width / 2, y: top + side / 2)
+            .frame(width: Self.coverSide, height: Self.coverSide)
+            .clipped()
+            .background(Color.white.opacity(0.05))
+            .overlay(Color.black.opacity(coverImage == nil ? 0 : 0.28))
+            .overlay(
+                // 缩略图深浅不一，图标/文字自己带一层压暗 + 阴影，避免「时有时无」地糊在画面里
+                LinearGradient(
+                    colors: [Color.black.opacity(0), Color.black.opacity(0.55)],
+                    startPoint: .center,
+                    endPoint: .bottom
+                )
+                .opacity(coverImage == nil ? 0 : 1)
+            )
+            .overlay(
+                VStack(spacing: 2) {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(T("封面"))
+                        .font(.system(size: 9, weight: .semibold))
+                }
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.65), radius: 2, y: 1)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .frame(width: coverSide + 24)
+        .buttonStyle(.plain)
+        .help(T("设置封面"))
     }
 
     @State var magnifyBaseline: CGFloat?
