@@ -242,6 +242,7 @@ extension MacEditorModel {
         composition: AVMutableComposition,
         plan: VideoExporter.ExportPlan,
         fileType: AVFileType,
+        artwork: Data?,
         progress: @escaping @MainActor (Double) -> Void
     ) async throws -> (URL, String?) {
         var repaired = false
@@ -267,7 +268,8 @@ extension MacEditorModel {
                 optimizeForSpeed: optimize,
                 cancelToken: exportCancelToken,
                 progressHandler: progress,
-                recoveryHandler: recovery
+                recoveryHandler: recovery,
+                artwork: artwork
             )
         }
 
@@ -349,6 +351,9 @@ extension MacEditorModel {
             exportStatusText = nil
         }
 
+        // 封面海报：设过封面就用它，没设过就沿用首页卡片上那张（首条素材首帧），
+        // 导出时写进容器，Finder / 播放器里看到的才是用户在这里看到的那张图
+        let artwork = coverArtworkData()
         let built = makeComposition(includeAudio: !isMuted, excludingClipID: excludingClipID)
         guard built.total > 0.1 else {
             errorMessage = T("时间轴里没有可导出的片段")
@@ -373,7 +378,8 @@ extension MacEditorModel {
                         composition: built.composition,
                         fileType: fileType,
                         cancelToken: exportCancelToken,
-                        progressHandler: progress
+                        progressHandler: progress,
+                        artwork: artwork
                     )
                 } catch ExportError.cancelled {
                     // 取消不是「不支持原样导出」，不能拿去走重编码兜底，否则取消后又会从头导一遍
@@ -383,6 +389,7 @@ extension MacEditorModel {
                         composition: built.composition,
                         plan: plan,
                         fileType: fileType,
+                        artwork: artwork,
                         progress: progress
                     )
                     url = result.0
@@ -393,6 +400,7 @@ extension MacEditorModel {
                     composition: built.composition,
                     plan: plan,
                     fileType: fileType,
+                    artwork: artwork,
                     progress: progress
                 )
                 url = result.0

@@ -527,7 +527,8 @@ public enum VideoExporter {
         composition: AVMutableComposition,
         fileType: AVFileType = .mp4,
         cancelToken: ExportCancelToken? = nil,
-        progressHandler: (@MainActor (Double) -> Void)? = nil
+        progressHandler: (@MainActor (Double) -> Void)? = nil,
+        artwork: Data? = nil
     ) async throws -> URL {
         guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough),
               session.supportedFileTypes.contains(fileType) else {
@@ -540,6 +541,10 @@ public enum VideoExporter {
         session.outputURL = outputURL
         session.outputFileType = fileType
         session.shouldOptimizeForNetworkUse = true
+        // 封面：换封装的同时把海报图写进容器（Finder / 播放器 / 分享出去的预览都认这张）
+        if let artwork {
+            session.metadata = Self.artworkMetadata(artwork)
+        }
 
         let cancelled: () -> Bool = {
             if Task.isCancelled { return true }
@@ -582,6 +587,17 @@ public enum VideoExporter {
         }
     }
 
+    /// 封面海报的元数据项：走 iTunes 的 `covr`，Finder / 播放器 / 分享预览都认这一项。
+    /// dataType 13 = JPEG（1 = PNG），要跟上实际写进去的编码。
+    static func artworkMetadata(_ data: Data) -> [AVMetadataItem] {
+        let item = AVMutableMetadataItem()
+        item.keySpace = AVMetadataKeySpace.iTunes
+        item.key = AVMetadataKey.iTunesMetadataKeyCoverArt as NSString
+        item.value = data as NSData
+        item.extraAttributes = [AVMetadataExtraAttributeKey(rawValue: "dataType"): 13]
+        return [item]
+    }
+
     /// 按 `ExportPlan` 用 AVAssetWriter 重编码：码率是我们自己定的，
     /// 不会像 `AVAssetExportPreset*` 那样无论源码率多低都按固定档位重新灌一遍。
     /// - Parameters:
@@ -599,7 +615,8 @@ public enum VideoExporter {
         optimizeForSpeed: Bool = false,
         cancelToken: ExportCancelToken? = nil,
         progressHandler: (@MainActor (Double) -> Void)? = nil,
-        recoveryHandler: (@MainActor (ExportRecoveryInfo) -> Void)? = nil
+        recoveryHandler: (@MainActor (ExportRecoveryInfo) -> Void)? = nil,
+        artwork: Data? = nil
     ) async throws -> URL {
         guard let videoTrack = composition.tracks(withMediaType: .video).first else {
             throw ExportError.unableToCompose
@@ -749,6 +766,10 @@ public enum VideoExporter {
         }
 
         let writer = try AVAssetWriter(outputURL: outputURL, fileType: fileType)
+        // 封面海报：写进 moov/udta 的 artwork，导出文件在 Finder、播放器里直接显示这张图
+        if let artwork {
+            writer.metadata = Self.artworkMetadata(artwork)
+        }
         let codecType: AVVideoCodecType = plan.codec == "hevc" ? .hevc : .h264
         var compression: [String: Any] = [
             AVVideoAverageBitRateKey: plan.bitrate,
