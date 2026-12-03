@@ -170,17 +170,15 @@ extension MacEditorModel {
         return path.hasSuffix(".mov") ? .mov : .mp4
     }
 
-    /// 打开导出面板时的默认配置 = 源片参数（分辨率/帧率/码率/格式）
+    /// 打开导出面板时的默认配置 = 源片参数（分辨率/帧率/码率/格式/编码）
     func defaultExportOptions(title: String) -> MacExportOptions {
         var options = MacExportOptions.defaultOptions(title: title)
         options.quality = sourceMatchingQuality
         options.frameRate = .followSource
         options.bitrate = .recommended
         options.format = sourceFormat
-        // 没亲手选过编码就跟随源片（和以前的行为一致），选过就沿用上次
-        if !MacExportOptions.hasChosenCodec {
-            options.codec = MacExportCodec(sourceCodec: sourceCodec)
-        }
+        // 编码永远默认跟随源片：HEVC 源就用 HEVC，不把用户悄悄转成 H.264
+        options.codec = MacExportCodec(sourceCodec: sourceCodec)
         return options
     }
 
