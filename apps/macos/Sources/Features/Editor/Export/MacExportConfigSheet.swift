@@ -5,6 +5,18 @@ import UniformTypeIdentifiers
 import LeogotoPlayCore
 
 struct MacExportConfigSheet: View {
+    /// 面板里两行说明（原始视频参数 / 时长·大小·导出时间）共用这一个字号。
+    /// 以前上面那行还挂了 `minimumScaleFactor(0.7)`：源参数一长就被压到 10pt 左右，
+    /// 和下面那行并排看一高一低，所以现在统一按这一档排，放不下就折行，不再缩字。
+    private let exportInfoFontSize: CGFloat = 11.5
+    /// 两行共用的正文字形：同字号、同数字宽度（之前只有下面那行是等宽数字）
+    private var exportInfoFont: Font {
+        .system(size: exportInfoFontSize).monospacedDigit()
+    }
+    /// 行首小标题（「视频原始参数：」）比正文稍重，但字号一致
+    private var exportInfoLabelFont: Font {
+        .system(size: exportInfoFontSize, weight: .medium).monospacedDigit()
+    }
     @ObservedObject var model: MacEditorModel
     @Binding var options: MacExportOptions
     let onCancel: () -> Void
@@ -88,19 +100,20 @@ struct MacExportConfigSheet: View {
                 }
             }
 
-            HStack(spacing: 8) {
-                Text(T("视频原始参数："))
-                    .font(.system(size: 11.5, weight: .medium))
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(T("原始视频："))
+                    .font(exportInfoLabelFont)
                     .foregroundStyle(.white.opacity(0.45))
+                    .fixedSize()
                 Text(configSummary)
-                    .font(.system(size: 11.5))
+                    .font(exportInfoFont)
                     .foregroundStyle(.white.opacity(0.8))
+                    // 放不下就折到第二行，不缩小字号（缩了就和下面那行不一样大）
                     .lineLimit(2)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(.top, 10)
-            .padding(.bottom, 10)
+            .padding(.vertical, 16)
 
             Rectangle()
                 .fill(Color.white.opacity(0.08))
@@ -193,10 +206,11 @@ struct MacExportConfigSheet: View {
                     .foregroundStyle(.white.opacity(0.45))
                 Text(T("时长：{1} ｜ 大小：{2}（估计） ｜ 导出时间：约 {3}",
                        durationText, sizeText, estimatedTimeText))
-                    .font(.system(size: 11.5).monospacedDigit())
+                    // 和上面「原始视频」那行同一字号，同样只折行不缩字
+                    .font(exportInfoFont)
                     .foregroundStyle(.white.opacity(0.62))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 12)
                 Button {
                     onCancel()
@@ -232,7 +246,7 @@ struct MacExportConfigSheet: View {
 
     private var isPassthrough: Bool { options.quality == .original }
 
-    /// 「导入视频参数：大小，分辨率，帧率，码率，格式」——描述导入的源片本身，不随后面四项变
+    /// 原始视频参数，描述导入的源片本身，不随后面四项变
     private var configSummary: String {
         let size = model.sourcePixelSize
         let resolution = "\(Int(size.width))×\(Int(size.height))"
@@ -240,7 +254,7 @@ struct MacExportConfigSheet: View {
         let mbps = String(format: "%.2f Mbps", model.sourceBitrateMbps)
         let format = "\(model.sourceFormat.shortTitle)（\(model.sourceCodecLabel)）"
         return T("大小：{1}，分辨率：{2}，帧率：{3}，码率：{4}，格式：{5}",
-                 compactSizeText(model.sourceSizeBytes), resolution, fps, mbps, format)
+                 "约 \(compactSizeText(model.sourceSizeBytes))", resolution, fps, mbps, format)
     }
 
     /// 源片大小用紧凑写法（879M / 1.2G），和参数行其余项更协调
