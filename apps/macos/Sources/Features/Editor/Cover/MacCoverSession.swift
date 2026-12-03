@@ -135,6 +135,16 @@ final class MacCoverSession: ObservableObject {
         cropRect = CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8)
     }
 
+    /// 删掉导入的封面后回到「取帧」模式：用当前选中的那一秒重新载入完整画面
+    func revertToFrame(editor: MacEditorModel) async {
+        isImportedImage = false
+        isCropping = false
+        undoStack.removeAll()
+        redoStack.removeAll()
+        let clamped = min(max(0, selectedTime), max(0, duration - 0.01))
+        await loadImage(at: clamped, editor: editor)
+    }
+
     // MARK: - 裁剪 / 撤销 / 重置
 
     func beginCrop() {

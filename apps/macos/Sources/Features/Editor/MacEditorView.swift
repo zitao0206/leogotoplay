@@ -257,6 +257,11 @@ struct MacEditorView: View {
                 coverThumb = model.effectiveCoverImage
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .macProjectCoverChanged)) { note in
+            // 时间轴上点 ✕ 删封面不会经过 sheet，接一下通知让按钮里的缩略图当场跟着变
+            guard let id = note.userInfo?["id"] as? UUID, id == model.projectID else { return }
+            coverThumb = model.effectiveCoverImage
+        }
         .sheet(isPresented: $isExportFlowPresented) {
             // 一个 sheet 里切换「配置 → 进度」，不重建窗口：点「导出」不会把配置页弄丢
             Group {

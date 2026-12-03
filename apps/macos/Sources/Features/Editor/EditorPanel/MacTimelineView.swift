@@ -36,8 +36,12 @@ struct MacTimelineView: View {
     let onDropPayload: (String, CGFloat) -> Void
     /// V6.13：时间轴最左边那个「封面」按钮（打开封面设置页）
     let onOpenCover: () -> Void
+    /// V6.13.4：封面按钮右上角的 ✕，一键去掉自定义封面
+    let onRemoveCover: () -> Void
     /// 按钮里顺手露一眼当前封面（没设过就是首帧）
     let coverImage: NSImage?
+    /// 是不是真的设过自定义封面：只有设过才显示 ✕
+    let hasCustomCover: Bool
 
     let trackHeight: CGFloat = CGFloat(MacEditorModel.thumbnailSide)
     /// V6.13.2：封面按钮按缩略图的 0.6 倍，别比胶片格还抢眼
@@ -202,48 +206,77 @@ struct MacTimelineView: View {
 
     /// 时间轴 00:00 左边的封面按钮：位置由内容层决定，平移时间轴时它跟着片段一起走
     private var coverBadge: some View {
-        Button(action: onOpenCover) {
+        // 整块可点 + 位置判定：右上角那块算「删除封面」，其余算「打开封面设置」。
+        // 不叠两个 Button —— 外层还有 clipped / 缩放手势时，里面那个 Button 点不动。
+        ZStack {
             // V6.13.1：图片单独装进定尺的 ZStack 再裁，图标/文字放在 overlay 里，
-            // 这样 scaledToFill 撑大布局时也不会把铅笔图标顶出裁切框（之前时隐时现的根因）
-            ZStack {
-                if let coverImage {
-                    Image(nsImage: coverImage)
-                        .resizable()
-                        .scaledToFill()
+            // 这样 scaledToFill 撑大布局时也不会把铅笔图标顶出裁切框（之前时有时无的根因）
+            if let coverImage {
+                Image(nsImage: coverImage)
+                    .resizable()
+                    .scaledToFill()
+            }
+        }
+        .frame(width: Self.coverSide, height: Self.coverSide)
+        .clipped()
+        .background(Color.white.opacity(0.05))
+        .overlay(Color.black.opacity(coverImage == nil ? 0 : 0.28))
+        .overlay(
+            // 缩略图深浅不一，图标/文字自己带一层压暗 + 阴影，避免「时有时无」地糊在画面里
+            LinearGradient(
+                colors: [Color.black.opacity(0), Color.black.opacity(0.55)],
+                startPoint: .center,
+                endPoint: .bottom
+            )
+            .opacity(coverImage == nil ? 0 : 1)
+        )
+        .overlay(
+            VStack(spacing: 2) {
+                Image(systemName: "pencil")
+                    .font(.system(size: 13, weight: .semibold))
+                Text(T("封面"))
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.65), radius: 2, y: 1)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onEnded { value in
+                if hasCustomCover,
+                   value.location.x >= Self.coverSide - 20,
+                   value.location.y <= 18 {
+                    onRemoveCover()
+                } else {
+                    onOpenCover()
                 }
             }
-            .frame(width: Self.coverSide, height: Self.coverSide)
-            .clipped()
-            .background(Color.white.opacity(0.05))
-            .overlay(Color.black.opacity(coverImage == nil ? 0 : 0.28))
-            .overlay(
-                // 缩略图深浅不一，图标/文字自己带一层压暗 + 阴影，避免「时有时无」地糊在画面里
-                LinearGradient(
-                    colors: [Color.black.opacity(0), Color.black.opacity(0.55)],
-                    startPoint: .center,
-                    endPoint: .bottom
-                )
-                .opacity(coverImage == nil ? 0 : 1)
-            )
-            .overlay(
-                VStack(spacing: 2) {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text(T("封面"))
-                        .font(.system(size: 9, weight: .semibold))
-                }
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.65), radius: 2, y: 1)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        )
+        .overlay(alignment: .topTrailing) {
+            // 去封面：小圆叉压在按钮右上角，点它不会误开设置页（点击由上面的位置判定接管）
+            if hasCustomCover {
+                coverRemoveGlyph
+                    .offset(x: 3, y: -3)
+                    .allowsHitTesting(false)
+            }
         }
-        .buttonStyle(.plain)
-        .help(T("设置封面"))
+        .help(hasCustomCover ? T("点右上角圆叉删除封面") : T("设置封面"))
+    }
+
+    private var coverRemoveGlyph: some View {
+        Image(systemName: "xmark")
+            .font(.system(size: 7, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 15, height: 15)
+            .background(Circle().fill(Color.black.opacity(0.78)))
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+            .shadow(color: .black.opacity(0.4), radius: 1, y: 0.5)
     }
 
     @State var magnifyBaseline: CGFloat?

@@ -276,29 +276,58 @@ struct MacCoverSheet: View {
     }
 
     private var importButton: some View {
-        Button {
-            importLocalImage()
-        } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(.white.opacity(isHoveringAdd ? 0.95 : 0.7))
-                .frame(width: 46, height: thumbSide)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(Color.white.opacity(isHoveringAdd ? 0.12 : 0.07))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
-                )
+        // 一整块可点区域 + 位置判定：右上角那块算「删除封面」，其余算「导入 / 更换」。
+        // 不再叠两个 Button —— Button 套 Button、或 Button 被 offset 出父边界，在这套层级里都收不到点击。
+        ZStack(alignment: .topTrailing) {
+            if session.isImportedImage, let image = session.image {
+                // 选过本地图就直接把它铺在这个格子上（和帧条一样大），一眼能看出当前封面用的是哪张
+                // 先定尺再裁：缩略图 overfill 的尺寸不会撑大这一格，也不会盖到上面那排工具按钮
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 46, height: thumbSide)
+                    .clipped()
+            } else {
+                Image(systemName: "plus")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(.white.opacity(isHoveringAdd ? 0.95 : 0.7))
+            }
+            // ✕ 画在格子里面（不出边界）：整块格子是一个可点区域，按位置区分「换封面 / 删封面」
+            if session.isImportedImage {
+                removeGlyph
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(isImporting)
+        .frame(width: 46, height: thumbSide)
+        .clipped()
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(Color.white.opacity(isHoveringAdd ? 0.12 : 0.07))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(
+                    session.isImportedImage ? Color.white.opacity(0.55) : Color.white.opacity(0.10),
+                    lineWidth: 1
+                )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .contentShape(Rectangle())
         .onHover { isHoveringAdd = $0 }
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onEnded { value in
+                    guard !isImporting else { return }
+                    if isRemoveHit(value.location) {
+                        removeImportedCover()
+                    } else {
+                        importLocalImage()
+                    }
+                }
+        )
         .overlay(alignment: .top) {
             // 鼠标一进来就提示（系统 .help 要等一秒，参考图里是即时气泡）
             if isHoveringAdd {
-                Text(T("可导入本地图片"))
+                Text(session.isImportedImage ? T("点击更换封面") : T("可导入本地图片"))
                     .font(.system(size: 11))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 8)
@@ -315,6 +344,23 @@ struct MacCoverSheet: View {
         }
     }
 
+    /// 格子右上角的 ✕ 只是画上去的，点击由 importButton 按位置判定接管
+    private var removeGlyph: some View {
+        Image(systemName: "xmark")
+            .font(.system(size: 7, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 15, height: 15)
+            .background(Circle().fill(Color.black.opacity(0.78)))
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+            .shadow(color: .black.opacity(0.4), radius: 1, y: 0.5)
+            .padding(3)
+            .padding(.trailing, 8)
+    }
+
+    /// 落在右上角 ✕ 的可点范围里就当成「删除封面」
+    private func isRemoveHit(_ point: CGPoint) -> Bool {
+        session.isImportedImage && point.x >= 46 - 26 && point.y <= 24
+    }
     // MARK: - 底栏
 
     private var footer: some View {
@@ -354,6 +400,12 @@ struct MacCoverSheet: View {
     }
 
     // MARK: - 导入
+
+    /// 删掉导入的封面：项目回到「没设过封面」，页面同时切回从画面取帧
+    private func removeImportedCover() {
+        model.clearCover()
+        Task { await session.revertToFrame(editor: model) }
+    }
 
     private func importLocalImage() {
         isImporting = true
