@@ -239,6 +239,8 @@ extension MacEditorModel {
 
         // 每一轮都从 0 渲染，但进度条不再往回跳：阶段说明负责讲清「为什么百分比停住了」
         func attempt(includeAudio: Bool, optimize: Bool, status: String?) async throws -> URL {
+            // 用户已经点了取消：别再起下一轮渲染（否则取消后界面又从头开始跑，像没取消）
+            if exportCancelToken.isCancelled { throw ExportError.cancelled }
             exportStatusText = status
             return try await VideoExporter.exportWithPlan(
                 composition: composition,
@@ -295,6 +297,14 @@ extension MacEditorModel {
         exportStatusText = T("正在取消导出…")
     }
 
+    /// 取消成功的统一收尾：不报错、不留在 100%，让进度框自己关掉
+    private func markExportCancelled() {
+        exportCancelled = true
+        exportStatusText = nil
+        exportNotice = nil
+        errorMessage = nil
+    }
+
     func export(quality: MacExportResolution = .p1080,
                 fileType: AVFileType = .mp4,
                 options: MacExportOptions? = nil,
@@ -345,8 +355,12 @@ extension MacEditorModel {
                     url = try await VideoExporter.exportPassthrough(
                         composition: built.composition,
                         fileType: fileType,
+                        cancelToken: exportCancelToken,
                         progressHandler: progress
                     )
+                } catch ExportError.cancelled {
+                    // 取消不是「不支持原样导出」，不能拿去走重编码兜底，否则取消后又会从头导一遍
+                    throw ExportError.cancelled
                 } catch {
                     let result = try await exportWithPlanOrSilentFallback(
                         composition: built.composition,
@@ -367,6 +381,11 @@ extension MacEditorModel {
                 url = result.0
                 exportNotice = result.1
             }
+            // 取消来得比最后一帧晚：文件已经写完了也别当成功交给上层
+            if exportCancelToken.isCancelled {
+                try? FileManager.default.removeItem(at: url)
+                throw ExportError.cancelled
+            }
             let expected = built.total
             let actual = (try? await AVURLAsset(url: url).load(.duration)).map { CMTimeGetSeconds($0) } ?? 0
             if expected > 1, actual > 0, actual < expected - max(2.0, expected * 0.005) {
@@ -380,8 +399,11 @@ extension MacEditorModel {
             return url
         } catch ExportError.cancelled {
             // 用户点了「取消导出」：静默收尾，别弹「导出失败」
-            exportCancelled = true
-            exportProgress = 0
+            markExportCancelled()
+            return nil
+        } catch is CancellationError {
+            // Task 被取消时，await 中途可能直接抛 CancellationError，同样按「用户取消」处理
+            markExportCancelled()
             return nil
         } catch ExportError.videoDecodeFailed(let position, _, _) {
             // 自动恢复也救不回来：记下位置和对应片段，弹框里让用户选择跳过该片段重导

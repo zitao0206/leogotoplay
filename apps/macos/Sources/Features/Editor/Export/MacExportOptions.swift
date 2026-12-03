@@ -154,8 +154,12 @@ struct MacExportOptions: Equatable {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
-    /// 记住这次的选择，下次点「导出」直接沿用
+    /// 记住这次的选择，下次打开配置页时沿用
     static func remember(_ options: MacExportOptions) {
+        #if DEBUG
+        // 隔离验证跑的是临时目录：别把 /tmp 这类测试选择写进用户真实的导出默认
+        if UserDefaults.standard.string(forKey: "dataRoot") != nil { return }
+        #endif
         let defaults = UserDefaults.standard
         defaults.set(options.quality.rawValue, forKey: qualityKey)
         defaults.set(options.frameRate.value ?? 0, forKey: frameRateKey)

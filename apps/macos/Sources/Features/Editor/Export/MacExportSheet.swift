@@ -17,6 +17,8 @@ enum MacExportPaths {
 struct MacExportSheet: View {
     @ObservedObject var model: MacEditorModel
     let errorText: String?
+    /// 这次真正要写进去的目录（配置页可能改过，别再写死「下载」）
+    var directory: URL = MacExportPaths.downloads
     var onSkipClip: (() -> Void)? = nil
     var onCancel: (() -> Void)? = nil
     let onClose: () -> Void
@@ -47,7 +49,7 @@ struct MacExportSheet: View {
                     .foregroundStyle(.white)
             }
 
-            Text(T("默认导出到「下载」文件夹：{1}", MacExportPaths.downloads.path))
+            Text(T("导出至：{1}", directory.path))
                 .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.55))
                 .lineLimit(2)

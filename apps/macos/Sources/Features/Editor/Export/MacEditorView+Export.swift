@@ -7,20 +7,19 @@ import LeogotoPlayCore
 extension MacEditorView {
     // MARK: - 导出（V2.8.0 起带进度弹框，默认落到「下载」文件夹）
 
-    /// 点导出：先弹配置面板（标题 / 目录 / 分辨率 / 格式）
-    /// 点「导出」直接开跑：用上次记住的分辨率/码率/格式，只弹进度框，不再先弹配置面板
-    func startQuickExport() {
-        guard !model.clips.isEmpty, !model.isExporting else { return }
-        startExport(options: model.defaultExportOptions(title: model.title))
-    }
-
+    /// 点导出：先弹配置面板（标题 / 目录 / 分辨率 / 帧率 / 码率 / 格式）。
+    /// 主按钮和右侧小箭头都走这里 —— 不再「记住上次配置直接开跑」，
+    /// 那样用户点导出会看不到配置页，也不知道这一版到底按什么参数导。
     func presentExportConfig() {
         guard !model.clips.isEmpty, !model.isExporting else { return }
         exportDraft = model.defaultExportOptions(title: model.title)
-        isExportConfigPresented = true
+        exportErrorText = nil
+        model.exportedURL = nil
+        exportPhase = .config
+        isExportFlowPresented = true
     }
 
-    /// 确认配置后：进度弹框顶上来，后台按所选分辨率/封装渲染时间轴
+    /// 确认配置后：同一个弹框切到进度页，后台按所选分辨率/封装渲染时间轴
     func startExport(options: MacExportOptions) {
         guard !model.clips.isEmpty, !model.isExporting else { return }
         lastExportOptions = options
@@ -28,7 +27,8 @@ extension MacEditorView {
         model.pause()
         model.exportedURL = nil
         exportErrorText = nil
-        isExportSheetPresented = true
+        exportPhase = .progress
+        isExportFlowPresented = true
         exportTask?.cancel()
         exportTask = Task {
             await runExport(options: options)
@@ -40,11 +40,18 @@ extension MacEditorView {
     @MainActor
     func cancelExport() {
         guard model.isExporting else {
-            isExportSheetPresented = false
+            closeExportFlow()
             return
         }
         model.cancelExport()
         exportTask?.cancel()
+    }
+
+    /// 收起导出弹框；下次再点导出从配置页开始
+    @MainActor
+    func closeExportFlow() {
+        isExportFlowPresented = false
+        exportPhase = .config
     }
 
     /// 坏画面自动恢复失败后：用户确认跳过该片段，用同一套导出参数重跑
@@ -69,10 +76,11 @@ extension MacEditorView {
                                                 options: options,
                                                 excludingClipID: excludingClipID) else {
             if model.exportCancelled {
-                // 用户自己取消的，不要报错，直接把弹框收掉
+                // 用户自己取消的：不报错，把弹框和进度一起清掉，下次点导出还是从配置页开始
                 model.exportCancelled = false
                 exportErrorText = nil
-                isExportSheetPresented = false
+                model.exportProgress = 0
+                closeExportFlow()
                 return
             }
             // 失败信息放进弹框里，同时清掉全局 alert 的文案，避免两层弹窗叠一起
