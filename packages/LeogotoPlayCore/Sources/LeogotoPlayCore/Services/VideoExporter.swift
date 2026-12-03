@@ -587,6 +587,62 @@ public enum VideoExporter {
         }
     }
 
+    /// 把封面图按「等比缩放 + 黑底居中」渲染成目标尺寸的一帧画面。
+    /// 输出用 NV12 视频范围（和源片一致）：直接给 BGRA 会被当成全范围 YUV，导出的封面明显发暗。
+    static func renderCoverFrame(_ image: CGImage, width: Int, height: Int) -> CVPixelBuffer? {
+        let attributes: [String: Any] = [
+            kCVPixelBufferIOSurfacePropertiesKey as String: [:],
+            kCVPixelBufferCGImageCompatibilityKey as String: false,
+            kCVPixelBufferCGBitmapContextCompatibilityKey as String: false
+        ]
+        var pixelBuffer: CVPixelBuffer?
+        guard CVPixelBufferCreate(kCFAllocatorDefault, width, height,
+                                  kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                  attributes as CFDictionary, &pixelBuffer) == kCVReturnSuccess,
+              let buffer = pixelBuffer else { return nil }
+        CVBufferSetAttachment(buffer, kCVImageBufferColorPrimariesKey,
+                              kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)
+        CVBufferSetAttachment(buffer, kCVImageBufferTransferFunctionKey,
+                              kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
+        CVBufferSetAttachment(buffer, kCVImageBufferYCbCrMatrixKey,
+                              kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
+
+        let canvas = CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height))
+        let source = CIImage(cgImage: image)
+        let scale = min(canvas.width / source.extent.width, canvas.height / source.extent.height)
+        let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let placed = scaled.transformed(by: CGAffineTransform(
+            translationX: (canvas.width - scaled.extent.width) / 2,
+            y: (canvas.height - scaled.extent.height) / 2
+        ))
+        // 等比铺满后留黑边，不裁用户的封面
+        let composed = placed.composited(over: CIImage(color: .black).cropped(to: canvas))
+        let context = CIContext(options: [.workingColorSpace: CGColorSpaceCreateDeviceRGB()])
+        context.render(composed, to: buffer, bounds: canvas, colorSpace: CGColorSpaceCreateDeviceRGB())
+        return buffer
+    }
+
+    /// 用封面那一帧的像素、沿用原帧的时间戳造一个 sample buffer
+    static func coverSampleBuffer(
+        _ plane: (buffer: CVPixelBuffer, format: CMVideoFormatDescription),
+        timingFrom source: CMSampleBuffer
+    ) -> CMSampleBuffer? {
+        var timing = CMSampleTimingInfo(
+            duration: CMSampleBufferGetDuration(source),
+            presentationTimeStamp: CMSampleBufferGetPresentationTimeStamp(source),
+            decodeTimeStamp: .invalid
+        )
+        var output: CMSampleBuffer?
+        let status = CMSampleBufferCreateReadyWithImageBuffer(
+            allocator: kCFAllocatorDefault,
+            imageBuffer: plane.buffer,
+            formatDescription: plane.format,
+            sampleTiming: &timing,
+            sampleBufferOut: &output
+        )
+        return status == noErr ? output : nil
+    }
+
     /// 封面海报的元数据项：走 iTunes 的 `covr`，Finder / 播放器 / 分享预览都认这一项。
     /// dataType 13 = JPEG（1 = PNG），要跟上实际写进去的编码。
     static func artworkMetadata(_ data: Data) -> [AVMetadataItem] {
@@ -616,7 +672,9 @@ public enum VideoExporter {
         cancelToken: ExportCancelToken? = nil,
         progressHandler: (@MainActor (Double) -> Void)? = nil,
         recoveryHandler: (@MainActor (ExportRecoveryInfo) -> Void)? = nil,
-        artwork: Data? = nil
+        artwork: Data? = nil,
+        coverFrame: CGImage? = nil,
+        coverFrameSeconds: Double = 0.5
     ) async throws -> URL {
         guard let videoTrack = composition.tracks(withMediaType: .video).first else {
             throw ExportError.unableToCompose
@@ -811,6 +869,21 @@ public enum VideoExporter {
 
         let totalSeconds = max(0.001, compositionDuration.seconds)
         let frameInterval = CMTime(value: 1, timescale: CMTimeScale(max(1, Int(plan.frameRate.rounded()))))
+        // 封面首帧：把封面画成一帧画面塞到片头 0.5 秒。
+        // 只写元数据的话，QuickTime / 手机相册 / 微信 / 平台只认画面第一帧，封面等于白设。
+        let coverPlane: (buffer: CVPixelBuffer, format: CMVideoFormatDescription)? = {
+            guard let coverFrame,
+                  let buffer = Self.renderCoverFrame(coverFrame, width: plan.width, height: plan.height)
+            else { return nil }
+            var format: CMVideoFormatDescription?
+            let status = CMVideoFormatDescriptionCreateForImageBuffer(
+                allocator: kCFAllocatorDefault,
+                imageBuffer: buffer,
+                formatDescriptionOut: &format
+            )
+            guard status == noErr, let format else { return nil }
+            return (buffer, format)
+        }()
         // 源帧率低于输出帧率时，相邻两帧本来就隔得更远，不能当成丢包补
         let expectedStep = max(frameInterval.seconds,
                                sourceFrameRate >= 1 ? 1.0 / sourceFrameRate : frameInterval.seconds)
@@ -943,6 +1016,17 @@ public enum VideoExporter {
                                 }
                             }
                             damageStart = .invalid
+                        }
+
+                        // 片头这段：用封面顶掉原画面（时长 / 音轨都不动，只是开头这 0.5 秒换成封面）
+                        if let coverPlane, pts.seconds < coverFrameSeconds,
+                           let coverBuffer = Self.coverSampleBuffer(coverPlane, timingFrom: buffer) {
+                            try await appendWithBackpressure(coverBuffer)
+                            lastAppendedPTS = pts
+                            lastAppendedBuffer = coverBuffer
+                            appendedThisPass += 1
+                            await reportProgress(pts)
+                            continue
                         }
 
                         // 目标帧率低于源帧率时按时间网格抽帧（不插帧，只丢帧）
