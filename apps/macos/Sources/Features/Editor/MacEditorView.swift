@@ -81,7 +81,7 @@ struct MacEditorView: View {
         }
         .task {
             await model.load()
-            coverThumb = model.effectiveCoverImage
+            coverThumb = model.timelineCoverImage
             #if DEBUG
             // 调试参数 `-editorTest split|delete|undo`：在播放头中段跑一遍核心编辑动作，结果写 /tmp/mac_editor_report.txt
             if let action = UserDefaults.standard.string(forKey: "editorTest") {
@@ -254,13 +254,13 @@ struct MacEditorView: View {
             MacCoverSheet(model: model) {
                 // 取消 / 存好都从这里收尾：存好了顺手刷新按钮里的缩略图
                 isCoverSheetPresented = false
-                coverThumb = model.effectiveCoverImage
+                coverThumb = model.timelineCoverImage
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .macProjectCoverChanged)) { note in
             // 时间轴上点 ✕ 删封面不会经过 sheet，接一下通知让按钮里的缩略图当场跟着变
             guard let id = note.userInfo?["id"] as? UUID, id == model.projectID else { return }
-            coverThumb = model.effectiveCoverImage
+            coverThumb = model.timelineCoverImage
         }
         .sheet(isPresented: $isExportFlowPresented) {
             // 一个 sheet 里切换「配置 → 进度」，不重建窗口：点「导出」不会把配置页弄丢

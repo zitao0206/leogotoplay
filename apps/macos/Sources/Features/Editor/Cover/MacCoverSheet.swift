@@ -14,6 +14,8 @@ struct MacCoverSheet: View {
     @State var isImporting = false
 
     private let thumbSide: CGFloat = 54
+    /// 「+」导入格子是正方形：和帧条一样高，宽度取同值
+    private var tileSide: CGFloat { thumbSide }
     private let previewRadius: CGFloat = 8
 
     var body: some View {
@@ -285,7 +287,7 @@ struct MacCoverSheet: View {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: 46, height: thumbSide)
+                    .frame(width: tileSide, height: tileSide)
                     .clipped()
             } else {
                 Image(systemName: "plus")
@@ -297,7 +299,7 @@ struct MacCoverSheet: View {
                 removeGlyph
             }
         }
-        .frame(width: 46, height: thumbSide)
+        .frame(width: tileSide, height: tileSide)
         .clipped()
         .background(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -353,13 +355,13 @@ struct MacCoverSheet: View {
             .background(Circle().fill(Color.black.opacity(0.78)))
             .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
             .shadow(color: .black.opacity(0.4), radius: 1, y: 0.5)
-            .padding(3)
-            .padding(.trailing, 8)
+            .padding(2)
+            .padding(.trailing, 4)
     }
 
     /// 落在右上角 ✕ 的可点范围里就当成「删除封面」
     private func isRemoveHit(_ point: CGPoint) -> Bool {
-        session.isImportedImage && point.x >= 46 - 26 && point.y <= 24
+        session.isImportedImage && point.x >= tileSide - 26 && point.y <= 24
     }
     // MARK: - 底栏
 

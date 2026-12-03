@@ -22,6 +22,13 @@ extension MacEditorModel {
     var coverURL: URL { MacProjectStore.coverURL(for: projectID) }
 
     /// 卡片式封面图：设过就用自定义封面；没设过取首条素材的第一帧（和以前一致）
+    /// 时间轴封面按钮上显示的图：只有设过自定义封面才显示；
+    /// 没设过 / 删掉了都是空的（不退回素材首帧，按钮就是个空封面位）
+    var timelineCoverImage: NSImage? {
+        guard coverFileName != nil else { return nil }
+        return NSImage(contentsOf: coverURL)
+    }
+
     var effectiveCoverImage: NSImage? {
         if let image = NSImage(contentsOf: coverURL) { return image }
         guard let id = materials.first?.id else { return nil }
