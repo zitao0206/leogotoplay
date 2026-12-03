@@ -19,7 +19,7 @@ extension MacEditorView {
                     Button {
                         confirmDeleteSelectedMaterials()
                     } label: {
-                        Label(T("删除 {1}", selectedMaterialIDs.count), systemImage: "trash")
+                        Label(T("删除"), systemImage: "trash")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 8)

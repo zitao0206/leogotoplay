@@ -192,11 +192,14 @@ struct MacCoverSheet: View {
     // MARK: - 帧条（= 进度条）
 
     private var strip: some View {
-        HStack(spacing: 8) {
-            importButton
+        // 不用 HStack 分宽度：导入格子固定占最左边 tileSide，帧条从它右边 8pt 开始铺满。
+        // （HStack 里让 GeometryReader 参与分宽时，格子最右侧会有几条像素收不到点击）
+        ZStack(alignment: .topLeading) {
             GeometryReader { geo in
-                filmstrip(width: geo.size.width)
+                filmstrip(width: max(geo.size.width - tileSide - 8, 40))
+                    .padding(.leading, tileSide + 8)
             }
+            importButton
         }
         .frame(height: thumbSide)
     }
@@ -355,13 +358,11 @@ struct MacCoverSheet: View {
             .background(Circle().fill(Color.black.opacity(0.78)))
             .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
             .shadow(color: .black.opacity(0.4), radius: 1, y: 0.5)
-            .padding(2)
-            .padding(.trailing, 4)
     }
 
     /// 落在右上角 ✕ 的可点范围里就当成「删除封面」
     private func isRemoveHit(_ point: CGPoint) -> Bool {
-        session.isImportedImage && point.x >= tileSide - 26 && point.y <= 24
+        session.isImportedImage && point.x >= tileSide - 24 && point.y <= 24
     }
     // MARK: - 底栏
 
