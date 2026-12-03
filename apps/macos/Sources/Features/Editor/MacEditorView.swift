@@ -21,6 +21,8 @@ struct MacEditorView: View {
     /// 导出弹框：配置页和进度页共用同一个 sheet 窗口，靠 `exportPhase` 切换内容。
     /// 以前挂了两个 `.sheet`，Mac 上两个 sheet 抢同一个窗口，点「导出」时会出现配置页被吞掉 / 进度页不弹的情况。
     @State var isExportFlowPresented = false
+    /// 用户已经点了「取消导出」：这时要允许弹框立刻关掉，不能再被「导出中禁止关闭」挡住
+    @State var isCancellingExport = false
     @State var exportPhase: MacExportPhase = .config
     @State var exportDraft = MacExportOptions.defaultOptions(title: "")
     /// 导出失败文案（弹框内展示，不走全局 alert）
@@ -262,7 +264,7 @@ struct MacEditorView: View {
                     }
                 }
             }
-            .interactiveDismissDisabled(model.isExporting)
+            .interactiveDismissDisabled(model.isExporting && !isCancellingExport)
         }
         .overlay(alignment: .bottom) {
             if let toast {
