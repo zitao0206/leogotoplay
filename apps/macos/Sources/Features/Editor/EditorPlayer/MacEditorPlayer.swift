@@ -125,13 +125,7 @@ extension MacEditorView {
             .help(model.hasMissingFootage ? T("素材的原文件不见了，先恢复再导出")
                                           : T("导出设置与导出"))
 
-            if model.isExporting {
-                ProgressView(value: model.exportProgress)
-                    .frame(width: 96)
-                Text("\(Int(model.exportProgress * 100))%")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
+            // 导出进度只在导出弹框里显示，右上角不再重复一条进度条
         }
     }
 }
