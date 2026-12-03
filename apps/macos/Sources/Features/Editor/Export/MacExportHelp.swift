@@ -10,6 +10,7 @@ enum ExportHelpTopic: String, Identifiable {
     case resolution
     case frameRate
     case bitrate
+    case codec
     case format
 
     var id: String { rawValue }
@@ -19,6 +20,7 @@ enum ExportHelpTopic: String, Identifiable {
         case .resolution: return T("分辨率")
         case .frameRate: return T("帧率（fps）")
         case .bitrate: return T("视频码率")
+        case .codec: return T("视频编码")
         case .format: return T("视频格式")
         }
     }
@@ -28,6 +30,7 @@ enum ExportHelpTopic: String, Identifiable {
         case .resolution: return T("画面尺寸，决定清晰度的上限和文件大小")
         case .frameRate: return T("每秒画多少张，影响动作流畅度")
         case .bitrate: return T("每秒给多少数据，影响清晰度和文件大小")
+        case .codec: return T("画面用什么算法压缩，决定通用性和体积")
         case .format: return T("封装容器，决定哪些平台和软件认它")
         }
     }
@@ -48,10 +51,17 @@ enum ExportHelpTopic: String, Identifiable {
             · 只能往下选：不插帧，选比源片更高的档位没有实际意义。
             · 取舍：社交发布 30 一般够用；运动、游戏、要做慢动作才需要 60。
             """)
+        case .codec:
+            return T("""
+            画面用什么算法压缩，决定「发给谁都认」还是「更省空间」。
+            · H.264：最通用的压缩方式，几乎所有设备、浏览器、剪辑软件和社交平台都直接认，发给别人最保险。
+            · HEVC（H.265）：更高效的压缩方式，同画质下码率大约只要 H.264 的 70%，更节省存储空间；老设备、部分网页播放器可能不认。
+            · 「原始」档不重编码，这一项不生效，导出编码跟源片一致。
+            """)
         case .format:
             return T("""
-            封装容器，画面编码都是 H.264，两者画质与体积基本一致，差别在"外壳"。
-            · MP4：通用性最好，微信、抖音、B 站、网页、Windows 播放器都直接认。
+            封装容器，决定文件外面那层"壳"，画面编码由上面的「编码」决定，两者是两件事。
+            · MP4：通用性最好，微信、抖音、B 站、网页、Windows 播放器都直接认，也能装 HEVC。
             · MOV：苹果生态顺手，Final Cut / QuickTime 更友好，但部分平台或网页不认。
             · 需要上传或发给别人，选 MP4；只在 Mac 上留着继续剪，MOV 更顺。
             """)

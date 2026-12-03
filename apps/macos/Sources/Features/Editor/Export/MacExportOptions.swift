@@ -12,9 +12,28 @@ enum MacExportFormat: String, CaseIterable, Identifiable {
     case mov
 
     var id: String { rawValue }
-    var title: String { self == .mp4 ? "MP4（H.264）" : "MOV（H.264）" }
+    /// 容器名里不再写死编码：编码是上面单独一项，选 HEVC 时「MP4（H.264）」会自相矛盾
+    var title: String { self == .mp4 ? "MP4" : "MOV" }
     var shortTitle: String { rawValue.uppercased() }
     var fileType: AVFileType { self == .mp4 ? .mp4 : .mov }
+}
+
+/// 导出编码：H.264 通用，HEVC 同画质更省空间
+enum MacExportCodec: String, CaseIterable, Identifiable {
+    case h264
+    case hevc
+
+    var id: String { rawValue }
+
+    /// 传给 Core 的编码标识（`VideoExporter.ExportPlan.codec`）
+    var coreValue: String { self == .hevc ? "hevc" : "h264" }
+
+    var title: String { self == .hevc ? "HEVC（H.265）" : "H.264" }
+
+    /// 源片编码标识（"h264" / "hevc"）映射回选项
+    init(sourceCodec: String) {
+        self = sourceCodec.lowercased() == "hevc" ? .hevc : .h264
+    }
 }
 
 /// 导出分辨率：macOS 端自己的档位（不动两端共用的 `VideoExporter.Quality`）。
@@ -111,6 +130,8 @@ struct MacExportOptions: Equatable {
     /// 「自定义」码率，单位 Mbps；0 表示还没填，按推荐值算
     var customMbps: Double = 0
     var format: MacExportFormat
+    /// 画面编码：H.264 / HEVC
+    var codec: MacExportCodec = .h264
 
     /// 上次用过的目录记在 UserDefaults 里，下次打开还停在那儿
     static let directoryKey = "leogotoplay.mac.exportDirectory"
@@ -120,10 +141,16 @@ struct MacExportOptions: Equatable {
     static let bitrateKey = "leogotoplay.mac.exportBitrate"
     static let customMbpsKey = "leogotoplay.mac.exportCustomMbps"
     static let formatKey = "leogotoplay.mac.exportFormat"
+    static let codecKey = "leogotoplay.mac.exportCodec"
     /// 目录的 security-scoped bookmark：沙盒里只存路径，重启后就没有写权限了
     static let directoryBookmarkKey = "leogotoplay.mac.exportDirectoryBookmark"
 
     /// 用户在面板里选过目录后调用：路径给 UI 用，书签留给下次真正写入时换授权
+    /// 用户有没有亲手选过编码：没选过就跟随源片，别把 HEVC 源强行转成 H.264
+    static var hasChosenCodec: Bool {
+        UserDefaults.standard.string(forKey: codecKey) != nil
+    }
+
     static func rememberDirectory(_ url: URL) {
         UserDefaults.standard.set(url.path, forKey: directoryKey)
         if let scoped = try? url.bookmarkData(options: .withSecurityScope,
@@ -166,6 +193,7 @@ struct MacExportOptions: Equatable {
         defaults.set(options.bitrate.storageKey, forKey: bitrateKey)
         defaults.set(options.customMbps, forKey: customMbpsKey)
         defaults.set(options.format.rawValue, forKey: formatKey)
+        defaults.set(options.codec.rawValue, forKey: codecKey)
         rememberDirectory(options.directory)
     }
 
@@ -177,6 +205,7 @@ struct MacExportOptions: Equatable {
         let fps = defaults.double(forKey: frameRateKey)
         let bitrate = defaults.string(forKey: bitrateKey).flatMap(MacExportBitrate.init(storageKey:)) ?? .recommended
         let format = defaults.string(forKey: formatKey).flatMap(MacExportFormat.init(rawValue:)) ?? .mp4
+        let codec = defaults.string(forKey: codecKey).flatMap(MacExportCodec.init(rawValue:)) ?? .h264
         return MacExportOptions(
             title: title.isEmpty ? T("未命名项目") : title,
             directory: FileManager.default.fileExists(atPath: dir.path) ? dir : MacExportPaths.downloads,
@@ -184,7 +213,8 @@ struct MacExportOptions: Equatable {
             frameRate: fps > 0 ? .fps(fps) : .followSource,
             bitrate: bitrate,
             customMbps: defaults.double(forKey: customMbpsKey),
-            format: format
+            format: format,
+            codec: codec
         )
     }
 

@@ -101,45 +101,29 @@ extension MacEditorView {
 
     var exportButton: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            HStack(spacing: 6) {
-                // 主按钮：每次都先弹配置页（标题 / 目录 / 分辨率 / 帧率 / 码率 / 格式），
-                // 确认后才开始渲染；不要用「记住上次配置直接开跑」，用户会看不到配置页
-                Button {
-                    presentExportConfig()
-                } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 14, weight: .semibold))
-                        Text(T("导出"))
-                            .font(.system(size: 15, weight: .semibold))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
-                    .background(MacTheme.accentGradient, in: Capsule())
-                    .contentShape(Capsule())
-                    .opacity(model.canExport ? 1 : 0.45)
+            // 主按钮：每次都先弹配置页（标题 / 目录 / 分辨率 / 帧率 / 码率 / 编码 / 格式），
+            // 确认后才开始渲染；不要用「记住上次配置直接开跑」，用户会看不到配置页。
+            // 以前旁边还挂了个小箭头按钮，点了做的是同一件事（都是打开配置页），纯属重复入口，已删。
+            Button {
+                presentExportConfig()
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(T("导出"))
+                        .font(.system(size: 15, weight: .semibold))
                 }
-                .buttonStyle(.plain)
-                .disabled(!model.canExport)
-                .help(model.hasMissingFootage ? T("素材的原文件不见了，先恢复再导出") : T("导出设置与导出"))
-
-                // 小箭头：同一个配置面板（保留入口，用户习惯点箭头看设置）
-                Button {
-                    presentExportConfig()
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 26, height: 26)
-                        .background(Color.white.opacity(0.12), in: Circle())
-                        .contentShape(Circle())
-                        .opacity(model.canExport ? 1 : 0.45)
-                }
-                .buttonStyle(.plain)
-                .disabled(!model.canExport)
-                .help(T("导出设置（分辨率 / 帧率 / 码率 / 格式）"))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .background(MacTheme.accentGradient, in: Capsule())
+                .contentShape(Capsule())
+                .opacity(model.canExport ? 1 : 0.45)
             }
+            .buttonStyle(.plain)
+            .disabled(!model.canExport)
+            .help(model.hasMissingFootage ? T("素材的原文件不见了，先恢复再导出")
+                                          : T("导出设置与导出"))
 
             if model.isExporting {
                 ProgressView(value: model.exportProgress)
