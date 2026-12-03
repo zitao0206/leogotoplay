@@ -62,6 +62,9 @@
 		E36EE435EB037B1364012391 /* MacVideoSplitView+Result.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A13F190D7A794AB8BF1611 /* MacVideoSplitView+Result.swift */; };
 		52DDC95ED829031CC880D637 /* MacVideoSplitView+Run.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC22499B512DDB7FA075FDFA /* MacVideoSplitView+Run.swift */; };
 		D4BBFC1701877DAC83C41094 /* MacVideoSplitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E88139C776F1B4CD4F1D4D5 /* MacVideoSplitView.swift */; };
+		4EA16A8AAB0510E918227DC4 /* MacCoverCropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E00D2D69C404CF7A766E609 /* MacCoverCropView.swift */; };
+		A1474763D76B5D785C35897B /* MacCoverSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07AA9CB5B44C700E1C38908 /* MacCoverSession.swift */; };
+		2D8F52337E04FE3509E1EB19 /* MacCoverSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D16382979D11FFC146569DD5 /* MacCoverSheet.swift */; };
 		D277D3460E9A0321665AEB99 /* MacEditorTimelinePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7483FCBFE4FFE8E4C3475B04 /* MacEditorTimelinePanel.swift */; };
 		FF5410A993265A579B073929 /* MacEditorView+DropTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32EE6F72643815805A65DCD2 /* MacEditorView+DropTimeline.swift */; };
 		442B9043030144B17271391A /* MacEditorView+TimelineActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A5A8815C161931AAB7C0A1E /* MacEditorView+TimelineActions.swift */; };
@@ -91,6 +94,7 @@
 		0AB812BF44448A7C837F00BA /* MacEditorDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FD966209735616E8083F6D5 /* MacEditorDraft.swift */; };
 		FEE582999B658EAD5F7FC910 /* MacEditorGlyphs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081C299F2A0C731B8005B1C8 /* MacEditorGlyphs.swift */; };
 		71DE1DEF89436BF790E51960 /* MacEditorModel+Composition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A9EECB46111E6BB1E81A95C /* MacEditorModel+Composition.swift */; };
+		6F89E54A732BEDFCA794C22D /* MacEditorModel+Cover.swift in Sources */ = {isa = PBXBuildFile; fileRef = C03BF743C9372660B8394B71 /* MacEditorModel+Cover.swift */; };
 		F3399E2860AC99018CA28E29 /* MacEditorModel+Editing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36E6A494E26A2B97A26494E9 /* MacEditorModel+Editing.swift */; };
 		478B5E0B2CE752B23127B394 /* MacEditorModel+Export.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A992AFC372B13BBE077FCCA /* MacEditorModel+Export.swift */; };
 		59266917549A20733A70222B /* MacEditorModel+Filmstrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 354B0B5DB7B62E4F5D275B14 /* MacEditorModel+Filmstrip.swift */; };
@@ -189,6 +193,9 @@
 		B4A13F190D7A794AB8BF1611 /* MacVideoSplitView+Result.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacVideoSplitView+Result.swift"; sourceTree = "<group>"; };
 		BC22499B512DDB7FA075FDFA /* MacVideoSplitView+Run.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacVideoSplitView+Run.swift"; sourceTree = "<group>"; };
 		2E88139C776F1B4CD4F1D4D5 /* MacVideoSplitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacVideoSplitView.swift; sourceTree = "<group>"; };
+		4E00D2D69C404CF7A766E609 /* MacCoverCropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacCoverCropView.swift; sourceTree = "<group>"; };
+		E07AA9CB5B44C700E1C38908 /* MacCoverSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacCoverSession.swift; sourceTree = "<group>"; };
+		D16382979D11FFC146569DD5 /* MacCoverSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacCoverSheet.swift; sourceTree = "<group>"; };
 		7483FCBFE4FFE8E4C3475B04 /* MacEditorTimelinePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEditorTimelinePanel.swift; sourceTree = "<group>"; };
 		32EE6F72643815805A65DCD2 /* MacEditorView+DropTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacEditorView+DropTimeline.swift"; sourceTree = "<group>"; };
 		8A5A8815C161931AAB7C0A1E /* MacEditorView+TimelineActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacEditorView+TimelineActions.swift"; sourceTree = "<group>"; };
@@ -218,6 +225,7 @@
 		6FD966209735616E8083F6D5 /* MacEditorDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEditorDraft.swift; sourceTree = "<group>"; };
 		081C299F2A0C731B8005B1C8 /* MacEditorGlyphs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEditorGlyphs.swift; sourceTree = "<group>"; };
 		4A9EECB46111E6BB1E81A95C /* MacEditorModel+Composition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacEditorModel+Composition.swift"; sourceTree = "<group>"; };
+		C03BF743C9372660B8394B71 /* MacEditorModel+Cover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacEditorModel+Cover.swift"; sourceTree = "<group>"; };
 		36E6A494E26A2B97A26494E9 /* MacEditorModel+Editing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacEditorModel+Editing.swift"; sourceTree = "<group>"; };
 		2A992AFC372B13BBE077FCCA /* MacEditorModel+Export.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacEditorModel+Export.swift"; sourceTree = "<group>"; };
 		354B0B5DB7B62E4F5D275B14 /* MacEditorModel+Filmstrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacEditorModel+Filmstrip.swift"; sourceTree = "<group>"; };
@@ -414,6 +422,16 @@
 			path = Cut;
 			sourceTree = "<group>";
 		};
+		3FE289CC945A410A32762431 /* Cover */ = {
+			isa = PBXGroup;
+			children = (
+				4E00D2D69C404CF7A766E609 /* child */,
+				E07AA9CB5B44C700E1C38908 /* child */,
+				D16382979D11FFC146569DD5 /* child */,
+			);
+			path = Cover;
+			sourceTree = "<group>";
+		};
 		52EC4354EAAE069109FF0B8F /* EditorPanel */ = {
 			isa = PBXGroup;
 			children = (
@@ -470,6 +488,7 @@
 				6FD966209735616E8083F6D5 /* child */,
 				081C299F2A0C731B8005B1C8 /* child */,
 				4A9EECB46111E6BB1E81A95C /* child */,
+				C03BF743C9372660B8394B71 /* child */,
 				36E6A494E26A2B97A26494E9 /* child */,
 				2A992AFC372B13BBE077FCCA /* child */,
 				354B0B5DB7B62E4F5D275B14 /* child */,
@@ -487,6 +506,7 @@
 		112902904651B12BBFB106C3 /* Editor */ = {
 			isa = PBXGroup;
 			children = (
+				3FE289CC945A410A32762431 /* child */,
 				52EC4354EAAE069109FF0B8F /* child */,
 				EBB2D64A3BC03F3E028DD629 /* child */,
 				A367A20733F3807302656F41 /* child */,
@@ -720,6 +740,9 @@
 				E36EE435EB037B1364012391 /* MacVideoSplitView+Result.swift in Sources */,
 				52DDC95ED829031CC880D637 /* MacVideoSplitView+Run.swift in Sources */,
 				D4BBFC1701877DAC83C41094 /* MacVideoSplitView.swift in Sources */,
+				4EA16A8AAB0510E918227DC4 /* MacCoverCropView.swift in Sources */,
+				A1474763D76B5D785C35897B /* MacCoverSession.swift in Sources */,
+				2D8F52337E04FE3509E1EB19 /* MacCoverSheet.swift in Sources */,
 				D277D3460E9A0321665AEB99 /* MacEditorTimelinePanel.swift in Sources */,
 				FF5410A993265A579B073929 /* MacEditorView+DropTimeline.swift in Sources */,
 				442B9043030144B17271391A /* MacEditorView+TimelineActions.swift in Sources */,
@@ -749,6 +772,7 @@
 				0AB812BF44448A7C837F00BA /* MacEditorDraft.swift in Sources */,
 				FEE582999B658EAD5F7FC910 /* MacEditorGlyphs.swift in Sources */,
 				71DE1DEF89436BF790E51960 /* MacEditorModel+Composition.swift in Sources */,
+				6F89E54A732BEDFCA794C22D /* MacEditorModel+Cover.swift in Sources */,
 				F3399E2860AC99018CA28E29 /* MacEditorModel+Editing.swift in Sources */,
 				478B5E0B2CE752B23127B394 /* MacEditorModel+Export.swift in Sources */,
 				59266917549A20733A70222B /* MacEditorModel+Filmstrip.swift in Sources */,

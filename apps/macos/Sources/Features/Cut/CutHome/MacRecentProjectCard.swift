@@ -147,8 +147,8 @@ struct MacRecentProjectCard: View {
     var cover: some View {
         ZStack {
             Color.white.opacity(0.05)
-            if let id = project.coverMaterialID,
-               let image = MacProjectStore.thumbnail(for: id) {
+            // V6.13：设过封面就用设的那张，没设过还是首帧
+            if let image = MacProjectStore.cover(for: project) {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFill()

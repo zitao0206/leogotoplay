@@ -31,6 +31,10 @@ struct MacEditorView: View {
     @State var lastExportOptions: MacExportOptions?
     /// 正在跑的导出任务：只有拿着它才能真的「取消导出」
     @State var exportTask: Task<Void, Never>?
+    /// V6.13：封面设置页
+    @State var isCoverSheetPresented = false
+    /// 时间轴左边「封面」按钮里露的那张图（存一份，别每次重绘都去读盘）
+    @State var coverThumb: NSImage?
     /// 空编辑区是否正被拖拽悬停
     @State var isDropTargeted = false
     /// 素材区是否正被 Finder 里的文件拖拽悬停
@@ -77,6 +81,7 @@ struct MacEditorView: View {
         }
         .task {
             await model.load()
+            coverThumb = model.effectiveCoverImage
             #if DEBUG
             // 调试参数 `-editorTest split|delete|undo`：在播放头中段跑一遍核心编辑动作，结果写 /tmp/mac_editor_report.txt
             if let action = UserDefaults.standard.string(forKey: "editorTest") {
@@ -114,6 +119,11 @@ struct MacEditorView: View {
                 let line = "action=\(action) clips=\(model.clipCount) duration=\(String(format: "%.2f", model.outputDuration)) t=\(String(format: "%.2f", model.currentTime)) canUndo=\(model.canUndo) canRedo=\(model.canRedo)\n"
                 try? line.write(to: URL(fileURLWithPath: "/tmp/mac_editor_report.txt"), atomically: true, encoding: .utf8)
                 print("[editorTest] \(line)")
+            }
+            // 调试参数 `-openCoverSheet YES`：加载完直接弹封面设置页，方便截图 / 联调
+            if UserDefaults.standard.bool(forKey: "openCoverSheet") {
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                isCoverSheetPresented = true
             }
             // 调试参数 `-openExportSheet YES`：加载完直接弹导出配置面板，方便多语言截图检查
             if UserDefaults.standard.bool(forKey: "openExportSheet") {
@@ -239,6 +249,13 @@ struct MacEditorView: View {
             Button(T("好")) { model.errorMessage = nil }
         } message: {
             Text(model.errorMessage ?? "")
+        }
+        .sheet(isPresented: $isCoverSheetPresented) {
+            MacCoverSheet(model: model) {
+                // 取消 / 存好都从这里收尾：存好了顺手刷新按钮里的缩略图
+                isCoverSheetPresented = false
+                coverThumb = model.effectiveCoverImage
+            }
         }
         .sheet(isPresented: $isExportFlowPresented) {
             // 一个 sheet 里切换「配置 → 进度」，不重建窗口：点「导出」不会把配置页弄丢

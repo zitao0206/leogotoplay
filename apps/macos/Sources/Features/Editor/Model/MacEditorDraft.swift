@@ -164,6 +164,12 @@ struct MacProjectRecord: Codable, Equatable, Identifiable {
     /// V2.8.14：缩略图间隔的基准时长（= 第一次拖进时间轴的那条视频的时长），旧存档没有就按首段时长算
     var filmAnchor: Double? = nil
 
+    /// V6.13：自定义封面（缩略图文件名，存 ProjectThumbs）。nil 表示还没设过，
+    /// 卡片按老规矩取首条素材的第一帧
+    var coverFileName: String? = nil
+    /// 选封面时点的那一帧在成片时间轴上的位置，再打开封面页时用它把选中态放回去
+    var coverTime: Double? = nil
+
     var outputDuration: Double { clips.reduce(0) { $0 + $1.duration } }
 
     /// 首条素材的 id（最近编辑卡片用它找缩略图）
@@ -208,6 +214,23 @@ enum MacProjectStore {
 
     static func thumbnailURL(for materialID: UUID) -> URL {
         thumbsRoot.appendingPathComponent("\(materialID.uuidString).jpg")
+    }
+
+    /// 项目自定义封面落盘位置（每个项目一张，重设时直接覆盖）
+    static func coverURL(for projectID: UUID) -> URL {
+        thumbsRoot.appendingPathComponent("\(projectID.uuidString)-cover.jpg")
+    }
+
+    /// 卡片要显示的那张封面：设过就用自定义封面，没设过退回首条素材的第一帧
+    static func cover(for record: MacProjectRecord) -> NSImage? {
+        if let name = record.coverFileName,
+           let image = NSImage(contentsOf: thumbsRoot.appendingPathComponent(name)) {
+            return image
+        }
+        if let id = record.coverMaterialID {
+            return thumbnail(for: id)
+        }
+        return nil
     }
 
     // MARK: 索引
@@ -258,6 +281,7 @@ enum MacProjectStore {
         for material in materials {
             try? FileManager.default.removeItem(at: thumbnailURL(for: material.id))
         }
+        try? FileManager.default.removeItem(at: coverURL(for: projectID))
     }
 
     /// 重命名（不刷新 updatedAt，避免首页按时间重排）

@@ -55,7 +55,9 @@ extension MacEditorView {
                     },
                     onDropPayload: { payload, x in
                         handleTimelineDrop(payload: payload, x: x)
-                    }
+                    },
+                    onOpenCover: { isCoverSheetPresented = true },
+                    coverImage: coverThumb
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, 12)

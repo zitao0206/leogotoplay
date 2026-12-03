@@ -33,6 +33,10 @@ struct MacCutView: View {
             .onReceive(NotificationCenter.default.publisher(for: .macEditorWindowClosed)) { _ in
                 reloadProjects()
             }
+            // 编辑窗口里换了封面：首页卡片当场换图，不用等窗口关掉
+            .onReceive(NotificationCenter.default.publisher(for: .macProjectCoverChanged)) { _ in
+                reloadProjects()
+            }
     }
 
     var home: some View {

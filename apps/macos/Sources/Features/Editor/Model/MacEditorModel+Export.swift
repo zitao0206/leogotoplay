@@ -30,7 +30,9 @@ extension MacEditorModel {
             isMuted: isMuted,
             currentTime: currentTime,
             zoomLevel: zoomLevel,
-            filmAnchor: filmAnchorDuration
+            filmAnchor: filmAnchorDuration,
+            coverFileName: coverFileName,
+            coverTime: coverTime
         )
         MacProjectStore.save(record)
     }
