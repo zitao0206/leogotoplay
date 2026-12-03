@@ -57,7 +57,9 @@ extension MacEditorView {
                         handleTimelineDrop(payload: payload, x: x)
                     },
                     onOpenCover: { isCoverSheetPresented = true },
-                    coverImage: coverThumb
+                    onRemoveCover: { model.clearCover() },
+                    coverImage: coverThumb,
+                    hasCustomCover: model.coverFileName != nil
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, 12)
