@@ -102,9 +102,10 @@ extension MacEditorView {
     var exportButton: some View {
         VStack(alignment: .trailing, spacing: 6) {
             HStack(spacing: 6) {
-                // 主按钮：沿用上次的分辨率/码率/格式直接开跑，只弹进度框
+                // 主按钮：每次都先弹配置页（标题 / 目录 / 分辨率 / 帧率 / 码率 / 格式），
+                // 确认后才开始渲染；不要用「记住上次配置直接开跑」，用户会看不到配置页
                 Button {
-                    startQuickExport()
+                    presentExportConfig()
                 } label: {
                     HStack(spacing: 7) {
                         Image(systemName: "square.and.arrow.up")
@@ -121,9 +122,9 @@ extension MacEditorView {
                 }
                 .buttonStyle(.plain)
                 .disabled(!model.canExport)
-                .help(model.hasMissingFootage ? T("素材的原文件不见了，先恢复再导出") : T("按上次的设置直接导出"))
+                .help(model.hasMissingFootage ? T("素材的原文件不见了，先恢复再导出") : T("导出设置与导出"))
 
-                // 小箭头：改分辨率 / 帧率 / 码率 / 格式时才打开配置面板
+                // 小箭头：同一个配置面板（保留入口，用户习惯点箭头看设置）
                 Button {
                     presentExportConfig()
                 } label: {

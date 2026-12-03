@@ -18,11 +18,11 @@ struct MacEditorView: View {
     @State var timelineWidth: CGFloat = 0
     /// 素材区里选中的素材（V2.8.5：支持 ⌘ 多选后删除）
     @State var selectedMaterialIDs: Set<UUID> = []
-    /// 导出配置弹框（V2.9.0：先填标题/目录/分辨率/格式，再进进度弹框）
-    @State var isExportConfigPresented = false
+    /// 导出弹框：配置页和进度页共用同一个 sheet 窗口，靠 `exportPhase` 切换内容。
+    /// 以前挂了两个 `.sheet`，Mac 上两个 sheet 抢同一个窗口，点「导出」时会出现配置页被吞掉 / 进度页不弹的情况。
+    @State var isExportFlowPresented = false
+    @State var exportPhase: MacExportPhase = .config
     @State var exportDraft = MacExportOptions.defaultOptions(title: "")
-    /// 导出进度弹框
-    @State var isExportSheetPresented = false
     /// 导出失败文案（弹框内展示，不走全局 alert）
     @State var exportErrorText: String?
     /// 这次导出的配置：跳过损坏片段后按同一套参数重导
@@ -117,7 +117,8 @@ struct MacEditorView: View {
             if UserDefaults.standard.bool(forKey: "openExportSheet") {
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
                 exportDraft = model.defaultExportOptions(title: model.title)
-                isExportConfigPresented = true
+                exportPhase = .config
+                isExportFlowPresented = true
             }
             // 调试参数 `-autoExport YES`：直接导出到 /tmp 并回报结果，验证编码/落盘链路
             if UserDefaults.standard.bool(forKey: "autoExport") {
@@ -144,15 +145,36 @@ struct MacEditorView: View {
                     print("[autoExport] \(line)")
                 }
             }
-            // 调试参数 `-quickExportTest YES`：模拟点「导出」，检查是否只弹进度框
-            if UserDefaults.standard.bool(forKey: "quickExportTest") {
+            // 调试参数 `-exportFlowTest YES`：弹配置页 → 模拟点「导出」→（-autoCancelExportAfter 秒后）取消
+            if UserDefaults.standard.bool(forKey: "exportFlowTest") {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
-                startQuickExport()
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                let line = "configSheet=\(isExportConfigPresented) progressSheet=\(isExportSheetPresented) exporting=\(model.isExporting)\n"
-                try? line.write(to: URL(fileURLWithPath: "/tmp/mac_quick_export_report.txt"), atomically: true, encoding: .utf8)
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                cancelExport()
+                presentExportConfig()
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                let configLine = "configSheet=\(isExportFlowPresented) phase=\(exportPhase) exporting=\(model.isExporting)\n"
+                try? configLine.write(to: URL(fileURLWithPath: "/tmp/mac_export_flow_report.txt"), atomically: true, encoding: .utf8)
+
+                // 配置页提交：走和 onSubmit 完全一样的路径
+                var options = model.defaultExportOptions(title: "flow-test")
+                options.directory = URL(fileURLWithPath: "/tmp")
+                switch UserDefaults.standard.string(forKey: "exportQuality") {
+                case "original": options.quality = .original
+                case "p1080": options.quality = .p1080
+                default: break
+                }
+                startExport(options: options)
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                let progressLine = "sheetShown=\(isExportFlowPresented) phase=\(exportPhase) exporting=\(model.isExporting) progress=\(String(format: "%.2f", model.exportProgress))\n"
+                try? progressLine.write(to: URL(fileURLWithPath: "/tmp/mac_export_flow_report2.txt"), atomically: true, encoding: .utf8)
+
+                let cancelAfter = UserDefaults.standard.double(forKey: "autoCancelExportAfter")
+                if cancelAfter > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(cancelAfter * 1_000_000_000))
+                    let progressThen = model.exportProgress
+                    cancelExport()
+                    try? await Task.sleep(nanoseconds: 3_500_000_000)
+                    let line = "wasExporting=true progressThen=\(String(format: "%.2f", progressThen)) stillExporting=\(model.isExporting) progressNow=\(String(format: "%.2f", model.exportProgress)) sheetShown=\(isExportFlowPresented)\n"
+                    try? line.write(to: URL(fileURLWithPath: "/tmp/mac_export_cancel_report.txt"), atomically: true, encoding: .utf8)
+                }
             }
             // 调试参数 `-autoSplitAt 3`：定位后切一刀，立刻统计左右两段已有的缩略图数量
             let splitAt = UserDefaults.standard.double(forKey: "autoSplitAt")
@@ -191,7 +213,7 @@ struct MacEditorView: View {
             }
             // 调试参数 `-autoCancelExportAfter 6`：导出 N 秒后自动按「取消导出」，验证取消真的能停
             let cancelAfter = UserDefaults.standard.double(forKey: "autoCancelExportAfter")
-            if cancelAfter > 0 {
+            if cancelAfter > 0, !UserDefaults.standard.bool(forKey: "exportFlowTest") {
                 // 主队列定时器：不跟 .task 生命周期绑定，视图重建也不会把「取消」这一步吞掉
                 DispatchQueue.main.asyncAfter(deadline: .now() + cancelAfter) {
                     let wasExporting = model.isExporting
@@ -200,7 +222,7 @@ struct MacEditorView: View {
                     let stamp = Date()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                         let stopAfter = Date().timeIntervalSince(stamp)
-                        let line = "wasExporting=\(wasExporting) progress=\(String(format: "%.2f", progressThen)) stillExporting=\(model.isExporting) progressNow=\(String(format: "%.2f", model.exportProgress)) sheetShown=\(isExportSheetPresented) stoppedIn=\(String(format: "%.1f", stopAfter))s\n"
+                        let line = "wasExporting=\(wasExporting) progress=\(String(format: "%.2f", progressThen)) stillExporting=\(model.isExporting) progressNow=\(String(format: "%.2f", model.exportProgress)) sheetShown=\(isExportFlowPresented) stoppedIn=\(String(format: "%.1f", stopAfter))s\n"
                         try? line.write(to: URL(fileURLWithPath: "/tmp/mac_export_cancel_report.txt"), atomically: true, encoding: .utf8)
                     }
                 }
@@ -216,28 +238,29 @@ struct MacEditorView: View {
         } message: {
             Text(model.errorMessage ?? "")
         }
-        .sheet(isPresented: $isExportConfigPresented) {
-            MacExportConfigSheet(
-                model: model,
-                options: $exportDraft,
-                onCancel: { isExportConfigPresented = false },
-                onSubmit: { options in
-                    exportDraft = options
-                    isExportConfigPresented = false
-                    // 两个弹框不能同时挂，等配置弹框收完再顶进度弹框
-                    Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: 220_000_000)
-                        startExport(options: options)
+        .sheet(isPresented: $isExportFlowPresented) {
+            // 一个 sheet 里切换「配置 → 进度」，不重建窗口：点「导出」不会把配置页弄丢
+            Group {
+                switch exportPhase {
+                case .config:
+                    MacExportConfigSheet(
+                        model: model,
+                        options: $exportDraft,
+                        onCancel: { isExportFlowPresented = false },
+                        onSubmit: { options in
+                            exportDraft = options
+                            startExport(options: options)
+                        }
+                    )
+                case .progress:
+                    MacExportSheet(model: model,
+                                   errorText: exportErrorText,
+                                   directory: lastExportOptions?.directory ?? MacExportPaths.downloads,
+                                   onSkipClip: skipBrokenClipAndExport,
+                                   onCancel: cancelExport) {
+                        isExportFlowPresented = false
                     }
                 }
-            )
-        }
-        .sheet(isPresented: $isExportSheetPresented) {
-            MacExportSheet(model: model,
-                           errorText: exportErrorText,
-                           onSkipClip: skipBrokenClipAndExport,
-                           onCancel: cancelExport) {
-                isExportSheetPresented = false
             }
             .interactiveDismissDisabled(model.isExporting)
         }

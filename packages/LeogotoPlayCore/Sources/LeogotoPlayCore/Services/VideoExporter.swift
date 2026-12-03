@@ -521,9 +521,12 @@ public enum VideoExporter {
     }
 
     /// 原始画质：不重编码，直接换封装，体积和源基本一致（最快）
+    /// - Note: `AVAssetExportSession` 不看 `Task.isCancelled`，取消必须显式调
+    ///   `cancelExport()`，所以这里同样接一个取消令牌，轮询到取消就停。
     public static func exportPassthrough(
         composition: AVMutableComposition,
         fileType: AVFileType = .mp4,
+        cancelToken: ExportCancelToken? = nil,
         progressHandler: (@MainActor (Double) -> Void)? = nil
     ) async throws -> URL {
         guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough),
@@ -538,17 +541,32 @@ public enum VideoExporter {
         session.outputFileType = fileType
         session.shouldOptimizeForNetworkUse = true
 
+        let cancelled: () -> Bool = {
+            if Task.isCancelled { return true }
+            return cancelToken?.isCancelled ?? false
+        }
+
         let progressTask = Task { @MainActor in
-            while !Task.isCancelled {
+            while !cancelled() {
                 progressHandler?(Double(session.progress))
                 try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+            // 任务被取消 / 令牌被置位：打断 session，否则它会一路导到 100%
+            if cancelled() {
+                session.cancelExport()
             }
         }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             session.exportAsynchronously { continuation.resume() }
         }
         progressTask.cancel()
-        await progressHandler?(1)
+        // 取消时不要报 100%：进度条冲到满会让用户以为导出成功
+        if !cancelled() {
+            await progressHandler?(1)
+        } else {
+            try? FileManager.default.removeItem(at: outputURL)
+            throw ExportError.cancelled
+        }
 
         switch session.status {
         case .completed:
