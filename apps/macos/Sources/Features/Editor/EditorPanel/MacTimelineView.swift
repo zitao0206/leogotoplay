@@ -71,7 +71,7 @@ struct MacTimelineView: View {
     }
 
     var body: some View {
-        // V6.13：左边留一条 52pt 的封面栏，时间轴 00:00 从它右边开始（和参考图一致）
+        // V6.13：左边留一条和缩略图同宽的封面栏，时间轴 00:00 从它右边开始（和参考图一致）
         HStack(spacing: 0) {
             coverRail
             GeometryReader { geo in
@@ -188,45 +188,62 @@ struct MacTimelineView: View {
         }
     }
 
-    /// 时间轴最左边的封面按钮：高度对齐胶片带，点开封面设置页
+    /// 时间轴最左边的封面按钮：与胶片带里的缩略图同尺寸、上下对齐整条时间轴
     private var coverRail: some View {
         GeometryReader { geo in
             let rulerTop: CGFloat = 4
             let available = max(geo.size.height - rulerTop - rulerHeight - bottomBarSpace, 0)
             let trackTopGap = max(6, (available - trackHeight - 8) / 2 - 50)
-            let top = rulerTop + rulerHeight + trackTopGap + 4
+            // 胶片带本身高 trackHeight + 8、片段行再往下让 8pt，按钮跟缩略图一样是 trackHeight 见方
+            let side = trackHeight
+            let top = rulerTop + rulerHeight + trackTopGap + 8
 
             Button(action: onOpenCover) {
+                // V6.13.1：图片单独装进定尺的 ZStack 再裁，图标/文字放在 overlay 里，
+                // 这样 scaledToFill 撑大布局时也不会把铅笔图标顶出 44×50 的裁切框（之前时隐时现的根因）
                 ZStack {
                     if let coverImage {
                         Image(nsImage: coverImage)
                             .resizable()
                             .scaledToFill()
-                            .overlay(Color.black.opacity(0.45))
                     }
+                }
+                .frame(width: side, height: side)
+                .clipped()
+                .background(Color.white.opacity(0.05))
+                .overlay(Color.black.opacity(coverImage == nil ? 0 : 0.28))
+                .overlay(
+                    // 缩略图深浅不一，图标/文字自己带一层压暗 + 阴影，避免「时有时无」地糊在画面里
+                    LinearGradient(
+                        colors: [Color.black.opacity(0), Color.black.opacity(0.55)],
+                        startPoint: .center,
+                        endPoint: .bottom
+                    )
+                    .opacity(coverImage == nil ? 0 : 1)
+                )
+                .overlay(
                     VStack(spacing: 2) {
                         Image(systemName: "pencil")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: 17, weight: .semibold))
                         Text(T("封面"))
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: 11, weight: .semibold))
                     }
-                    .foregroundStyle(.white.opacity(0.92))
-                }
-                .frame(width: 44, height: 50)
-                .clipped()
-                .background(Color.white.opacity(0.04))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.65), radius: 2, y: 1)
+                )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
             .help(T("设置封面"))
-            .position(x: 24, y: top + 25)
+            .frame(width: side, height: side)
+            .position(x: geo.size.width / 2, y: top + side / 2)
         }
-        .frame(width: 52)
+        .frame(width: trackHeight + 16)
     }
 
     @State var magnifyBaseline: CGFloat?

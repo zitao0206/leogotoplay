@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// 封面设置页的现场（V6.13）：缩略图条 + 当前操作台上的图 + 裁剪 / 撤销 / 重做
+/// 封面设置页的现场（V6.13）：帧条 + 当前操作台上的图 + 裁剪 / 撤销 / 重做
 @MainActor
 final class MacCoverSession: ObservableObject {
     struct Thumb: Identifiable, Equatable {
@@ -14,12 +14,13 @@ final class MacCoverSession: ObservableObject {
         }
     }
 
-    /// 默认每隔 5 秒取一张；超长片子（> 20 分钟）按等分放宽，条子里不会出现上千张
-    static let defaultStep: Double = 5
-    static let maxThumbs = 240
+    /// 帧条一格的目标宽度：条子按容器宽度均分整条时间轴，格数随窗口宽度走
+    static let cellWidth: CGFloat = 56
+    static let maxCells = 240
 
     @Published var thumbs: [Thumb] = []
-    @Published var selectedIndex: Int?
+    /// 选中的时间点（成片时间轴上的秒）。帧条既是预览也是进度条，点哪儿就是哪一秒
+    @Published var selectedTime: Double = 0
     /// 操作台上的图（裁剪后就是裁好的那张）
     @Published var image: NSImage?
     /// 这一步选择的原图（「重置」回到它）
@@ -35,59 +36,68 @@ final class MacCoverSession: ObservableObject {
     var undoStack: [NSImage] = []
     var redoStack: [NSImage] = []
     var loadToken = 0
+    var duration: Double = 1
+    var preparedCount = 0
+    var generationID = 0
 
     var canUndo: Bool { !undoStack.isEmpty }
     var canRedo: Bool { !redoStack.isEmpty }
     var canReset: Bool { !isImportedImage && image !== baseImage }
-    var selectedTime: Double? {
-        guard let index = selectedIndex, thumbs.indices.contains(index) else { return nil }
-        return thumbs[index].time
-    }
 
     // MARK: - 载入
 
-    /// 条子里的时间点：成片 0 秒起，每 5 秒一张
-    static func thumbTimes(duration: Double) -> [Double] {
-        guard duration > 0 else { return [0] }
-        let step = max(defaultStep, duration / Double(maxThumbs))
-        var times: [Double] = []
-        var t = 0.0
-        while t < duration - 0.05 {
-            times.append((t * 1000).rounded() / 1000)
-            t += step
-        }
-        if times.isEmpty { times = [0] }
-        return times
+    /// 打开页面：先把默认那一帧（首帧 / 上次选的秒 / 已有封面的时间）放上操作台
+    func start(editor: MacEditorModel, restoreTime: Double?) async {
+        duration = max(editor.outputDuration, 0.01)
+        // 默认选中：上次设封面用的那一秒 → 否则首帧
+        selectedTime = min(max(0, restoreTime ?? 0), max(0, duration - 0.01))
+        isImportedImage = false
+        await loadImage(at: selectedTime, editor: editor)
     }
 
-    /// 打开页面：先把条子铺出来，再把默认那一帧（首帧 / 上次选的帧 / 已有封面）放上操作台
-    func start(editor: MacEditorModel, restoreTime: Double?) async {
-        let duration = max(editor.outputDuration, 0.01)
-        let times = Self.thumbTimes(duration: duration)
-        thumbs = times.enumerated().map { Thumb(id: $0.offset, time: $0.element, image: nil) }
+    /// 帧条铺满：把整条时间轴等分成 count 格，每格取正中间那一帧（宽度变了就重铺）
+    func prepareStrip(cellCount: Int, editor: MacEditorModel) async {
+        let count = max(4, min(cellCount, Self.maxCells))
+        guard count != preparedCount || thumbs.isEmpty else { return }
+        preparedCount = count
+        let step = duration / Double(count)
+        thumbs = (0..<count).map { index in
+            Thumb(id: index, time: min((Double(index) + 0.5) * step, max(0, duration - 0.01)), image: nil)
+        }
 
-        // 默认选中：上次设封面用的那一秒 → 否则首帧
-        let target = min(max(0, restoreTime ?? 0), max(0, duration - 0.01))
-        selectedIndex = times.indices.min { abs(times[$0] - target) < abs(times[$1] - target) }
-        isImportedImage = false
-        await loadImage(at: target, editor: editor)
-
+        generationID += 1
+        let gid = generationID
+        let times = thumbs.map(\.time)
         // 条子：边出边上屏，不挡操作台
         Task { [weak self] in
             await editor.coverThumbs(atTimeline: times, maxSize: 128) { index, cgImage in
-                guard let self, self.thumbs.indices.contains(index) else { return }
+                guard let self, self.generationID == gid, self.thumbs.indices.contains(index) else { return }
                 self.thumbs[index].image = cgImage
             }
         }
     }
 
-    /// 点条子里的某一帧
-    func select(index: Int, editor: MacEditorModel) async {
-        guard thumbs.indices.contains(index), index != selectedIndex || isImportedImage else { return }
-        selectedIndex = index
+    /// 点 / 拖帧条：`commit == false` 时先拿最近那一格的成图顶上（拖动不卡），
+    /// 松手（commit）再去解这一秒的完整帧投到操作台
+    func scrub(to time: Double, commit: Bool, editor: MacEditorModel) async {
+        let clamped = min(max(0, time), max(0, duration - 0.001))
+        selectedTime = clamped
         isImportedImage = false
         isCropping = false
-        await loadImage(at: thumbs[index].time, editor: editor)
+        if !commit {
+            if let thumb = nearestThumb(to: clamped)?.image {
+                image = NSImage(cgImage: thumb, size: NSSize(width: thumb.width, height: thumb.height))
+            }
+            return
+        }
+        await loadImage(at: clamped, editor: editor)
+    }
+
+    private func nearestThumb(to time: Double) -> Thumb? {
+        guard !thumbs.isEmpty else { return nil }
+        let ratio = duration > 0 ? time / duration : 0
+        let index = min(thumbs.count - 1, max(0, Int(ratio * Double(thumbs.count))))
+        return thumbs[index]
     }
 
     func loadImage(at time: Double, editor: MacEditorModel) async {
@@ -115,7 +125,6 @@ final class MacCoverSession: ObservableObject {
             return
         }
         loadToken += 1
-        selectedIndex = nil
         isImportedImage = true
         isCropping = false
         // 大图先压到 1920 以内：封面本来就不用原尺寸，省内存也省盘

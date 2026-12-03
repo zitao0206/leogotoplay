@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 import LeogotoPlayCore
 
 /// 封面设置页（V6.13）：上面是当前这一帧的操作台（预览 + 裁剪 / 撤销 / 重置），
-/// 下面是逐帧条（默认每 5 秒一张），最左边「+」可导入本地图片。
+/// 下面是帧条：整条时间轴等分铺满，本身就是进度条（点 / 拖到哪儿取哪一帧），最左边「+」可导入本地图片。
 struct MacCoverSheet: View {
     @ObservedObject var model: MacEditorModel
     let onCancel: () -> Void
@@ -74,8 +74,8 @@ struct MacCoverSheet: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                if let time = session.selectedTime {
-                    Text(time.timecode)
+                if !session.isImportedImage {
+                    Text(session.selectedTime.timecode)
                         .font(.system(size: 10, weight: .medium).monospacedDigit())
                         .foregroundStyle(.white)
                         .padding(.horizontal, 6)
@@ -187,30 +187,92 @@ struct MacCoverSheet: View {
         .help(title)
     }
 
-    // MARK: - 逐帧条
+    // MARK: - 帧条（= 进度条）
 
     private var strip: some View {
         HStack(spacing: 8) {
             importButton
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 3) {
-                        ForEach(Array(session.thumbs.enumerated()), id: \.element.id) { index, thumb in
-                            thumbCell(index: index, thumb: thumb)
-                                .id(index)
-                        }
-                    }
-                    .padding(.vertical, 1)
-                }
-                .onChange(of: session.selectedIndex) { newValue in
-                    guard let newValue else { return }
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        proxy.scrollTo(newValue, anchor: .center)
-                    }
-                }
+            GeometryReader { geo in
+                filmstrip(width: geo.size.width)
             }
         }
-        .frame(height: thumbSide + 6)
+        .frame(height: thumbSide)
+    }
+
+    /// 整条时间轴等分铺满：帧直接填满、无缝隙；整条就是进度条，点 / 拖到哪儿取哪一帧
+    private func filmstrip(width: CGFloat) -> some View {
+        let count = max(4, Int((width / MacCoverSession.cellWidth).rounded()))
+        let cellWidth = width / CGFloat(count)
+        return ZStack(alignment: .topLeading) {
+            HStack(spacing: 0) {
+                ForEach(session.thumbs) { thumb in
+                    frameCell(thumb, width: cellWidth)
+                }
+            }
+
+            if !session.isImportedImage {
+                selectionMarker(width: width)
+            }
+
+            // 透明层接手势：一次拖动里连续换算时间，松手才去解完整帧
+            Rectangle()
+                .fill(Color.white.opacity(0.001))
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            scrub(toX: value.location.x, width: width, commit: false)
+                        }
+                        .onEnded { value in
+                            scrub(toX: value.location.x, width: width, commit: true)
+                        }
+                )
+        }
+        .frame(width: width, height: thumbSide)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+        )
+        .task(id: count) {
+            await session.prepareStrip(cellCount: count, editor: model)
+        }
+        .help(T("点击或拖动选帧"))
+    }
+
+    private func frameCell(_ thumb: MacCoverSession.Thumb, width: CGFloat) -> some View {
+        ZStack {
+            Rectangle()
+                .fill(Color.white.opacity(0.05))
+            if let image = thumb.image {
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .scaledToFill()
+            }
+        }
+        .frame(width: width, height: thumbSide)
+        .clipped()
+    }
+
+    /// 当前选中的那一秒：竖线（参考图里进度条上的那根）
+    private func selectionMarker(width: CGFloat) -> some View {
+        let ratio = session.duration > 0
+            ? min(max(0, session.selectedTime / session.duration), 1)
+            : 0
+        let x = min(max(0, ratio * width - 1), max(0, width - 2))
+        return Rectangle()
+            .fill(Color.white)
+            .frame(width: 2, height: thumbSide)
+            .shadow(color: .black.opacity(0.55), radius: 2)
+            .offset(x: x)
+            .allowsHitTesting(false)
+    }
+
+    private func scrub(toX x: CGFloat, width: CGFloat, commit: Bool) {
+        guard width > 1, session.duration > 0 else { return }
+        let ratio = min(max(0, x / width), 1)
+        let time = Double(ratio) * session.duration
+        Task { await session.scrub(to: time, commit: commit, editor: model) }
     }
 
     private var importButton: some View {
@@ -251,34 +313,6 @@ struct MacCoverSheet: View {
                     .allowsHitTesting(false)
             }
         }
-    }
-
-    private func thumbCell(index: Int, thumb: MacCoverSession.Thumb) -> some View {
-        let isSelected = session.selectedIndex == index && !session.isImportedImage
-        // 用 Button 而不是 onTapGesture：ScrollView 里的 tap 手势偶尔收不到点击
-        return Button {
-            Task { await session.select(index: index, editor: model) }
-        } label: {
-            ZStack {
-                Rectangle()
-                    .fill(Color.white.opacity(0.06))
-                if let image = thumb.image {
-                    Image(decorative: image, scale: 1)
-                        .resizable()
-                        .scaledToFill()
-                }
-            }
-            .frame(width: thumbSide, height: thumbSide)
-            .clipped()
-            .overlay(
-                Rectangle()
-                    .strokeBorder(Color.white.opacity(isSelected ? 1 : 0), lineWidth: 2)
-            )
-            .opacity(isSelected ? 1 : 0.82)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(thumb.time.timecode)
     }
 
     // MARK: - 底栏
