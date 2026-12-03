@@ -13,6 +13,10 @@ final class MacEditorModel: ObservableObject {
     @Published var materials: [MacProjectMaterial] = []
     /// 素材首帧缩略图
     @Published var materialThumbnails: [UUID: CGImage] = [:]
+    /// V6.13：自定义封面（ProjectThumbs 里的文件名）。nil 表示没设过，卡片退回首帧
+    @Published var coverFileName: String?
+    /// 封面取自成片时间轴的第几秒（再打开封面页时把选中态放回去）
+    @Published var coverTime: Double?
     /// 原文件已经不在了的素材（链接模式下文件随时可能被移走 / 删掉）
     @Published var missingMaterialIDs: Set<UUID> = []
     /// 缺源巡检：链接模式拿不到「文件被删」的系统通知，只能隔一会儿 stat 一遍
@@ -107,6 +111,8 @@ final class MacEditorModel: ObservableObject {
         pendingAnchor = project.filmAnchor
         createdAt = project.createdAt
         isMuted = project.isMuted
+        coverFileName = project.coverFileName
+        coverTime = project.coverTime
         materials = project.materials.map { file in
             MacProjectMaterial(
                 id: file.id,
