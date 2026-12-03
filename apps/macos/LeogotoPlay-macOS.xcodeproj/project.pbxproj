@@ -128,6 +128,8 @@
 		7CA5D54031922139789C85B1 /* MacPlayerWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F373A1A29AC36834F250541C /* MacPlayerWindow.swift */; };
 		6D3136CA61769B4F8CE5D16C /* MacPlayerWindowReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5064964AD69CB5206DBDDD9 /* MacPlayerWindowReader.swift */; };
 		BDA975E6F245C54B0C89A0EE /* MacRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E94FADB64E27DD2A08ECF1A8 /* MacRootView.swift */; };
+		585ADB2D851F4FD17B07603E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 51954C3BCAD20053A982900B /* Assets.xcassets */; };
+		9803A2916B43AB90F5C74878 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 3A92FC5D2C6104136CE8D094 /* PrivacyInfo.xcprivacy */; };
 		59CA02C5F872121915116380 /* LeogotoPlayCore in Frameworks */ = {isa = PBXBuildFile; productRef = 27CCA653788515A23BB3A3F6 /* LeogotoPlayCore */; };
 /* End PBXBuildFile section */
 
@@ -253,6 +255,8 @@
 		F373A1A29AC36834F250541C /* MacPlayerWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPlayerWindow.swift; sourceTree = "<group>"; };
 		E5064964AD69CB5206DBDDD9 /* MacPlayerWindowReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPlayerWindowReader.swift; sourceTree = "<group>"; };
 		E94FADB64E27DD2A08ECF1A8 /* MacRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacRootView.swift; sourceTree = "<group>"; };
+		51954C3BCAD20053A982900B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		3A92FC5D2C6104136CE8D094 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = file; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		C253A81C97159B489983B4A8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		1B0ECB3D235CC12F856D13C6 /* LeogotoPlay.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LeogotoPlay.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -567,7 +571,9 @@
 		5EBBEE526B11DC67252D741E /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				51954C3BCAD20053A982900B /* child */,
 				C253A81C97159B489983B4A8 /* child */,
+				3A92FC5D2C6104136CE8D094 /* child */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -647,6 +653,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				585ADB2D851F4FD17B07603E /* Assets.xcassets in Resources */,
+				9803A2916B43AB90F5C74878 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

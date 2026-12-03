@@ -47,6 +47,7 @@
 		13BF9D5C86B98EC73F737708 /* TextExtractView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 667063AD6C149D4EDA8D7278 /* TextExtractView.swift */; };
 		5F413C777A378839A7417704 /* TextExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E456CA667BF535D927BC3C3 /* TextExtractor.swift */; };
 		0F56184317D102A8AE63E075 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 94C41BB8685E37A07CA871EC /* Assets.xcassets */; };
+		E536EFDFA4E861BD609040A1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */; };
 		BD4571F05F8C159D53D849B0 /* LeogotoPlayCore in Frameworks */ = {isa = PBXBuildFile; productRef = 3F5482F80C19C9FB50A2978D /* LeogotoPlayCore */; };
 /* End PBXBuildFile section */
 
@@ -91,6 +92,7 @@
 		667063AD6C149D4EDA8D7278 /* TextExtractView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextExtractView.swift; sourceTree = "<group>"; };
 		9E456CA667BF535D927BC3C3 /* TextExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextExtractor.swift; sourceTree = "<group>"; };
 		94C41BB8685E37A07CA871EC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = file; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		456C6728C1730902596DECE8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		281A836633285E5C491D227F /* LeogotoPlay.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LeogotoPlay.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -269,6 +271,7 @@
 			children = (
 				94C41BB8685E37A07CA871EC /* child */,
 				456C6728C1730902596DECE8 /* child */,
+				0AF68D7309F3EEF4F9DC19CE /* child */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -349,6 +352,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0F56184317D102A8AE63E075 /* Assets.xcassets in Resources */,
+				E536EFDFA4E861BD609040A1 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

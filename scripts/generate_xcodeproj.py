@@ -611,7 +611,7 @@ def main():
         platform="ios",
         plist_rel="Resources/Info.plist",
         infoplist_project_path="Sources/Resources/Info.plist",
-        resource_files=["Resources/Assets.xcassets"],
+        resource_files=["Resources/Assets.xcassets", "Resources/PrivacyInfo.xcprivacy"],
         extra_target_settings={
             "TARGETED_DEVICE_FAMILY": "1,2",
         },
@@ -624,7 +624,9 @@ def main():
         platform="macos",
         plist_rel="Resources/Info.plist",
         infoplist_project_path="Sources/Resources/Info.plist",
-        resource_files=[],
+        # 资源目录必须进 Resources 阶段，否则 actool 不跑：App 没有 Assets.car，
+        # Dock / 访达里就是那个「蓝色网格」的通用占位图标
+        resource_files=["Resources/Assets.xcassets", "Resources/PrivacyInfo.xcprivacy"],
         extra_target_settings={
             "CODE_SIGN_IDENTITY": "-",
             "CODE_SIGN_STYLE": "Manual",
