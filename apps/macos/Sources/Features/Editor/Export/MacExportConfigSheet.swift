@@ -181,6 +181,14 @@ struct MacExportConfigSheet: View {
                 }
             }
 
+            optionRow(T("格式"), topic: .format) {
+                menuField(options.format.title) {
+                    ForEach(MacExportFormat.allCases) { format in
+                        Button(format.title) { options.format = format }
+                    }
+                }
+            }
+
             optionRow(T("编码"), topic: .codec) {
                 menuField(options.codec.title) {
                     ForEach(MacExportCodec.allCases) { codec in
@@ -197,14 +205,6 @@ struct MacExportConfigSheet: View {
                     .foregroundStyle(.white.opacity(0.4))
                     .padding(.leading, 84)
                     .padding(.bottom, 12)
-            }
-
-            optionRow(T("格式"), topic: .format) {
-                menuField(options.format.title) {
-                    ForEach(MacExportFormat.allCases) { format in
-                        Button(format.title) { options.format = format }
-                    }
-                }
             }
 
             Rectangle()
