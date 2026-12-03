@@ -1,0 +1,422 @@
+import AVFoundation
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import LeogotoPlayCore
+
+extension MacEditorModel {
+    // MARK: - 存档 / 导出
+
+    /// 把整项目现场（素材清单 + 片段表 + 播放状态）写回存档，最近编辑据此还原
+    func persist() {
+        guard !materials.isEmpty || !clips.isEmpty else {
+            MacProjectStore.remove(projectID)
+            return
+        }
+        let record = MacProjectRecord(
+            id: projectID,
+            title: title,
+            createdAt: createdAt,
+            updatedAt: Date(),
+            materials: materials.map { material in
+                MacProjectMaterialFile(
+                    id: material.id,
+                    fileName: storedFileName(for: material),
+                    title: material.title,
+                    duration: material.duration
+                )
+            },
+            clips: clips,
+            isMuted: isMuted,
+            currentTime: currentTime,
+            zoomLevel: zoomLevel,
+            filmAnchor: filmAnchorDuration
+        )
+        MacProjectStore.save(record)
+    }
+
+    func storedFileName(for material: MacProjectMaterial) -> String {
+        let dir = MacProjectStore.directory(for: projectID).path
+        let path = material.url.path
+        if path.hasPrefix(dir + "/") {
+            return material.url.lastPathComponent
+        }
+        return path
+    }
+
+    /// 导出画面/码率方案（V2.9.1）
+    ///
+    /// 以前用 `AVAssetExportPreset1280x720`，那是「固定码率档」：源码率再低也会按
+    /// 720p 的高码率重灌一遍，于是 1080p 300MB 的片子导成 720p 反而 800MB。
+    /// 现在码率跟着源码率走：目标码率 = 源码率 × (目标像素/源像素)^0.9，并且不超过源码率。
+    func exportPlan(for quality: MacExportResolution,
+                    frameRateChoice: MacExportFrameRate = .followSource,
+                    bitrateChoice: MacExportBitrate = .recommended,
+                    customMbps: Double = 0) -> VideoExporter.ExportPlan {
+        let tracks = clips.first?.sourceID.flatMap { materialTracks[$0] }
+            ?? materialTracks.values.first
+        let srcW = max(2, Int(tracks?.pixelSize.width ?? 1920))
+        let srcH = max(2, Int(tracks?.pixelSize.height ?? 1080))
+        let srcFps = max(24, min(60, tracks?.frameRate ?? 30))
+        let srcKbps = tracks?.bitrateKbps ?? 0
+        let codec = tracks?.codec ?? "h264"
+
+        let targetShortSide = quality.targetShortSide ?? Double(min(srcW, srcH))
+        let shortSide = Double(min(srcW, srcH))
+        let scale = min(1, targetShortSide / shortSide)
+        let even = { (value: Double) in max(2, Int((value / 2).rounded()) * 2) }
+        let width = even(Double(srcW) * scale)
+        let height = even(Double(srcH) * scale)
+
+        // 源码率优先；拿不到就给一个按像素量的兜底值
+        let baseKbps = srcKbps > 0 ? srcKbps : Double(width * height) / 1000.0
+        let areaRatio = (Double(width * height)) / (Double(srcW * srcH))
+        var kbps = baseKbps * pow(min(1, areaRatio), 0.9)
+        kbps = min(kbps, baseKbps)          // 推荐档绝不比源更费
+        kbps = max(kbps, 700)               // 太低会糊，兜个底
+        if codec == "h264" { kbps = min(kbps, 12_000) }
+
+        // 用户手选的码率档：更低 / 更高 / 自定义（自定义按用户填的来，不再夹源码率）
+        switch bitrateChoice {
+        case .recommended:
+            break
+        case .lower:
+            kbps = max(700, kbps * 0.6)
+        case .higher:
+            kbps = min(codec == "h264" ? 20_000 : 30_000, kbps * 1.6)
+        case .custom:
+            let custom = customMbps > 0 ? customMbps : kbps / 1000
+            kbps = min(codec == "h264" ? 40_000 : 60_000, max(300, custom * 1000))
+        }
+
+        // 帧率只降不升：不插帧，选比源高的没有意义
+        var fps = srcFps
+        if case let .fps(value) = frameRateChoice, value > 0 {
+            fps = min(srcFps, value)
+        }
+
+        return VideoExporter.ExportPlan(
+            width: width,
+            height: height,
+            frameRate: fps,
+            bitrate: Int(kbps * 1000),
+            codec: codec
+        )
+    }
+
+    /// 源帧率（给帧率菜单列选项用）
+    var sourceFrameRate: Double {
+        let tracks = clips.first?.sourceID.flatMap { materialTracks[$0] } ?? materialTracks.values.first
+        return max(24, min(120, tracks?.frameRate ?? 30))
+    }
+
+    /// 源片的像素尺寸（「导入视频参数」那一行用）
+    var sourcePixelSize: CGSize {
+        let tracks = clips.first?.sourceID.flatMap { materialTracks[$0] } ?? materialTracks.values.first
+        return tracks?.pixelSize ?? CGSize(width: 1920, height: 1080)
+    }
+
+    /// 首页重命名后同步编辑页顶部标题
+    func applyRenamedTitle(_ newTitle: String) {
+        title = newTitle
+    }
+
+    /// 源片编码（h264 / hevc）
+    var sourceCodec: String {
+        let tracks = clips.first?.sourceID.flatMap { materialTracks[$0] } ?? materialTracks.values.first
+        return tracks?.codec ?? "h264"
+    }
+
+    /// 源片编码的展示名
+    var sourceCodecLabel: String {
+        sourceCodec == "hevc" ? "HEVC" : "H.264"
+    }
+
+    /// 源片码率（Mbps）
+    var sourceBitrateMbps: Double {
+        let tracks = clips.first?.sourceID.flatMap { materialTracks[$0] } ?? materialTracks.values.first
+        return (tracks?.bitrateKbps ?? 0) / 1000
+    }
+
+    /// 源片的短边（默认分辨率档按它挑）
+    var sourceShortSide: Double {
+        min(sourcePixelSize.width, sourcePixelSize.height)
+    }
+
+    /// 「默认配置成源片参数」用的分辨率档：1080 附近→1080p、720 附近→720p，其它（含竖屏/方形）→原始
+    var sourceMatchingQuality: MacExportResolution {
+        let short = sourceShortSide
+        if abs(short - 1080) <= 60 { return .p1080 }
+        if abs(short - 720) <= 60 { return .p720 }
+        if abs(short - 480) <= 40 { return .p480 }
+        return .original
+    }
+
+    /// 源片容器：.mov 就默认 MOV，其余默认 MP4
+    var sourceFormat: MacExportFormat {
+        let path = clips.first?.sourceID
+            .flatMap { id in materials.first(where: { $0.id == id }) }?
+            .url.path.lowercased() ?? ""
+        return path.hasSuffix(".mov") ? .mov : .mp4
+    }
+
+    /// 打开导出面板时的默认配置 = 源片参数（分辨率/帧率/码率/格式）
+    func defaultExportOptions(title: String) -> MacExportOptions {
+        var options = MacExportOptions.defaultOptions(title: title)
+        options.quality = sourceMatchingQuality
+        options.frameRate = .followSource
+        options.bitrate = .recommended
+        options.format = sourceFormat
+        return options
+    }
+
+    /// 推荐档的码率（kbps），给「自定义」输入框做默认值
+    func recommendedBitrateMbps(for quality: MacExportResolution) -> Double {
+        Double(exportPlan(for: quality).bitrate) / 1_000_000
+    }
+
+    /// 导出面板的体积预估：直接用上面的码率方案 × 时长 + 128kbps 音轨，和实际产出基本一致
+    func estimatedExportBytes(quality: MacExportResolution, duration: Double, options: MacExportOptions) -> Int64 {
+        guard duration > 0 else { return 0 }
+        let plan = exportPlan(for: quality,
+                              frameRateChoice: options.frameRate,
+                              bitrateChoice: options.bitrate,
+                              customMbps: options.customMbps)
+        // 「原始」档源码率本来就含音轨，再补 128kbps 会重复计算
+        let audioKbps: Double = quality == .original ? 0 : 128
+        let totalKbps = Double(plan.bitrate) / 1000 + audioKbps
+        return Int64(totalKbps * 1000 * duration / 8)
+    }
+
+    /// 导出耗时预估（秒）：按「目标像素 × 帧率」折算硬件编码吞吐。
+    /// 「原始」档只换封装，几乎不耗时；其它档随分辨率 / 帧率变化。
+    func estimatedExportSeconds(quality: MacExportResolution, duration: Double, options: MacExportOptions) -> Double {
+        guard duration > 0.1 else { return 0 }
+        if quality == .original {
+            // 换封装基本是磁盘 IO：按约 80 MB/s 估
+            let bytes = estimatedExportBytes(quality: .original, duration: duration, options: options)
+            return max(1, Double(bytes) / 80_000_000 + 0.5)
+        }
+        let plan = exportPlan(for: quality,
+                              frameRateChoice: options.frameRate,
+                              bitrateChoice: options.bitrate,
+                              customMbps: options.customMbps)
+        let pixelsPerSecond = Double(plan.width) * Double(plan.height) * max(1, plan.frameRate)
+        // 硬件 H.264 编码吞吐约 260 MP/s，另加 15% 解码 / 合成开销
+        let encodeSeconds = duration * pixelsPerSecond / 260_000_000
+        return max(1, encodeSeconds * 1.15 + 0.5)
+    }
+
+    /// 源视频总大小：只算时间轴上真正用到的素材，多素材项目按文件累加
+    var sourceSizeBytes: Int64 {
+        var seen = Set<UUID>()
+        var total: Int64 = 0
+        for clip in clips {
+            guard let id = clip.sourceID, seen.insert(id).inserted else { continue }
+            total += materialTracks[id]?.fileSize ?? 0
+        }
+        guard total == 0 else { return total }
+        // 时间轴还没铺内容时退回全部素材，面板里仍能看到一个有意义的大小
+        return materials.reduce(Int64(0)) { $0 + (materialTracks[$1.id]?.fileSize ?? 0) }
+    }
+
+    /// 导出降级链：音轨解不出来 → 无声重导；NV12 直读路径假报解码错 → 换逐帧合成重导。
+    /// 只有逐帧合成也解不出来，才交给上层提示「跳过该片段」。
+    func exportWithPlanOrSilentFallback(
+        composition: AVMutableComposition,
+        plan: VideoExporter.ExportPlan,
+        fileType: AVFileType,
+        progress: @escaping @MainActor (Double) -> Void
+    ) async throws -> (URL, String?) {
+        var repaired = false
+        let recovery: @MainActor (ExportRecoveryInfo) -> Void = { _ in
+            repaired = true
+        }
+        var notices: [String] = []
+
+        let sourceKeys = Set(clips.compactMap { $0.sourceID?.uuidString })
+        let skipFastPath = !sourceKeys.isDisjoint(with: unreliableFastPathSources)
+
+        // 每一轮都从 0 渲染，但进度条不再往回跳：阶段说明负责讲清「为什么百分比停住了」
+        func attempt(includeAudio: Bool, optimize: Bool, status: String?) async throws -> URL {
+            exportStatusText = status
+            return try await VideoExporter.exportWithPlan(
+                composition: composition,
+                plan: plan,
+                fileType: fileType,
+                useTrackTransform: true,
+                includeAudio: includeAudio,
+                optimizeForSpeed: optimize,
+                cancelToken: exportCancelToken,
+                progressHandler: progress,
+                recoveryHandler: recovery
+            )
+        }
+
+        let silentStatus = T("音轨无法解码，正在重新导出无声版本…")
+        var url: URL?
+        do {
+            url = try await attempt(includeAudio: true, optimize: !skipFastPath, status: nil)
+        } catch ExportError.audioDecodeFailed(let reason) {
+            url = try await attempt(includeAudio: false, optimize: !skipFastPath, status: silentStatus)
+            notices.append(T("源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本", reason))
+        } catch ExportError.videoDecodeFailed(let position, let detail, let canRetrySlow) {
+            // 只有「快路径」才值得换条路重来：NV12 直读遇到个别 GOP 会把整段判成不可解，
+            // 同一文件逐帧合成能正常解。已经在逐帧合成了还报错，重试同一条路只会白跑一遍。
+            guard canRetrySlow else {
+                throw ExportError.videoDecodeFailed(position: position, detail: detail, canRetrySlow: false)
+            }
+            repaired = false
+            // 记下这个素材：下次不用再拿快路径试错
+            unreliableFastPathSources.formUnion(sourceKeys)
+            UserDefaults.standard.set(Array(unreliableFastPathSources), forKey: MacEditorModel.fastPathBlacklistKey)
+            do {
+                url = try await attempt(includeAudio: true, optimize: false,
+                                        status: T("正在以兼容模式重新渲染…"))
+                // 换成能解出画面的读取方式重导成功，对用户来说就是「损坏画面被修复了」
+                repaired = true
+            } catch ExportError.audioDecodeFailed(let reason) {
+                url = try await attempt(includeAudio: false, optimize: false, status: silentStatus)
+                notices.append(T("源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本", reason))
+            }
+        }
+
+        if repaired {
+            notices.insert(T("已修复少量损坏画面"), at: 0)
+        }
+        guard let url else { throw ExportError.exportFailed("导出没有产出文件") }
+        return (url, notices.isEmpty ? nil : notices.joined(separator: "\n"))
+    }
+
+    /// 取消当前导出：置位令牌，Core 的循环下一帧就会抛 .cancelled
+    func cancelExport() {
+        guard isExporting else { return }
+        exportCancelToken.cancel()
+        exportStatusText = T("正在取消导出…")
+    }
+
+    func export(quality: MacExportResolution = .p1080,
+                fileType: AVFileType = .mp4,
+                options: MacExportOptions? = nil,
+                excludingClipID: UUID? = nil) async -> URL? {
+        guard !clips.isEmpty, outputDuration > 0.1 else {
+            errorMessage = T("时间轴里没有可导出的片段")
+            return nil
+        }
+        guard !isExporting else { return nil }
+
+        isExporting = true
+        exportCancelToken.reset()
+        exportProgress = 0
+        exportNotice = nil
+        exportStatusText = nil
+        exportCancelled = false
+        pendingExportFailure = nil
+        defer {
+            isExporting = false
+            exportStatusText = nil
+        }
+
+        let built = makeComposition(includeAudio: !isMuted, excludingClipID: excludingClipID)
+        guard built.total > 0.1 else {
+            errorMessage = T("时间轴里没有可导出的片段")
+            return nil
+        }
+        let plan = exportPlan(for: quality,
+                              frameRateChoice: options?.frameRate ?? .followSource,
+                              bitrateChoice: options?.bitrate ?? .recommended,
+                              customMbps: options?.customMbps ?? 0)
+        // 降级重导会从 0 再来一遍；进度条只许前进，别让用户以为任务被打回原点
+        let progress: @MainActor (Double) -> Void = { [weak self] value in
+            guard let self else { return }
+            self.exportProgress = max(self.exportProgress, value)
+        }
+        do {
+            let url: URL
+            if quality == .original {
+                // 原始：不重编码，换封装即可（体积≈源、最快）；素材编码混着来时退回重编码
+                do {
+                    url = try await VideoExporter.exportPassthrough(
+                        composition: built.composition,
+                        fileType: fileType,
+                        progressHandler: progress
+                    )
+                } catch {
+                    let result = try await exportWithPlanOrSilentFallback(
+                        composition: built.composition,
+                        plan: plan,
+                        fileType: fileType,
+                        progress: progress
+                    )
+                    url = result.0
+                    exportNotice = result.1
+                }
+            } else {
+                let result = try await exportWithPlanOrSilentFallback(
+                    composition: built.composition,
+                    plan: plan,
+                    fileType: fileType,
+                    progress: progress
+                )
+                url = result.0
+                exportNotice = result.1
+            }
+            let expected = built.total
+            let actual = (try? await AVURLAsset(url: url).load(.duration)).map { CMTimeGetSeconds($0) } ?? 0
+            if expected > 1, actual > 0, actual < expected - max(2.0, expected * 0.005) {
+                // 以前这里静默返回：文件短了也照样上报成功，用户只看到「30 分钟导成 5 分钟」。
+                try? FileManager.default.removeItem(at: url)
+                errorMessage = T("导出结果只有 {1}，时间轴是 {2}，已停止保存。多为源文件轨道数据不完整（容器时长与实际轨道不符），请重新导入或换一个源文件",
+                                 actual.timecode, expected.timecode)
+                return nil
+            }
+            exportedURL = url
+            return url
+        } catch ExportError.cancelled {
+            // 用户点了「取消导出」：静默收尾，别弹「导出失败」
+            exportCancelled = true
+            exportProgress = 0
+            return nil
+        } catch ExportError.videoDecodeFailed(let position, _, _) {
+            // 自动恢复也救不回来：记下位置和对应片段，弹框里让用户选择跳过该片段重导
+            let mapped = clip(atCompositionTime: position, excludingClipID: excludingClipID)
+            pendingExportFailure = MacExportFailure(position: position,
+                                                    clipIndex: mapped?.index,
+                                                    clipID: mapped?.clip.id)
+            if let mapped {
+                errorMessage = T("第 {1} 段在 {2} 处无法解码，已停止导出。可以跳过该片段后继续导出。",
+                                 mapped.index + 1, position.timecode)
+            } else {
+                errorMessage = T("导出在 {1} 处遇到无法解码的画面，已停止导出。", position.timecode)
+            }
+            return nil
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
+    }
+
+    func observePlayer() {
+        let interval = CMTime(seconds: 1.0 / 30.0, preferredTimescale: 600)
+        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+            guard let self else { return }
+            let seconds = time.seconds
+            Task { @MainActor in
+                guard seconds.isFinite, !self.isRebuildingPlayer else { return }
+                self.currentTime = min(max(0, seconds), self.outputDuration)
+            }
+        }
+
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            Task { @MainActor in
+                self.isPlaying = false
+                self.currentTime = self.outputDuration
+            }
+        }
+    }
+}

@@ -1,0 +1,210 @@
+import AVFoundation
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import LeogotoPlayCore
+
+extension MacEditorView {
+    // MARK: - 编辑区
+
+    var editingPanel: some View {
+        VStack(spacing: 0) {
+            if !model.clips.isEmpty {
+                toolRow
+                    .padding(.horizontal, 12)
+                    .padding(.top, 10)
+
+                Spacer(minLength: 8)
+
+                MacTimelineView(
+                    clips: model.clips,
+                    frames: model.filmstrip,
+                    thumbnailInterval: model.thumbnailInterval,
+                    selectedIndex: model.currentClipIndex,
+                    outputDuration: model.outputDuration,
+                    currentTime: model.currentTime,
+                    pixelsPerSecond: Double(model.pixelsPerSecond),
+                    scrollOffset: $timelineOffset,
+                    onSeek: { time in
+                        // V2.8.16：点时间轴空白 = 取消所有片段选中，再定位播放头
+                        selectedMaterialIDs.removeAll()
+                        model.isClipSelected = false
+                        model.seek(to: time)
+                    },
+                    onSelectClip: { time in
+                        selectedMaterialIDs.removeAll()
+                        model.isClipSelected = true
+                        model.seek(to: time)
+                    },
+                    onSetThumbnailInterval: { interval in
+                        model.setThumbnailInterval(interval)
+                    },
+                    onViewportChange: { width in
+                        timelineWidth = width
+                        model.timelineViewportWidth = width
+                        // 从「最近编辑」进来：把上次的播放头位置滚进视野（只消费一次）
+                        if let t = model.restoredScrollTime, width > 1 {
+                            model.restoredScrollTime = nil
+                            timelineOffset = max(0, timelineInset + CGFloat(t) * model.pixelsPerSecond - width / 3)
+                        }
+                        model.updateVisibleWindow(offset: timelineOffset)
+                    },
+                    onDeselect: {
+                        model.isClipSelected = false
+                    },
+                    onDropPayload: { payload, x in
+                        handleTimelineDrop(payload: payload, x: x)
+                    }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 12)
+                .onChange(of: timelineOffset) { newOffset in
+                    // 拖动查看时间轴时按需补可视窗口内的缩略图
+                    model.updateVisibleWindow(offset: newOffset)
+                }
+            } else {
+                emptyTimelineState
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // V2.7.8：点时间轴以外的空白处取消选中
+        .background(
+            MacTheme.canvas
+                .contentShape(Rectangle())
+                .onTapGesture { clearSelections() }
+        )
+    }
+
+    /// 还没拖进视频时的编辑区（V2.7.9）：置灰的工具条 + 空刻度尺 + 虚线拖入区
+    var emptyTimelineState: some View {
+        VStack(spacing: 0) {
+            toolRow
+                .padding(.horizontal, 12)
+                .padding(.top, 10)
+                .disabled(true)
+                .opacity(0.40)
+
+            emptyRuler
+                .frame(height: 26)
+                .padding(.top, 6)
+                .padding(.horizontal, 12)
+                .overlay(alignment: .bottomLeading) {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.55))
+                        .frame(width: 1)
+                        .padding(.leading, 12 + 26)
+                }
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 12) {
+                Image(systemName: "film")
+                    .font(.system(size: 18, weight: .regular))
+                    .foregroundStyle(.white.opacity(0.55))
+                Text(T("把左侧素材拖到这条时间轴上，开始你的大作吧～"))
+                    .font(.system(size: 15))
+                    .foregroundStyle(.white.opacity(0.62))
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 26)
+            .frame(maxWidth: .infinity)
+            .frame(height: 118)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.white.opacity(0.015))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(
+                        Color.white.opacity(0.10),
+                        style: StrokeStyle(lineWidth: 1, dash: [4, 3])
+                    )
+            )
+            .padding(.horizontal, 12)
+            .onDrop(of: [.text], isTargeted: $isDropTargeted) { providers in
+                appendDroppedMaterials(providers)
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(
+                        isDropTargeted ? MacTheme.accent : Color.clear,
+                        lineWidth: 1
+                    )
+                    .padding(.horizontal, 12)
+            )
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// 空状态下的一条静态刻度尺（没有素材时没有 pps，按 1 秒 = 160pt 画）
+    var emptyRuler: some View {
+        Canvas { ctx, size in
+            let pps: CGFloat = 260
+            let inset: CGFloat = 26
+            var t = 0.0
+            while inset + CGFloat(t) * pps <= size.width {
+                let x = inset + CGFloat(t) * pps
+                for i in 1..<5 {
+                    let mx = x + CGFloat(Double(i) * 0.2) * pps
+                    guard mx <= size.width else { continue }
+                    var minor = Path()
+                    minor.move(to: CGPoint(x: mx, y: size.height))
+                    minor.addLine(to: CGPoint(x: mx, y: size.height - 5))
+                    ctx.stroke(minor, with: .color(.white.opacity(0.22)), lineWidth: 1)
+                }
+                var major = Path()
+                major.move(to: CGPoint(x: x, y: size.height))
+                major.addLine(to: CGPoint(x: x, y: size.height - 10))
+                ctx.stroke(major, with: .color(.white.opacity(0.45)), lineWidth: 1)
+
+                let label = Text(t.timecode)
+                    .font(.system(size: 9, weight: .medium).monospacedDigit())
+                    .foregroundColor(.white.opacity(0.55))
+                ctx.draw(label, at: CGPoint(x: x + 3, y: 3), anchor: .topLeading)
+                t += 1
+            }
+        }
+    }
+
+    var toolRow: some View {
+        // V2.7.15：按钮间距 10pt → 15pt（1.5 倍）；左右分割两个按键互换位置
+        HStack(spacing: 15) {
+            MacGlyphButton(title: T("撤销"), kind: .undo, enabled: model.canUndo) {
+                model.undo()
+            }
+            // 重置 = 撤销的反操作：没撤过的时候灰掉，撤过几次就能恢复几次
+            MacGlyphButton(title: T("重置"), kind: .reset, enabled: model.canRedo) {
+                model.redo()
+            }
+            MacGlyphButton(title: T("分割"), kind: .split, enabled: true) {
+                model.splitAtPlayhead()
+            }
+            // V2.7.16：两个裁剪按钮按位置对齐语义——左边这个删左、右边这个删右；
+            // 图标也跟着动作走：虚线那一侧就是要被删掉的那一侧
+            MacGlyphButton(title: T("向左裁剪"), kind: .keepRight, enabled: model.canTrimBefore) {
+                model.trimBeforePlayhead()
+            }
+            MacGlyphButton(title: T("向右裁剪"), kind: .keepLeft, enabled: model.canTrimAfter) {
+                model.trimAfterPlayhead()
+            }
+            MacGlyphButton(
+                title: T("删除"),
+                kind: .trash,
+                enabled: model.currentClipIndex != nil,
+                emphasized: model.currentClipIndex != nil
+            ) {
+                model.deleteClipAtPlayhead()
+            }
+
+            Spacer(minLength: 0)
+
+            MacToolIconButton(title: T("时间轴缩小"), icon: "minus.magnifyingglass", enabled: model.canZoomOut) {
+                zoomTimeline(zoomIn: false)
+            }
+            MacToolIconButton(title: T("时间轴放大"), icon: "plus.magnifyingglass", enabled: model.canZoomIn) {
+                zoomTimeline(zoomIn: true)
+            }
+        }
+    }
+}
