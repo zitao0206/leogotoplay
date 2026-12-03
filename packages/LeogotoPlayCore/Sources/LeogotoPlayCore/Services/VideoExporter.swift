@@ -770,6 +770,8 @@ public enum VideoExporter {
         if let artwork {
             writer.metadata = Self.artworkMetadata(artwork)
         }
+        // moov 前置：微信 / 平台上传、边下边播都要求索引在前面，否则缩略图和元数据要等整个文件读完
+        writer.shouldOptimizeForNetworkUse = true
         let codecType: AVVideoCodecType = plan.codec == "hevc" ? .hevc : .h264
         var compression: [String: Any] = [
             AVVideoAverageBitRateKey: plan.bitrate,
