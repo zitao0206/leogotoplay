@@ -13,6 +13,10 @@ final class MacEditorModel: ObservableObject {
     @Published var materials: [MacProjectMaterial] = []
     /// 素材首帧缩略图
     @Published var materialThumbnails: [UUID: CGImage] = [:]
+    /// 原文件已经不在了的素材（链接模式下文件随时可能被移走 / 删掉）
+    @Published var missingMaterialIDs: Set<UUID> = []
+    /// 缺源巡检：链接模式拿不到「文件被删」的系统通知，只能隔一会儿 stat 一遍
+    var missingWatchTask: Task<Void, Never>?
 
     let player = AVPlayer()
 
@@ -123,6 +127,7 @@ final class MacEditorModel: ObservableObject {
         }
         filmstripTask?.cancel()
         filmstripGenerator?.cancelAllCGImageGeneration()
+        missingWatchTask?.cancel()
     }
 
     var sourceFrames: [SourceFrameKey: CGImage] = [:]

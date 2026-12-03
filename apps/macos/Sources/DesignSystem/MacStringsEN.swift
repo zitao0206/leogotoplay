@@ -491,5 +491,10 @@ enum MacStrings {
     "音轨无法解码，正在重新导出无声版本…": "Audio track can't be decoded — re-exporting without sound…",
     "导出设置（分辨率 / 帧率 / 码率 / 格式）": "Export settings (resolution / frame rate / bitrate / format)",
     "{1} 段 · {2}": "{1} clips · {2}",
+    "媒体丢失": "Media Not Found",
+    "原文件已被移动或删除": "The original file was moved or deleted",
+    "素材的原文件不见了，播放和导出都停用": "The source file is gone — playback and export are paused",
+    "素材的原文件不见了，先恢复再导出": "The source file is gone — restore it before exporting",
+    "有素材的原文件已被移动或删除，恢复后才能导出": "A source file was moved or deleted — restore it before exporting",
     ]
 }

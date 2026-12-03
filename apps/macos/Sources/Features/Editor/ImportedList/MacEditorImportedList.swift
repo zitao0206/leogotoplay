@@ -146,19 +146,23 @@ extension MacEditorView {
         .help(T("拖到时间轴添加；选中后按 Delete 键删除"))
     }
 
-    /// 正方形首帧缩略图（取不到就显示占位图标）
+    /// 正方形首帧缩略图（取不到就显示占位图标；原文件不在就整块换成「媒体丢失」）
     @ViewBuilder
     func materialThumbnail(_ material: MacProjectMaterial) -> some View {
-        ZStack {
-            Color.white.opacity(0.06)
-            if let image = model.materialThumbnails[material.id] {
-                Image(decorative: image, scale: 1)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image(systemName: "film")
-                    .font(.system(size: 22))
-                    .foregroundStyle(.white.opacity(0.30))
+        if model.isSourceMissing(material.id) {
+            MacMissingMedia(size: .compact)
+        } else {
+            ZStack {
+                Color.white.opacity(0.06)
+                if let image = model.materialThumbnails[material.id] {
+                    Image(decorative: image, scale: 1)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Image(systemName: "film")
+                        .font(.system(size: 22))
+                        .foregroundStyle(.white.opacity(0.30))
+                }
             }
         }
     }

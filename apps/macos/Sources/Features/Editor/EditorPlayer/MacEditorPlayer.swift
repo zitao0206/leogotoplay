@@ -30,7 +30,14 @@ extension MacEditorView {
                 .contentShape(Rectangle())
                 .onTapGesture { clearSelections() }
             if model.hasClips {
-                MacPlayerSurface(player: model.player)
+                // 时间轴里有素材的原文件不见了：预览区整块换成「媒体丢失」（剪映同款），
+                // 播放键停用，等用户把原文件放回去再自动恢复
+                if model.hasMissingFootage {
+                    MacMissingMedia(size: .canvas)
+                        .onTapGesture { clearSelections() }
+                } else {
+                    MacPlayerSurface(player: model.player)
+                }
             } else {
                 VStack(spacing: 10) {
                     Image(systemName: "play.rectangle")
@@ -81,7 +88,10 @@ extension MacEditorView {
                 .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .help(T("播放 / 暂停（空格键）"))
+            .disabled(model.hasMissingFootage)
+            .opacity(model.hasMissingFootage ? 0.45 : 1)
+            .help(model.hasMissingFootage ? T("素材的原文件不见了，播放和导出都停用")
+                                          : T("播放 / 暂停（空格键）"))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -107,10 +117,11 @@ extension MacEditorView {
                     .padding(.vertical, 10)
                     .background(MacTheme.accentGradient, in: Capsule())
                     .contentShape(Capsule())
-                    .opacity(model.hasClips && !model.isExporting ? 1 : 0.45)
+                    .opacity(model.canExport ? 1 : 0.45)
                 }
                 .buttonStyle(.plain)
-                .disabled(!model.hasClips || model.isExporting)
+                .disabled(!model.canExport)
+                .help(model.hasMissingFootage ? T("素材的原文件不见了，先恢复再导出") : T("按上次的设置直接导出"))
 
                 // 小箭头：改分辨率 / 帧率 / 码率 / 格式时才打开配置面板
                 Button {
@@ -122,10 +133,10 @@ extension MacEditorView {
                         .frame(width: 26, height: 26)
                         .background(Color.white.opacity(0.12), in: Circle())
                         .contentShape(Circle())
-                        .opacity(model.hasClips && !model.isExporting ? 1 : 0.45)
+                        .opacity(model.canExport ? 1 : 0.45)
                 }
                 .buttonStyle(.plain)
-                .disabled(!model.hasClips || model.isExporting)
+                .disabled(!model.canExport)
                 .help(T("导出设置（分辨率 / 帧率 / 码率 / 格式）"))
             }
 

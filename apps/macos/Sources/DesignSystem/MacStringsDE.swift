@@ -630,5 +630,10 @@ extension MacStrings {
     "音轨无法解码，正在重新导出无声版本…": "Tonspur nicht dekodierbar – erneuter Export ohne Ton…",
     "导出设置（分辨率 / 帧率 / 码率 / 格式）": "Exporteinstellungen (Auflösung / Bildrate / Bitrate / Format)",
     "{1} 段 · {2}": "{1} Clips · {2}",
+    "媒体丢失": "Medium fehlt",
+    "原文件已被移动或删除": "Die Originaldatei wurde verschoben oder gelöscht",
+    "素材的原文件不见了，播放和导出都停用": "Die Quelldatei fehlt – Wiedergabe und Export sind pausiert",
+    "素材的原文件不见了，先恢复再导出": "Die Quelldatei fehlt – vor dem Export wiederherstellen",
+    "有素材的原文件已被移动或删除，恢复后才能导出": "Eine Quelldatei wurde verschoben oder gelöscht – vor dem Export wiederherstellen",
     ]
 }

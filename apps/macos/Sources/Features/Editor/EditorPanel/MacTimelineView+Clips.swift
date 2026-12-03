@@ -96,10 +96,18 @@ extension MacTimelineView {
         let drawWidth = max(width, 4)
 
         return ZStack(alignment: .topLeading) {
-            filmstrip(for: clip, timelineStart: timelineStart, visibleRange: visibleRange)
-                .frame(width: drawWidth, height: trackHeight, alignment: .topLeading)
-                .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            // 缺源：胶片位没有帧可取，整条换成「媒体丢失」暗红条（剪映同款）
+            if let sourceID = clip.sourceID, missingSourceIDs.contains(sourceID) {
+                MacMissingMedia(size: .compact)
+                    .frame(width: drawWidth, height: trackHeight, alignment: .topLeading)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            } else {
+                filmstrip(for: clip, timelineStart: timelineStart, visibleRange: visibleRange)
+                    .frame(width: drawWidth, height: trackHeight, alignment: .topLeading)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
 
             // 未选中：细白框；选中：白色粗框（和 App 的选中框一致）
             RoundedRectangle(cornerRadius: 6, style: .continuous)

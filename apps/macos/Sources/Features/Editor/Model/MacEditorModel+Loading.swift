@@ -12,7 +12,11 @@ extension MacEditorModel {
         guard !didLoad else { return }
         didLoad = true
         guard !materials.isEmpty || !pendingClips.isEmpty else { return }
+        // 链接模式：原文件随时可能被移走 / 放回来，先把巡检挂上（有变化才刷新）
+        startMissingMediaWatch()
         isLoading = true
+        // 链接模式：先把「原文件还在不在」算出来，缺源的素材不用再去读轨道
+        refreshMissingMaterials()
         for material in materials {
             await loadTracks(for: material)
             loadThumbnail(for: material)
@@ -32,6 +36,8 @@ extension MacEditorModel {
     }
 
     func loadTracks(for material: MacProjectMaterial) async {
+        // 原文件已经不在了：直接跳过，素材按存档里的时长留着，界面上标「媒体丢失」
+        guard !isSourceMissing(material.id) else { return }
         let asset = AVURLAsset(url: material.url)
         var duration = max(material.duration, 0.1)
         if let cmDuration = try? await asset.load(.duration) {

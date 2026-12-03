@@ -68,7 +68,7 @@ extension MacEditorModel {
         persist()
     }
 
-    /// 删素材：连同引用它的片段一起删；素材文件留在项目目录里（只在删项目时清）
+    /// 删素材：连同引用它的片段一起删。素材只是链接，原文件不动；旧项目里复制进来的副本留给删项目时清。
     func removeMaterials(_ ids: Set<UUID>) {
         guard !ids.isEmpty else { return }
         materials.removeAll { ids.contains($0.id) }

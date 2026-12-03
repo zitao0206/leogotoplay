@@ -19,6 +19,7 @@ extension MacEditorView {
                 MacTimelineView(
                     clips: model.clips,
                     frames: model.filmstrip,
+                    missingSourceIDs: model.missingMaterialIDs,
                     thumbnailInterval: model.thumbnailInterval,
                     selectedIndex: model.currentClipIndex,
                     outputDuration: model.outputDuration,

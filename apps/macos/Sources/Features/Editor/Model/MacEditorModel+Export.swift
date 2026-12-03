@@ -304,6 +304,12 @@ extension MacEditorModel {
             return nil
         }
         guard !isExporting else { return nil }
+        // 链接模式：原文件被移走 / 删掉时合成是空的，宁可先拦住也不要导出一个空片
+        refreshMissingMaterials()
+        guard !hasMissingFootage else {
+            errorMessage = T("有素材的原文件已被移动或删除，恢复后才能导出")
+            return nil
+        }
 
         isExporting = true
         exportCancelToken.reset()

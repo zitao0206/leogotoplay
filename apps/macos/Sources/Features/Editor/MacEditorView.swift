@@ -62,6 +62,13 @@ struct MacEditorView: View {
                   let title = note.userInfo?["title"] as? String else { return }
             model.applyRenamedTitle(title)
         }
+        // 素材只记原文件路径：在 Finder / 视频库里删了或放回来，回到 App 就重算一次
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            let before = model.missingMaterialIDs
+            model.refreshMissingMaterials()
+            guard before != model.missingMaterialIDs else { return }
+            Task { await model.reloadSources() }
+        }
         .onChange(of: model.scrollToStartToken) { _ in
             // 向左分割后剩下一段从 00:00 开始，把时间轴滚回最左跟着走
             timelineOffset = timelineInset
