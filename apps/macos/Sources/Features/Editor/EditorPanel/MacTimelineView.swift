@@ -40,6 +40,8 @@ struct MacTimelineView: View {
     let coverImage: NSImage?
 
     let trackHeight: CGFloat = CGFloat(MacEditorModel.thumbnailSide)
+    /// V6.13.2：封面按钮按缩略图的 0.6 倍，别比胶片格还抢眼
+    let coverSide: CGFloat = (CGFloat(MacEditorModel.thumbnailSide) * 0.6).rounded()
     /// 左侧不留余量：时间轴起点永远贴住面板左边（滑杆拖到最左、内容不足一屏都不出现空白）
     static let leadingInset: CGFloat = 0
     /// 右侧留 100pt 余量：滚到最右时末帧后面还有些空间，播放指针贴末尾也不会被裁
@@ -194,9 +196,10 @@ struct MacTimelineView: View {
             let rulerTop: CGFloat = 4
             let available = max(geo.size.height - rulerTop - rulerHeight - bottomBarSpace, 0)
             let trackTopGap = max(6, (available - trackHeight - 8) / 2 - 50)
-            // 胶片带本身高 trackHeight + 8、片段行再往下让 8pt，按钮跟缩略图一样是 trackHeight 见方
-            let side = trackHeight
-            let top = rulerTop + rulerHeight + trackTopGap + 8
+            // V6.13.2：按 0.6 倍收一档；仍以胶片带的中线为准，上下照样对齐时间轴
+            let side = coverSide
+            let bandTop = rulerTop + rulerHeight + trackTopGap + 8
+            let top = bandTop + (trackHeight - side) / 2
 
             Button(action: onOpenCover) {
                 // V6.13.1：图片单独装进定尺的 ZStack 再裁，图标/文字放在 overlay 里，
@@ -224,9 +227,9 @@ struct MacTimelineView: View {
                 .overlay(
                     VStack(spacing: 2) {
                         Image(systemName: "pencil")
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                         Text(T("封面"))
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 9, weight: .semibold))
                     }
                     .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.65), radius: 2, y: 1)
@@ -243,7 +246,7 @@ struct MacTimelineView: View {
             .frame(width: side, height: side)
             .position(x: geo.size.width / 2, y: top + side / 2)
         }
-        .frame(width: trackHeight + 16)
+        .frame(width: coverSide + 24)
     }
 
     @State var magnifyBaseline: CGFloat?

@@ -32,6 +32,16 @@ extension MacEditorModel {
         return nil
     }
 
+    /// 导出用的封面海报（JPEG 数据）：设过封面就用那张，没设过退回首条素材首帧，
+    /// 和首页卡片、时间轴封面按钮上看到的是同一张图
+    func coverArtworkData(maxSide: CGFloat = 1280) -> Data? {
+        guard let image = effectiveCoverImage else { return nil }
+        let scaled = image.resized(toMaxSide: maxSide)
+        guard let cgImage = scaled.cgImageCopy() else { return nil }
+        let rep = NSBitmapImageRep(cgImage: cgImage)
+        return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.9])
+    }
+
     /// 成片时间轴上 time 秒对应的素材 / 源片时间
     func sourceHit(atTimeline time: Double) -> MacSourceHit? {
         guard !clips.isEmpty else { return nil }
