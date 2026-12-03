@@ -392,7 +392,13 @@ extension MacEditorModel {
         var out: [MacClip] = []
         for clip in stored {
             let sourceID = clip.sourceID ?? materials.first?.id
-            guard let sourceID, let duration = materialTracks[sourceID]?.duration, duration > 0.05 else { continue }
+            guard let sourceID else { continue }
+            // 缺源的素材没有轨道可读，但片段要留在时间轴上（显示成「媒体丢失」），
+            // 时长退回存档里记的那个，用户把原文件放回去就能接着用
+            let duration = materialTracks[sourceID]?.duration
+                ?? materials.first { $0.id == sourceID }?.duration
+                ?? 0
+            guard duration > 0.05 else { continue }
             let start = min(max(clip.start, 0), duration)
             let end = min(max(clip.end, 0), duration)
             guard end - start > 0.05 else { continue }

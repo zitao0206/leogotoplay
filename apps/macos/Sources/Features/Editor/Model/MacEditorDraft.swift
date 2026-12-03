@@ -140,11 +140,13 @@ extension Notification.Name {
 
 extension MacProjectRecord {
     /// V6.10：最近编辑的源素材是否还在。视频库删了视频、或外部文件被移走，这里就变成 true，
-    /// 卡片改为「找不到源视频」占位，不再联动删除记录。
+    /// 卡片改为「媒体丢失」占位，不再联动删除记录。
+    /// 素材是链接不是副本，所以按「全部素材都找不到」才算整条记录失效。
     var isSourceMissing: Bool {
-        guard let first = materials.first else { return true }
-        let url = MacProjectStore.materialURL(for: first, projectID: id)
-        return !FileManager.default.fileExists(atPath: url.path)
+        guard !materials.isEmpty else { return true }
+        return materials.allSatisfy {
+            !FileManager.default.fileExists(atPath: MacProjectStore.materialURL(for: $0, projectID: id).path)
+        }
     }
 }
 
@@ -170,6 +172,13 @@ struct MacProjectRecord: Codable, Equatable, Identifiable {
 
 enum MacProjectStore {
     private static var dataRoot: URL {
+        #if DEBUG
+        // 调试参数 `-dataRoot <dir>`：把项目存档整个指到临时目录，
+        // 验证「缺源 / 导入」这类会写盘的行为时不去动用户自己的项目
+        if let root = UserDefaults.standard.string(forKey: "dataRoot"), !root.isEmpty {
+            return URL(fileURLWithPath: root, isDirectory: true)
+        }
+        #endif
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
         return base.appendingPathComponent("LeoCool", isDirectory: true)
@@ -333,26 +342,19 @@ enum MacProjectStore {
 
     // MARK: 素材文件
 
-    /// 导入一条本地视频到项目目录（拷文件、取时长、顺手存一张首帧缩略图）
+    /// 导入一条本地视频：只记原文件路径（链接，不复制一份到项目目录），顺手存一张首帧缩略图。
+    /// 项目里存的是绝对路径，源文件被移走 / 删掉时这条素材变成「媒体丢失」，不会带着项目一起坏。
     static func importMaterial(from url: URL, into projectID: UUID) async throws -> MacProjectMaterialFile {
         ensureDirectories()
-        let dir = directory(for: projectID)
-        if !FileManager.default.fileExists(atPath: dir.path) {
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        }
         let id = UUID()
-        let ext = url.pathExtension.isEmpty ? "mp4" : url.pathExtension
-        let fileName = "\(id.uuidString).\(ext)"
-        let destination = dir.appendingPathComponent(fileName)
-        if FileManager.default.fileExists(atPath: destination.path) {
-            try? FileManager.default.removeItem(at: destination)
+        let linked = url.standardizedFileURL
+        guard FileManager.default.fileExists(atPath: linked.path) else {
+            throw CocoaError(.fileNoSuchFile)
         }
-        try FileManager.default.copyItem(at: url, to: destination)
-
-        let title = url.deletingPathExtension().lastPathComponent
-        let duration = await VideoImporter.duration(of: destination)
-        ensureThumbnail(for: id, url: destination)
-        return MacProjectMaterialFile(id: id, fileName: fileName, title: title, duration: duration)
+        let title = linked.deletingPathExtension().lastPathComponent
+        let duration = await VideoImporter.duration(of: linked)
+        ensureThumbnail(for: id, url: linked)
+        return MacProjectMaterialFile(id: id, fileName: linked.path, title: title, duration: duration)
     }
 
     // MARK: 缩略图（首帧）

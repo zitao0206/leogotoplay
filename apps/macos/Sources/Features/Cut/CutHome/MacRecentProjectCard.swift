@@ -80,6 +80,13 @@ struct MacRecentProjectCard: View {
             .aspectRatio(16.0 / 10.0, contentMode: .fit)
             .overlay { cover }
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay {
+                // V6.10：源片没了就整块换成「媒体丢失」，记录本身不跟着视频库删
+                if sourceMissing {
+                    MacMissingMedia(size: .card)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+            }
             .overlay(alignment: .bottomTrailing) {
                 Text(project.outputDuration.timecode)
                     .font(.system(size: 9, weight: .semibold).monospacedDigit())
@@ -88,23 +95,6 @@ struct MacRecentProjectCard: View {
                     .padding(.vertical, 1)
                     .background(.black.opacity(0.72), in: Capsule())
                     .padding(5)
-            }
-            .overlay {
-                // V6.10：源片没了就盖一层暗罩 + 「找不到源视频」，记录本身不跟着视频库删
-                if sourceMissing {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(.black.opacity(0.58))
-                        VStack(spacing: 4) {
-                            Image(systemName: "video.slash")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.62))
-                            Text(T("找不到源视频"))
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.72))
-                        }
-                    }
-                }
             }
         .overlay(alignment: .topTrailing) {
             Button {

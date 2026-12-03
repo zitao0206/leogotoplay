@@ -13,6 +13,8 @@ struct MacTimelineView: View {
     let clips: [MacClip]
     /// 缩略图缓存：key = 片段 id + 槽位序号（多素材时间轴同一秒可能来自不同素材）
     let frames: [MacFilmKey: CGImage]
+    /// 原文件已经不在了的素材 id：这些片段的胶片位换成「媒体丢失」暗红条
+    let missingSourceIDs: Set<UUID>
     /// 当前缩略图间隔（秒），由缩放档位决定的「全局尺度」，只用于每秒像素与刻度
     let thumbnailInterval: Double
     let selectedIndex: Int?

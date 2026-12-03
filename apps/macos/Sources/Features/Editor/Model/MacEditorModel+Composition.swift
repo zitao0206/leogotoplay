@@ -114,8 +114,18 @@ extension MacEditorModel {
         }
 
         let built = makeComposition()
-        outputDuration = built.total
-        guard built.composition.tracks(withMediaType: .video).first != nil else { return }
+        // 时间轴的排版长度按片段时长算：素材缺源时合成拼不出来，但片段还在轴上
+        // （显示成「媒体丢失」），不能因为 total = 0 就把时间轴缩没
+        outputDuration = hasMissingFootage
+            ? max(built.total, clips.reduce(0) { $0 + $1.duration })
+            : built.total
+        guard !hasMissingFootage, built.composition.tracks(withMediaType: .video).first != nil else {
+            // 缺源：不挂一条「少了半截」的合成去播（时间轴和播放时间会错位），
+            // 预览区改用「媒体丢失」占位，等原文件回来了刷新一次就好
+            player.replaceCurrentItem(with: nil)
+            currentTime = min(max(preserveTime ?? 0, 0), outputDuration)
+            return
+        }
 
         // 播放指针停在用户原来的位置（裁剪后不留 0.02 秒的倒退感）；只有真正 seek 时
         // 才避开片的最后一帧，否则会黑屏/seek 不到
