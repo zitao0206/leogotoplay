@@ -42,6 +42,11 @@ extension MacEditorModel {
         return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.9])
     }
 
+    /// 导出用的封面首帧（CGImage）：整张图写进成片开头，播放器 / 相册 / 平台取第一帧时就是它
+    func coverPosterCGImage() -> CGImage? {
+        effectiveCoverImage?.cgImageCopy()
+    }
+
     /// 成片时间轴上 time 秒对应的素材 / 源片时间
     func sourceHit(atTimeline time: Double) -> MacSourceHit? {
         guard !clips.isEmpty else { return nil }

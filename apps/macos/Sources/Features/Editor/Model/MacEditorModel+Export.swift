@@ -243,6 +243,7 @@ extension MacEditorModel {
         plan: VideoExporter.ExportPlan,
         fileType: AVFileType,
         artwork: Data?,
+        coverFrame: CGImage?,
         progress: @escaping @MainActor (Double) -> Void
     ) async throws -> (URL, String?) {
         var repaired = false
@@ -269,7 +270,8 @@ extension MacEditorModel {
                 cancelToken: exportCancelToken,
                 progressHandler: progress,
                 recoveryHandler: recovery,
-                artwork: artwork
+                artwork: artwork,
+                coverFrame: coverFrame
             )
         }
 
@@ -354,6 +356,9 @@ extension MacEditorModel {
         // 封面海报：设过封面就用它，没设过就沿用首页卡片上那张（首条素材首帧），
         // 导出时写进容器，Finder / 播放器里看到的才是用户在这里看到的那张图
         let artwork = coverArtworkData()
+        // 封面除了写进容器元数据，还要当成成片第一帧：QuickTime / 手机相册 / 微信 / 平台取的都是画面第一帧，
+        // 只写 covr 时那些地方根本看不到封面
+        let coverFrame = artwork == nil ? nil : coverPosterCGImage()
         let built = makeComposition(includeAudio: !isMuted, excludingClipID: excludingClipID)
         guard built.total > 0.1 else {
             errorMessage = T("时间轴里没有可导出的片段")
@@ -371,7 +376,7 @@ extension MacEditorModel {
         }
         do {
             let url: URL
-            if quality == .original {
+            if quality == .original && coverFrame == nil {
                 // 原始：不重编码，换封装即可（体积≈源、最快）；素材编码混着来时退回重编码
                 do {
                     url = try await VideoExporter.exportPassthrough(
@@ -390,6 +395,7 @@ extension MacEditorModel {
                         plan: plan,
                         fileType: fileType,
                         artwork: artwork,
+                        coverFrame: coverFrame,
                         progress: progress
                     )
                     url = result.0
@@ -401,6 +407,7 @@ extension MacEditorModel {
                     plan: plan,
                     fileType: fileType,
                     artwork: artwork,
+                    coverFrame: coverFrame,
                     progress: progress
                 )
                 url = result.0

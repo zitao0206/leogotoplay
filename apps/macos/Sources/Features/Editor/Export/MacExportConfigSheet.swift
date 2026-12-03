@@ -207,6 +207,14 @@ struct MacExportConfigSheet: View {
                     .padding(.bottom, 12)
             }
 
+            if model.effectiveCoverImage != nil {
+                Text(T("已设置封面：封面会作为成片第一帧写进去，所以本片需要重新编码（选「原始」也一样）"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.4))
+                    .padding(.leading, 84)
+                    .padding(.bottom, 12)
+            }
+
             Rectangle()
                 .fill(Color.white.opacity(0.08))
                 .frame(height: 1)
