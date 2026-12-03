@@ -52,14 +52,17 @@ extension MacEditorModel {
     func exportPlan(for quality: MacExportResolution,
                     frameRateChoice: MacExportFrameRate = .followSource,
                     bitrateChoice: MacExportBitrate = .recommended,
-                    customMbps: Double = 0) -> VideoExporter.ExportPlan {
+                    customMbps: Double = 0,
+                    codecChoice: MacExportCodec? = nil) -> VideoExporter.ExportPlan {
         let tracks = clips.first?.sourceID.flatMap { materialTracks[$0] }
             ?? materialTracks.values.first
         let srcW = max(2, Int(tracks?.pixelSize.width ?? 1920))
         let srcH = max(2, Int(tracks?.pixelSize.height ?? 1080))
         let srcFps = max(24, min(60, tracks?.frameRate ?? 30))
         let srcKbps = tracks?.bitrateKbps ?? 0
-        let codec = tracks?.codec ?? "h264"
+        let srcCodec = tracks?.codec ?? "h264"
+        // 面板里选了就按选的那一项导；没选（旧路径 / 内部兜底）跟随源片编码
+        let targetCodec = codecChoice ?? MacExportCodec(sourceCodec: srcCodec)
 
         let targetShortSide = quality.targetShortSide ?? Double(min(srcW, srcH))
         let shortSide = Double(min(srcW, srcH))
@@ -74,7 +77,12 @@ extension MacEditorModel {
         var kbps = baseKbps * pow(min(1, areaRatio), 0.9)
         kbps = min(kbps, baseKbps)          // 推荐档绝不比源更费
         kbps = max(kbps, 700)               // 太低会糊，兜个底
-        if codec == "h264" { kbps = min(kbps, 12_000) }
+        if targetCodec == .h264 { kbps = min(kbps, 12_000) }
+        // 源是 H.264、这次要导 HEVC：同画质大约只要七成码率，按这个折算才是真的更省空间。
+        // 源本来就是 HEVC 就不再打折，免得 HEVC→HEVC 掉一代画质。
+        if targetCodec == .hevc, srcCodec.lowercased() != "hevc" {
+            kbps = max(700, kbps * 0.7)
+        }
 
         // 用户手选的码率档：更低 / 更高 / 自定义（自定义按用户填的来，不再夹源码率）
         switch bitrateChoice {
@@ -83,10 +91,10 @@ extension MacEditorModel {
         case .lower:
             kbps = max(700, kbps * 0.6)
         case .higher:
-            kbps = min(codec == "h264" ? 20_000 : 30_000, kbps * 1.6)
+            kbps = min(targetCodec == .h264 ? 20_000 : 30_000, kbps * 1.6)
         case .custom:
             let custom = customMbps > 0 ? customMbps : kbps / 1000
-            kbps = min(codec == "h264" ? 40_000 : 60_000, max(300, custom * 1000))
+            kbps = min(targetCodec == .h264 ? 40_000 : 60_000, max(300, custom * 1000))
         }
 
         // 帧率只降不升：不插帧，选比源高的没有意义
@@ -100,7 +108,7 @@ extension MacEditorModel {
             height: height,
             frameRate: fps,
             bitrate: Int(kbps * 1000),
-            codec: codec
+            codec: targetCodec.coreValue
         )
     }
 
@@ -167,12 +175,17 @@ extension MacEditorModel {
         options.frameRate = .followSource
         options.bitrate = .recommended
         options.format = sourceFormat
+        // 没亲手选过编码就跟随源片（和以前的行为一致），选过就沿用上次
+        if !MacExportOptions.hasChosenCodec {
+            options.codec = MacExportCodec(sourceCodec: sourceCodec)
+        }
         return options
     }
 
     /// 推荐档的码率（kbps），给「自定义」输入框做默认值
-    func recommendedBitrateMbps(for quality: MacExportResolution) -> Double {
-        Double(exportPlan(for: quality).bitrate) / 1_000_000
+    func recommendedBitrateMbps(for quality: MacExportResolution,
+                                codec: MacExportCodec? = nil) -> Double {
+        Double(exportPlan(for: quality, codecChoice: codec).bitrate) / 1_000_000
     }
 
     /// 导出面板的体积预估：直接用上面的码率方案 × 时长 + 128kbps 音轨，和实际产出基本一致
@@ -181,7 +194,8 @@ extension MacEditorModel {
         let plan = exportPlan(for: quality,
                               frameRateChoice: options.frameRate,
                               bitrateChoice: options.bitrate,
-                              customMbps: options.customMbps)
+                              customMbps: options.customMbps,
+                              codecChoice: options.codec)
         // 「原始」档源码率本来就含音轨，再补 128kbps 会重复计算
         let audioKbps: Double = quality == .original ? 0 : 128
         let totalKbps = Double(plan.bitrate) / 1000 + audioKbps
@@ -200,10 +214,12 @@ extension MacEditorModel {
         let plan = exportPlan(for: quality,
                               frameRateChoice: options.frameRate,
                               bitrateChoice: options.bitrate,
-                              customMbps: options.customMbps)
+                              customMbps: options.customMbps,
+                              codecChoice: options.codec)
         let pixelsPerSecond = Double(plan.width) * Double(plan.height) * max(1, plan.frameRate)
-        // 硬件 H.264 编码吞吐约 260 MP/s，另加 15% 解码 / 合成开销
-        let encodeSeconds = duration * pixelsPerSecond / 260_000_000
+        // 硬件编码吞吐约 260 MP/s（HEVC 慢一些，按 0.8 折算），另加 15% 解码 / 合成开销
+        let throughput: Double = plan.codec == "hevc" ? 210_000_000 : 260_000_000
+        let encodeSeconds = duration * pixelsPerSecond / throughput
         return max(1, encodeSeconds * 1.15 + 0.5)
     }
 
@@ -341,7 +357,8 @@ extension MacEditorModel {
         let plan = exportPlan(for: quality,
                               frameRateChoice: options?.frameRate ?? .followSource,
                               bitrateChoice: options?.bitrate ?? .recommended,
-                              customMbps: options?.customMbps ?? 0)
+                              customMbps: options?.customMbps ?? 0,
+                              codecChoice: options?.codec)
         // 降级重导会从 0 再来一遍；进度条只许前进，别让用户以为任务被打回原点
         let progress: @MainActor (Double) -> Void = { [weak self] value in
             guard let self else { return }

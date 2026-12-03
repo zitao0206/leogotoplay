@@ -143,7 +143,8 @@ struct MacExportConfigSheet: View {
 
             optionRow(T("码率"), topic: .bitrate) {
                 menuField(bitrateTitle) {
-                    Button(T("推荐（{1}）", formatMbps(model.recommendedBitrateMbps(for: options.quality)))) {
+                    Button(T("推荐（{1}）", formatMbps(model.recommendedBitrateMbps(for: options.quality,
+                                                                                 codec: options.codec)))) {
                         options.bitrate = .recommended
                     }
                     Button(T("更低")) { options.bitrate = .lower }
@@ -151,7 +152,8 @@ struct MacExportConfigSheet: View {
                     Button(T("自定义…")) {
                         options.bitrate = .custom
                         if options.customMbps <= 0 {
-                            options.customMbps = (model.recommendedBitrateMbps(for: options.quality) * 10).rounded() / 10
+                            options.customMbps = (model.recommendedBitrateMbps(for: options.quality,
+                                                                              codec: options.codec) * 10).rounded() / 10
                         }
                     }
                 }
@@ -179,8 +181,18 @@ struct MacExportConfigSheet: View {
                 }
             }
 
+            optionRow(T("编码"), topic: .codec) {
+                menuField(options.codec.title) {
+                    ForEach(MacExportCodec.allCases) { codec in
+                        Button(codec.title) { options.codec = codec }
+                    }
+                }
+                .disabled(isPassthrough)
+                .opacity(isPassthrough ? 0.45 : 1)
+            }
+
             if isPassthrough {
-                Text(T("「原始」档不重编码，帧率与码率直接沿用源片，上面两项不生效"))
+                Text(T("「原始」档不重编码，帧率、码率与编码直接沿用源片，上面三项不生效"))
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.4))
                     .padding(.leading, 84)
@@ -274,7 +286,9 @@ struct MacExportConfigSheet: View {
 
     private var bitrateTitle: String {
         switch options.bitrate {
-        case .recommended: return T("推荐（{1}）", formatMbps(model.recommendedBitrateMbps(for: options.quality)))
+        case .recommended:
+            return T("推荐（{1}）", formatMbps(model.recommendedBitrateMbps(for: options.quality,
+                                                                         codec: options.codec)))
         case .lower: return T("更低")
         case .higher: return T("更高")
         case .custom:
