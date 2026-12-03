@@ -16,6 +16,7 @@ extension MacEditorView {
         exportErrorText = nil
         model.exportedURL = nil
         exportPhase = .config
+        isCancellingExport = false
         isExportFlowPresented = true
     }
 
@@ -28,6 +29,7 @@ extension MacEditorView {
         model.exportedURL = nil
         exportErrorText = nil
         exportPhase = .progress
+        isCancellingExport = false
         isExportFlowPresented = true
         exportTask?.cancel()
         exportTask = Task {
@@ -36,22 +38,35 @@ extension MacEditorView {
         }
     }
 
-    /// 取消导出：真的取消 Task（读写循环里会立刻退出），不是只把弹框关掉
+    /// 取消导出：先把弹框收掉，再真的取消 Task（读写循环里会立刻退出）。
+    /// 顺序不能反：先停任务的话 `isExporting` 会从 true 跳到 false，弹框内容先缩一截
+    /// （进度条消失）才开始播消失动画，用户看到的就是「取消导出后导出框又闪了一下」。
     @MainActor
     func cancelExport() {
         guard model.isExporting else {
             closeExportFlow()
             return
         }
+        // 解除「导出中禁止关闭」的锁，让下面这一步真的能关掉
+        isCancellingExport = true
+        // 取消不等淡出动画：动画期间任何一次内容重排都会露馅，直接瞬间消失最干净
+        closeExportFlow(animated: false)
         model.cancelExport()
         exportTask?.cancel()
     }
 
-    /// 收起导出弹框；下次再点导出从配置页开始
+    /// 收起导出弹框。
+    /// 这里**不能**顺手把 `exportPhase` 改回 `.config`：弹框消失时内容会先切回配置页，
+    /// 用户就会看到「取消导出」之后又闪出一个导出框。下次点导出时由 `presentExportConfig()` 重新置成配置页。
     @MainActor
-    func closeExportFlow() {
-        isExportFlowPresented = false
-        exportPhase = .config
+    func closeExportFlow(animated: Bool = true) {
+        if animated {
+            isExportFlowPresented = false
+        } else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { isExportFlowPresented = false }
+        }
     }
 
     /// 坏画面自动恢复失败后：用户确认跳过该片段，用同一套导出参数重跑
