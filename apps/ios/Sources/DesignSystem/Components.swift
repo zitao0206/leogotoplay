@@ -138,10 +138,6 @@ struct VideoListRow: View {
                     .lineLimit(1)
                     .layoutPriority(-1)
             }
-
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color(uiColor: .tertiaryLabel))
         }
         .padding(12)
         .background(
@@ -182,10 +178,6 @@ struct FolderListRow: View {
             }
 
             Spacer(minLength: 0)
-
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color(uiColor: .tertiaryLabel))
         }
         .padding(12)
         .background(
