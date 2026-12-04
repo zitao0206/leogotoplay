@@ -33,6 +33,27 @@ def development_team():
             return team
     return ""
 
+
+# 对外版本号：iOS / macOS 保持一致。
+MARKETING_VERSION = "1.0"
+
+
+def _build_number_file():
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "build.number")
+
+
+def current_build_number():
+    """共享构建号：iOS / macOS 读同一个文件，保证两端 build 一致。
+
+    递增执行 `python3 scripts/bump_build.py`（或 scripts/bump_build.sh），
+    它会把 build.number +1 并重新生成工程。
+    """
+    try:
+        with open(_build_number_file(), encoding="utf-8") as fh:
+            return fh.read().strip() or "1"
+    except OSError:
+        return "1"
+
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP_NAME = "LeogotoPlay"
 PRODUCT_NAME = APP_NAME
@@ -287,12 +308,12 @@ def generate_project(project_dir, sources_dir, bundle_id, deployment_target, pla
         "CODE_SIGN_STYLE": "Automatic",
         # 真机：填了 Team 才能自动生成描述文件；模拟器不需要
         **({"DEVELOPMENT_TEAM": development_team()} if development_team() else {}),
-        "CURRENT_PROJECT_VERSION": "1",
+        "CURRENT_PROJECT_VERSION": current_build_number(),
         "ENABLE_PREVIEWS": "YES",
         "GENERATE_INFOPLIST_FILE": "NO",
         "INFOPLIST_FILE": infoplist_project_path,
         "INFOPLIST_KEY_CFBundleDisplayName": PRODUCT_NAME,
-        "MARKETING_VERSION": "2.3" if platform == "ios" else "0.1.0",
+        "MARKETING_VERSION": MARKETING_VERSION,
         "PRODUCT_BUNDLE_IDENTIFIER": bundle_id,
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "SWIFT_EMIT_LOC_STRINGS": "YES",
@@ -606,7 +627,7 @@ def main():
     ios = generate_project(
         project_dir=os.path.join(REPO_DIR, "apps", "ios"),
         sources_dir=os.path.join(REPO_DIR, "apps", "ios", "Sources"),
-        bundle_id="com.leogotoplay.app",
+        bundle_id="com.leogotocool.app",
         deployment_target="16.0",
         platform="ios",
         plist_rel="Resources/Info.plist",
@@ -619,7 +640,7 @@ def main():
     mac = generate_project(
         project_dir=os.path.join(REPO_DIR, "apps", "macos"),
         sources_dir=os.path.join(REPO_DIR, "apps", "macos", "Sources"),
-        bundle_id="com.leogotoplay.mac",
+        bundle_id="com.leogotocool.app",
         deployment_target="13.0",
         platform="macos",
         plist_rel="Resources/Info.plist",
@@ -628,9 +649,9 @@ def main():
         # Dock / 访达里就是那个「蓝色网格」的通用占位图标
         resource_files=["Resources/Assets.xcassets", "Resources/PrivacyInfo.xcprivacy"],
         extra_target_settings={
-            "CODE_SIGN_IDENTITY": "-",
-            "CODE_SIGN_STYLE": "Manual",
-            "ENABLE_HARDENED_RUNTIME": "NO",
+            "CODE_SIGN_STYLE": "Automatic",
+            "CODE_SIGN_ENTITLEMENTS": "LeogotoPlay.entitlements",
+            "ENABLE_HARDENED_RUNTIME": "YES",
             "COMBINE_HIDPI_IMAGES": "YES",
         },
     )
