@@ -129,6 +129,7 @@ struct IOSCoverSheet: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.white)
             HStack {
+                Spacer(minLength: 0)
                 Button {
                     onCancel()
                 } label: {
@@ -139,7 +140,7 @@ struct IOSCoverSheet: View {
                         .background(Color.white.opacity(0.08), in: Circle())
                 }
                 .buttonStyle(.plain)
-                Spacer(minLength: 0)
+                .accessibilityLabel(L("关闭"))
             }
         }
         .padding(.horizontal, 16)
