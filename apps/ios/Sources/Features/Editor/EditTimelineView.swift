@@ -28,6 +28,11 @@ struct EditTimelineView: View {
     var onScrub: (Double) -> Void
     var onSelect: (UUID?) -> Void
     var onViewportWidth: (CGFloat) -> Void = { _ in }
+    /// 时间轴最左边那一格封面按钮上的图（没设过封面就是空的）
+    var coverImage: UIImage? = nil
+    var hasCustomCover: Bool = false
+    var onOpenCover: () -> Void = {}
+    var onRemoveCover: () -> Void = {}
 
     @State private var scrollOffset: CGFloat = 0
     @State private var panBase: CGFloat?
@@ -51,6 +56,75 @@ struct EditTimelineView: View {
     private var totalHeight: CGFloat { rulerHeight + rulerGap + trackHeight }
 
     var body: some View {
+        HStack(spacing: Self.coverGap) {
+            coverSlot
+            canvas
+        }
+    }
+
+    // MARK: - 时间轴最左边的封面按钮
+
+    /// 方块边长：跟轨道高度（69）成比例，和 Mac 端 coverBadge 一个比例
+    private static let coverSide: CGFloat = 46
+    private static let coverGap: CGFloat = 10
+
+    private var coverSlot: some View {
+        ZStack {
+            if let coverImage {
+                Image(uiImage: coverImage)
+                    .resizable()
+                    .scaledToFill()
+            }
+        }
+        .frame(width: Self.coverSide, height: Self.coverSide)
+        .clipped()
+        .background(Color.white.opacity(0.05))
+        .overlay(
+            LinearGradient(
+                colors: [Color.black.opacity(0), Color.black.opacity(0.55)],
+                startPoint: .center,
+                endPoint: .bottom
+            )
+            .opacity(coverImage == nil ? 0 : 1)
+        )
+        // 空状态才是虚线框 + 铅笔 + 「封面」；已经有封面就只铺图，不再压字
+        .overlay(
+            VStack(spacing: 2) {
+                Image(systemName: "pencil")
+                    .font(.system(size: 13, weight: .semibold))
+                Text(L("封面"))
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.65), radius: 2, y: 1)
+            .opacity(coverImage == nil ? 1 : 0)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(
+                    Color.white.opacity(coverImage == nil ? 0.35 : 0.14),
+                    style: StrokeStyle(lineWidth: 1, dash: coverImage == nil ? [3, 3] : [])
+                )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .onTapGesture { onOpenCover() }
+        .contextMenu {
+            if hasCustomCover {
+                Button(role: .destructive) {
+                    onRemoveCover()
+                } label: {
+                    Label(L("移除封面"), systemImage: "trash")
+                }
+            }
+        }
+        // 轨道在「刻度尺以下的剩余区域」里居中，封面方块的竖向中心跟轨道中心对齐
+        .offset(y: rulerHeight / 2)
+        .accessibilityLabel(L("设置封面"))
+    }
+
+    /// 时间轴本体（原 body 里那层 GeometryReader）
+    private var canvas: some View {
         GeometryReader { geo in
             let width = max(geo.size.width, 1)
             let total = max(outputDuration, 0.01)

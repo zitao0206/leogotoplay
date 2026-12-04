@@ -21,6 +21,10 @@
 		3B17A37C98C6A4BD693BF66A /* ProGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2918DC09D3385DBAA4C4D02 /* ProGate.swift */; };
 		94EA09651EF8F93E23339D5A /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72DAC3DA5B27A0B8F70EB1FC /* Theme.swift */; };
 		D72F3CB3A6786C5137F2E834 /* CutHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8492F36493B698EB46DB4677 /* CutHomeView.swift */; };
+		844CE5B378243E30D2613845 /* EditorViewModel+Cover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AD925306B03F656E70CC62D /* EditorViewModel+Cover.swift */; };
+		207DCEA445653E45FFBC6997 /* IOSCoverCropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0331F3D162A137A08E0A8CE4 /* IOSCoverCropView.swift */; };
+		6E9BC8503B50C31C8BA723A7 /* IOSCoverSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ED2165C704B394FAA6B8DB7 /* IOSCoverSession.swift */; };
+		A1F3E99212218212AB00D685 /* IOSCoverSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F6488EC54E75A99E7E221B7 /* IOSCoverSheet.swift */; };
 		47AB6E289C096B2C9D6678E9 /* EditTimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 286B318BE3DF6A87E5A132EB /* EditTimelineView.swift */; };
 		47223EB4F9B93C122233DC67 /* EditorDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CD2F4736C7889C560AEBB31 /* EditorDraft.swift */; };
 		8EDFE115336B85205CB1E530 /* EditorViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2256565E1CB34223D73DCFD /* EditorViewModel.swift */; };
@@ -66,6 +70,10 @@
 		E2918DC09D3385DBAA4C4D02 /* ProGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProGate.swift; sourceTree = "<group>"; };
 		72DAC3DA5B27A0B8F70EB1FC /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		8492F36493B698EB46DB4677 /* CutHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutHomeView.swift; sourceTree = "<group>"; };
+		2AD925306B03F656E70CC62D /* EditorViewModel+Cover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EditorViewModel+Cover.swift"; sourceTree = "<group>"; };
+		0331F3D162A137A08E0A8CE4 /* IOSCoverCropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSCoverCropView.swift; sourceTree = "<group>"; };
+		2ED2165C704B394FAA6B8DB7 /* IOSCoverSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSCoverSession.swift; sourceTree = "<group>"; };
+		5F6488EC54E75A99E7E221B7 /* IOSCoverSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSCoverSheet.swift; sourceTree = "<group>"; };
 		286B318BE3DF6A87E5A132EB /* EditTimelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditTimelineView.swift; sourceTree = "<group>"; };
 		5CD2F4736C7889C560AEBB31 /* EditorDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorDraft.swift; sourceTree = "<group>"; };
 		A2256565E1CB34223D73DCFD /* EditorViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorViewModel.swift; sourceTree = "<group>"; };
@@ -169,9 +177,21 @@
 			path = Cut;
 			sourceTree = "<group>";
 		};
+		0332B5B46234AB4A147B3402 /* Cover */ = {
+			isa = PBXGroup;
+			children = (
+				2AD925306B03F656E70CC62D /* child */,
+				0331F3D162A137A08E0A8CE4 /* child */,
+				2ED2165C704B394FAA6B8DB7 /* child */,
+				5F6488EC54E75A99E7E221B7 /* child */,
+			);
+			path = Cover;
+			sourceTree = "<group>";
+		};
 		23D0D225515EA3BEAB4A5CD8 /* Editor */ = {
 			isa = PBXGroup;
 			children = (
+				0332B5B46234AB4A147B3402 /* child */,
 				286B318BE3DF6A87E5A132EB /* child */,
 				5CD2F4736C7889C560AEBB31 /* child */,
 				A2256565E1CB34223D73DCFD /* child */,
@@ -377,6 +397,10 @@
 				3B17A37C98C6A4BD693BF66A /* ProGate.swift in Sources */,
 				94EA09651EF8F93E23339D5A /* Theme.swift in Sources */,
 				D72F3CB3A6786C5137F2E834 /* CutHomeView.swift in Sources */,
+				844CE5B378243E30D2613845 /* EditorViewModel+Cover.swift in Sources */,
+				207DCEA445653E45FFBC6997 /* IOSCoverCropView.swift in Sources */,
+				6E9BC8503B50C31C8BA723A7 /* IOSCoverSession.swift in Sources */,
+				A1F3E99212218212AB00D685 /* IOSCoverSheet.swift in Sources */,
 				47AB6E289C096B2C9D6678E9 /* EditTimelineView.swift in Sources */,
 				47223EB4F9B93C122233DC67 /* EditorDraft.swift in Sources */,
 				8EDFE115336B85205CB1E530 /* EditorViewModel.swift in Sources */,

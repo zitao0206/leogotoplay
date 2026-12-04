@@ -990,9 +990,13 @@ final class EditorViewModel: ObservableObject {
             self?.exportProgress = value
         }
 
+        // 设过封面：把封面图写进成片开头（和 Mac 端一致），这种情况下不能走「直接换封装」
+        let coverFrame = coverCGImage()
+        let canPassthrough = options.quality == .highest && untouched && coverFrame == nil
+
         do {
             let url: URL
-            if options.quality == .highest && untouched {
+            if canPassthrough {
                 do {
                     url = try await VideoExporter.exportPassthrough(
                         composition: composition,
@@ -1006,7 +1010,8 @@ final class EditorViewModel: ObservableObject {
                         fileType: options.format.fileType,
                         audioMix: VideoExporter.ExportAudioMix(audioMix),
                         useTrackTransform: true,
-                        progressHandler: progress
+                        progressHandler: progress,
+                        coverFrame: coverFrame
                     )
                 }
             } else {
@@ -1016,7 +1021,8 @@ final class EditorViewModel: ObservableObject {
                     fileType: options.format.fileType,
                     audioMix: VideoExporter.ExportAudioMix(audioMix),
                     useTrackTransform: true,
-                    progressHandler: progress
+                    progressHandler: progress,
+                    coverFrame: coverFrame
                 )
             }
             // 导出后自检：文件必须能被 AVFoundation 正常读出来；源片有声音时成片也得有音轨，
