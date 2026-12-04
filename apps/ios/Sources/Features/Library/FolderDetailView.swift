@@ -205,10 +205,9 @@ struct FolderDetailView: View {
                     .environmentObject(library)
             }
         }
-        .confirmationDialog(
+        .alert(
             pendingDelete?.title ?? L("确认删除"),
-            isPresented: $showDeleteDialog,
-            titleVisibility: .visible
+            isPresented: $showDeleteDialog
         ) {
             if case .folder = pendingDelete?.kind {
                 Button(L("删除文件夹和其中的视频"), role: .destructive) {
@@ -222,7 +221,7 @@ struct FolderDetailView: View {
                     dismiss()
                 }
             } else {
-                Button(L("删除视频"), role: .destructive) {
+                Button(L("删除"), role: .destructive) {
                     if case .video(let item) = pendingDelete?.kind {
                         library.deleteVideo(item.id)
                     }

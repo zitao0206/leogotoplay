@@ -190,16 +190,18 @@ struct DeleteRequest: Identifiable {
     let id = UUID()
     let kind: Kind
 
+    /// 弹框标题；V6.13.7 起视频统一用「删除所选择的文件？」，文件名放在副标题里。
     var title: String {
         switch kind {
-        case .video(let item): return L("删除「{1}」？", item.title)
+        case .video: return L("删除所选择的文件？")
         case .folder(let folder): return L("删除文件夹「{1}」？", folder.name)
         }
     }
 
+    /// 弹框副标题；视频这里只给文件名。
     var message: String {
         switch kind {
-        case .video: return L("视频文件会从 App 视频库中移除，操作不可撤销。")
+        case .video(let item): return item.title
         case .folder: return L("文件夹内的视频会回到「未分类」，视频文件不会被删除。")
         }
     }
