@@ -56,10 +56,7 @@ struct EditTimelineView: View {
     private var totalHeight: CGFloat { rulerHeight + rulerGap + trackHeight }
 
     var body: some View {
-        HStack(spacing: Self.coverGap) {
-            coverSlot
-            canvas
-        }
+        canvas
     }
 
     // MARK: - 时间轴最左边的封面按钮
@@ -67,6 +64,8 @@ struct EditTimelineView: View {
     /// 方块边长：跟轨道高度（69）成比例，和 Mac 端 coverBadge 一个比例
     private static let coverSide: CGFloat = 46
     private static let coverGap: CGFloat = 10
+    /// 封面块占掉的时间轴内容宽度（方块 + 与首帧的间距）：时间 0 从它右边开始
+    private static var coverInset: CGFloat { coverSide + coverGap }
 
     private var coverSlot: some View {
         ZStack {
@@ -137,7 +136,6 @@ struct EditTimelineView: View {
             }
         }
         // 轨道在「刻度尺以下的剩余区域」里居中，封面方块的竖向中心跟轨道中心对齐
-        .offset(y: rulerHeight / 2)
         .accessibilityLabel(L("设置封面"))
     }
 
@@ -148,11 +146,12 @@ struct EditTimelineView: View {
             let total = max(outputDuration, 0.01)
             let span = baseSpan > 0.1 ? baseSpan : total
             let pps = width / CGFloat(max(span, 0.01)) * CGFloat(max(zoom, 0.01))
-            let contentWidth = CGFloat(total) * pps + trailingInset
+            let inset = Self.coverInset
+            let contentWidth = inset + CGFloat(total) * pps + trailingInset
             let maxOffset = max(0, contentWidth - width)
             let offset = min(max(scrollOffset, 0), maxOffset)
             let time = min(max(playhead, 0), total)
-            let playheadX = CGFloat(time) * pps - offset
+            let playheadX = inset + CGFloat(time) * pps - offset
             // V6.7.6：刻度尺钉在区域最上方；V6.7.7：轨道在「减去刻度尺后的剩余区域」里上下居中
             let regionHeight = max(geo.size.height, totalHeight)
             let trackY = max(
@@ -231,7 +230,7 @@ struct EditTimelineView: View {
             }
             .onChange(of: zoom) { _ in
                 // 缩放时锚在播放头，指针不会因为放大 / 缩小跑到屏幕外
-                let anchorX = CGFloat(min(max(playhead, 0), total)) * pps
+                let anchorX = Self.coverInset + CGFloat(min(max(playhead, 0), total)) * pps
                 scrollOffset = min(max(0, anchorX - width / 2), maxOffset)
             }
         }
@@ -340,7 +339,7 @@ struct EditTimelineView: View {
     private func followPlayhead(width: CGFloat, total: Double, pps: CGFloat, maxOffset: CGFloat) {
         // 点选 / 拖动定位都不滚时间轴，只有真正播放到边缘才跟随
         guard isPlaying, !isScrubbing, !suppressFollow else { return }
-        let x = CGFloat(min(max(playhead, 0), total)) * pps
+        let x = Self.coverInset + CGFloat(min(max(playhead, 0), total)) * pps
         // 只在指针滑出可视范围时把时间轴跟过去，留 1/7 屏的缓冲
         let margin: CGFloat = width / 7
         if x - scrollOffset > width - margin {
@@ -371,22 +370,25 @@ struct EditTimelineView: View {
 
     private func ruler(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> some View {
         Canvas { ctx, size in
+            let inset = Self.coverInset
+            let origin = inset - offset
             let interval = majorTickInterval(pps: pps)
             let minorCount = interval >= 60 ? 4 : 5
             let minorStep = interval / Double(minorCount)
             let drawMinor = CGFloat(minorStep) * pps >= 7
 
-            let startT = max(0, (Double(offset / pps) / interval).rounded(.down) * interval)
-            let endT = Double((offset + width) / pps) + interval
+            // 时间 0 落在封面块右边，所以可视起点要减掉这段占位
+            let startT = max(0, (Double(max(0, offset - inset) / pps) / interval).rounded(.down) * interval)
+            let endT = Double(max(0, offset + width - inset) / pps) + interval
 
             var t = startT
             while t <= endT {
-                let x = CGFloat(t) * pps - offset
+                let x = origin + CGFloat(t) * pps
                 if drawMinor, t > 0.0001, t <= total {
                     for i in 1..<minorCount {
                         let mt = t + Double(i) * minorStep
                         guard mt <= total else { continue }
-                        let mx = CGFloat(mt) * pps - offset
+                        let mx = origin + CGFloat(mt) * pps
                         var minor = Path()
                         minor.move(to: CGPoint(x: mx, y: size.height))
                         minor.addLine(to: CGPoint(x: mx, y: size.height - 5))
@@ -428,6 +430,10 @@ struct EditTimelineView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Color.black)
                 .frame(width: width, height: trackHeight)
+
+            // 封面方块是时间轴内容的一部分：跟着整条轨道一起左右平移
+            coverSlot
+                .offset(x: -offset, y: (trackHeight - Self.coverSide) / 2)
 
             ForEach(layout(pps: pps)) { block in
                 let isSelected = block.id == selectedClipID
@@ -558,8 +564,9 @@ struct EditTimelineView: View {
         var blocks: [Block] = []
         var acc: Double = 0
         let count = clips.count
+        let inset = Self.coverInset
         for (index, clip) in clips.enumerated() {
-            let fullX = CGFloat(acc) * pps
+            let fullX = inset + CGFloat(acc) * pps
             let fullWidth = CGFloat(clip.outputDuration) * pps
             let leading: CGFloat = index > 0 ? clipGap / 2 : 0
             let trailing: CGFloat = index < count - 1 ? clipGap / 2 : 0
@@ -581,7 +588,7 @@ struct EditTimelineView: View {
     }
 
     private func timeAt(x: CGFloat, pps: CGFloat, offset: CGFloat) -> Double {
-        Double((x + offset) / pps)
+        Double((x + offset - Self.coverInset) / pps)
     }
 
     private func clamp(_ value: Double, total: Double) -> Double {
