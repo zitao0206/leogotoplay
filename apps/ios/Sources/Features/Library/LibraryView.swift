@@ -183,13 +183,15 @@ struct LibraryView: View {
     /// 右上角两个入口：新建文件夹 + 从相册导入。
     /// V3.5：用 ToolbarItemGroup 让系统自己排布（曾经用 HStack + offset 硬挪，
     /// PhotosPicker 的固有尺寸不参与布局，真机上两个图标会互相挤压、错位）。
+    /// 1.0.1：去掉图标上的加号角标，只保留纯文件夹 / 相册图标；统一字号字重，两图标上下高度对齐。
     @ToolbarContentBuilder
     private var libraryToolbarItems: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button {
                 textEdit = TextEditRequest(kind: .newFolder, parentID: nil)
             } label: {
-                Image(systemName: "folder.badge.plus")
+                Image(systemName: "folder")
+                    .font(.system(size: 22, weight: .semibold))
             }
             .accessibilityLabel(L("在视频库根目录新建文件夹"))
 
@@ -197,7 +199,8 @@ struct LibraryView: View {
                 Button {
                     showPhotoPicker = true
                 } label: {
-                    Image(systemName: "photo.badge.plus")
+                    Image(systemName: "photo")
+                        .font(.system(size: 22, weight: .semibold))
                 }
                 .accessibilityLabel(L("从相册导入"))
             }
