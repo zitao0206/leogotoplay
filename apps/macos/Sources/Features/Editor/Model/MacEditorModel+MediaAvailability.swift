@@ -17,6 +17,8 @@ extension MacEditorModel {
         if missing != missingMaterialIDs {
             missingMaterialIDs = missing
         }
+        // 源片全被删掉时，自定义封面也没有对应画面了，一并清理
+        dropCoverIfSourceGone()
     }
 
     func isSourceMissing(_ materialID: UUID) -> Bool {

@@ -91,6 +91,8 @@ extension MacEditorModel {
             rebuildComposition(preserveTime: currentTime)
             keepScale(oldInterval)
         }
+        // 素材删光了，项目就再没有源片可对应，自定义封面一起清掉
+        dropCoverIfSourceGone()
         persist()
     }
 
