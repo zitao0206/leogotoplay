@@ -264,7 +264,11 @@ struct MacExportConfigSheet: View {
         .background(MacTheme.surface)
     }
 
-    private var isPassthrough: Bool { options.quality == .original }
+    /// 真正的「不重编码」：选了「原始」并且没有封面首帧要烧进去。
+    /// 设过封面（含未设封面时退回的素材首帧）就一定重编码，这时帧率 / 码率 / 编码都算数，不能置灰。
+    private var isPassthrough: Bool {
+        options.quality == .original && model.effectiveCoverImage == nil
+    }
 
     /// 原始视频参数，描述导入的源片本身，不随后面四项变
     private var configSummary: String {

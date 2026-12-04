@@ -203,10 +203,11 @@ extension MacEditorModel {
     }
 
     /// 导出耗时预估（秒）：按「目标像素 × 帧率」折算硬件编码吞吐。
-    /// 「原始」档只换封装，几乎不耗时；其它档随分辨率 / 帧率变化。
+    /// 只有「原始」档且没有封面首帧要烧时才是换封装（几乎不耗时）；设了封面就要重编码，
+    /// 哪怕分辨率选「原始」也得按编码吞吐算，否则 38 分钟的片子会报「约 8 秒」。
     func estimatedExportSeconds(quality: MacExportResolution, duration: Double, options: MacExportOptions) -> Double {
         guard duration > 0.1 else { return 0 }
-        if quality == .original {
+        if quality == .original && effectiveCoverImage == nil {
             // 换封装基本是磁盘 IO：按约 80 MB/s 估
             let bytes = estimatedExportBytes(quality: .original, duration: duration, options: options)
             return max(1, Double(bytes) / 80_000_000 + 0.5)

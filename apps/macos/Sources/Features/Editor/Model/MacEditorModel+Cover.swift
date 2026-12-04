@@ -153,6 +153,18 @@ extension MacEditorModel {
         return true
     }
 
+    /// 项目的源片已经没了（素材被删光，或原文件全部不在了）：封面跟着清掉，
+    /// 否则卡片和封面按钮还挂着一张对应不上的图。
+    func dropCoverIfSourceGone() {
+        guard coverFileName != nil else { return }
+        guard !materials.isEmpty else {
+            clearCover()
+            return
+        }
+        let allMissing = materials.allSatisfy { missingMaterialIDs.contains($0.id) }
+        if allMissing { clearCover() }
+    }
+
     /// 恢复成「默认取首帧」：删掉自定义封面
     func clearCover() {
         try? FileManager.default.removeItem(at: coverURL)
