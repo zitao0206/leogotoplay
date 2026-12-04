@@ -75,9 +75,9 @@ if [ -d "$IOS_APP" ]; then
     for tab in "${IOS_TABS[@]}"; do
       test_root="/tmp/leogoto-smoke-ios-$lang-$tab"
       rm -rf "$test_root"
-      xcrun simctl terminate "$UDID" com.leogotoplay.app >/dev/null 2>&1 || true
+      xcrun simctl terminate "$UDID" com.leogotocool.app >/dev/null 2>&1 || true
       if ! SIMCTL_CHILD_LEOGOTO_TEST_LIBRARY_ROOT="$test_root" \
-        xcrun simctl launch "$UDID" com.leogotoplay.app -startTab "$tab" -app.language "$lang" \
+        xcrun simctl launch "$UDID" com.leogotocool.app -startTab "$tab" -app.language "$lang" \
         >"$OUT/launch-ios-$lang-$tab.log" 2>&1; then
         fail "iOS 启动失败：$lang/$tab"; continue
       fi

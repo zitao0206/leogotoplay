@@ -91,6 +91,7 @@
 		29D5A6040B85B2ED18FACF8E /* MacEditorView+TopBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E3AAD40AE0D581EF42C1052 /* MacEditorView+TopBar.swift */; };
 		1D22EE923CB26B5B6E4CF857 /* MacEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1560606A3D0E1CEB03204FAA /* MacEditorView.swift */; };
 		505F8C25AC5AA0826A115BF8 /* MacEditorWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7A1807BA8F99B1A41E2C512 /* MacEditorWindow.swift */; };
+		EFC980A992B92EE6B5BD1905 /* FilmstripDiskCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0EAEAF01F2EEE0F8E7C76D /* FilmstripDiskCache.swift */; };
 		0AB812BF44448A7C837F00BA /* MacEditorDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FD966209735616E8083F6D5 /* MacEditorDraft.swift */; };
 		FEE582999B658EAD5F7FC910 /* MacEditorGlyphs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081C299F2A0C731B8005B1C8 /* MacEditorGlyphs.swift */; };
 		71DE1DEF89436BF790E51960 /* MacEditorModel+Composition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A9EECB46111E6BB1E81A95C /* MacEditorModel+Composition.swift */; };
@@ -105,7 +106,6 @@
 		438AFDABBD31E18CB60E1C4F /* MacEditorModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38F5C01EC374EA7F0FCA15B9 /* MacEditorModel.swift */; };
 		D8F1272FD85E34AB7ED55209 /* MacEditorTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F263A33D344D26DE90303F31 /* MacEditorTypes.swift */; };
 		AC5B1EC49F3A3155D9C3211D /* MacTrimSlider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3402CD04C74CAA23769EA0EA /* MacTrimSlider.swift */; };
-		A1B2C3D4E5F6A7B8C9D0E1F2 /* FilmstripDiskCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2E1D0C9B8A7F6E5D4C3B2A1 /* FilmstripDiskCache.swift */; };
 		7E7884050D7317279A62449D /* MacAccentToolbarButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 323BA4D59E3C51B6375110BA /* MacAccentToolbarButtonStyle.swift */; };
 		5FEE2145BA25C79B1112592C /* MacActionPanelRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3E05DDA88959E1CD545C18A /* MacActionPanelRow.swift */; };
 		1AAE3D9F87A0E5E8A89F9A0F /* MacLibraryActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A284998754AC30858886E84D /* MacLibraryActions.swift */; };
@@ -223,6 +223,7 @@
 		1E3AAD40AE0D581EF42C1052 /* MacEditorView+TopBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacEditorView+TopBar.swift"; sourceTree = "<group>"; };
 		1560606A3D0E1CEB03204FAA /* MacEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEditorView.swift; sourceTree = "<group>"; };
 		A7A1807BA8F99B1A41E2C512 /* MacEditorWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEditorWindow.swift; sourceTree = "<group>"; };
+		CF0EAEAF01F2EEE0F8E7C76D /* FilmstripDiskCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmstripDiskCache.swift; sourceTree = "<group>"; };
 		6FD966209735616E8083F6D5 /* MacEditorDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEditorDraft.swift; sourceTree = "<group>"; };
 		081C299F2A0C731B8005B1C8 /* MacEditorGlyphs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEditorGlyphs.swift; sourceTree = "<group>"; };
 		4A9EECB46111E6BB1E81A95C /* MacEditorModel+Composition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacEditorModel+Composition.swift"; sourceTree = "<group>"; };
@@ -237,7 +238,6 @@
 		38F5C01EC374EA7F0FCA15B9 /* MacEditorModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEditorModel.swift; sourceTree = "<group>"; };
 		F263A33D344D26DE90303F31 /* MacEditorTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEditorTypes.swift; sourceTree = "<group>"; };
 		3402CD04C74CAA23769EA0EA /* MacTrimSlider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacTrimSlider.swift; sourceTree = "<group>"; };
-		F2E1D0C9B8A7F6E5D4C3B2A1 /* FilmstripDiskCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmstripDiskCache.swift; sourceTree = "<group>"; };
 		323BA4D59E3C51B6375110BA /* MacAccentToolbarButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacAccentToolbarButtonStyle.swift; sourceTree = "<group>"; };
 		A3E05DDA88959E1CD545C18A /* MacActionPanelRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacActionPanelRow.swift; sourceTree = "<group>"; };
 		A284998754AC30858886E84D /* MacLibraryActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLibraryActions.swift; sourceTree = "<group>"; };
@@ -487,6 +487,7 @@
 		6BD821CAFEDBF08BF6D7EACA /* Model */ = {
 			isa = PBXGroup;
 			children = (
+				CF0EAEAF01F2EEE0F8E7C76D /* child */,
 				6FD966209735616E8083F6D5 /* child */,
 				081C299F2A0C731B8005B1C8 /* child */,
 				4A9EECB46111E6BB1E81A95C /* child */,
@@ -494,7 +495,6 @@
 				36E6A494E26A2B97A26494E9 /* child */,
 				2A992AFC372B13BBE077FCCA /* child */,
 				354B0B5DB7B62E4F5D275B14 /* child */,
-				F2E1D0C9B8A7F6E5D4C3B2A1 /* child */,
 				097B2F2A31C491A80D740992 /* child */,
 				253962B1A2FB06630C2FAAAC /* child */,
 				E29B3C4E5DCB8FBA9EC7FAF6 /* child */,
@@ -772,6 +772,7 @@
 				29D5A6040B85B2ED18FACF8E /* MacEditorView+TopBar.swift in Sources */,
 				1D22EE923CB26B5B6E4CF857 /* MacEditorView.swift in Sources */,
 				505F8C25AC5AA0826A115BF8 /* MacEditorWindow.swift in Sources */,
+				EFC980A992B92EE6B5BD1905 /* FilmstripDiskCache.swift in Sources */,
 				0AB812BF44448A7C837F00BA /* MacEditorDraft.swift in Sources */,
 				FEE582999B658EAD5F7FC910 /* MacEditorGlyphs.swift in Sources */,
 				71DE1DEF89436BF790E51960 /* MacEditorModel+Composition.swift in Sources */,
@@ -786,7 +787,6 @@
 				438AFDABBD31E18CB60E1C4F /* MacEditorModel.swift in Sources */,
 				D8F1272FD85E34AB7ED55209 /* MacEditorTypes.swift in Sources */,
 				AC5B1EC49F3A3155D9C3211D /* MacTrimSlider.swift in Sources */,
-				A1B2C3D4E5F6A7B8C9D0E1F2 /* FilmstripDiskCache.swift in Sources */,
 				7E7884050D7317279A62449D /* MacAccentToolbarButtonStyle.swift in Sources */,
 				5FEE2145BA25C79B1112592C /* MacActionPanelRow.swift in Sources */,
 				1AAE3D9F87A0E5E8A89F9A0F /* MacLibraryActions.swift in Sources */,
@@ -941,18 +941,19 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_ENTITLEMENTS = LeogotoPlay.entitlements;
+				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_HARDENED_RUNTIME = NO;
+				CURRENT_PROJECT_VERSION = 5;
+				DEVELOPMENT_TEAM = F928GFBZ5T;
+				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Sources/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = LeogotoPlay;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks");
-				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.leogotoplay.mac;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.leogotocool.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -964,18 +965,19 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_ENTITLEMENTS = LeogotoPlay.entitlements;
+				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_HARDENED_RUNTIME = NO;
+				CURRENT_PROJECT_VERSION = 5;
+				DEVELOPMENT_TEAM = F928GFBZ5T;
+				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Sources/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = LeogotoPlay;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks");
-				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.leogotoplay.mac;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.leogotocool.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
