@@ -21,6 +21,11 @@ struct VideoEditorView: View {
     /// 时间轴一屏尺度（首次载入的总时长），缩放上下限按它算
     @State private var timelineBaseSpan: Double = 0
     @State private var timelineViewportWidth: CGFloat = 0
+    @State private var showCoverSheet = false
+    /// 时间轴最左边封面按钮上的图（设过才有）
+    @State private var coverThumb: UIImage?
+    @State private var hasCustomCover = false
+
     @State private var showSpeedPanel = false
     @State private var showVolumePanel = false
     @State private var volumeDraft: Double = 1
@@ -134,7 +139,10 @@ struct VideoEditorView: View {
             // 点时间轴选区以外的地方，选中框消失
             viewModel.clearSelection()
         }
-        .task { await viewModel.load() }
+        .task {
+            await viewModel.load()
+            refreshCoverThumb()
+        }
         // V4.0：离开剪辑页把现场存成草稿，下次从「最近编辑」点回来可以还原
         .onDisappear { viewModel.saveDraft() }
         .onChange(of: scenePhase) { phase in
@@ -158,6 +166,17 @@ struct VideoEditorView: View {
                 onSubmit: { options in
                     showExportSheet = false
                     Task { await runExport(options) }
+                }
+            )
+        }
+        .fullScreenCover(isPresented: $showCoverSheet) {
+            IOSCoverSheet(
+                model: viewModel,
+                onCancel: { showCoverSheet = false },
+                onSaved: {
+                    refreshCoverThumb()
+                    showCoverSheet = false
+                    toastMessage = L("封面已更新")
                 }
             )
         }
@@ -459,6 +478,12 @@ struct VideoEditorView: View {
         }
     }
 
+    /// 重新读一遍封面（设完 / 删完都要刷时间轴上那一格）
+    private func refreshCoverThumb() {
+        hasCustomCover = viewModel.hasCustomCover
+        coverThumb = viewModel.coverBadgeImage()
+    }
+
     // MARK: - 时间轴
 
     private var timeline: some View {
@@ -487,7 +512,18 @@ struct VideoEditorView: View {
                         viewModel.clearSelection()
                     }
                 },
-                onViewportWidth: { timelineViewportWidth = $0 }
+                onViewportWidth: { timelineViewportWidth = $0 },
+                coverImage: coverThumb,
+                hasCustomCover: hasCustomCover,
+                onOpenCover: {
+                    viewModel.pause()
+                    showCoverSheet = true
+                },
+                onRemoveCover: {
+                    viewModel.clearCover()
+                    refreshCoverThumb()
+                    toastMessage = L("已移除封面，回到首帧")
+                }
             )
             .padding(.horizontal, 12)
         }
@@ -580,6 +616,12 @@ struct VideoEditorView: View {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             exportOptions = viewModel.defaultExportOptions()
             showExportSheet = true
+        }
+        // 封面页截图钩子：`-openCoverSheet YES` 直接弹封面设置页
+        if defaults.bool(forKey: "openCoverSheet") {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            viewModel.pause()
+            showCoverSheet = true
         }
         // 截图钩子：`-timelineZoom 3` 直接把时间轴铺到指定倍数（宽度 / 时长出来后自动夹进上下限）
         if defaults.object(forKey: "timelineZoom") != nil {
