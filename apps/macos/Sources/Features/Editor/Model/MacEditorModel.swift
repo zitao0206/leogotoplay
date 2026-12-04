@@ -53,6 +53,8 @@ final class MacEditorModel: ObservableObject {
     @Published var zoomLevel: Double = 0
     /// 胶片缓存对应的间隔，间隔一变就整块作废
     var filmstripInterval = 0.0
+    /// 同一窗口补帧的重试次数（解码失败 / 超时时最多再来 3 轮，见 generateFilmstrip）
+    var filmstripRetryCount = 0
 
     /// 每条素材的轨道（按素材 id 缓存，第一次用到时才读）
     struct MaterialTracks {
@@ -64,7 +66,9 @@ final class MacEditorModel: ObservableObject {
         var videoRange: CMTimeRange = .zero
         let transform: CGAffineTransform
         let duration: Double
-        /// 源视频的像素尺寸（导出体积预估按它挑码率）
+        /// 源视频轨的原始像素尺寸（未摆正；多段尺寸不一致时逐段等比适配要用）
+        var naturalSize: CGSize = .zero
+        /// 源视频的像素尺寸（摆正后，导出体积预估按它挑码率）
         var pixelSize: CGSize = .zero
         /// 源视频帧率
         var frameRate: Double = 30

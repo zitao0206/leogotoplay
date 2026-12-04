@@ -674,7 +674,8 @@ public enum VideoExporter {
         recoveryHandler: (@MainActor (ExportRecoveryInfo) -> Void)? = nil,
         artwork: Data? = nil,
         coverFrame: CGImage? = nil,
-        coverFrameSeconds: Double = 0.5
+        coverFrameSeconds: Double = 0.5,
+        segments: [CompositionSegment]? = nil
     ) async throws -> URL {
         guard let videoTrack = composition.tracks(withMediaType: .video).first else {
             throw ExportError.unableToCompose
@@ -701,7 +702,10 @@ public enum VideoExporter {
         let sourceW = Int(abs(naturalSize.width).rounded())
         let sourceH = Int(abs(naturalSize.height).rounded())
         let identityTransform = videoTrack.preferredTransform.isIdentity
+        // 逐段适配（多段尺寸 / 方向不一致）必须走 video composition，不能直读
+        let perSegmentSegments = (segments?.count ?? 0) > 1 ? segments : nil
         let canReadTrackDirectly = optimizeForSpeed
+            && perSegmentSegments == nil
             && (!useTrackTransform || identityTransform)
             && sourceW == plan.width
             && sourceH == plan.height
@@ -709,9 +713,19 @@ public enum VideoExporter {
 
         let videoComposition: AVMutableVideoComposition? = {
             guard !canReadTrackDirectly else { return nil }
+            let renderSize = CGSize(width: plan.width, height: plan.height)
+            // V2.10.0：多段素材尺寸 / 方向不一致时，每段各自等比自适应（不拉伸、留黑边）
+            if let perSegmentSegments {
+                return VideoGeometry.makeVideoComposition(
+                    segments: perSegmentSegments,
+                    track: videoTrack,
+                    renderSize: renderSize,
+                    frameRate: plan.frameRate
+                )
+            }
             // 用 video composition 把输出帧率钉在 frameDuration 上：低于源帧率时自动丢帧、帧时序精确
             let composition = AVMutableVideoComposition()
-            composition.renderSize = CGSize(width: plan.width, height: plan.height)
+            composition.renderSize = renderSize
             composition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, Int(plan.frameRate.rounded()))))
             let instruction = AVMutableVideoCompositionInstruction()
             instruction.timeRange = CMTimeRange(start: .zero, duration: compositionDuration)

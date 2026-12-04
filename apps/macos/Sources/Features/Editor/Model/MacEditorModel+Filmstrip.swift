@@ -176,6 +176,7 @@ extension MacEditorModel {
             warmFilmstrip(fromCache: step)
             pruneFilmstrip(step: step)
             filmstripGenerationID += 1
+            filmstripRetryCount = 0
         }
         let id = filmstripGenerationID
         filmstripTask?.cancel()
@@ -305,9 +306,14 @@ extension MacEditorModel {
         }
         guard !groups.isEmpty else { return }
 
+        // V2.10.1：这一轮请求了哪些槽位，跑完检查有没有空着的
+        var requested: [MacFilmKey] = []
+
         for (sourceID, group) in groups {
             guard !group.keys.isEmpty else { continue }
+            if Task.isCancelled { return }
             pendingSlots.formUnion(group.keys)
+            requested.append(contentsOf: group.keys)
 
             // 同一素材、同一时间可能被两个片段同时请求（复制成两段），同一次取帧要回填所有键
             var keysByTime: [String: [MacFilmKey]] = [:]
@@ -336,8 +342,17 @@ extension MacEditorModel {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 let lock = NSLock()
                 var remaining = values.count
-                generator.generateCGImagesAsynchronously(forTimes: values) { requested, image, _, _, _ in
-                    let signature = "\(requested.value)-\(requested.timescale)"
+                var finished = false
+                // 只许 resume 一次：回调、超时两条路都可能先到
+                func finish() {
+                    lock.lock()
+                    guard !finished else { lock.unlock(); return }
+                    finished = true
+                    lock.unlock()
+                    continuation.resume()
+                }
+                generator.generateCGImagesAsynchronously(forTimes: values) { requestedTime, image, _, _, _ in
+                    let signature = "\(requestedTime.value)-\(requestedTime.timescale)"
                     if let keys = keysByTime[signature] {
                         Task { @MainActor [weak self] in
                             guard let self else { return }
@@ -349,8 +364,10 @@ extension MacEditorModel {
                                     self.storeSourceFrame(image, sourceID: source.sourceID, time: source.time)
                                 }
                             }
-                            guard self.filmstripGenerationID == generationID else { return }
-                            for key in keys {
+                            // V2.10.1：档位没变的帧一律收下——以前这一批只要"过期"就整批丢掉，
+                            // 而丢掉之后这些槽位已经不在 pendingSlots 里，没人会再补，第二段就一直是灰块
+                            let currentToken = MacFilmKey.token(max(self.thumbnailInterval, Self.minThumbnailInterval))
+                            for key in keys where key.step == currentToken {
                                 self.provisionalSlots.remove(key)
                                 self.frameBuffer[key] = image
                             }
@@ -359,13 +376,30 @@ extension MacEditorModel {
                     }
                     lock.lock()
                     remaining -= 1
-                    let finished = remaining <= 0
+                    let done = remaining <= 0
                     lock.unlock()
-                    if finished { continuation.resume() }
+                    if done { finish() }
+                }
+                // 兜底：个别素材的 generator 卡住不再回调时，整条补帧链以前会永远停在这里，
+                // 后面所有片段（尤其是第二段）的缩略图就再也补不上。超时先放行，空槽下一轮再补。
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 6) {
+                    finish()
                 }
             }
         }
         flushFrames()
+
+        // 还有空槽（解码失败 / 超时放弃）就再来一轮，最多 3 次；都失败就交给"用素材首帧兜底"
+        let missing = requested.filter { filmstrip[$0] == nil }
+        guard !missing.isEmpty, !Task.isCancelled, filmstripGenerationID == generationID else {
+            filmstripRetryCount = 0
+            return
+        }
+        guard filmstripRetryCount < 3 else { return }
+        filmstripRetryCount += 1
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        guard !Task.isCancelled, filmstripGenerationID == generationID else { return }
+        await generateFilmstrip(generationID: generationID)
     }
 
     /// 每 40ms 把缓冲里的帧一次性并进 filmstrip（一次发布 = 一次重绘）

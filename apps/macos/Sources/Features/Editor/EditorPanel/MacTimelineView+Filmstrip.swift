@@ -28,24 +28,40 @@ extension MacTimelineView {
         let renderFirst = max(ownFirst, Int(floor((clip.start + localStart) / step)) - 1)
         let renderLast = max(renderFirst + 1, min(ownLast + 1, Int(ceil((clip.start + localEnd) / step)) + 1))
 
-        return ZStack(alignment: .topLeading) {
-            Rectangle()
-                .fill(Color.white.opacity(0.08))
+        // V2.10.1：这一段一张帧都还没到（解码失败 / 正在补）时，用素材首帧铺满整块，
+        // 不要让第二段显示成一片灰格——看起来就像"缩略图加载不出来"
+        let hasFrames = (renderFirst..<renderLast).contains { slot in
+            frames[MacFilmKey(clipID: clip.id, slot: slot, step: token)] != nil
+        }
+        let poster = clip.sourceID.flatMap { posters[$0] }
 
-            ForEach(renderFirst..<renderLast, id: \.self) { slot in
-                ZStack {
-                    Rectangle()
-                        .fill(Color.white.opacity(0.10))
-                    if let image = frames[MacFilmKey(clipID: clip.id, slot: slot, step: token)] {
-                        Image(decorative: image, scale: 1)
-                            .resizable()
-                            .scaledToFill()
+        return ZStack(alignment: .topLeading) {
+            if !hasFrames, let poster {
+                Image(decorative: poster, scale: 1)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: width, height: trackHeight, alignment: .topLeading)
+                    .clipped()
+                    .overlay(Color.black.opacity(0.10))
+            } else {
+                Rectangle()
+                    .fill(Color.white.opacity(0.08))
+
+                ForEach(renderFirst..<renderLast, id: \.self) { slot in
+                    ZStack {
+                        Rectangle()
+                            .fill(Color.white.opacity(0.10))
+                        if let image = frames[MacFilmKey(clipID: clip.id, slot: slot, step: token)] {
+                            Image(decorative: image, scale: 1)
+                                .resizable()
+                                .scaledToFill()
+                        }
                     }
+                    .frame(width: slotWidth, height: trackHeight)
+                    .clipped()
+                    // 槽位 x 由「素材时间 → 像素」算出来，首格压在片段左边（负偏移）时被外层裁掉
+                    .offset(x: CGFloat(Double(slot) * step - clip.start) * pps)
                 }
-                .frame(width: slotWidth, height: trackHeight)
-                .clipped()
-                // 槽位 x 由「素材时间 → 像素」算出来，首格压在片段左边（负偏移）时被外层裁掉
-                .offset(x: CGFloat(Double(slot) * step - clip.start) * pps)
             }
         }
         // 必须 topLeading：默认居中对齐会在「只渲染了一部分槽位」时把胶片整体挪位
