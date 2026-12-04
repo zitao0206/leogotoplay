@@ -48,19 +48,23 @@ extension MacTimelineView {
                     .fill(Color.white.opacity(0.08))
 
                 ForEach(renderFirst..<renderLast, id: \.self) { slot in
+                    let slotKey = MacFilmKey(clipID: clip.id, slot: slot, step: token)
                     ZStack {
                         Rectangle()
                             .fill(Color.white.opacity(0.10))
-                        if let image = frames[MacFilmKey(clipID: clip.id, slot: slot, step: token)] {
+                        if let image = frames[slotKey] {
                             Image(decorative: image, scale: 1)
                                 .resizable()
                                 .scaledToFill()
+                                // V2.11.1（P3）：帧上屏时淡入 150ms，消除「灰块 ↔ 图片」的硬切闪烁
+                                .transition(.opacity)
                         }
                     }
                     .frame(width: slotWidth, height: trackHeight)
                     .clipped()
                     // 槽位 x 由「素材时间 → 像素」算出来，首格压在片段左边（负偏移）时被外层裁掉
                     .offset(x: CGFloat(Double(slot) * step - clip.start) * pps)
+                    .animation(.easeIn(duration: 0.15), value: frames[slotKey] != nil)
                 }
             }
         }
