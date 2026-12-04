@@ -58,18 +58,22 @@ final class PlayerViewModel: ObservableObject {
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
 
+    /// 临时文件预览：直接用指定 URL 播放，不走视频库 Media 目录解析（分割片段等未入库结果）。
+    private let previewURL: URL?
+
     static let minRate: Float = 0.25
     static let maxRate: Float = 5
 
-    init(item: VideoItem, queue: [VideoItem] = [], mode: PlaybackMode = .repeatOne) {
+    init(item: VideoItem, queue: [VideoItem] = [], mode: PlaybackMode = .repeatOne, previewURL: URL? = nil) {
         self.item = item
         let resolved = queue.isEmpty ? [item] : queue
         self.queue = resolved
         self.index = resolved.firstIndex(where: { $0.id == item.id }) ?? 0
+        self.previewURL = previewURL
         duration = max(item.duration, 0.01)
         // V6.8：进播放页先确保音频会话是 playback，静音拨片不再静音
         AudioSessionConfigurator.activate()
-        player = AVPlayer(url: item.fileURL)
+        player = AVPlayer(url: previewURL ?? item.fileURL)
         self.mode = mode
         observe()
         // V3.2.1：进来就是播放态（不等 .task 里的异步准备）
@@ -147,7 +151,7 @@ final class PlayerViewModel: ObservableObject {
         item = newItem
         duration = max(newItem.duration, 0.01)
         currentTime = 0
-        player.replaceCurrentItem(with: AVPlayerItem(url: newItem.fileURL))
+        player.replaceCurrentItem(with: AVPlayerItem(url: previewURL ?? newItem.fileURL))
         if autoplay {
             player.playImmediately(atRate: rate)
             isPlaying = true

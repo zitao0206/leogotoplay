@@ -37,6 +37,11 @@ struct VideoSplitView: View {
     @State private var result: SplitResult?
     @State private var resultItems: [UUID: VideoItem] = [:]
     @State private var previewItem: VideoItem?
+    /// 临时片段预览用的原始文件 URL；未入库结果不经过视频库目录解析。
+    @State private var previewURL: URL?
+    /// 已存入视频库（付费动作完成后置真）
+    @State private var librarySaved = false
+    @State private var isSaving = false
 
     @State private var toastMessage: String?
     @State private var errorMessage: String?
@@ -87,7 +92,7 @@ struct VideoSplitView: View {
             }
             Button(L("稍后"), role: .cancel) {}
         } message: {
-            Text(L("请到系统设置里打开「照片 · 添加照片」权限，分好的片段才能存进相册。片段已经存进 App 的视频库，不会丢。"))
+            Text(L("请到系统设置里打开「照片 · 添加照片」权限，分好的片段才能存进相册。"))
         }
         .alert(L("导出失败"), isPresented: Binding(
             get: { exportErrorMessage != nil },
@@ -107,7 +112,7 @@ struct VideoSplitView: View {
         }
         .fullScreenCover(item: $previewItem) { item in
             // 队列在弹出这一刻现算，避免和 previewItem 的状态写入抢时序
-            VideoPlayerView(item: item, queue: queueItems(), mode: debugPlaybackMode)
+            VideoPlayerView(item: item, queue: [item], mode: debugPlaybackMode, previewURL: previewURL)
                 .environmentObject(library)
         }
         .onAppear { debugAutoRunIfNeeded() }
@@ -417,17 +422,30 @@ struct VideoSplitView: View {
                 Text(L("分割完成"))
                     .font(.headline)
                 Spacer()
-                Button {
-                    // V6.9：导出是高级功能，未订阅先引导订阅
-                    guard requireSubscription($showProAlert) else { return }
-                    Task { await exportToAlbum(result) }
-                } label: {
-                    Text(isExporting ? L("导出中…") : (hasExported ? L("已导出") : L("导出")))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
-                        .frame(minWidth: 34, alignment: .trailing)
+                HStack(spacing: 12) {
+                    Button {
+                        // V6.9：存入视频库是高级功能，未订阅先引导订阅
+                        guard requireSubscription($showProAlert) else { return }
+                        Task { await saveToLibrary(result) }
+                    } label: {
+                        Text(isSaving ? L("保存中…") : (librarySaved ? L("已存入视频库") : L("存入视频库")))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                    }
+                    .disabled(isSaving)
+
+                    Button {
+                        // V6.9：导出是高级功能，未订阅先引导订阅
+                        guard requireSubscription($showProAlert) else { return }
+                        Task { await exportToAlbum(result) }
+                    } label: {
+                        Text(isExporting ? L("导出中…") : (hasExported ? L("已导出") : L("导出")))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(minWidth: 34, alignment: .trailing)
+                    }
+                    .disabled(isExporting || hasExported)
                 }
-                .disabled(isExporting || hasExported)
             }
             .padding(.horizontal, Theme.pagePadding)
             .padding(.vertical, 12)
@@ -574,22 +592,12 @@ struct VideoSplitView: View {
                     VideoSplitter.cleanUp(split)
                     throw CancellationError()
                 }
-                phaseText = L("正在存入视频库…")
-                var items: [UUID: VideoItem] = [:]
-                for part in split.parts {
-                    guard let url = part.url else { continue }
-                    if let item = try? await library.importExport(
-                        fileURL: url,
-                        title: "\(split.baseName)-\(part.index)"
-                    ) {
-                        items[part.id] = item
-                    }
-                }
+                // 1.0.1：分割结果先留在临时目录，不自动写入 App 视频库；
+                // 只有用户在结果页点「存入视频库」（订阅校验通过后）才入库。取消订阅不会污染视频库。
                 result = split
-                resultItems = items
+                resultItems = [:]
+                librarySaved = false
                 isProcessing = false
-                // V6.9（bugfix）：这里不再自动写相册，导出交给用户点右上角「导出」自己决定；
-                // 片段已经进了 App 的视频库，不会丢。
             } catch is CancellationError {
                 isProcessing = false
                 errorMessage = L("已取消分割")
@@ -612,23 +620,25 @@ struct VideoSplitView: View {
     }
 
     private func openPreview(_ part: SplitPart) {
+        // 已入库的片段直接用库里的条目播
         if let item = resultItems[part.id] {
             previewItem = item
+            previewURL = nil
             return
         }
-        // 入库失败时兜底：直接把临时文件塞进视频库再播
+        // 未入库的临时片段：只挂元数据，用原始临时 URL 直接播放，不写视频库
         guard let url = part.url else { return }
-        Task {
-            if let item = try? await library.importExport(fileURL: url, title: L("第 {1} 段", part.index)) {
-                resultItems[part.id] = item
-                previewItem = item
-            } else {
-                toastMessage = L("这一段暂时无法打开")
-            }
-        }
+        let item = VideoItem(
+            title: L("第 {1} 段", part.index),
+            fileName: url.lastPathComponent,
+            duration: part.duration,
+            fileSize: part.fileSize,
+            source: .editor
+        )
+        previewItem = item
+        previewURL = url
     }
 
-    /// 按段序拼出结果页的播放队列
     /// 调试用：`-splitPlaybackMode listOnce|listLoop` 直接以该模式打开播放器
     private var debugPlaybackMode: PlaybackMode {
         #if DEBUG
@@ -640,9 +650,30 @@ struct VideoSplitView: View {
         return .repeatOne
     }
 
-    private func queueItems() -> [VideoItem] {
-        guard let result else { return [] }
-        return result.parts.compactMap { resultItems[$0.id] }
+    /// 订阅校验通过后，把分割片段写入 App 视频库（付费动作）。
+    private func saveToLibrary(_ result: SplitResult) async {
+        guard !isSaving else { return }
+        isSaving = true
+        defer { isSaving = false }
+        var saved = 0
+        for part in result.parts {
+            guard let url = part.url else { continue }
+            do {
+                let item = try await library.importExport(
+                    fileURL: url,
+                    title: "\(result.baseName)-\(part.index)"
+                )
+                resultItems[part.id] = item
+                saved += 1
+            } catch {
+                exportErrorMessage = L("第 {1} 段存入失败：{2}", part.index, error.localizedDescription)
+                break
+            }
+        }
+        if saved > 0 {
+            librarySaved = true
+            toastMessage = L("已存入视频库 {1} 段", saved)
+        }
     }
 
     private func exportToAlbum(_ result: SplitResult) async {
