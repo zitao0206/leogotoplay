@@ -68,7 +68,7 @@ struct FolderDetailView: View {
                         }
                     }
                     .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    .listRowInsets(EdgeInsets(top: 4, leading: Theme.pagePadding, bottom: 4, trailing: Theme.pagePadding))
                     .listRowBackground(Color.clear)
                 }
             }
@@ -84,7 +84,7 @@ struct FolderDetailView: View {
                         .fill(Theme.surface)
                 )
                 .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 4, leading: Theme.pagePadding, bottom: 4, trailing: Theme.pagePadding))
                 .listRowBackground(Color.clear)
             } else {
                 // V1.0.3：视频统一用列表 cell（缩略图 + 名称.mp4 + 大小 / 日期 / 时长）。
@@ -133,14 +133,13 @@ struct FolderDetailView: View {
                         }
                     }
                     .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    .listRowInsets(EdgeInsets(top: 4, leading: Theme.pagePadding, bottom: 4, trailing: Theme.pagePadding))
                     .listRowBackground(Color.clear)
                 }
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .padding(.horizontal, Theme.pagePadding)
         .padding(.top, 12)
         .background(Theme.canvas)
         .navigationTitle(folder?.name ?? initialName)
