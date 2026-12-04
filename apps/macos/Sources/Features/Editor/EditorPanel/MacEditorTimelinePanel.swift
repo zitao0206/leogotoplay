@@ -82,6 +82,8 @@ extension MacEditorView {
     }
 
     /// 还没拖进视频时的编辑区（V2.7.9）：置灰的工具条 + 空刻度尺 + 虚线拖入区
+    /// V6.13.5：空刻度尺和虚线框的上下位置跟真时间轴（刻度尺 + 轨道）用同一套公式算，
+    /// 拖进第一个素材时这一块不会上下跳
     var emptyTimelineState: some View {
         VStack(spacing: 0) {
             toolRow
@@ -90,56 +92,69 @@ extension MacEditorView {
                 .disabled(true)
                 .opacity(0.40)
 
-            emptyRuler
-                .frame(height: 26)
-                .padding(.top, 6)
-                .padding(.horizontal, 12)
-                .overlay(alignment: .bottomLeading) {
-                    Rectangle()
-                        .fill(Color.white.opacity(0.55))
-                        .frame(width: 1)
-                        .padding(.leading, 12 + 26)
-                }
+            // 有时间轴时工具条和时间轴之间也是这条 8pt 间距
+            Spacer(minLength: 8)
 
-            Spacer(minLength: 0)
+            GeometryReader { geo in
+                // 虚线框落在轨道的那条水平线上
+                let trackGap = MacTimelineView.trackTopGap(
+                    areaHeight: geo.size.height,
+                    trackHeight: CGFloat(MacEditorModel.thumbnailSide)
+                )
+                VStack(spacing: 0) {
+                    emptyRuler
+                        .frame(height: 26)
+                        .padding(.top, MacTimelineView.rulerTopInset)
+                        .padding(.horizontal, 12)
+                        .overlay(alignment: .bottomLeading) {
+                            Rectangle()
+                                .fill(Color.white.opacity(0.55))
+                                .frame(width: 1)
+                                .padding(.leading, 12 + 26)
+                        }
 
-            HStack(spacing: 12) {
-                Image(systemName: "film")
-                    .font(.system(size: 18, weight: .regular))
-                    .foregroundStyle(.white.opacity(0.55))
-                Text(T("把左侧素材拖到这条时间轴上，开始你的大作吧～"))
-                    .font(.system(size: 15))
-                    .foregroundStyle(.white.opacity(0.62))
-                Spacer(minLength: 0)
-            }
-            .padding(.leading, 26)
-            .frame(maxWidth: .infinity)
-            .frame(height: 118)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.white.opacity(0.015))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(
-                        Color.white.opacity(0.10),
-                        style: StrokeStyle(lineWidth: 1, dash: [4, 3])
+                    Color.clear
+                        .frame(height: trackGap)
+
+                    HStack(spacing: 12) {
+                        Image(systemName: "film")
+                            .font(.system(size: 18, weight: .regular))
+                            .foregroundStyle(.white.opacity(0.55))
+                        Text(T("把左侧素材拖到这条时间轴上，开始你的大作吧～"))
+                            .font(.system(size: 15))
+                            .foregroundStyle(.white.opacity(0.62))
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.leading, 26)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 118)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Color.white.opacity(0.015))
                     )
-            )
-            .padding(.horizontal, 12)
-            .onDrop(of: [.text], isTargeted: $isDropTargeted) { providers in
-                appendDroppedMaterials(providers)
-            }
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(
-                        isDropTargeted ? MacTheme.accent : Color.clear,
-                        lineWidth: 1
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(
+                                Color.white.opacity(0.10),
+                                style: StrokeStyle(lineWidth: 1, dash: [4, 3])
+                            )
                     )
                     .padding(.horizontal, 12)
-            )
+                    .onDrop(of: [.text], isTargeted: $isDropTargeted) { providers in
+                        appendDroppedMaterials(providers)
+                    }
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(
+                                isDropTargeted ? MacTheme.accent : Color.clear,
+                                lineWidth: 1
+                            )
+                            .padding(.horizontal, 12)
+                    )
 
-            Spacer(minLength: 0)
+                    Spacer(minLength: 0)
+                }
+            }
         }
     }
 

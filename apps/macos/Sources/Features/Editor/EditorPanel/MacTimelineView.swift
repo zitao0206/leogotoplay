@@ -65,6 +65,19 @@ struct MacTimelineView: View {
     /// 底部拖动条区域总高（6 间距 + 10 条 + 2 底边距）
     let bottomBarSpace: CGFloat = 18
 
+    /// 刻度尺原来贴顶 4pt；V6.13.5 起整块（刻度尺 + 轨道）再往下挪 10pt，别挤在工具条底下
+    static let rulerTopBase: CGFloat = 4
+    static let topShift: CGFloat = 10
+    static let rulerTopInset: CGFloat = rulerTopBase + topShift
+
+    /// 刻度尺和轨道之间那段可拖拽的空白：轨道在剩余空间里居中后再上移 50pt。
+    /// 空状态（还没拖素材）也调这个，保证虚线框和真正的轨道落在同一条水平线上。
+    static func trackTopGap(areaHeight: CGFloat, trackHeight: CGFloat,
+                            rulerHeight: CGFloat = 26, bottomBarSpace: CGFloat = 18) -> CGFloat {
+        let available = max(areaHeight - rulerTopBase - rulerHeight - bottomBarSpace, 0)
+        return max(6, (available - trackHeight - 8) / 2 - 50)
+    }
+
 
     var pps: CGFloat { CGFloat(pixelsPerSecond) }
     var ppsD: Double { pixelsPerSecond }
@@ -92,9 +105,10 @@ struct MacTimelineView: View {
             let ins = inset(for: width, pps: pps)
 
             // V2.7.5：刻度尺固定贴顶（挨着上方工具区），轨道在剩余空间居中后再整体上移 50pt，拖动条贴底
-            let rulerTop: CGFloat = 4
-            let available = max(geo.size.height - rulerTop - rulerHeight - bottomBarSpace, 0)
-            let trackTopGap = max(6, (available - trackHeight - 8) / 2 - 50)
+            // V6.13.5：刻度尺 + 轨道整体下移 10pt；gap 仍按原始留白算，所以轨道实打实跟着下移 10pt
+            let rulerTop = Self.rulerTopInset
+            let trackTopGap = Self.trackTopGap(areaHeight: geo.size.height, trackHeight: trackHeight,
+                                               rulerHeight: rulerHeight, bottomBarSpace: bottomBarSpace)
 
             // 可视窗口对应的时间范围，缩略图只渲染这段内的槽位
             // V2.8.11：夹一次，保证 ClosedRange 一定合法（pps 未就绪或位移为负时不会构造出倒置区间）
