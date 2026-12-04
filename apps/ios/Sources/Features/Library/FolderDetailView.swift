@@ -121,7 +121,7 @@ struct FolderDetailView: View {
                             pendingDelete = DeleteRequest(kind: .video(item))
                             showDeleteDialog = true
                         } label: {
-                            Label(L("删除"), systemImage: "trash")
+                            Image(systemName: "trash")
                         }
                     }
                     .listRowSeparator(.hidden)
