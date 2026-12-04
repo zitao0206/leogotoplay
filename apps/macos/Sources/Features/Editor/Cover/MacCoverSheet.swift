@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import LeogotoPlayCore
 
-/// 封面设置页（V6.13）：上面是当前这一帧的操作台（预览 + 裁剪 / 撤销 / 重置），
+/// 封面设置页（V6.13）：上面是当前这一帧的操作台（预览 + 裁剪 / 撤销 / 重做），
 /// 下面是帧条：整条时间轴等分铺满，本身就是进度条（点 / 拖到哪儿取哪一帧），最左边「+」可导入本地图片。
 struct MacCoverSheet: View {
     @ObservedObject var model: MacEditorModel
@@ -130,9 +130,6 @@ struct MacCoverSheet: View {
             }
             toolButton("crop", title: T("裁剪"), enabled: session.image != nil, highlighted: session.isCropping) {
                 session.beginCrop()
-            }
-            toolButton("arrow.counterclockwise", title: T("重置"), enabled: session.image != nil && session.canReset) {
-                session.reset()
             }
 
             if session.isCropping {

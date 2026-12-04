@@ -23,7 +23,7 @@ final class MacCoverSession: ObservableObject {
     @Published var selectedTime: Double = 0
     /// 操作台上的图（裁剪后就是裁好的那张）
     @Published var image: NSImage?
-    /// 这一步选择的原图（「重置」回到它）
+    /// 这一步选择的原图（撤销栈回到它）
     @Published var baseImage: NSImage?
     @Published var isLoadingImage = false
     /// 当前图是导入的本地图片（不是视频帧），存封面时不记时间点
@@ -42,7 +42,6 @@ final class MacCoverSession: ObservableObject {
 
     var canUndo: Bool { !undoStack.isEmpty }
     var canRedo: Bool { !redoStack.isEmpty }
-    var canReset: Bool { !isImportedImage && image !== baseImage }
 
     // MARK: - 载入
 
@@ -51,6 +50,13 @@ final class MacCoverSession: ObservableObject {
         duration = max(editor.outputDuration, 0.01)
         // 默认选中：上次设封面用的那一秒 → 否则首帧
         selectedTime = min(max(0, restoreTime ?? 0), max(0, duration - 0.01))
+        // 当前封面本来就是「导入的本地图片」（存了封面文件但没有取帧时间）：直接带着它进页面，
+        // 不要退回视频帧，否则一打开就像封面被换掉了
+        if editor.coverFileName != nil, editor.coverTime == nil,
+           FileManager.default.fileExists(atPath: editor.coverURL.path) {
+            importImage(url: editor.coverURL)
+            if image != nil { return }
+        }
         isImportedImage = false
         await loadImage(at: selectedTime, editor: editor)
     }
@@ -145,7 +151,7 @@ final class MacCoverSession: ObservableObject {
         await loadImage(at: clamped, editor: editor)
     }
 
-    // MARK: - 裁剪 / 撤销 / 重置
+    // MARK: - 裁剪 / 撤销
 
     func beginCrop() {
         guard image != nil else { return }
@@ -182,15 +188,6 @@ final class MacCoverSession: ObservableObject {
         guard let next = redoStack.popLast(), let current = image else { return }
         undoStack.append(current)
         image = next
-        isCropping = false
-    }
-
-    /// 重置：回到这次选择的原图（视频帧 / 导入的图片），裁剪全撤掉
-    func reset() {
-        guard let base = baseImage, let current = image else { return }
-        guard current !== base else { return }
-        pushUndo(current)
-        image = base
         isCropping = false
     }
 
