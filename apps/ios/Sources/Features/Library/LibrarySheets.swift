@@ -41,16 +41,25 @@ struct TextInputSheet: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L("取消")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(confirmTitle, action: confirm)
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if #available(iOS 26.0, *) {
+                    sheetToolbarItems.sharedBackgroundVisibility(.hidden)
+                } else {
+                    sheetToolbarItems
                 }
             }
         }
         .presentationDetents([.height(200)])
+    }
+
+    @ToolbarContentBuilder
+    private var sheetToolbarItems: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button(L("取消")) { dismiss() }
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            Button(confirmTitle, action: confirm)
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
     }
 
     private func confirm() {
@@ -134,8 +143,15 @@ struct MoveToFolderSheet: View {
             .navigationTitle(L("移动到"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L("取消")) { dismiss() }
+                if #available(iOS 26.0, *) {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L("取消")) { dismiss() }
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L("取消")) { dismiss() }
+                    }
                 }
             }
         }
