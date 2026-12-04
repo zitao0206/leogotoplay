@@ -27,6 +27,8 @@ final class IOSCoverSession: ObservableObject {
     @Published var isLoadingImage = false
     /// 当前图是导入的本地图片（不是视频帧），存封面时不记时间点
     @Published var isImportedImage = false
+    /// 导入的那张本地图片本身：选了视频帧也不丢，帧条的「+」格保留它，滑回去还能再用
+    @Published var importedImage: UIImage?
     @Published var isCropping = false
     /// 裁剪框（归一化，原点在图片左上）
     @Published var cropRect = IOSCoverSession.defaultCrop
@@ -133,6 +135,21 @@ final class IOSCoverSession: ObservableObject {
     }
 
     private func setImported(_ imported: UIImage) {
+        isImportedImage = true
+        importedImage = imported
+        isCropping = false
+        image = imported
+        baseImage = imported
+        undoStack.removeAll()
+        redoStack.removeAll()
+        cropRect = Self.defaultCrop
+    }
+
+    /// 帧条指针滑回「+」格：重新用回导入的那张本地图片
+    func selectImported() {
+        guard let imported = importedImage else { return }
+        loadToken += 1
+        isLoadingImage = false
         isImportedImage = true
         isCropping = false
         image = imported

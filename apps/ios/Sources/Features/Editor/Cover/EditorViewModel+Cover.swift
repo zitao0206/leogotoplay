@@ -43,7 +43,8 @@ extension EditorViewModel {
         let jobs: [(index: Int, url: URL, seconds: Double)] = times.enumerated().map { index, time in
             let out = min(max(time, 0), max(outputDuration - 0.001, 0))
             let sourceSeconds = sourceTime(forCompositionTime: out)
-            return (index, source.url, min(max(sourceSeconds, 0), max(duration - 0.01, 0)))
+            // 贴片尾的那几秒常解不出帧（播放器停在最后一帧），往里留一点余量
+            return (index, source.url, min(max(sourceSeconds, 0), max(duration - 0.15, 0)))
         }
         guard !jobs.isEmpty else { return }
 
@@ -62,13 +63,27 @@ extension EditorViewModel {
                 add(jobs[next])
                 next += 1
             }
+            var missing: [Int] = []
             while let (index, image) = await group.next() {
                 if let image, times.indices.contains(index) {
                     onFrame(index, UIImage(cgImage: image))
+                } else {
+                    missing.append(index)
                 }
                 if next < jobs.count {
                     add(jobs[next])
                     next += 1
+                }
+            }
+            // 个别时间点解不出来（末帧 / 关键帧间隔）就往前挪一点重试一次，别留黑格
+            for index in missing where times.indices.contains(index) {
+                guard let job = jobs.first(where: { $0.index == index }) else { continue }
+                let retrySeconds = max(job.seconds - 0.3, 0)
+                let retried = await Task.detached(priority: .utility) {
+                    Self.decodeFrame(at: job.url, seconds: retrySeconds, maxSide: maxSide, tolerance: 0.35)
+                }.value
+                if let retried {
+                    onFrame(index, UIImage(cgImage: retried))
                 }
             }
         }
