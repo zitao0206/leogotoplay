@@ -13,9 +13,6 @@ struct SettingsView: View {
     // V6.3：LeoCool Pro 订阅状态（Me 页最上方卡片 + Tab 红点都读它）
     @ObservedObject private var subscription = SubscriptionStore.shared
 
-    @AppStorage(ExportSettings.qualityKey) private var qualityRaw = VideoExporter.Quality.p1080.rawValue
-    @AppStorage(ExportSettings.autoLoopKey) private var autoLoop = true
-
     // 功能选择：Library / Cut 至少留一个
     @AppStorage(TabPrefs.showListKey) private var showLibrary = true
     @AppStorage(TabPrefs.showCutKey) private var showCut = true
@@ -39,7 +36,6 @@ struct SettingsView: View {
             languageSection
             visibilitySection
             storageSection
-            exportSection
             aboutSection
         }
         .scrollContentBackground(.hidden)
@@ -163,23 +159,6 @@ struct SettingsView: View {
             Text(L("存储"))
         } footer: {
             Text(L("只清理缩略图，不会删除任何视频。"))
-        }
-    }
-
-    // MARK: - 导出与播放
-
-    private var exportSection: some View {
-        Section {
-            Picker(L("导出清晰度"), selection: $qualityRaw) {
-                ForEach(VideoExporter.Quality.allCases) { quality in
-                    Text(quality.title).tag(quality.rawValue)
-                }
-            }
-            Toggle(L("默认循环播放"), isOn: $autoLoop)
-        } header: {
-            Text(L("导出与播放"))
-        } footer: {
-            Text(L("清晰度越高文件越大；循环播放只影响播放器。"))
         }
     }
 
