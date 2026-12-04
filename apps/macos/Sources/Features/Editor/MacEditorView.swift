@@ -49,8 +49,6 @@ struct MacEditorView: View {
             // V2.3：左右按 64 : 36 分（左侧素材 + 时间轴、右侧播放器），和剪映专业版一致
             let leftWidth = min(max(560, geo.size.width * 0.64), geo.size.width - 420)
             VStack(spacing: 0) {
-                header
-                Divider()
                 HStack(spacing: 0) {
                     leftColumn
                         .frame(width: leftWidth)
