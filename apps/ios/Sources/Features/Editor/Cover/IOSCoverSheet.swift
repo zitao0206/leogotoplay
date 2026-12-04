@@ -2,8 +2,8 @@ import PhotosUI
 import SwiftUI
 import LeogotoPlayCore
 
-/// iOS 封面设置页（V6.14，对齐 Mac V6.13）：
-/// 上面是当前这一帧的操作台（预览 + 裁剪 / 撤销 / 重做 / 重置），
+/// iOS 封面设置页（V6.15）：
+/// 上面是当前这一帧的操作台（预览 + 常驻裁剪框 + 撤销 / 重做 / 重置），
 /// 下面是帧条：默认每隔 5 秒一张，点哪张就是哪一帧，最左边「+」可导入本地图片。
 struct IOSCoverSheet: View {
     @ObservedObject var model: EditorViewModel
@@ -11,10 +11,14 @@ struct IOSCoverSheet: View {
     let onCancel: () -> Void
     /// 已保存，通知外面刷新时间轴上的封面位
     let onSaved: () -> Void
+    /// 在页面里删掉了已有封面，通知外面把时间轴封面位退回空状态
+    var onDeleted: () -> Void = {}
 
     @StateObject private var session = IOSCoverSession()
     @State private var pickItem: PhotosPickerItem?
     @State private var showPicker = false
+    /// 进页面时这条视频有没有已保存的封面：有才在封面右上角挂删除角标
+    @State private var hadCover = false
 
     private let thumbSide: CGFloat = 56
     private let previewRadius: CGFloat = 12
@@ -40,12 +44,9 @@ struct IOSCoverSheet: View {
         }
         .preferredColorScheme(.dark)
         .task {
+            hadCover = model.hasCustomCover
             await session.start(editor: model)
-            // 调试参数 `-coverCrop YES`：直接进裁剪态，方便截图 / 联调（和 Mac 端同名参数）
             #if DEBUG
-            if UserDefaults.standard.bool(forKey: "coverCrop"), session.image != nil {
-                session.beginCrop()
-            }
             // 调试参数 `-coverPick 5`：直接点第 5 格（从 0 数），验证选帧
             if UserDefaults.standard.object(forKey: "coverPick") != nil {
                 let index = UserDefaults.standard.integer(forKey: "coverPick")
@@ -53,11 +54,13 @@ struct IOSCoverSheet: View {
                     await session.select(session.thumbs[index], editor: model)
                 }
             }
-            // 调试参数 `-coverCropCommit YES`：裁一个窄框并直接提交，验证裁剪真的作用到封面
+            // 调试参数 `-coverCropCommit YES`：拖一个窄框，验证裁剪真的作用到封面
             if UserDefaults.standard.bool(forKey: "coverCropCommit") {
-                session.beginCrop()
-                session.cropRect = CGRect(x: 0.25, y: 0.05, width: 0.4, height: 0.9)
-                session.commitCrop()
+                session.setCrop(CGRect(x: 0.25, y: 0.05, width: 0.4, height: 0.9))
+            }
+            // 调试参数 `-coverDelete YES`：验证「删除封面」角标
+            if UserDefaults.standard.bool(forKey: "coverDelete") {
+                deleteCover()
             }
             // 调试参数 `-coverAutoSave YES`：直接按下「设为封面」，用来验证落盘 / 时间轴封面位
             if UserDefaults.standard.bool(forKey: "coverAutoSave") {
@@ -133,17 +136,6 @@ struct IOSCoverSheet: View {
                         .interpolation(.high)
                         .frame(width: frame.width, height: frame.height)
                         .clipShape(RoundedRectangle(cornerRadius: previewRadius, style: .continuous))
-                        .overlay(alignment: .topLeading) {
-                            if !session.isImportedImage {
-                                Text(session.selectedTime.timecode)
-                                    .font(.system(size: 10, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(.black.opacity(0.65), in: Capsule())
-                                    .padding(8)
-                            }
-                        }
                         .overlay(alignment: .topTrailing) {
                             if session.isLoadingImage {
                                 ProgressView()
@@ -153,8 +145,37 @@ struct IOSCoverSheet: View {
                         }
                         .position(x: frame.midX, y: frame.midY)
 
-                    if session.isCropping {
-                        IOSCoverCropView(rect: $session.cropRect, imageFrame: frame)
+                    // 时间码放到画面下方：裁剪框常驻后四个角都是把手，压在图上会打架
+                    if !session.isImportedImage {
+                        Text(session.selectedTime.timecode)
+                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.5))
+                            .position(x: frame.midX, y: frame.maxY + 14)
+                    }
+
+                    // 裁剪框常驻：不点「裁剪」也能拖，拖完即生效
+                    IOSCoverCropView(
+                        rect: $session.cropRect,
+                        imageFrame: frame,
+                        onDragStart: { session.beginCropDrag() },
+                        onDragEnd: { session.endCropDrag() }
+                    )
+
+                    // 已有封面时，封面右上角挂一个删除角标
+                    if hadCover {
+                        Button(role: .destructive) {
+                            deleteCover()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.black.opacity(0.75))
+                                .frame(width: 22, height: 22)
+                                .background(Color.white.opacity(0.92), in: Circle())
+                                .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                        }
+                        .buttonStyle(.plain)
+                        .position(x: frame.maxX - 26, y: frame.minY + 26)
+                        .accessibilityLabel(L("删除封面"))
                     }
                 } else {
                     ProgressView()
@@ -184,58 +205,33 @@ struct IOSCoverSheet: View {
     // MARK: - 操作台按钮
 
     private var toolbar: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 6) {
-                toolButton("arrow.uturn.backward", title: L("撤销"), enabled: session.canUndo) {
-                    session.undo()
-                }
-                toolButton("arrow.uturn.forward", title: L("重做"), enabled: session.canRedo) {
-                    session.redo()
-                }
-                toolButton("crop", title: L("裁剪"), enabled: session.image != nil, highlighted: session.isCropping) {
-                    session.beginCrop()
-                }
-                toolButton("arrow.counterclockwise", title: L("重置"), enabled: session.canReset) {
-                    session.reset()
-                }
-                Spacer(minLength: 0)
+        HStack(spacing: 6) {
+            toolButton("arrow.uturn.backward", title: L("撤销"), enabled: session.canUndo) {
+                session.undo()
             }
-
-            // 裁剪态单独一行：iPhone 宽屏放不下「提示 + 取消裁剪 + 完成裁剪」
-            if session.isCropping {
-                HStack(spacing: 8) {
-                    Text(L("拖动裁剪框选择要保留的画面"))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.45))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Spacer(minLength: 0)
-                    Button {
-                        session.cancelCrop()
-                    } label: {
-                        Text(L("取消裁剪"))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.white.opacity(0.75))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(Color.white.opacity(0.08), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        session.commitCrop()
-                    } label: {
-                        Text(L("完成裁剪"))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 6)
-                            .background(Theme.accentGradient, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
+            toolButton("arrow.uturn.forward", title: L("重做"), enabled: session.canRedo) {
+                session.redo()
             }
+            toolButton("arrow.counterclockwise", title: L("重置"), enabled: session.canReset) {
+                session.reset()
+            }
+            Text(L("拖动裁剪框选择要保留的画面"))
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.45))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.leading, 2)
+            Spacer(minLength: 0)
         }
+        .frame(height: 32)
+    }
+
+    /// 删掉已经设好的封面：库里记录清掉，页面退回首帧，封面右上角的删除角标同时隐藏
+    private func deleteCover() {
+        model.clearCover()
+        hadCover = false
+        onDeleted()
+        Task { await session.resetAfterCoverDeleted(editor: model) }
     }
 
     private func toolButton(

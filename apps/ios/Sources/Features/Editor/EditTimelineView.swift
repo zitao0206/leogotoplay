@@ -107,6 +107,24 @@ struct EditTimelineView: View {
                 )
         )
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        // 有封面时右上角挂删除角标（Mac 端同款），点它直接删掉封面
+        .overlay(alignment: .topTrailing) {
+            if hasCustomCover {
+                Button {
+                    onRemoveCover()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 14, height: 14)
+                        .background(Color.black.opacity(0.75), in: Circle())
+                        .overlay(Circle().stroke(Color.white.opacity(0.3), lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+                .offset(x: 5, y: -5)
+                .accessibilityLabel(L("移除封面"))
+            }
+        }
         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .onTapGesture { onOpenCover() }
         .contextMenu {

@@ -177,6 +177,9 @@ struct VideoEditorView: View {
                     refreshCoverThumb()
                     showCoverSheet = false
                     toastMessage = L("封面已更新")
+                },
+                onDeleted: {
+                    refreshCoverThumb()
                 }
             )
         }
