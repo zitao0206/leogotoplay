@@ -20,41 +20,50 @@ struct LibraryView: View {
     @State private var pendingDelete: DeleteRequest?
     @State private var showDeleteDialog = false
     @State private var toastMessage: String?
-    // 仅 Debug：`-openFirstFolder YES` 直接进第一个根文件夹，方便截图核对目录内工具栏。
-    @State private var debugFolder: VideoFolder?
+    // V6.13.6：列表改用 List（为了视频行的左滑删除），文件夹 / 全部视频改成手动 push。
+    @State private var push: LibraryPush?
+
+    /// 页内被推入的页面：文件夹详情 / 全部视频
+    private enum LibraryPush {
+        case folder(VideoFolder)
+        case allVideos
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                // V1.0.4：搜索时隐藏统计卡，只留结果列表。
-                if searchText.isEmpty {
-                    // V6.7.30：空目录也保留视频数量 / 占用空间 / 总时长卡片。
-                    statsBar
-                    if hasRootContent {
-                        // 没有文件夹时不显示文件夹空态，视频直接排在最上面
-                        if !library.rootFolders.isEmpty { folderSection }
-                        if !rootVideos.isEmpty { rootVideoSection }
-                    } else {
-                        rootEmptyState
-                    }
+        // V6.13.6：视频 cell 需要系统原生的左滑删除（swipeActions 只在 List 里有效），
+        // 所以整页从 ScrollView + LazyVStack 换成 List；行本身还是原来那张卡片，
+        // 靠 listRowInsets 还原 20pt 页边距和卡片之间 8pt 的间距。
+        List {
+            if searchText.isEmpty {
+                statsRow
+                if hasRootContent {
+                    if !library.rootFolders.isEmpty { folderRows }
+                    if !rootVideos.isEmpty { rootVideoRows }
                 } else {
-                    searchResultsSection
+                    rootEmptyStateRow
                 }
+            } else {
+                searchResultRows
             }
-            .padding(.horizontal, Theme.pagePadding)
-            .padding(.top, 8)
-            .padding(.bottom, 28)
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .background(Theme.canvas)
         .navigationDestination(
             isPresented: Binding(
-                get: { debugFolder != nil },
-                set: { if !$0 { debugFolder = nil } }
+                get: { push != nil },
+                set: { if !$0 { push = nil } }
             )
         ) {
-            if let folder = debugFolder {
+            switch push {
+            case .folder(let folder):
                 FolderDetailView(folder: folder)
                     .environmentObject(library)
+            case .allVideos:
+                AllVideosView()
+                    .environmentObject(library)
+            case .none:
+                EmptyView()
             }
         }
         .navigationTitle("Library")
@@ -77,17 +86,19 @@ struct LibraryView: View {
         )
         .onAppear {
             #if DEBUG
-            if UserDefaults.standard.bool(forKey: "openFirstFolder"), debugFolder == nil {
-                debugFolder = library.rootFolders.first
+            if UserDefaults.standard.bool(forKey: "openFirstFolder"), push == nil {
+                if let folder = library.rootFolders.first { push = .folder(folder) }
             }
             if UserDefaults.standard.bool(forKey: "openEmptyFolder") {
                 let emptyRoot = library.rootFolders.first {
                     library.videos(in: $0.id).isEmpty && library.subfolders(in: $0.id).isEmpty
                 }
-                debugFolder = emptyRoot ?? library.rootFolders.first.flatMap {
+                if let folder = emptyRoot ?? library.rootFolders.first.flatMap({
                     library.subfolders(in: $0.id).first {
                         library.videos(in: $0.id).isEmpty && library.subfolders(in: $0.id).isEmpty
                     }
+                }) {
+                    push = .folder(folder)
                 }
             }
             if let keyword = UserDefaults.standard.string(forKey: "searchKeyword"), searchText.isEmpty {
@@ -214,6 +225,11 @@ struct LibraryView: View {
         !library.rootFolders.isEmpty || !rootVideos.isEmpty
     }
 
+    /// 卡片行统一的行内边距：左右 20pt 页边距，卡片上下各 4pt（相邻卡片之间就是 8pt）
+    private func cardInsets(top: CGFloat = 4, bottom: CGFloat = 4) -> EdgeInsets {
+        EdgeInsets(top: top, leading: Theme.pagePadding, bottom: bottom, trailing: Theme.pagePadding)
+    }
+
     /// 根目录既没有文件夹也没有视频时，只显示这一条统一引导；任一项出现后自动消失
     private var rootEmptyState: some View {
         VStack(spacing: 12) {
@@ -234,13 +250,19 @@ struct LibraryView: View {
         )
     }
 
+    private var rootEmptyStateRow: some View {
+        rootEmptyState
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .listRowInsets(cardInsets())
+    }
+
     // MARK: - 统计
 
     /// V1.0.4：视频总数 / 占用空间 / 总时长；整块可点，进入「全部视频」列表。
-    private var statsBar: some View {
-        NavigationLink {
-            AllVideosView()
-                .environmentObject(library)
+    private var statsRow: some View {
+        Button {
+            push = .allVideos
         } label: {
             HStack(spacing: 0) {
                 StatItem(value: "\(library.videos.count)", title: L("视频"))
@@ -257,57 +279,44 @@ struct LibraryView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("查看全部视频"))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowInsets(cardInsets(top: 8, bottom: 12))
     }
 
     // MARK: - 文件夹
 
-    private var folderSection: some View {
-        // V6.7.28：根目录有内容后，像子文件夹一样直接列目录，不再显示「文件夹」section 标题。
-        folderList
-    }
-
-    /// V2.0.1：文件夹的列表形式（默认）。V2.0.2：移除顶部的新建文件夹 Cell。
-    private var folderList: some View {
-        VStack(spacing: 8) {
-            if library.rootFolders.isEmpty {
-                // V3.4：根目录一个文件夹都没有时给个引导，指向上右角的新建按钮
-                EmptyStateView(
-                    symbol: "folder.badge.plus",
-                    title: L("还没有文件夹"),
-                    message: L("点击右上角，新建文件夹就会出现在这里。")
-                )
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Theme.surface)
+    /// V6.7.28：根目录有内容后，像子文件夹一样直接列目录，不再显示「文件夹」section 标题。
+    /// V6.13.6：文件夹行保持原样——只有长按菜单，不给左滑删除。
+    @ViewBuilder
+    private var folderRows: some View {
+        ForEach(library.rootFolders) { folder in
+            Button {
+                push = .folder(folder)
+            } label: {
+                FolderListRow(
+                    folder: folder,
+                    videoCount: library.videoCount(in: folder.id),
+                    subfolderCount: library.subfolderCount(in: folder.id)
                 )
             }
-
-            ForEach(library.rootFolders) { folder in
-                NavigationLink {
-                    FolderDetailView(folder: folder)
-                        .environmentObject(library)
+            .buttonStyle(.plain)
+            .contextMenu {
+                Button {
+                    textEdit = TextEditRequest(kind: .renameFolder(folder))
                 } label: {
-                    FolderListRow(
-                        folder: folder,
-                        videoCount: library.videoCount(in: folder.id),
-                        subfolderCount: library.subfolderCount(in: folder.id)
-                    )
+                    Label(L("重命名"), systemImage: "pencil")
                 }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button {
-                        textEdit = TextEditRequest(kind: .renameFolder(folder))
-                    } label: {
-                        Label(L("重命名"), systemImage: "pencil")
-                    }
-                    Button(role: .destructive) {
-                        pendingDelete = DeleteRequest(kind: .folder(folder))
-                        showDeleteDialog = true
-                    } label: {
-                        Label(L("删除文件夹"), systemImage: "trash")
-                    }
+                Button(role: .destructive) {
+                    pendingDelete = DeleteRequest(kind: .folder(folder))
+                    showDeleteDialog = true
+                } label: {
+                    Label(L("删除文件夹"), systemImage: "trash")
                 }
             }
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .listRowInsets(cardInsets())
         }
     }
 
@@ -315,21 +324,12 @@ struct LibraryView: View {
 
     private var rootVideos: [VideoItem] { library.videos(in: nil) }
 
-    /// 根目录下的视频：与文件夹同一套 cell 样式，单行展示。
-    private var rootVideoSection: some View {
-        // V6.7.28：与子文件夹内的文件一致，只列视频，不显示「视频」section 标题。
-        LazyVStack(spacing: 8) {
-            ForEach(rootVideos) { item in
-                Button {
-                    route = .player(item)
-                } label: {
-                    VideoListRow(item: item)
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    videoContextMenu(for: item)
-                }
-            }
+    /// 根目录下的视频：与文件夹同一套 cell 样式，单行展示；V6.13.6 起支持左滑删除。
+    @ViewBuilder
+    private var rootVideoRows: some View {
+        ForEach(Array(rootVideos.enumerated()), id: \.element.id) { index, item in
+            videoRow(item, folderPath: nil, isFirst: index == 0,
+                     topInset: library.rootFolders.isEmpty ? 4 : 12)
         }
     }
 
@@ -339,42 +339,59 @@ struct LibraryView: View {
         library.searchVideos(keyword: searchText)
     }
 
-    private var searchResultsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(
-                title: L("搜索结果"),
-                subtitle: L("{1} 个 · {2}", searchResults.count, searchResults.reduce(Int64(0)) { $0 + $1.fileSize }.fileSizeText)
-            )
+    @ViewBuilder
+    private var searchResultRows: some View {
+        SectionHeader(
+            title: L("搜索结果"),
+            subtitle: L("{1} 个 · {2}", searchResults.count, searchResults.reduce(Int64(0)) { $0 + $1.fileSize }.fileSizeText)
+        )
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 8, leading: Theme.pagePadding, bottom: 8, trailing: Theme.pagePadding))
 
-            if searchResults.isEmpty {
-                EmptyStateView(
-                    symbol: "magnifyingglass",
-                    title: L("没有找到匹配的视频"),
-                    message: L("换个关键词试试，或者清空搜索条件。")
-                )
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Theme.surface)
-                )
-            } else {
-                LazyVStack(spacing: 10) {
-                    ForEach(searchResults) { item in
-                        Button {
-                            route = .player(item)
-                        } label: {
-                            VideoListRow(
-                                item: item,
-                                folderPath: item.folderID.map { library.folderPath(for: $0) }
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            videoContextMenu(for: item)
-                        }
-                    }
-                }
+        if searchResults.isEmpty {
+            EmptyStateView(
+                symbol: "magnifyingglass",
+                title: L("没有找到匹配的视频"),
+                message: L("换个关键词试试，或者清空搜索条件。")
+            )
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Theme.surface)
+            )
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .listRowInsets(cardInsets())
+        } else {
+            ForEach(searchResults) { item in
+                videoRow(item, folderPath: item.folderID.map { library.folderPath(for: $0) },
+                         isFirst: item.id == searchResults.first?.id, topInset: 4)
             }
         }
+    }
+
+    /// 视频行：点开播放 + 长按菜单 + 左滑删除（文件夹行没有这一项）
+    private func videoRow(_ item: VideoItem, folderPath: String?, isFirst: Bool, topInset: CGFloat) -> some View {
+        Button {
+            route = .player(item)
+        } label: {
+            VideoListRow(item: item, folderPath: folderPath)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            videoContextMenu(for: item)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                pendingDelete = DeleteRequest(kind: .video(item))
+                showDeleteDialog = true
+            } label: {
+                Label(L("删除"), systemImage: "trash")
+            }
+        }
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowInsets(cardInsets(top: isFirst ? topInset : 4))
     }
 
     @ViewBuilder

@@ -24,39 +24,52 @@ struct AllVideosView: View {
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 10) {
-                if videos.isEmpty {
-                    EmptyStateView(
-                        symbol: "film.stack",
-                        title: L("视频库还是空的"),
-                        message: L("回到 List 页，点右上角「相册」图标导入第一个视频，或从文件导入。")
-                    )
-                    .background(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Theme.surface)
-                    )
-                } else {
-                    ForEach(videos) { item in
-                        Button {
-                            route = .player(item)
+        // V6.13.6：换成 List，视频行才能用系统原生的左滑删除；行还是原来那张卡片，
+        // 用 listRowInsets 还原 20pt 页边距和卡片之间 10pt 的间距。
+        List {
+            if videos.isEmpty {
+                EmptyStateView(
+                    symbol: "film.stack",
+                    title: L("视频库还是空的"),
+                    message: L("回到 List 页，点右上角「相册」图标导入第一个视频，或从文件导入。")
+                )
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Theme.surface)
+                )
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 12, leading: Theme.pagePadding, bottom: 12, trailing: Theme.pagePadding))
+            } else {
+                ForEach(videos) { item in
+                    Button {
+                        route = .player(item)
+                    } label: {
+                        VideoListRow(
+                            item: item,
+                            folderPath: item.folderID.map { library.folderPath(for: $0) }
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        videoContextMenu(for: item)
+                    }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            pendingDelete = DeleteRequest(kind: .video(item))
+                            showDeleteDialog = true
                         } label: {
-                            VideoListRow(
-                                item: item,
-                                folderPath: item.folderID.map { library.folderPath(for: $0) }
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            videoContextMenu(for: item)
+                            Label(L("删除"), systemImage: "trash")
                         }
                     }
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 5, leading: Theme.pagePadding, bottom: 5, trailing: Theme.pagePadding))
                 }
             }
-            .padding(.horizontal, Theme.pagePadding)
-            .padding(.vertical, 12)
-            .padding(.bottom, 16)
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .background(Theme.canvas)
         .navigationTitle(L("全部视频"))
         .navigationBarTitleDisplayMode(.inline)
