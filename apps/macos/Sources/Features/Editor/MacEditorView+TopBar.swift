@@ -5,9 +5,11 @@ import UniformTypeIdentifiers
 import LeogotoPlayCore
 
 extension MacEditorView {
-    // MARK: - 顶栏
+    // MARK: - 空白处点击
 
-    /// 点空白处：素材选中态、时间轴片段选中态一起清掉
+    /// 点空白处：素材选中态、时间轴片段选中态一起清掉。
+    /// 原来这里还有一条顶栏（时间码 / 空白项目角标 / 载入转圈），播放条和画面里已经各有对应的
+    /// 展示，顶栏整行去掉，剪辑区直接顶到窗口最上面。
     func clearSelections() {
         if !selectedMaterialIDs.isEmpty {
             selectedMaterialIDs.removeAll()
@@ -15,36 +17,5 @@ extension MacEditorView {
         if model.isClipSelected {
             model.isClipSelected = false
         }
-    }
-
-    var header: some View {
-        HStack(spacing: 12) {
-            // V3.0.0：项目名只在窗口标题栏显示，这行不再重复
-
-            if !model.hasClips {
-                Text(T("空白项目"))
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(MacTheme.accent)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(MacTheme.accent.opacity(0.14), in: Capsule())
-            }
-
-            if model.hasClips {
-                Text("\(model.currentTime.timecode) / \(model.outputDuration.timecode)")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            if model.isLoading {
-                ProgressView().controlSize(.small)
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
-        .contentShape(Rectangle())
-        .onTapGesture { clearSelections() }
     }
 }
