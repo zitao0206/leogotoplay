@@ -26,6 +26,8 @@ struct IOSCoverSheet: View {
     /// 中间指针下面那一格的序号
     @State private var centerIndex = 0
     @State private var isStripDragging = false
+    /// 帧条可视宽度（= 屏幕宽），指针按它算居中位置
+    @State private var stripWidth: CGFloat = 0
     /// 拖帧条时防抖用：快速划过好几格只解最后停下的那帧
     @State private var pendingSelect: Task<Void, Never>?
 
@@ -302,53 +304,57 @@ struct IOSCoverSheet: View {
         .accessibilityLabel(title)
     }
 
-    // MARK: - 帧条
+    // MARK: - 帧条（整条连续，指针钉在屏幕正中）
 
     private var strip: some View {
-        // 「+」固定在最左；右边是帧条，中间一根不动的指针，帧条整体左右拖
-        HStack(alignment: .top, spacing: 8) {
-            importTile
-                .padding(.leading, 16)
-            coverStrip
-        }
-        .frame(height: thumbSide + 20)
+        coverStrip
+            .frame(height: thumbSide + 18)
     }
 
-    /// 帧条格子的步长（一格 + 间距）
-    private var cellStep: CGFloat { thumbSide + 6 }
+    /// 一格宽度：连续排列，格与格之间不留缝
+    private var cellWidth: CGFloat { thumbSide }
 
     private var coverStrip: some View {
         GeometryReader { geo in
-            let viewport = geo.size.width
-            let inset = max(0, (viewport - thumbSide) / 2)
+            let width = geo.size.width
             ZStack(alignment: .topLeading) {
-                // 一格一格按绝对位置摆：第 i 格中心 = 居中留白 + i * 步长 + 半格，再叠上整体位移
+                // 第 0 格是「+」导入，后面每格一帧：整条一起左右拖
                 ZStack(alignment: .topLeading) {
+                    importCell
+                        .position(x: cellWidth / 2 + stripOffset, y: thumbSide / 2)
+                        .onTapGesture { showPicker = true }
+
                     ForEach(Array(session.thumbs.enumerated()), id: \.element.id) { index, thumb in
                         frameCell(thumb)
                             .position(
-                                x: inset + CGFloat(index) * cellStep + thumbSide / 2 + stripOffset,
+                                x: CGFloat(index + 1) * cellWidth + cellWidth / 2 + stripOffset,
                                 y: thumbSide / 2
                             )
                             .onTapGesture { center(on: index) }
                     }
                 }
-                // 裁掉滑出可视区的格子，别糊到左边「+」和屏幕外
-                .frame(width: viewport, height: thumbSide, alignment: .topLeading)
+                .frame(width: width, height: thumbSide, alignment: .topLeading)
                 .clipped()
 
-                // 指针固定在中间：帧条从它下面滑过去
+                // 指针固定在屏幕正中：帧条从它下面滑过去
                 stripPointer
-                    .frame(width: viewport, alignment: .top)
+                    .position(x: width / 2, y: thumbSide / 2)
             }
-            .frame(width: viewport, height: thumbSide + 20, alignment: .topLeading)
+            .frame(width: width, height: thumbSide + 18, alignment: .topLeading)
             .contentShape(Rectangle())
             .gesture(stripDrag)
-            .onAppear { alignStripToSelection(animated: false) }
+            .onAppear {
+                stripWidth = width
+                alignStripToSelection(animated: false)
+            }
+            .onChange(of: width) { value in
+                stripWidth = value
+                center(on: centerIndex, animated: false)
+            }
         }
     }
 
-    /// 中间那根固定指针（上小三角 + 竖线）
+    /// 屏幕正中的固定指针（上小三角 + 竖线）
     private var stripPointer: some View {
         ZStack(alignment: .top) {
             Capsule()
@@ -360,7 +366,7 @@ struct IOSCoverSheet: View {
                 .foregroundStyle(Theme.accent)
                 .offset(y: -8)
         }
-        .frame(height: thumbSide)
+        .frame(width: 3, height: thumbSide)
         .allowsHitTesting(false)
     }
 
@@ -388,25 +394,30 @@ struct IOSCoverSheet: View {
 
     // MARK: - 帧条位移计算
 
-    private func maxOffset() -> CGFloat {
-        -CGFloat(max(0, session.thumbs.count - 1)) * cellStep
+    /// 某帧摆到屏幕正中时的位移
+    private func offset(forFrame index: Int) -> CGFloat {
+        stripWidth / 2 - (CGFloat(index) + 1.5) * cellWidth
     }
 
     private func clampOffset(_ value: CGFloat) -> CGFloat {
-        min(0, max(maxOffset(), value))
+        let count = session.thumbs.count
+        guard count > 0, stripWidth > 0 else { return 0 }
+        // 首帧到末帧之间才允许出现指针位，别把「+」拖到屏幕正中
+        return min(offset(forFrame: 0), max(offset(forFrame: count - 1), value))
     }
 
     private func index(forOffset offset: CGFloat) -> Int {
         let count = session.thumbs.count
-        guard count > 0 else { return 0 }
-        return min(count - 1, max(0, Int((-offset / cellStep).rounded())))
+        guard count > 0, stripWidth > 0 else { return 0 }
+        let raw = (stripWidth / 2 - offset) / cellWidth - 1.5
+        return min(count - 1, max(0, Int(raw.rounded())))
     }
 
-    /// 把某一格摆到指针下面
+    /// 把某一帧摆到指针下面
     private func center(on index: Int, animated: Bool = true) {
-        guard session.thumbs.indices.contains(index) else { return }
+        guard session.thumbs.indices.contains(index), stripWidth > 0 else { return }
         centerIndex = index
-        let target = clampOffset(-CGFloat(index) * cellStep)
+        let target = clampOffset(offset(forFrame: index))
         if animated {
             withAnimation(.easeOut(duration: 0.18)) { stripOffset = target }
         } else {
@@ -431,7 +442,7 @@ struct IOSCoverSheet: View {
         }
     }
 
-    /// 外部改了选中时间（进页面时带的封面时间点等）就把对应格子摆正
+    /// 外部换了选中时间（进页面时带的封面时间点等）就把对应格子摆正
     private func alignStripToSelection(animated: Bool = true) {
         guard !session.thumbs.isEmpty, !session.isImportedImage else { return }
         let nearest = session.thumbs.enumerated().min { lhs, rhs in
@@ -441,52 +452,27 @@ struct IOSCoverSheet: View {
         center(on: nearest.offset, animated: animated)
     }
 
-    private var importTile: some View {
-        VStack(spacing: 4) {
-            Button {
-                showPicker = true
-            } label: {
-                ZStack {
-                    if session.isImportedImage, let image = session.image {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: thumbSide, height: thumbSide)
-                            .clipped()
-                    } else {
-                        Image(systemName: "plus")
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.7))
-                    }
-                }
-                .frame(width: thumbSide, height: thumbSide)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(Color.white.opacity(0.07))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(
-                            session.isImportedImage ? Color.white.opacity(0.55) : Color.white.opacity(0.10),
-                            lineWidth: 1
-                        )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+    /// 帧条第 0 格：导入本地图片（跟着整条一起滚）
+    private var importCell: some View {
+        ZStack {
+            if session.isImportedImage, let image = session.image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Color.white.opacity(0.07)
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.7))
             }
-            .buttonStyle(.plain)
-
-            // iOS 没有 hover，把「可导入本地图片」直接写成格子下面的小字
-            Text(session.isImportedImage ? L("已导入图片") : L("可导入本地图片"))
-                .font(.system(size: 9))
-                .foregroundStyle(.white.opacity(0.45))
-                .lineLimit(1)
-                .fixedSize()
         }
+        .frame(width: cellWidth, height: thumbSide)
+        .clipped()
+        .accessibilityLabel(L("可导入本地图片"))
     }
 
     private func frameCell(_ thumb: IOSCoverSession.Thumb) -> some View {
-        let isCentered = !session.isImportedImage && thumb.id == centerIndex
-        return ZStack {
+        ZStack {
             Color.white.opacity(0.05)
             if let image = thumb.image {
                 Image(uiImage: image)
@@ -494,13 +480,8 @@ struct IOSCoverSheet: View {
                     .scaledToFill()
             }
         }
-        .frame(width: thumbSide, height: thumbSide)
+        .frame(width: cellWidth, height: thumbSide)
         .clipped()
-        .overlay(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .strokeBorder(isCentered ? Theme.accent : Color.white.opacity(0.08), lineWidth: isCentered ? 2 : 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         .accessibilityLabel(thumb.time.timecode)
     }
 
