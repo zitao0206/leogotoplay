@@ -10,14 +10,7 @@ extension MacCutView {
     /// 弹框直接给「取消 / 删除」两个选项：点删除就地删掉这个项目，不再二级确认。
     func open(_ project: MacProjectRecord) {
         guard !project.isSourceMissing else {
-            if MacAlerts.confirmDelete(
-                title: T("找不到源视频"),
-                message: T("源文件不见了，可能已经在视频库里删掉")
-            ) {
-                MacProjectStore.remove(project.id)
-                reloadProjects()
-                toast = T("项目已删除")
-            }
+            missingSourceProject = project
             return
         }
         MacEditorWindowManager.shared.open(projectID: project.id, library: library)

@@ -14,6 +14,9 @@ struct MacCutView: View {
     /// 正在改名的项目（V2.9.5：格子右下角「…」里的重命名）
     @State var renamingProject: MacProjectRecord?
     @State var renameDraft = ""
+    /// 点了源片已经不在的项目：用 SwiftUI alert 问「取消 / 删除」。
+    /// 不用 NSAlert：那套模态框在这个窗口上有概率背后不显示、也点不到，用户完全看不到。
+    @State var missingSourceProject: MacProjectRecord?
 
     /// 高级工具：macOS 端先把入口摆齐，能力后续逐个接（点只提示）。
     enum ToolKind: String {
@@ -79,6 +82,20 @@ struct MacCutView: View {
                 }
                 renamingProject = nil
             }
+        }
+        .alert(T("找不到源视频"), isPresented: Binding(
+            get: { missingSourceProject != nil },
+            set: { if !$0 { missingSourceProject = nil } }
+        ), presenting: missingSourceProject) { project in
+            Button(T("取消"), role: .cancel) { missingSourceProject = nil }
+            Button(T("删除"), role: .destructive) {
+                MacProjectStore.remove(project.id)
+                reloadProjects()
+                toast = T("项目已删除")
+                missingSourceProject = nil
+            }
+        } message: { _ in
+            Text(T("源文件不见了，可能已经在视频库里删掉"))
         }
         .task {
             reloadProjects()
