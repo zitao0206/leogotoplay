@@ -14,8 +14,8 @@ final class IOSCoverSession: ObservableObject {
         }
     }
 
-    /// 帧条默认每隔 5 秒一张
-    static let step: Double = 5
+    /// 帧条最多铺这么多格
+    static let maxStripCount = 30
 
     @Published var thumbs: [Thumb] = []
     /// 选中的时间点（成片时间轴上的秒）
@@ -65,18 +65,31 @@ final class IOSCoverSession: ObservableObject {
         await prepareStrip(editor: editor)
     }
 
-    /// 帧条按固定 5 秒步长铺：第 i 格取 (i + 0.5) * 5 秒，最后一格贴住片尾
+    /// 帧条取样：30 秒以上的视频全程均分 30 格（首尾都占）；不足 30 秒的按每 1 秒一格
+    /// （5 秒 5 张、4 秒 4 张、1 秒 1 张）
+    static func stripTimes(for duration: Double) -> [Double] {
+        let safe = max(duration, 0.01)
+        let last = max(0, safe - 0.01)
+        guard safe >= Double(maxStripCount) else {
+            let count = max(1, Int(safe.rounded(.up)))
+            return (0..<count).map { min(Double($0), last) }
+        }
+        // 均分：首格 0 秒、末格贴片尾，中间等距
+        let step = last / Double(maxStripCount - 1)
+        return (0..<maxStripCount).map { index in
+            min(Double(index) * step, last)
+        }
+    }
+
+    /// 帧条铺格子：时间点由 `stripTimes` 决定，横向可滚，点哪格换哪一帧
     func prepareStrip(editor: EditorViewModel) async {
-        let count = max(1, Int((duration / Self.step).rounded(.up)))
-        guard thumbs.count != count else { return }
+        let times = Self.stripTimes(for: duration)
+        guard thumbs.count != times.count else { return }
         stripGeneration += 1
         let generation = stripGeneration
-        // 从 0 秒开始，每隔 5 秒一格：第一格就是首帧，也是默认选中的那一格
-        thumbs = (0..<count).map { index in
-            let time = min(Double(index) * Self.step, max(0, duration - 0.01))
-            return Thumb(id: index, time: time, image: nil)
+        thumbs = times.enumerated().map { index, time in
+            Thumb(id: index, time: time, image: nil)
         }
-        let times = thumbs.map(\.time)
         await editor.coverStripImages(times: times, maxSide: 200) { [weak self] index, image in
             guard let self, self.stripGeneration == generation, self.thumbs.indices.contains(index) else { return }
             self.thumbs[index].image = image
