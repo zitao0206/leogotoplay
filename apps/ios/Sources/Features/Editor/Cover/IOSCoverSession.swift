@@ -56,6 +56,8 @@ final class IOSCoverSession: ObservableObject {
            let data = VideoCoverStore.shared.imageData(for: editor.coverKey),
            let imported = UIImage(data: data) {
             setImported(imported)
+            // 封面是导入图，帧条还是要铺：视频帧一样能点、能换回某一帧
+            await prepareStrip(editor: editor)
             return
         }
         isImportedImage = false
