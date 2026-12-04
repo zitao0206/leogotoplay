@@ -59,14 +59,6 @@ struct FolderDetailView: View {
                             Label(L("删除文件夹"), systemImage: "trash")
                         }
                     }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) {
-                            pendingDelete = DeleteRequest(kind: .folder(sub))
-                            showDeleteDialog = true
-                        } label: {
-                            Label(L("删除"), systemImage: "trash")
-                        }
-                    }
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 4, leading: Theme.pagePadding, bottom: 4, trailing: Theme.pagePadding))
                     .listRowBackground(Color.clear)
