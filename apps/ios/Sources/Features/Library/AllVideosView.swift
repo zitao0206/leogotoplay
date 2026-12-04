@@ -133,12 +133,11 @@ struct AllVideosView: View {
                     .environmentObject(library)
             }
         }
-        .confirmationDialog(
+        .alert(
             pendingDelete?.title ?? L("确认删除"),
-            isPresented: $showDeleteDialog,
-            titleVisibility: .visible
+            isPresented: $showDeleteDialog
         ) {
-            Button(L("删除视频"), role: .destructive) {
+            Button(L("删除"), role: .destructive) {
                 if case .video(let item) = pendingDelete?.kind {
                     library.deleteVideo(item.id)
                     toastMessage = L("视频已删除")
