@@ -89,13 +89,12 @@ struct FolderDetailView: View {
             } else {
                 // V1.0.3：视频统一用列表 cell（缩略图 + 名称.mp4 + 大小 / 日期 / 时长）。
                 ForEach(videos) { item in
-                    Button {
-                        route = .player(item)
-                    } label: {
-                        VideoListRow(item: item)
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
+                    VideoListRow(item: item)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            route = .player(item)
+                        }
+                        .contextMenu {
                         Button {
                             route = .player(item)
                         } label: {
