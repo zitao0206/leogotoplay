@@ -28,6 +28,8 @@ struct IOSCoverSheet: View {
     @State private var isStripDragging = false
     /// 帧条可视宽度（= 屏幕宽），指针按它算居中位置
     @State private var stripWidth: CGFloat = 0
+    /// 帧条自己在换帧：这时的 selectedTime 变化不要再触发「把格子摆回中间」，否则会把两端的对齐顶开
+    @State private var suppressAutoAlign = false
     /// 拖帧条时防抖用：快速划过好几格只解最后停下的那帧
     @State private var pendingSelect: Task<Void, Never>?
 
@@ -92,7 +94,7 @@ struct IOSCoverSheet: View {
             alignStripToSelection(animated: false)
         }
         .onChange(of: session.selectedTime) { _ in
-            guard !isStripDragging else { return }
+            guard !isStripDragging, !suppressAutoAlign else { return }
             alignStripToSelection()
         }
         .photosPicker(isPresented: $showPicker, selection: $pickItem, matching: .images)
@@ -392,11 +394,21 @@ struct IOSCoverSheet: View {
                 let base = stripDragOrigin ?? stripOffset
                 stripDragOrigin = nil
                 isStripDragging = false
-                center(onSlot: slot(forOffset: clampOffset(base + value.translation.width)))
+                let landing = clampOffset(base + value.translation.width)
+                let slot = slot(forOffset: landing)
+                if slot != centerIndex {
+                    centerIndex = slot
+                }
+                commit(offset: restOffset(for: landing))
             }
     }
 
     // MARK: - 帧条位移计算
+
+    /// 帧带两端的坐标（帧条自身坐标系）：左端是「+」块左边，右端是末帧右边
+    private var bandEnd: CGFloat {
+        plusSide + plusGap + CGFloat(session.thumbs.count) * cellWidth
+    }
 
     /// 第 index 帧在帧条坐标系里的中心 x（帧从「+」右边 plusGap 处开始）
     private func frameCenterX(_ index: Int) -> CGFloat {
@@ -409,11 +421,16 @@ struct IOSCoverSheet: View {
         return stripWidth / 2 - frameCenterX(slot)
     }
 
+    /// 左端极限：帧带最左边贴到指针
+    private var leftLimit: CGFloat { stripWidth / 2 }
+
+    /// 右端极限：帧带最右边贴到指针
+    private var rightLimit: CGFloat { stripWidth / 2 - bandEnd }
+
     private func clampOffset(_ value: CGFloat) -> CGFloat {
-        let count = session.thumbs.count
-        guard count > 0, stripWidth > 0 else { return 0 }
-        // 从「+」块一路滑到末帧：两端都能停到指针下面
-        return min(offset(forSlot: -1), max(offset(forSlot: count - 1), value))
+        guard !session.thumbs.isEmpty, stripWidth > 0 else { return 0 }
+        // 可以一直拖到帧带的两个边正好压在指针上，也到此为止
+        return min(leftLimit, max(rightLimit, value))
     }
 
     /// 指针下面是哪一格：离指针中心最近的槽位
@@ -433,11 +450,22 @@ struct IOSCoverSheet: View {
         return bestSlot
     }
 
-    /// 把某一格摆到指针下面
+    /// 松手时落在哪里：靠近两端就贴在端上（帧带边与指针对齐），否则吸附到最近的格心
+    private func restOffset(for offset: CGFloat) -> CGFloat {
+        let edgeSlack = cellWidth * 0.6
+        if abs(offset - leftLimit) <= edgeSlack { return leftLimit }
+        if abs(offset - rightLimit) <= edgeSlack { return rightLimit }
+        return clampOffset(self.offset(forSlot: slot(forOffset: offset)))
+    }
+
+    /// 指针下面那一格换成台上那张图
     private func center(onSlot slot: Int, animated: Bool = true) {
         guard slot < 0 || session.thumbs.indices.contains(slot), stripWidth > 0 else { return }
         centerIndex = slot
-        let target = clampOffset(offset(forSlot: slot))
+        commit(offset: clampOffset(offset(forSlot: slot)), animated: animated)
+    }
+
+    private func commit(offset target: CGFloat, animated: Bool = true) {
         if animated {
             withAnimation(.easeOut(duration: 0.18)) { stripOffset = target }
         } else {
@@ -457,7 +485,9 @@ struct IOSCoverSheet: View {
                     try? await Task.sleep(nanoseconds: 120_000_000)
                 }
                 guard !Task.isCancelled, centerIndex < 0 else { return }
+                suppressAutoAlign = true
                 session.selectImported()
+                suppressAutoAlign = false
             }
             return
         }
@@ -471,7 +501,9 @@ struct IOSCoverSheet: View {
                 try? await Task.sleep(nanoseconds: 120_000_000)
             }
             guard !Task.isCancelled, centerIndex == index else { return }
+            suppressAutoAlign = true
             await session.select(thumb, editor: model)
+            suppressAutoAlign = false
         }
     }
 
@@ -510,7 +542,8 @@ struct IOSCoverSheet: View {
 
     private func frameCell(_ thumb: IOSCoverSession.Thumb) -> some View {
         ZStack {
-            Color.white.opacity(0.05)
+            // 缩略图还没出来时也留一块看得见的底：帧带不会看起来断掉
+            Color.white.opacity(0.1)
             if let image = thumb.image {
                 Image(uiImage: image)
                     .resizable()
