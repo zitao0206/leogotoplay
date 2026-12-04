@@ -32,72 +32,117 @@ struct FolderDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                // V1.0.4：文件夹内不再显示统计卡。
-                if !subfolders.isEmpty {
-                    subfolderSection
-                }
-
-                // V1.0.5：只有「既没有子文件夹、也没有视频」才算空文件夹；
-                // 已经有了子文件夹就不再提示空态，避免上面列着子文件夹、下面说"空"。
-                if videos.isEmpty && subfolders.isEmpty {
-                    EmptyStateView(
-                        symbol: "folder",
-                        title: L("这是个空文件夹"),
-                        message: L("点右上角「+」建子文件夹，点右侧相册图标可直接把视频添加到当前文件夹。")
-                    )
-                    .background(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Theme.surface)
-                    )
-                } else if !videos.isEmpty {
-                    // V1.0.3：视频统一用列表 cell（缩略图 + 名称.mp4 + 大小 / 日期 / 时长）。
-                    LazyVStack(spacing: 8) {
-                        ForEach(videos) { item in
-                            Button {
-                                route = .player(item)
-                            } label: {
-                                VideoListRow(item: item)
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                Button {
-                                    route = .player(item)
-                                } label: {
-                                    Label(L("播放"), systemImage: "play.fill")
-                                }
-                                if showCut {
-                                    Button {
-                                        route = .editor(.library(item))
-                                    } label: {
-                                        Label(L("剪辑"), systemImage: "scissors")
-                                    }
-                                }
-                                Button {
-                                    moveTarget = item
-                                } label: {
-                                    Label(L("移动 / 移出文件夹"), systemImage: "folder")
-                                }
-                                Button {
-                                    textEdit = TextEditRequest(kind: .renameVideo(item))
-                                } label: {
-                                    Label(L("重命名"), systemImage: "pencil")
-                                }
-                                Button(role: .destructive) {
-                                    pendingDelete = DeleteRequest(kind: .video(item))
-                                    showDeleteDialog = true
-                                } label: {
-                                    Label(L("删除"), systemImage: "trash")
-                                }
-                            }
+        List {
+            if !subfolders.isEmpty {
+                ForEach(subfolders) { sub in
+                    NavigationLink {
+                        FolderDetailView(folder: sub)
+                            .environmentObject(library)
+                    } label: {
+                        FolderListRow(
+                            folder: sub,
+                            videoCount: library.videoCount(in: sub.id),
+                            subfolderCount: library.subfolderCount(in: sub.id)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button {
+                            textEdit = TextEditRequest(kind: .renameFolder(sub))
+                        } label: {
+                            Label(L("重命名"), systemImage: "pencil")
+                        }
+                        Button(role: .destructive) {
+                            pendingDelete = DeleteRequest(kind: .folder(sub))
+                            showDeleteDialog = true
+                        } label: {
+                            Label(L("删除文件夹"), systemImage: "trash")
                         }
                     }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            pendingDelete = DeleteRequest(kind: .folder(sub))
+                            showDeleteDialog = true
+                        } label: {
+                            Label(L("删除"), systemImage: "trash")
+                        }
+                    }
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
                 }
             }
-            .padding(.horizontal, Theme.pagePadding)
-            .padding(.vertical, 12)
+
+            if videos.isEmpty && subfolders.isEmpty {
+                EmptyStateView(
+                    symbol: "folder",
+                    title: L("这是个空文件夹"),
+                    message: L("点右上角「+」建子文件夹，点右侧相册图标可直接把视频添加到当前文件夹。")
+                )
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Theme.surface)
+                )
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+            } else {
+                // V1.0.3：视频统一用列表 cell（缩略图 + 名称.mp4 + 大小 / 日期 / 时长）。
+                ForEach(videos) { item in
+                    Button {
+                        route = .player(item)
+                    } label: {
+                        VideoListRow(item: item)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button {
+                            route = .player(item)
+                        } label: {
+                            Label(L("播放"), systemImage: "play.fill")
+                        }
+                        if showCut {
+                            Button {
+                                route = .editor(.library(item))
+                            } label: {
+                                Label(L("剪辑"), systemImage: "scissors")
+                            }
+                        }
+                        Button {
+                            moveTarget = item
+                        } label: {
+                            Label(L("移动 / 移出文件夹"), systemImage: "folder")
+                        }
+                        Button {
+                            textEdit = TextEditRequest(kind: .renameVideo(item))
+                        } label: {
+                            Label(L("重命名"), systemImage: "pencil")
+                        }
+                        Button(role: .destructive) {
+                            pendingDelete = DeleteRequest(kind: .video(item))
+                            showDeleteDialog = true
+                        } label: {
+                            Label(L("删除"), systemImage: "trash")
+                        }
+                    }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            pendingDelete = DeleteRequest(kind: .video(item))
+                            showDeleteDialog = true
+                        } label: {
+                            Label(L("删除"), systemImage: "trash")
+                        }
+                    }
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
+                }
+            }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .padding(.horizontal, Theme.pagePadding)
+        .padding(.top, 12)
         .background(Theme.canvas)
         .navigationTitle(folder?.name ?? initialName)
         .navigationBarTitleDisplayMode(.inline)
@@ -236,39 +281,6 @@ struct FolderDetailView: View {
             toastMessage = L("已添加到「{1}」", folder?.name ?? initialName)
         } catch {
             toastMessage = error.localizedDescription
-        }
-    }
-
-    /// V1.0.3：当前文件夹下的子文件夹列表。
-    private var subfolderSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // V1.0.5：去掉「子文件夹」标题和数量，直接列目录。
-            ForEach(subfolders) { sub in
-                NavigationLink {
-                    FolderDetailView(folder: sub)
-                        .environmentObject(library)
-                } label: {
-                    FolderListRow(
-                        folder: sub,
-                        videoCount: library.videoCount(in: sub.id),
-                        subfolderCount: library.subfolderCount(in: sub.id)
-                    )
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button {
-                        textEdit = TextEditRequest(kind: .renameFolder(sub))
-                    } label: {
-                        Label(L("重命名"), systemImage: "pencil")
-                    }
-                    Button(role: .destructive) {
-                        pendingDelete = DeleteRequest(kind: .folder(sub))
-                        showDeleteDialog = true
-                    } label: {
-                        Label(L("删除文件夹"), systemImage: "trash")
-                    }
-                }
-            }
         }
     }
 
