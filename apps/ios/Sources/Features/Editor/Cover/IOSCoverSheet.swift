@@ -336,12 +336,15 @@ struct IOSCoverSheet: View {
                 .frame(width: width, height: thumbSide, alignment: .topLeading)
                 .clipped()
 
-                // 「+」导入块钉在最左边，不跟帧条一起滚；右边 2pt 黑缝把下面的帧挡住
-                importCell
-                    .padding(.trailing, plusGap)
-                    .background(Color.black)
-                    .position(x: (plusSide + plusGap) / 2, y: thumbSide / 2)
-                    .onTapGesture { tapImportTile() }
+                // 「+」导入块钉在最左边，不跟帧条一起滚：
+                // 整块左侧轨道用不透明底色铺满帧条高度，帧从下面滑过时上下缝也漏不出来
+                ZStack(alignment: .topLeading) {
+                    Color.black
+                    importCell
+                        .position(x: plusSide / 2, y: thumbSide / 2)
+                }
+                .frame(width: plusSide + plusGap, height: thumbSide + 18, alignment: .topLeading)
+                .onTapGesture { tapImportTile() }
 
                 // 指针固定在屏幕正中：帧条从它下面滑过去
                 stripPointer
@@ -523,10 +526,11 @@ struct IOSCoverSheet: View {
                     .resizable()
                     .scaledToFill()
             } else {
-                Color.white.opacity(0.07)
+                // 实心底色：帧从下面滑过也透不出来
+                Color(white: 0.13)
                 Image(systemName: "plus")
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(.white.opacity(0.75))
             }
         }
         .frame(width: plusSide, height: plusSide)
