@@ -24,10 +24,18 @@ extension MacEditorModel {
     }
 
     func cachedSourceFrame(_ sourceID: UUID, time: Double) -> CGImage? {
-        sourceFrames[SourceFrameKey(sourceID: sourceID, tick: Self.frameTick(time))]
+        let key = SourceFrameKey(sourceID: sourceID, tick: Self.frameTick(time))
+        guard let image = sourceFrames[key] else { return nil }
+        // V2.11.1（P2.1）：命中即记为最近使用（近似 LRU）——
+        // 以前按插入顺序剪枝，换档复用的热点帧反而最先被误删，缓存命中率崩塌
+        if let idx = sourceFrameOrder.firstIndex(of: key) {
+            sourceFrameOrder.remove(at: idx)
+            sourceFrameOrder.append(key)
+        }
+        return image
     }
 
-    func storeSourceFrame(_ image: CGImage, sourceID: UUID, time: Double) {
+    func storeSourceFrame(_ image: CGImage, sourceID: UUID, time: Double, persistToDisk: Bool = true) {
         let key = SourceFrameKey(sourceID: sourceID, tick: Self.frameTick(time))
         if sourceFrames[key] == nil {
             sourceFrameOrder.append(key)
@@ -38,12 +46,21 @@ extension MacEditorModel {
             }
         }
         sourceFrames[key] = image
+        // V2.11.2（P2.2）：新解出的帧异步落盘（同一路径只排一次），跨会话 / 极限缩放复用；
+        // 从磁盘回填的帧（persistToDisk = false）不用再写回去
+        if persistToDisk {
+            FilmstripDiskCache.shared.scheduleStore(
+                image, sourceID: sourceID,
+                sourceURL: materialTracks[sourceID]?.asset.url,
+                tick: key.tick)
+        }
     }
 
-    /// 距 time 最近的已缓存帧（±tolerance 内，最多探 40 个刻度），用作换档时的占位图
+    /// 距 time 最近的已缓存帧（±tolerance 内，最多探 8 个刻度），用作换档时的占位图。
+    /// V2.11.1（P1）：探测从 40 降到 8——容差本来就是 step/2，40 次纯属过度，深缩放时白烧主线程。
     func nearestSourceFrame(_ sourceID: UUID, time: Double, tolerance: Double) -> CGImage? {
         if let exact = cachedSourceFrame(sourceID, time: time) { return exact }
-        let maxProbe = min(40, max(1, Int(tolerance / Self.frameQuantum)))
+        let maxProbe = min(8, max(1, Int(tolerance / Self.frameQuantum)))
         for offset in 1...maxProbe {
             let delta = Double(offset) * Self.frameQuantum
             if let image = cachedSourceFrame(sourceID, time: time + delta) { return image }
@@ -126,14 +143,28 @@ extension MacEditorModel {
         updateVisibleWindow(offset: timelineScrollOffset)
     }
 
-    /// 捏合手势给的是间隔本身，换算回档位
+    /// 捏合手势给的是间隔本身：先吸附到最近的离散档位，再换算回档位。
+    /// V2.11.1（P0）：档位离散化后 token 只在真正跨档时变一次，
+    /// 捏合过程中不再逐帧作废缩略图缓存——闪烁的大头在此消除。
     func setThumbnailInterval(_ value: Double) {
         let base = baseThumbnailInterval
         guard value > 0, base > 0 else { return }
-        let level = value <= base
-            ? log(base / value) / log(Self.zoomInStep)
-            : -log(value / base) / log(Self.zoomOutStep)
+        let snapped = Self.snappedThumbnailInterval(value, base: base)
+        let level = snapped <= base
+            ? log(base / snapped) / log(Self.zoomInStep)
+            : -log(snapped / base) / log(Self.zoomOutStep)
         setZoomLevel(level)
+    }
+
+    /// P0：把连续的间隔吸附到最近的离散格点（base/1.5^k 或 base·2^m）
+    static func snappedThumbnailInterval(_ raw: Double, base: Double) -> Double {
+        guard raw > 0, base > 0 else { return raw }
+        if raw <= base {
+            let level = log(base / raw) / log(Self.zoomInStep)
+            return base / pow(Self.zoomInStep, max(0, level.rounded()))
+        }
+        let level = -log(raw / base) / log(Self.zoomOutStep)
+        return base * pow(Self.zoomOutStep, max(0, level.rounded()))
     }
 
     func zoomIn() { setZoomLevel(zoomLevel + 1) }
@@ -159,6 +190,46 @@ extension MacEditorModel {
 
     /// 与 MacTimelineView 相同的内容落点规则：左端 0，片段起点就贴在面板左边
     func timelineInset(pps: Double) -> CGFloat { MacTimelineView.leadingInset }
+
+    /// 可视窗口 ± 一屏余量（时间轴秒）。V2.11.1（P1）：补帧与热身共用这一把尺
+    func visibleSlotWindow() -> (start: Double, end: Double)? {
+        guard timelineViewportWidth > 1, outputDuration > 0.1 else { return nil }
+        let viewport = Double(timelineViewportWidth)
+        let margin = max(2 * viewport / pps, 5)
+        let visibleStart = Double(timelineScrollOffset - timelineInset(pps: pps)) / pps
+        let visibleEnd = visibleStart + viewport
+        return (max(0, visibleStart - margin), visibleEnd + margin)
+    }
+
+    /// P2.1：档位格点（step 升序）——放大按 1.5 递进、缩小按 ×2，token 去重后返回
+    static func thumbnailLattice(base: Double) -> [(token: Int, step: Double)] {
+        guard base > 0 else { return [] }
+        var steps: [Int: Double] = [:]
+        let ceiling = base > Self.minThumbnailInterval
+            ? log(base / Self.minThumbnailInterval) / log(Self.zoomInStep)
+            : 0.0
+        for k in 0...max(0, Int(ceiling.rounded(.up))) {
+            let step = base / pow(Self.zoomInStep, Double(k))
+            guard step >= Self.minThumbnailInterval - 1e-12 else { break }
+            steps[MacFilmKey.token(step)] = step
+        }
+        for m in 1...Int(Self.maxScaleOutLevels) {
+            let step = base * pow(Self.zoomOutStep, Double(m))
+            steps[MacFilmKey.token(step)] = step
+        }
+        return steps.map { ($0.key, $0.value) }.sorted { $0.step < $1.step }
+    }
+
+    /// P2.1：当前 step 在格点上的左右邻居（token + step），供换档借用与保留
+    static func adjacentLatticeSteps(current step: Double, base: Double) -> [(token: Int, step: Double)] {
+        let token = MacFilmKey.token(step)
+        let lattice = thumbnailLattice(base: base)
+        guard let idx = lattice.firstIndex(where: { $0.token == token }) else { return [] }
+        var out: [(token: Int, step: Double)] = []
+        if idx > 0 { out.append(lattice[idx - 1]) }
+        if idx + 1 < lattice.count { out.append(lattice[idx + 1]) }
+        return out
+    }
 
     /// 补帧入口：`resetCache` 只用于间隔变化（作废旧槽位、掐掉在飞的取帧）；
     /// 滚动只做防抖补帧，不打断已经在跑的批，避免来回滚动时反复取消重来
@@ -187,15 +258,32 @@ extension MacEditorModel {
         }
     }
 
-    /// 换档时把新槽位尽量用缓存帧填满（命中就立刻上屏）
+    /// 换档时把新档位「可视窗口内」的槽位尽量用缓存帧填满（命中就立刻上屏）。
+    /// V2.11.1（P1）：只遍历可视窗口 ± 一屏余量的槽位，不再全轴扫描——
+    /// 深缩放时主线程成本从 O(全轴槽位×探测) 降到 O(可视槽位×探测)，捏合期间不再被吃满。
     func warmFilmstrip(fromCache step: Double) {
-        guard !clips.isEmpty, !sourceFrames.isEmpty else { return }
+        guard !clips.isEmpty, !sourceFrames.isEmpty, let window = visibleSlotWindow() else { return }
         let token = MacFilmKey.token(step)
+        // P2.1：素材帧缓存没命中时，先借相邻档位的同刻缩略图垫着（密度差 ≤1.5×，观感可接受），精确帧后台再补
+        let neighbors = Self.adjacentLatticeSteps(current: step, base: baseThumbnailInterval)
         var merged = filmstrip
         var filled = 0
+        var cursor = 0.0
         for clip in clips {
-            guard let sourceID = clip.sourceID else { continue }
-            for slot in Self.sourceSlots(from: clip.start, to: clip.end, step: step) {
+            let clipStart = cursor
+            let clipEnd = cursor + clip.duration
+            cursor = clipEnd
+            let from = max(window.start, clipStart)
+            let to = min(window.end, clipEnd)
+            guard to > from, let sourceID = clip.sourceID else { continue }
+            let absFrom = clip.start + (from - clipStart)
+            let absTo = clip.start + (to - clipStart)
+            let ownFirst = Self.firstSourceSlot(clip.start, step: step)
+            let ownLast = Self.lastSourceSlot(clip.end, step: step)
+            let first = max(ownFirst, Int(floor(absFrom / step)))
+            let last = min(ownLast, Int(ceil(absTo / step)))
+            guard last >= first else { continue }
+            for slot in first...last {
                 let key = MacFilmKey(clipID: clip.id, slot: slot, step: token)
                 guard merged[key] == nil else { continue }
                 let time = Double(slot) * step
@@ -206,10 +294,28 @@ extension MacEditorModel {
                     merged[key] = near
                     provisionalSlots.insert(key)
                     filled += 1
+                } else if let borrowed = borrowedNeighborFrame(clipID: clip.id, slot: slot, step: step, neighbors: neighbors) {
+                    merged[key] = borrowed
+                    provisionalSlots.insert(key)
+                    filled += 1
                 }
             }
         }
         if filled > 0 { filmstrip = merged }
+    }
+
+    /// P2.1：从相邻档位的胶片里借「同一素材时刻」的缩略图（slot 按素材绝对时间换算）
+    func borrowedNeighborFrame(clipID: UUID, slot: Int, step: Double,
+                               neighbors: [(token: Int, step: Double)]) -> CGImage? {
+        let time = Double(slot) * step
+        for neighbor in neighbors {
+            guard neighbor.step > 0 else { continue }
+            let mapped = Int((time / neighbor.step).rounded())
+            if let image = filmstrip[MacFilmKey(clipID: clipID, slot: mapped, step: neighbor.token)] {
+                return image
+            }
+        }
+        return nil
     }
 
     /// 结构性编辑（切割 / 向左裁剪）后按「素材时间」把旧槽位搬到新槽位：
@@ -240,30 +346,25 @@ extension MacEditorModel {
         max(firstSourceSlot(end - 1e-9, step: step), Int(ceil(end / step - 1e-9)) - 1)
     }
 
-    static func sourceSlots(from start: Double, to end: Double, step: Double) -> ClosedRange<Int> {
-        let first = firstSourceSlot(start, step: step)
-        let last = max(first, lastSourceSlot(end, step: step))
-        return first...last
-    }
-
-    /// 旧档位的键已经没人渲染，条数过多时整批丢掉，只留当前档位
+    /// 旧档位的键已经没人渲染，条数过多时清掉：保留当前档 ±1 档
+    /// （V2.11.1 / P2.1：相邻档留着，下次换档 warm 能直接借图，缩放过渡零灰块），其余整批丢掉
     func pruneFilmstrip(step: Double) {
+        guard filmstrip.count > 900 else { return }
         let token = MacFilmKey.token(step)
-        guard filmstrip.count > 400 else { return }
-        let kept = filmstrip.filter { $0.key.step == token }
+        var keep: Set<Int> = [token]
+        for neighbor in Self.adjacentLatticeSteps(current: step, base: baseThumbnailInterval) {
+            keep.insert(neighbor.token)
+        }
+        let kept = filmstrip.filter { keep.contains($0.key.step) }
         if kept.count != filmstrip.count { filmstrip = kept }
     }
 
     /// 只解可视窗口 ± 一屏余量内的槽位；同档位下滚动复用缓存，不重复解码。
     /// 多素材（V2.8.6）：每个片段按自己的素材取帧，槽位键带上片段 id。
     func generateFilmstrip(generationID: Int) async {
-        guard timelineViewportWidth > 1, !clips.isEmpty else { return }
-        let viewport = Double(timelineViewportWidth)
-        let margin = max(2 * viewport / pps, 5)
-        let visibleStart = Double(timelineScrollOffset - timelineInset(pps: pps)) / pps
-        let visibleEnd = visibleStart + viewport
-        let windowStart = max(0, visibleStart - margin)
-        let windowEnd = visibleEnd + margin
+        guard timelineViewportWidth > 1, !clips.isEmpty, let window = visibleSlotWindow() else { return }
+        let windowStart = window.start
+        let windowEnd = window.end
 
         var cursor = 0.0
         var groups: [UUID: (asset: AVURLAsset, keys: [MacFilmKey], times: [Double])] = [:]
@@ -305,6 +406,45 @@ extension MacEditorModel {
             groups[sourceID] = group
         }
         guard !groups.isEmpty else { return }
+
+        // V2.11.2（P2.2）：内存 miss 的槽位先批量查磁盘缓存（后台读盘，不阻塞主线程）；
+        // 命中的回填内存并直接上屏，剩下真正 miss 的才进解码队列——
+        // 重开项目 / 深缩放首次刷帧不再全量重新解码。重建 groups，避免边遍历边改字典。
+        var rebuilt: [UUID: (asset: AVURLAsset, keys: [MacFilmKey], times: [Double])] = [:]
+        for (sourceID, group) in groups {
+            guard !group.keys.isEmpty else { continue }
+            if Task.isCancelled { return }
+            pendingSlots.formUnion(group.keys)
+            let resolved = await FilmstripDiskCache.shared.loadImages(
+                sourceID: sourceID,
+                sourceURL: materialTracks[sourceID]?.asset.url,
+                times: group.times)
+            guard !Task.isCancelled, filmstripGenerationID == generationID else { return }
+            var keptKeys: [MacFilmKey] = []
+            var keptTimes: [Double] = []
+            for (key, time) in zip(group.keys, group.times) {
+                if let image = resolved[Self.frameTick(time)] {
+                    storeSourceFrame(image, sourceID: sourceID, time: time, persistToDisk: false)
+                    provisionalSlots.remove(key)
+                    pendingSlots.remove(key)
+                    frameBuffer[key] = image
+                } else {
+                    keptKeys.append(key)
+                    keptTimes.append(time)
+                }
+            }
+            if !keptKeys.isEmpty {
+                rebuilt[sourceID] = (asset: group.asset, keys: keptKeys, times: keptTimes)
+            }
+        }
+        groups = rebuilt
+        // 磁盘命中的帧先冲上屏，不等解码
+        scheduleFrameFlush()
+        flushFrames()
+        guard !groups.isEmpty else {
+            filmstripRetryCount = 0
+            return
+        }
 
         // V2.10.1：这一轮请求了哪些槽位，跑完检查有没有空着的
         var requested: [MacFilmKey] = []

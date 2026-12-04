@@ -7,7 +7,7 @@ import SwiftUI
 /// - 播放指针从刻度尺顶贯穿到拖动条上沿；
 /// - 缩略图全部为正方形（边长 = 轨道高度），一张图正好占「一个间隔」的宽度，胶片严丝合缝；
 /// - 缩放由缩略图间隔驱动（默认 t/8＝整段 8 张，放大分母 ×1.5，最小 1/30s，缩小 ×2 → t/4、t/2），
-///   按钮走档位、捏合走连续，都以播放头为锚点；
+///   按钮与捏合都走离散档位（V2.11.1：捏合原始值由模型吸附到格点），都以播放头为锚点；
 /// - 编辑区可滑动时间轴：轨道上方的空白带支持鼠标拖拽平移，面板内任意位置的横向滚动 / 两指滑动也能平移。
 struct MacTimelineView: View {
     let clips: [MacClip]
@@ -161,16 +161,20 @@ struct MacTimelineView: View {
             .frame(width: width, height: geo.size.height, alignment: .topLeading)
             .clipped()
             .gesture(
-                // 捏合（触控板双指开合）连续缩放，锚点固定在播放指针
+                // 捏合（触控板双指开合）缩放，锚点固定在播放指针。
+                // V2.11.1（P0）：用手势起点间隔 × 累计倍率作为原始间隔传给模型，
+                // 模型吸附到离散档位后才提交——小幅捏合能跨手势帧自然累积，
+                // token 只在真正跨档时变一次，缩略图缓存不再被逐帧作废。
                 MagnificationGesture()
                     .onChanged { value in
-                        let base = magnifyBaseline ?? 1
-                        let delta = Double(value / base)
-                        magnifyBaseline = value
-                        guard delta != 1 else { return }
-                        applyZoom(multiplying: delta)
+                        guard value > 0.05 else { return }
+                        let start = pinchStartInterval ?? thumbnailInterval
+                        if pinchStartInterval == nil { pinchStartInterval = thumbnailInterval }
+                        let raw = start / Double(value)
+                        guard abs(raw - thumbnailInterval) > 1e-9 else { return }
+                        onSetThumbnailInterval(raw)
                     }
-                    .onEnded { _ in magnifyBaseline = nil }
+                    .onEnded { _ in pinchStartInterval = nil }
             )
             .background(
                 // V2.7.6：面板内任意位置的横向滚动 / 两指滑动都能平移时间轴
@@ -281,7 +285,7 @@ struct MacTimelineView: View {
             .shadow(color: .black.opacity(0.4), radius: 1, y: 0.5)
     }
 
-    @State var magnifyBaseline: CGFloat?
+    @State var pinchStartInterval: Double?
     @State var panBaseline: CGFloat?
     @State var didInitialScroll = false
 }
