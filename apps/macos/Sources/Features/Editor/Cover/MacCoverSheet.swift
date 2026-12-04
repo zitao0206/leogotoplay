@@ -41,6 +41,10 @@ struct MacCoverSheet: View {
         .background(MacTheme.surface)
         .task {
             await session.start(editor: model, restoreTime: model.coverTime)
+            // 调试参数 `-coverCrop YES`：直接进裁剪态，方便截图 / 联调
+            if UserDefaults.standard.bool(forKey: "coverCrop"), session.image != nil {
+                session.beginCrop()
+            }
         }
         .alert(T("提示"), isPresented: Binding(
             get: { session.errorText != nil },

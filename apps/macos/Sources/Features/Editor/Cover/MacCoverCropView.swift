@@ -40,7 +40,10 @@ struct MacCoverCropView: View {
             cropBody
             handles
         }
-        .frame(width: imageFrame.maxX, height: imageFrame.maxY, alignment: .topLeading)
+        // 铺满整个预览容器，让内部绝对坐标（imageFrame / cropFrame）和预览区坐标一致。
+        // 之前按图片框尺寸（imageFrame.maxX / maxY）定层，父级 ZStack 默认居中会把这层
+        // 整体推向右下，竖屏图横向留黑边时裁剪框就整体偏到黑边里去了。
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .allowsHitTesting(true)
     }
 
@@ -56,7 +59,7 @@ struct MacCoverCropView: View {
 
     private var cropBody: some View {
         ZStack {
-            // 三分线
+            // 三分线：这里画的是容器绝对坐标，外面不再套 frame + position，否则会被整体平移两次
             Path { path in
                 let f = cropFrame
                 for ratio in [1.0 / 3, 2.0 / 3] {
@@ -69,14 +72,20 @@ struct MacCoverCropView: View {
             .stroke(Color.white.opacity(0.55), style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
             .allowsHitTesting(false)
 
+            Path { path in
+                path.addRect(cropFrame)
+            }
+            .stroke(Color.white.opacity(0.95), lineWidth: 1.2)
+            .allowsHitTesting(false)
+
+            // 拖动区域只盖住裁剪框本身（框内拖动 = 整体移动）
             Rectangle()
-                .stroke(Color.white.opacity(0.95), lineWidth: 1.2)
-                .allowsHitTesting(false)
+                .fill(Color.white.opacity(0.001))
+                .frame(width: cropFrame.width, height: cropFrame.height)
+                .contentShape(Rectangle())
+                .position(x: cropFrame.midX, y: cropFrame.midY)
+                .gesture(moveGesture)
         }
-        .frame(width: cropFrame.width, height: cropFrame.height)
-        .contentShape(Rectangle())
-        .position(x: cropFrame.midX, y: cropFrame.midY)
-        .gesture(moveGesture)
     }
 
     private var handles: some View {
