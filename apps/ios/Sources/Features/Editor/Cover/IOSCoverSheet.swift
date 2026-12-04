@@ -103,9 +103,8 @@ struct IOSCoverSheet: View {
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self),
                    let image = UIImage(data: data) {
+                    // 「+」块固定在左边，导入完它自己就显示这张图
                     session.importImage(image)
-                    // 导入完直接把指针滑到这张图上，让用户看见选中的就是它
-                    center(onSlot: -1)
                 } else {
                     session.errorText = L("这张图片打不开，换一张试试")
                 }
@@ -327,12 +326,7 @@ struct IOSCoverSheet: View {
         GeometryReader { geo in
             let width = geo.size.width
             ZStack(alignment: .topLeading) {
-                // 「+」和后面的视频帧在同一条带上，一起左右拖
                 ZStack(alignment: .topLeading) {
-                    importCell
-                        .position(x: plusSide / 2 + stripOffset, y: thumbSide / 2)
-                        .onTapGesture { showPicker = true }
-
                     ForEach(Array(session.thumbs.enumerated()), id: \.element.id) { index, thumb in
                         frameCell(thumb)
                             .position(x: frameCenterX(index) + stripOffset, y: thumbSide / 2)
@@ -341,6 +335,13 @@ struct IOSCoverSheet: View {
                 }
                 .frame(width: width, height: thumbSide, alignment: .topLeading)
                 .clipped()
+
+                // 「+」导入块钉在最左边，不跟帧条一起滚；右边 2pt 黑缝把下面的帧挡住
+                importCell
+                    .padding(.trailing, plusGap)
+                    .background(Color.black)
+                    .position(x: (plusSide + plusGap) / 2, y: thumbSide / 2)
+                    .onTapGesture { tapImportTile() }
 
                 // 指针固定在屏幕正中：帧条从它下面滑过去
                 stripPointer
@@ -405,26 +406,25 @@ struct IOSCoverSheet: View {
 
     // MARK: - 帧条位移计算
 
-    /// 帧带两端的坐标（帧条自身坐标系）：左端是「+」块左边，右端是末帧右边
+    /// 帧带总宽（帧条自身坐标系，从第一帧左边算起）
     private var bandEnd: CGFloat {
-        plusSide + plusGap + CGFloat(session.thumbs.count) * cellWidth
+        CGFloat(session.thumbs.count) * cellWidth
     }
 
-    /// 第 index 帧在帧条坐标系里的中心 x（帧从「+」右边 plusGap 处开始）
+    /// 第 index 帧在帧条坐标系里的中心 x
     private func frameCenterX(_ index: Int) -> CGFloat {
-        plusSide + plusGap + CGFloat(index) * cellWidth + cellWidth / 2
+        CGFloat(index) * cellWidth + cellWidth / 2
     }
 
-    /// 槽位摆到屏幕正中时的位移：-1 = 「+」块，0…n-1 = 视频帧
+    /// 第 index 帧摆到屏幕正中时的位移
     private func offset(forSlot slot: Int) -> CGFloat {
-        if slot < 0 { return stripWidth / 2 - plusSide / 2 }
-        return stripWidth / 2 - frameCenterX(slot)
+        stripWidth / 2 - frameCenterX(slot)
     }
 
-    /// 左端极限：帧带最左边贴到指针
+    /// 左端极限：第一帧左边压在指针上
     private var leftLimit: CGFloat { stripWidth / 2 }
 
-    /// 右端极限：帧带最右边贴到指针
+    /// 右端极限：末帧右边压在指针上
     private var rightLimit: CGFloat { stripWidth / 2 - bandEnd }
 
     private func clampOffset(_ value: CGFloat) -> CGFloat {
@@ -433,14 +433,14 @@ struct IOSCoverSheet: View {
         return min(leftLimit, max(rightLimit, value))
     }
 
-    /// 指针下面是哪一格：离指针中心最近的槽位
+    /// 指针下面是哪一格：离指针中心最近的帧
     private func slot(forOffset offset: CGFloat) -> Int {
         let count = session.thumbs.count
         guard count > 0, stripWidth > 0 else { return 0 }
         let pointerX = stripWidth / 2 - offset
-        var bestSlot = -1
-        var bestDistance = abs(pointerX - plusSide / 2)
-        for index in 0..<count {
+        var bestSlot = 0
+        var bestDistance = abs(pointerX - frameCenterX(0))
+        for index in 1..<count {
             let distance = abs(pointerX - frameCenterX(index))
             if distance < bestDistance {
                 bestDistance = distance
@@ -458,9 +458,9 @@ struct IOSCoverSheet: View {
         return clampOffset(self.offset(forSlot: slot(forOffset: offset)))
     }
 
-    /// 指针下面那一格换成台上那张图
+    /// 把某一帧摆到指针下面
     private func center(onSlot slot: Int, animated: Bool = true) {
-        guard slot < 0 || session.thumbs.indices.contains(slot), stripWidth > 0 else { return }
+        guard session.thumbs.indices.contains(slot), stripWidth > 0 else { return }
         centerIndex = slot
         commit(offset: clampOffset(offset(forSlot: slot)), animated: animated)
     }
@@ -476,21 +476,6 @@ struct IOSCoverSheet: View {
 
     /// 指针下面那一格换成台上那张图（拖动中做 120ms 防抖，快速划过不逐帧解码）
     private func selectCenteredCell() {
-        // 指针停在「+」上：有导入的图片就把它重新选中，没有就什么都不动
-        if centerIndex < 0 {
-            guard session.importedImage != nil else { return }
-            pendingSelect?.cancel()
-            pendingSelect = Task {
-                if isStripDragging {
-                    try? await Task.sleep(nanoseconds: 120_000_000)
-                }
-                guard !Task.isCancelled, centerIndex < 0 else { return }
-                suppressAutoAlign = true
-                session.selectImported()
-                suppressAutoAlign = false
-            }
-            return
-        }
         guard session.thumbs.indices.contains(centerIndex) else { return }
         let index = centerIndex
         let thumb = session.thumbs[index]
@@ -510,10 +495,8 @@ struct IOSCoverSheet: View {
     /// 外部换了选中时间（进页面时带的封面时间点等）就把对应格子摆正
     private func alignStripToSelection(animated: Bool = true) {
         guard !session.thumbs.isEmpty else { return }
-        if session.isImportedImage {
-            center(onSlot: -1, animated: animated)
-            return
-        }
+        // 用的是导入图：「+」块固定在左边，帧条位置不用动
+        if session.isImportedImage { return }
         let nearest = session.thumbs.enumerated().min { lhs, rhs in
             abs(lhs.element.time - session.selectedTime) < abs(rhs.element.time - session.selectedTime)
         }
@@ -521,7 +504,18 @@ struct IOSCoverSheet: View {
         center(onSlot: nearest.offset, animated: animated)
     }
 
-    /// 帧条第 0 格：导入本地图片（跟着整条一起滚，选过导入图后这里留着那张图的缩略）
+    /// 点左边的「+」：手上还有一张导入图、当前选的又是视频帧时，先把它恢复回来；否则开相册换图
+    private func tapImportTile() {
+        if session.importedImage != nil, !session.isImportedImage {
+            suppressAutoAlign = true
+            session.selectImported()
+            suppressAutoAlign = false
+            return
+        }
+        showPicker = true
+    }
+
+    /// 「+」块：导入本地图片（跟着整条一起滚，选过导入图后这里留着那张图的缩略）
     private var importCell: some View {
         ZStack {
             if let imported = session.importedImage {
