@@ -86,7 +86,9 @@ final class IOSCoverSession: ObservableObject {
     /// 帧条铺格子：时间点由 `stripTimes` 决定，横向可滚，点哪格换哪一帧
     func prepareStrip(editor: EditorViewModel) async {
         let times = Self.stripTimes(for: duration)
-        guard thumbs.count != times.count else { return }
+        // 只是重进页面、取样点一点没变才沿用已解好的图；
+        // 剪辑页剪过（分割 / 删除）后总时长变了，取样点跟着变，必须重铺，否则还是原片的帧
+        if thumbs.count == times.count, thumbs.map(\.time) == times { return }
         stripGeneration += 1
         let generation = stripGeneration
         thumbs = times.enumerated().map { index, time in

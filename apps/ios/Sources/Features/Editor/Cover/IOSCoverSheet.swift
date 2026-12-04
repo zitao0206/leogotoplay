@@ -93,6 +93,10 @@ struct IOSCoverSheet: View {
         .onChange(of: session.thumbs.count) { _ in
             alignStripToSelection(animated: false)
         }
+        // 剪辑页剪过之后再进来：取样点变了但格数可能一样，也要把当前这一格摆回指针下
+        .onChange(of: session.thumbs.map(\.time)) { _ in
+            alignStripToSelection(animated: false)
+        }
         .onChange(of: session.selectedTime) { _ in
             guard !isStripDragging, !suppressAutoAlign else { return }
             alignStripToSelection()
