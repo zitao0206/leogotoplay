@@ -7,10 +7,6 @@ struct IOSCoverCropView: View {
     @Binding var rect: CGRect
     /// 图片在容器里的实际显示区域
     let imageFrame: CGRect
-    /// 开始拖（记撤销点）
-    var onDragStart: () -> Void = {}
-    /// 松手（框变了就压一条撤销）
-    var onDragEnd: () -> Void = {}
 
     @State private var dragStart: CGRect?
 
@@ -120,7 +116,7 @@ struct IOSCoverCropView: View {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 let start = dragStart ?? rect
-                if dragStart == nil { dragStart = rect; onDragStart() }
+                if dragStart == nil { dragStart = rect }
                 let dx = value.translation.width / max(imageFrame.width, 1)
                 let dy = value.translation.height / max(imageFrame.height, 1)
                 var moved = start.offsetBy(dx: dx, dy: dy)
@@ -128,25 +124,19 @@ struct IOSCoverCropView: View {
                 moved.origin.y = min(max(0, moved.origin.y), 1 - moved.height)
                 rect = moved
             }
-            .onEnded { _ in
-                dragStart = nil
-                onDragEnd()
-            }
+            .onEnded { _ in dragStart = nil }
     }
 
     private func resizeGesture(_ handle: CropHandle) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 let start = dragStart ?? rect
-                if dragStart == nil { dragStart = rect; onDragStart() }
+                if dragStart == nil { dragStart = rect }
                 let dx = value.translation.width / max(imageFrame.width, 1)
                 let dy = value.translation.height / max(imageFrame.height, 1)
                 rect = Self.resized(start, handle: handle, dx: dx, dy: dy, minSize: minSize)
             }
-            .onEnded { _ in
-                dragStart = nil
-                onDragEnd()
-            }
+            .onEnded { _ in dragStart = nil }
     }
 
     static func resized(_ start: CGRect, handle: CropHandle, dx: CGFloat, dy: CGFloat, minSize: CGFloat) -> CGRect {

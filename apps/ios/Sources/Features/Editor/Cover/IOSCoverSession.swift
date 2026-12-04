@@ -1,8 +1,7 @@
 import SwiftUI
 import LeogotoPlayCore
 
-/// iOS 封面设置页的现场（V6.15）：帧条 + 操作台上的图 + 常驻裁剪框 + 撤销 / 重做 / 重置 / 导入本地图片。
-/// 裁剪不再是单独的「裁剪模式」：预览上一直挂着裁剪框，拖完即生效，撤销 / 重做只在裁剪框上回退。
+/// iOS 封面设置页的现场（V6.14）：帧条 + 操作台上的图 + 裁剪 / 撤销 / 重做 / 重置 / 导入本地图片。
 @MainActor
 final class IOSCoverSession: ObservableObject {
     struct Thumb: Identifiable, Equatable {
@@ -18,31 +17,31 @@ final class IOSCoverSession: ObservableObject {
     /// 帧条默认每隔 5 秒一张
     static let step: Double = 5
 
-    /// 不裁：整帧就是封面
-    static let fullCrop = CGRect(x: 0, y: 0, width: 1, height: 1)
-
     @Published var thumbs: [Thumb] = []
     /// 选中的时间点（成片时间轴上的秒）
     @Published var selectedTime: Double = 0
-    /// 操作台上的原图（裁剪在保存 / 预览时按 cropRect 现场裁，不改这张图）
+    /// 操作台上的图（裁剪后就是裁好的那张）
     @Published var image: UIImage?
+    /// 这一步选择的原图（撤销栈回到它）
+    @Published var baseImage: UIImage?
     @Published var isLoadingImage = false
     /// 当前图是导入的本地图片（不是视频帧），存封面时不记时间点
     @Published var isImportedImage = false
+    @Published var isCropping = false
     /// 裁剪框（归一化，原点在图片左上）
-    @Published var cropRect = IOSCoverSession.fullCrop
+    @Published var cropRect = IOSCoverSession.defaultCrop
     @Published var errorText: String?
 
-    private var undoRects: [CGRect] = []
-    private var redoRects: [CGRect] = []
-    private var preDragRect: CGRect?
+    static let defaultCrop = CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8)
+
+    private var undoStack: [UIImage] = []
+    private var redoStack: [UIImage] = []
     private var loadToken = 0
     private(set) var duration: Double = 1
     private var stripGeneration = 0
 
-    var canUndo: Bool { !undoRects.isEmpty }
-    var canRedo: Bool { !redoRects.isEmpty }
-    var canReset: Bool { cropRect != Self.fullCrop }
+    var canUndo: Bool { !undoStack.isEmpty }
+    var canRedo: Bool { !redoStack.isEmpty }
 
     // MARK: - 载入
 
@@ -64,12 +63,13 @@ final class IOSCoverSession: ObservableObject {
         await prepareStrip(editor: editor)
     }
 
-    /// 帧条按固定 5 秒步长铺，从 0 秒开始：第一格就是首帧，也是默认选中的那一格
+    /// 帧条按固定 5 秒步长铺：第 i 格取 (i + 0.5) * 5 秒，最后一格贴住片尾
     func prepareStrip(editor: EditorViewModel) async {
         let count = max(1, Int((duration / Self.step).rounded(.up)))
         guard thumbs.count != count else { return }
         stripGeneration += 1
         let generation = stripGeneration
+        // 从 0 秒开始，每隔 5 秒一格：第一格就是首帧，也是默认选中的那一格
         thumbs = (0..<count).map { index in
             let time = min(Double(index) * Self.step, max(0, duration - 0.01))
             return Thumb(id: index, time: time, image: nil)
@@ -85,6 +85,7 @@ final class IOSCoverSession: ObservableObject {
     func select(_ thumb: Thumb, editor: EditorViewModel) async {
         selectedTime = thumb.time
         isImportedImage = false
+        isCropping = false
         // 先拿格子上的小图顶着，完整帧到了再换，点哪一格立刻有反馈
         if let small = thumb.image { image = small }
         await loadImage(at: thumb.time, editor: editor)
@@ -102,10 +103,13 @@ final class IOSCoverSession: ObservableObject {
             return
         }
         image = loaded
-        resetCropHistory()
+        baseImage = loaded
+        undoStack.removeAll()
+        redoStack.removeAll()
+        cropRect = Self.defaultCrop
     }
 
-    // MARK: - 导入图片
+    // MARK: - 导入图片 / 重置
 
     func importImage(_ imported: UIImage) {
         loadToken += 1
@@ -115,89 +119,64 @@ final class IOSCoverSession: ObservableObject {
 
     private func setImported(_ imported: UIImage) {
         isImportedImage = true
+        isCropping = false
         image = imported
-        resetCropHistory()
-    }
-
-    private func resetCropHistory() {
-        cropRect = Self.fullCrop
-        undoRects.removeAll()
-        redoRects.removeAll()
-        preDragRect = nil
-    }
-
-    /// 删封面后回到首帧
-    func resetAfterCoverDeleted(editor: EditorViewModel) async {
-        selectedTime = 0
-        isImportedImage = false
-        if let first = thumbs.first {
-            await select(first, editor: editor)
-        } else {
-            await loadImage(at: 0, editor: editor)
-        }
+        baseImage = imported
+        undoStack.removeAll()
+        redoStack.removeAll()
+        cropRect = Self.defaultCrop
     }
 
     // MARK: - 裁剪 / 撤销
 
-    /// 拖动开始：记下拖之前的框，松手时框真的变了才压一条撤销
-    func beginCropDrag() {
-        preDragRect = cropRect
+    func beginCrop() {
+        guard image != nil else { return }
+        cropRect = Self.defaultCrop
+        isCropping = true
     }
 
-    func endCropDrag() {
-        guard let start = preDragRect else { return }
-        preDragRect = nil
-        guard start != cropRect else { return }
-        pushUndo(start)
+    func cancelCrop() {
+        isCropping = false
     }
 
-    /// 直接改裁剪框（调试 / 代码里置位），同样进撤销栈
-    func setCrop(_ rect: CGRect) {
-        let clamped = rect.standardized.intersection(Self.fullCrop)
-        guard clamped != cropRect, clamped.width > 0.02, clamped.height > 0.02 else { return }
-        pushUndo(cropRect)
-        cropRect = clamped
-    }
-
-    /// 重置：裁剪框回到整帧
-    func reset() {
-        guard canReset else { return }
-        pushUndo(cropRect)
-        cropRect = Self.fullCrop
+    func commitCrop() {
+        guard isCropping, let current = image else { return }
+        let rect = cropRect.standardized.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        guard rect.width > 0.02, rect.height > 0.02, let cropped = current.cropped(toNormalized: rect) else {
+            isCropping = false
+            return
+        }
+        pushUndo(current)
+        image = cropped
+        isCropping = false
     }
 
     func undo() {
-        guard let previous = undoRects.popLast() else { return }
-        redoRects.append(cropRect)
-        cropRect = previous
+        guard let previous = undoStack.popLast(), let current = image else { return }
+        redoStack.append(current)
+        image = previous
+        isCropping = false
     }
 
     func redo() {
-        guard let next = redoRects.popLast() else { return }
-        undoRects.append(cropRect)
-        cropRect = next
+        guard let next = redoStack.popLast(), let current = image else { return }
+        undoStack.append(current)
+        image = next
+        isCropping = false
     }
 
-    private func pushUndo(_ rect: CGRect) {
-        undoRects.append(rect)
-        // 只是一串矩形，留 30 步够用了
-        if undoRects.count > 30 { undoRects.removeFirst(undoRects.count - 30) }
-        redoRects.removeAll()
+    private func pushUndo(_ state: UIImage) {
+        undoStack.append(state)
+        // 大图很占地方，堆到 12 步就够用了
+        if undoStack.count > 12 { undoStack.removeFirst(undoStack.count - 12) }
+        redoStack.removeAll()
     }
 
     // MARK: - 保存
 
-    /// 保存时按裁剪框裁一次，落盘的封面就是裁好的画面
     func save(editor: EditorViewModel) -> Bool {
         guard let image else { return false }
-        let rect = cropRect.standardized.intersection(Self.fullCrop)
-        let output: UIImage
-        if rect == Self.fullCrop {
-            output = image
-        } else {
-            output = image.cropped(toNormalized: rect) ?? image
-        }
         let time: Double? = isImportedImage ? nil : selectedTime
-        return editor.saveCover(output, at: time)
+        return editor.saveCover(image, at: time)
     }
 }
