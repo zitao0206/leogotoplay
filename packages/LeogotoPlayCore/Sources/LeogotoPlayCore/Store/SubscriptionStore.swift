@@ -13,7 +13,7 @@ public final class SubscriptionStore: ObservableObject {
     public static let shared = SubscriptionStore()
 
     /// App Store Connect 里建的同款自动续期订阅商品 ID
-    public static let productID = "com.leogotoplay.leocool.yearly"
+    public static let productID = "com.leogotoplay.leocool.pro.yearly"
 
     @Published public private(set) var product: Product?
     @Published public private(set) var isActive = false
