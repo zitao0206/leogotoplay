@@ -63,11 +63,13 @@ extension MacEditorModel {
             audioRange = range
         }
         let transform = (try? await video?.load(.preferredTransform)) ?? .identity
+        var naturalSize = CGSize.zero
         var pixelSize = CGSize.zero
         var frameRate: Double = 30
         var codec = "h264"
         if let video {
             if let natural = try? await video.load(.naturalSize) {
+                naturalSize = natural
                 // 按 preferredTransform 摆正后的显示尺寸，竖屏素材才不会算成横屏分辨率
                 let box = CGRect(origin: .zero, size: natural).applying(transform)
                 pixelSize = CGSize(width: max(2, abs(box.width)), height: max(2, abs(box.height)))
@@ -90,6 +92,7 @@ extension MacEditorModel {
             videoRange: videoRange,
             transform: transform,
             duration: duration,
+            naturalSize: naturalSize,
             pixelSize: pixelSize,
             frameRate: frameRate,
             codec: codec,

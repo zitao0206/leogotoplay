@@ -27,9 +27,21 @@ extension MacEditorModel {
 
         var cursor = CMTime.zero
         var transformApplied = false
+        var firstGeometry: (size: CGSize, transform: CGAffineTransform)?
+        var mixedGeometry = false
         for clip in clips {
             if clip.id == excludingClipID { continue }
             guard let tracks = tracks(for: clip), let videoTrack = tracks.videoTrack else { continue }
+            // V2.10.0：多段尺寸 / 方向不一致时，轨道上的 transform 交给逐段 videoComposition 处理，
+            // 这里必须留 identity，否则第一段会被「轨道 transform + 指令 transform」转两遍
+            let geometry = (size: tracks.naturalSize, transform: tracks.transform)
+            if let first = firstGeometry,
+               abs(geometry.size.width - first.size.width) > 1
+                || abs(geometry.size.height - first.size.height) > 1
+                || !VideoGeometry.isSameTransform(geometry.transform, first.transform) {
+                mixedGeometry = true
+            }
+            if firstGeometry == nil { firstGeometry = geometry }
             if !transformApplied {
                 compositionVideo.preferredTransform = tracks.transform
                 transformApplied = true
@@ -59,6 +71,7 @@ extension MacEditorModel {
             }
             cursor = cursor + range.duration
         }
+        if mixedGeometry { compositionVideo.preferredTransform = .identity }
 
         return (composition, total)
     }
@@ -101,6 +114,57 @@ extension MacEditorModel {
         return materialTracks[first.id]
     }
 
+    /// 逐段几何：每段在 composition 里的时间范围 + 自己的原始尺寸 / 方向（V2.10.0）
+    /// 拼装顺序必须和 `makeComposition` 完全一致（跳过同一个 excludingClipID、同一套时长口径），
+    /// 否则逐段变换会和画面错位。
+    func compositionSegments(excludingClipID: UUID? = nil) -> [CompositionSegment] {
+        var segments: [CompositionSegment] = []
+        var cursor = CMTime.zero
+        for clip in clips {
+            if clip.id == excludingClipID { continue }
+            guard let tracks = tracks(for: clip), tracks.videoTrack != nil else { continue }
+            let range = effectiveVideoRange(for: clip, tracks: tracks)
+            guard range.duration > .zero else { continue }
+            let natural = tracks.naturalSize.width > 1 && tracks.naturalSize.height > 1
+                ? tracks.naturalSize
+                : tracks.pixelSize
+            segments.append(CompositionSegment(
+                timeRange: CMTimeRange(start: cursor, duration: range.duration),
+                naturalSize: natural,
+                preferredTransform: tracks.transform
+            ))
+            cursor = cursor + range.duration
+        }
+        return segments
+    }
+
+    /// 画布尺寸 = 第一段摆正后的显示尺寸（多段尺寸不同时都往这块画布里等比适配）
+    var canvasSize: CGSize {
+        let first = compositionSegments().first
+        let size = first?.displaySize ?? CGSize(width: 1920, height: 1080)
+        let even = { (value: CGFloat) in max(2, (value / 2).rounded() * 2) }
+        return CGSize(width: even(size.width), height: even(size.height))
+    }
+
+    /// 多段尺寸 / 方向不一致时才需要逐段重排；单一几何继续走原来的直通逻辑
+    var needsPerSegmentFit: Bool {
+        VideoGeometry.needsPerSegmentFit(compositionSegments())
+    }
+
+    /// 预览用的 videoComposition：和导出同一套「等比自适应 + 黑边」
+    func previewVideoComposition(in composition: AVMutableComposition) -> AVMutableVideoComposition? {
+        let segments = compositionSegments()
+        guard segments.count > 1, VideoGeometry.needsPerSegmentFit(segments),
+              let track = composition.tracks(withMediaType: .video).first else { return nil }
+        let fps = Double(clips.first?.sourceID.flatMap { materialTracks[$0] }?.frameRate ?? 30)
+        return VideoGeometry.makeVideoComposition(
+            segments: segments,
+            track: track,
+            renderSize: canvasSize,
+            frameRate: max(1, min(60, fps))
+        )
+    }
+
     func rebuildComposition(preserveTime: Double?) {
         player.pause()
         isPlaying = false
@@ -132,7 +196,13 @@ extension MacEditorModel {
         let uiTarget = min(max(preserveTime ?? 0, 0), outputDuration)
         let seekTarget = min(uiTarget, max(0, outputDuration - 0.02))
         isRebuildingPlayer = true
-        player.replaceCurrentItem(with: AVPlayerItem(asset: built.composition))
+        let item = AVPlayerItem(asset: built.composition)
+        // V2.10.0：多段素材尺寸 / 方向不一致时，按段等比适配到第一段的画布，
+        // 否则第二段会被第一段的 transform 硬拉变形
+        if let videoComposition = previewVideoComposition(in: built.composition) {
+            item.videoComposition = videoComposition
+        }
+        player.replaceCurrentItem(with: item)
         player.isMuted = isMuted
         currentTime = uiTarget
         player.seek(

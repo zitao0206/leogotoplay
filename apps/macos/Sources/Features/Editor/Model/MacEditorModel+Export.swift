@@ -245,6 +245,7 @@ extension MacEditorModel {
         fileType: AVFileType,
         artwork: Data?,
         coverFrame: CGImage?,
+        segments: [CompositionSegment]? = nil,
         progress: @escaping @MainActor (Double) -> Void
     ) async throws -> (URL, String?) {
         var repaired = false
@@ -272,7 +273,8 @@ extension MacEditorModel {
                 progressHandler: progress,
                 recoveryHandler: recovery,
                 artwork: artwork,
-                coverFrame: coverFrame
+                coverFrame: coverFrame,
+                segments: segments
             )
         }
 
@@ -365,6 +367,11 @@ extension MacEditorModel {
             errorMessage = T("时间轴里没有可导出的片段")
             return nil
         }
+        // V2.10.0：多段素材尺寸 / 方向不一致时按段等比适配（和预览同一套几何）
+        let segments: [CompositionSegment]? = {
+            let all = compositionSegments(excludingClipID: excludingClipID)
+            return VideoGeometry.needsPerSegmentFit(all) ? all : nil
+        }()
         let plan = exportPlan(for: quality,
                               frameRateChoice: options?.frameRate ?? .followSource,
                               bitrateChoice: options?.bitrate ?? .recommended,
@@ -377,7 +384,7 @@ extension MacEditorModel {
         }
         do {
             let url: URL
-            if quality == .original && coverFrame == nil {
+            if quality == .original && coverFrame == nil && segments == nil {
                 // 原始：不重编码，换封装即可（体积≈源、最快）；素材编码混着来时退回重编码
                 do {
                     url = try await VideoExporter.exportPassthrough(
@@ -397,6 +404,7 @@ extension MacEditorModel {
                         fileType: fileType,
                         artwork: artwork,
                         coverFrame: coverFrame,
+                        segments: segments,
                         progress: progress
                     )
                     url = result.0
@@ -409,6 +417,7 @@ extension MacEditorModel {
                     fileType: fileType,
                     artwork: artwork,
                     coverFrame: coverFrame,
+                    segments: segments,
                     progress: progress
                 )
                 url = result.0
