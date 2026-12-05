@@ -94,6 +94,15 @@ struct VideoPlayerView: View {
                 scheduleAutoHide()
             }
         }
+        .onChange(of: showCastSheet) { isShowing in
+            // V6.16：投屏面板打开时别让底层控件自动隐藏；关闭后刷新一次路由状态
+            if isShowing {
+                autoHideTask?.cancel()
+                viewModel.refreshAirPlayRoute()
+            } else {
+                scheduleAutoHide()
+            }
+        }
         #if DEBUG
         .onAppear {
             if UserDefaults.standard.bool(forKey: "showRateSheet") { showRateSheet = true }
@@ -138,7 +147,7 @@ struct VideoPlayerView: View {
         }
         .sheet(isPresented: $showCastSheet) {
             castSheet
-                .presentationDetents([.height(240)])
+                .presentationDetents([.height(290)])
                 .presentationDragIndicator(.visible)
                 .preferredColorScheme(.dark)
         }
@@ -651,19 +660,51 @@ struct VideoPlayerView: View {
     }
 
     private var castSheet: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             Text(L("投屏"))
                 .font(.headline)
                 .foregroundStyle(.white)
 
-            AirPlayRoutePicker()
-                .frame(width: 56, height: 56)
+            // V6.16：把当前输出设备摆出来 —— 选没选中、选了谁，一眼可见
+            HStack(spacing: 7) {
+                Image(systemName: viewModel.isAirPlaying ? "airplayvideo" : "iphone")
+                    .font(.system(size: 13, weight: .semibold))
+                Text(viewModel.airPlayDeviceName ?? "iPhone")
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(viewModel.isAirPlaying ? Theme.accentSecondary : .white.opacity(0.65))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(.white.opacity(0.08)))
 
-            Text(L("点上面的 AirPlay 按钮，选择电视或音箱；选中后播放会转到大屏，手机上的进度条依旧可以控制。"))
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.6))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 24)
+            AirPlayRoutePicker { presenting in
+                // 系统路由面板弹出时冻结自动隐藏；收起后读一次路由，状态行立刻更新
+                if presenting {
+                    autoHideTask?.cancel()
+                } else {
+                    viewModel.refreshAirPlayRoute()
+                    scheduleAutoHide()
+                }
+            }
+            .frame(width: 56, height: 56)
+
+            // V6.16：视频库里的片都是本地 file://，AVFoundation 不支持把它们作为
+            // AirPlay 视频输出，连上设备也可能只有声音 / 手机黑屏。这里如实告知，
+            // 并给出确定可用的路径（控制中心「屏幕镜像」）。
+            if viewModel.isAirPlaying, !viewModel.isExternalPlaybackActive {
+                Text(L("已连接，但本地视频无法通过 AirPlay 送出画面。请用控制中心的「屏幕镜像」投到电视。"))
+                    .font(.caption)
+                    .foregroundStyle(Theme.accentSecondary.opacity(0.9))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+            } else {
+                Text(L("点上面的 AirPlay 按钮，选择同一 Wi-Fi 下的电视或音箱；手机与电视需在同一网络。"))
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.6))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+            }
 
             Button(L("完成")) { showCastSheet = false }
                 .font(.footnote.weight(.semibold))
@@ -672,6 +713,7 @@ struct VideoPlayerView: View {
         .padding(.top, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.black.opacity(0.92))
+        .onAppear { viewModel.refreshAirPlayRoute() }
     }
 
     private var rateSheet: some View {
