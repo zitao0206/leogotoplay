@@ -401,7 +401,7 @@ extension IOSStrings {
     "西班牙语": "Español",
     "中文": "Chino",
     "相册": "Álbum",
-    "当前视频配置": "Ajustes de vídeo actuales",
+    "当前视频配置：": "Ajustes de vídeo actuales:",
     "导出设置": "Ajustes de exportación",
     "保存位置": "Guardar en",
     "跟随源（{1}）": "Igual que la fuente ({1})",
