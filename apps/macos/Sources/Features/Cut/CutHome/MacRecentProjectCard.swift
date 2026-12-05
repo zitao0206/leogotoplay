@@ -14,6 +14,8 @@ struct MacRecentProjectCard: View {
     @State var showMenu = false
     /// V6.10：源素材是否已经不在（视频库删了 / 外部文件被移动）
     @State var sourceMissing = false
+    /// V6.16：卡片封面。异步解析，自定义封面优先，没有就取「当前视频」第一帧
+    @State private var coverImage: NSImage?
 
     /// 相对时间按界面语言走，不再固定 zh_CN（英文界面下曾显示「4分钟前」）
     static var relativeLocale: Locale {
@@ -70,6 +72,16 @@ struct MacRecentProjectCard: View {
         .onHover { hovering = $0 }
         .onAppear { sourceMissing = project.isSourceMissing }
         .onChange(of: project.id) { _ in sourceMissing = project.isSourceMissing }
+        // V6.16：首页 reloadProjects() 后 project 内容会变（比如刚把素材拖上时间轴），
+        // 这时封面要按新的「当前视频」重算，不然还挂着旧素材的首帧
+        .onChange(of: project) { _ in Task { await loadCover() } }
+        // V6.16：进页面就解析封面；自定义封面被清 / 重设时再刷一次
+        .task(id: project.id) { await loadCover() }
+        .onReceive(NotificationCenter.default.publisher(for: .macProjectCoverChanged)) { note in
+            let changedID = note.userInfo?["id"] as? UUID
+            guard changedID == nil || changedID == project.id else { return }
+            Task { await loadCover() }
+        }
         .help(sourceMissing ? T("源文件不见了，可能已经在视频库里删掉") : T("继续上次的时间轴现场"))
     }
 
@@ -147,8 +159,8 @@ struct MacRecentProjectCard: View {
     var cover: some View {
         ZStack {
             Color.white.opacity(0.05)
-            // V6.13：设过封面就用设的那张，没设过还是首帧
-            if let image = MacProjectStore.cover(for: project) {
+            // V6.16：有设置封面就显示封面，没有则取「当前视频」第一帧
+            if let image = coverImage {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFill()
@@ -158,5 +170,11 @@ struct MacRecentProjectCard: View {
                     .foregroundStyle(.white.opacity(0.28))
             }
         }
+    }
+
+    /// V6.16：自定义封面优先；没设过取当前视频首帧，缓存缺图时 resolveCover 会从源片现场补抽。
+    @MainActor
+    private func loadCover() async {
+        coverImage = await MacProjectStore.resolveCover(for: project)
     }
 }

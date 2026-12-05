@@ -9,6 +9,9 @@ extension MacEditorModel {
 
     /// 把整项目现场（素材清单 + 片段表 + 播放状态）写回存档，最近编辑据此还原
     func persist() {
+        // V6.16：写存档前先按当前现场判断封面是否还有效。所有编辑操作末尾都会走到这里，
+        // 时间轴被删空 / 素材被删光 / 源片全丢时封面一律跟着清掉（见 dropCoverIfSourceGone）。
+        dropCoverIfSourceGone()
         guard !materials.isEmpty || !clips.isEmpty else {
             MacProjectStore.remove(projectID)
             return
