@@ -272,13 +272,16 @@ final class EditorViewModel: ObservableObject {
         let data = clips.map {
             EditorDraft.ClipData(start: $0.start, end: $0.end, speed: $0.speed, volume: $0.volume)
         }
+        // 项目名一次定下来就不再变：同一条素材再次进来还是叫 1205(01)
+        let projectTitle = EditorDraftStore.draft(for: item)?.title
+            ?? EditorDraftStore.nextProjectName()
         EditorDraftStore.save(
             EditorDraft(
                 clips: data,
                 playhead: currentTime,
                 isAspectFill: isAspectFill,
                 updatedAt: Date(),
-                title: item.title,
+                title: projectTitle,
                 duration: duration,
                 thumbnailName: item.thumbnailName
             ),

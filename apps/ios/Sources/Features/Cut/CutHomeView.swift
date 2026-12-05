@@ -330,31 +330,10 @@ struct CutHomeView: View {
         let draft: EditorDraft
         let item: VideoItem?
 
-        var title: String { item?.title ?? draft.title ?? L("视频") }
+        /// 卡片只显示项目名（形如 1205(01)），草稿里没存名字时退回素材标题
+        var title: String { draft.title ?? item?.title ?? L("视频") }
         var duration: Double { item?.duration ?? draft.duration ?? 0 }
         var thumbnailName: String? { item?.thumbnailName ?? draft.thumbnailName }
-        var clipCount: Int { max(1, draft.clips.count) }
-        var segmentsText: String {
-            L("{1} 段", clipCount) + " · " + draft.outputDuration.timecode
-        }
-
-        /// 相对时间按界面语言走（照 Mac 端 MacRecentProjectCard 的口径）
-        var relativeText: String {
-            let formatter = RelativeDateTimeFormatter()
-            formatter.locale = Self.relativeLocale
-            formatter.unitsStyle = .short
-            return formatter.localizedString(for: draft.updatedAt, relativeTo: Date())
-        }
-
-        static var relativeLocale: Locale {
-            switch IOSLang.current {
-            case .zh: return Locale(identifier: "zh_CN")
-            case .en: return Locale(identifier: "en_US")
-            case .de: return Locale(identifier: "de_DE")
-            case .fr: return Locale(identifier: "fr_FR")
-            case .es: return Locale(identifier: "es_ES")
-            }
-        }
     }
 
     private var recentEntries: [RecentEntry] {
@@ -390,8 +369,8 @@ struct CutHomeView: View {
     }
 
     /// 最近编辑里的一张卡：照 Mac 端 MacRecentProjectCard 的样子来 ——
-    /// 缩略图（右上「…」菜单、右下时长）、一行标题、下面「N 段 · 时长」和相对时间，
-    /// 整块套一张圆角卡片；源片没了就把缩略图换成「找不到源视频」。
+    /// 缩略图（右上「…」菜单、右下时长）+ 一行项目名，整块套一张圆角卡片；
+    /// 源片没了就把缩略图换成「找不到源视频」。
     private func recentCard(_ entry: RecentEntry) -> some View {
         let missing = entry.item == nil
         return ZStack(alignment: .topTrailing) {
@@ -418,21 +397,6 @@ struct CutHomeView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .allowsHitTesting(false)
-
-                HStack(spacing: 6) {
-                    Text(entry.segmentsText)
-                        .font(.system(size: 10.5).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.5))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                    Spacer(minLength: 4)
-                    Text(entry.relativeText)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.38))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-                .allowsHitTesting(false)
             }
             .padding(8)
         }
