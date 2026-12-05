@@ -332,7 +332,6 @@ struct CutHomeView: View {
 
         /// 卡片只显示项目名（形如 1205(01)），草稿里没存名字时退回素材标题
         var title: String { draft.title ?? item?.title ?? L("视频") }
-        var duration: Double { item?.duration ?? draft.duration ?? 0 }
         var thumbnailName: String? { item?.thumbnailName ?? draft.thumbnailName }
     }
 
@@ -354,23 +353,28 @@ struct CutHomeView: View {
                 )
                 .cardBackground()
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(recentEntries) { entry in
-                            recentCard(entry)
-                        }
+                // 一行两个，列宽自适应可用宽度，不再横向滚动
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(), spacing: 12),
+                        GridItem(.flexible(), spacing: 12)
+                    ],
+                    alignment: .leading,
+                    spacing: 12
+                ) {
+                    ForEach(recentEntries) { entry in
+                        recentCard(entry)
                     }
-                    .padding(.vertical, 2)
-                    // V6.10：草稿一有写入就换个身份重建，卡片上的段数 / 时长 / 相对时间随之刷新
-                    .id(draftCenter.revision)
                 }
+                // V6.10：草稿一有写入就换个身份重建，卡片随之刷新
+                .id(draftCenter.revision)
             }
         }
     }
 
     /// 最近编辑里的一张卡：照 Mac 端 MacRecentProjectCard 的样子来 ——
-    /// 缩略图（右上「…」菜单、右下时长）+ 一行项目名，整块套一张圆角卡片；
-    /// 源片没了就把缩略图换成「找不到源视频」。
+    /// 只有缩略图：右上「…」菜单，底部一行左边项目名、右边时长；
+    /// 整块套一张圆角卡片，源片没了就把缩略图换成「找不到源视频」。
     private func recentCard(_ entry: RecentEntry) -> some View {
         let missing = entry.item == nil
         return ZStack(alignment: .topTrailing) {
@@ -388,19 +392,9 @@ struct CutHomeView: View {
             }
             .buttonStyle(.plain)
 
-            VStack(alignment: .leading, spacing: 8) {
-                thumbnail(entry, missing: missing)
-
-                Text(entry.title)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .allowsHitTesting(false)
-            }
-            .padding(8)
+            thumbnail(entry, missing: missing)
+                .padding(8)
         }
-        .frame(width: 184)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Theme.surface)
@@ -425,48 +419,62 @@ struct CutHomeView: View {
         }
     }
 
-    /// 缩略图：16:10 的画面 + 右下时长 + 右上「…」；缺源时换成「找不到源视频」
+    /// 缩略图：16:10 的画面 + 底部一行（左项目名、右时长）+ 右上「…」；
+    /// 缺源时换成「找不到源视频」。
     private func thumbnail(_ entry: RecentEntry, missing: Bool) -> some View {
-        ZStack(alignment: .bottomTrailing) {
-            // 照 Mac 的写法，用无内在尺寸的 Color.clear 钉 16:10，缩略图放 overlay ——
-            // 否则素材自身尺寸会把卡片撑宽、把内边距吃掉
-            Color.clear
-                .aspectRatio(16 / 10, contentMode: .fit)
-                .overlay {
-                    ThumbnailView(thumbnailName: entry.thumbnailName, cornerRadius: 10)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay {
-                    if missing {
-                        ZStack {
-                            Color(hex: 0x1F1518)
-                            VStack(spacing: 6) {
-                                Image(systemName: "video.slash")
-                                    .font(.system(size: 20, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.32))
-                                Text(L("找不到源视频"))
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.white.opacity(0.5))
-                            }
+        // 照 Mac 的写法，用无内在尺寸的 Color.clear 钉 16:10，缩略图放 overlay ——
+        // 否则素材自身尺寸会把卡片撑宽、把内边距吃掉
+        Color.clear
+            .aspectRatio(16 / 10, contentMode: .fit)
+            .overlay {
+                ThumbnailView(thumbnailName: entry.thumbnailName, cornerRadius: 10)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay {
+                if missing {
+                    ZStack {
+                        Color(hex: 0x1F1518)
+                        VStack(spacing: 6) {
+                            Image(systemName: "video.slash")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.32))
+                            Text(L("找不到源视频"))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.5))
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                .allowsHitTesting(false)
-
-            Text(entry.draft.outputDuration.timecode)
-                .font(.caption2.monospacedDigit().weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .background(.black.opacity(0.7), in: Capsule())
+            }
+            // 底部同一行：左边项目名（移到缩略图内），右边时长
+            .overlay(alignment: .bottom) {
+                HStack(spacing: 4) {
+                    Text(entry.title)
+                        .font(.caption2.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(.black.opacity(0.7), in: Capsule())
+                    Spacer(minLength: 4)
+                    Text(entry.draft.outputDuration.timecode)
+                        .font(.caption2.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(.black.opacity(0.7), in: Capsule())
+                }
                 .padding(6)
                 .allowsHitTesting(false)
-        }
-        .overlay(alignment: .topTrailing) {
-            recentMenu(entry)
-                .padding(6)
-        }
+            }
+            .allowsHitTesting(false)
+            .overlay(alignment: .topTrailing) {
+                recentMenu(entry)
+                    .padding(6)
+            }
     }
 
     /// 缩略图右上角的「…」：编辑 / 从最近编辑移除
