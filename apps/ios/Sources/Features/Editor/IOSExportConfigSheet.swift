@@ -217,8 +217,9 @@ struct IOSExportConfigSheet: View {
         .padding(.bottom, 12)
     }
 
-    /// V6.10：两行都跟下面的参数行对齐 —— 标注 `.system(size: 14)` / 白 0.75，
-    /// 值 14pt 近白，底部留 12pt（+ 分割线自身 6pt），到分割线的距离与参数行完全一致。
+    /// V6.10：两行都跟下面的参数行对齐 —— 标注和值都是 `.system(size: 14)` / 白 0.75，
+    /// 跟「分辨率 / 帧率 …」那些行同一号字同一灰度；底部留 12pt（+ 分割线自身 6pt），
+    /// 到分割线的距离也和参数行完全一致。
     private var configRow: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(L("当前视频配置"))
@@ -226,7 +227,7 @@ struct IOSExportConfigSheet: View {
                 .foregroundStyle(.white.opacity(0.75))
             Text(model.sourceConfigSummary)
                 .font(.system(size: 14).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.92))
+                .foregroundStyle(.white.opacity(0.75))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
@@ -315,7 +316,8 @@ struct IOSExportConfigSheet: View {
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 0)
         }
-        .padding(.top, 6)
+        // V6.10：离分割线 12pt，跟上面参数行到分割线的距离一致（原来是 6）
+        .padding(.top, 12)
     }
 
     private var actionBar: some View {
