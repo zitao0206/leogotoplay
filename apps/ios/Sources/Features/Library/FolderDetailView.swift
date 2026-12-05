@@ -68,8 +68,7 @@ struct FolderDetailView: View {
             if videos.isEmpty && subfolders.isEmpty {
                 EmptyStateView(
                     symbol: "folder",
-                    title: L("这是个空文件夹"),
-                    message: L("点右上角「+」建子文件夹，点右侧相册图标可直接把视频添加到当前文件夹。")
+                    title: L("这是个空文件夹")
                 )
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)

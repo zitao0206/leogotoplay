@@ -292,7 +292,8 @@ struct FolderCard: View {
 struct EmptyStateView: View {
     let symbol: String
     let title: String
-    let message: String
+    /// 标题下的一句说明；传 nil 就只留图标和标题
+    var message: String? = nil
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
 
@@ -306,11 +307,13 @@ struct EmptyStateView: View {
             Text(title)
                 .font(.headline)
 
-            Text(message)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            if let message, !message.isEmpty {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
