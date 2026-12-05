@@ -41,6 +41,9 @@ struct CutHomeView: View {
     @ObservedObject private var draftCenter = EditorDraftCenter.shared
     /// V6.10：最近编辑里待移除的一条记录（只删记录，不动视频库）
     @State private var pendingRemove: RecentEntry?
+    /// V6.11：待重命名的一条记录，以及重命名弹框输入框里的名字
+    @State private var pendingRename: RecentEntry?
+    @State private var renameText = ""
 
     var body: some View {
         ScrollView {
@@ -53,13 +56,20 @@ struct CutHomeView: View {
             .padding(.vertical, 12)
         }
         .background(Theme.canvas)
-        .confirmationDialog(
+        // 自愈：清掉旧 bug 遗留的「副本已丢失」相册草稿坏记录（只在真删时广播刷新）；
+        // V6.13 再补一轮封面 —— 源片还在但封面快照失效的卡片，从源片现场重抽。
+        .onAppear {
+            EditorDraftStore.pruneBrokenDrafts()
+            repairRecentThumbnails()
+        }
+        // V6.11：改用系统 alert —— confirmationDialog 在 iPhone 上贴底、在 iPad 上跟着锚点跑，都不居中；
+        // alert 由系统铺在屏幕正中央，删除确认和重命名都用这一套。
+        .alert(
             pendingRemove.map { L("从最近编辑移除「{1}」？", $0.title) } ?? L("从最近编辑移除？"),
             isPresented: Binding(
                 get: { pendingRemove != nil },
                 set: { if !$0 { pendingRemove = nil } }
-            ),
-            titleVisibility: .visible
+            )
         ) {
             Button(L("移除"), role: .destructive) {
                 if let entry = pendingRemove {
@@ -95,6 +105,13 @@ struct CutHomeView: View {
             // 截图钩子：直接弹「删除视频」确认框（取消即可，不会真删）
             if UserDefaults.standard.bool(forKey: "cutDeleteDialog") {
                 pendingRemove = recentEntries.first
+            }
+            // 截图钩子：直接弹「重命名」输入框（取消即可，不会真的改名）
+            if UserDefaults.standard.bool(forKey: "cutRenameDialog") {
+                if let first = recentEntries.first {
+                    renameText = first.title
+                    pendingRename = first
+                }
             }
             // 截图钩子：直接打开「一键人脸打码」
             if UserDefaults.standard.bool(forKey: "openFaceMask") {
@@ -330,14 +347,48 @@ struct CutHomeView: View {
         let draft: EditorDraft
         let item: VideoItem?
 
-        /// 卡片只显示项目名（形如 1205(01)），草稿里没存名字时退回素材标题
-        var title: String { draft.title ?? item?.title ?? L("视频") }
-        var thumbnailName: String? { item?.thumbnailName ?? draft.thumbnailName }
+        /// V6.11：卡片只显示项目名（形如 1205-01）；老草稿的 1205(01) 显示时归一化，
+        /// 用户自己改过的名字原样显示。草稿里没存名字时退回素材标题。
+        var title: String {
+            EditorDraftStore.normalizedProjectName(draft.title ?? item?.title ?? L("视频"))
+        }
+        /// V6.13：视频库当前封面名和草稿快照可能不同步（视频库重建封面会换 UUID 并删旧图），
+        /// 两个候选里优先用文件确实存在的那个；都不在就交给封面自愈从源片重抽。
+        var thumbnailName: String? {
+            let fm = FileManager.default
+            let files = VideoFileStore.shared
+            if let name = item?.thumbnailName,
+               fm.fileExists(atPath: files.thumbnailURL(named: name).path) { return name }
+            if let name = draft.thumbnailName,
+               fm.fileExists(atPath: files.thumbnailURL(named: name).path) { return name }
+            return item?.thumbnailName ?? draft.thumbnailName
+        }
+
+        /// V6.15（2）：项目设过自定义封面就优先显示它（对齐 Mac 端 `MacProjectStore.cover(for:)`）。
+        /// 自定义封面在 VideoCoverStore，按 coverKey 存；老草稿没存 key，把 library(id)
+        /// 和 temporary(副本路径) 两种历史 key 都试一遍，尽量捞回老封面。
+        var customCoverURL: URL? {
+            let covers = VideoCoverStore.shared
+            var keys: [String] = []
+            if let key = draft.coverKey, !key.isEmpty { keys.append(key) }
+            keys.append(VideoCoverKeys.library(id))
+            if let url = draftVideoURL { keys.append(VideoCoverKeys.temporary(url)) }
+            for key in keys {
+                if let url = covers.fileURL(for: key) { return url }
+            }
+            return nil
+        }
 
         /// 相册草稿的源视频落盘 URL；视频库草稿为 nil（用 item.fileURL）
         var draftVideoURL: URL? {
             guard let name = draft.sourceFileName else { return nil }
             return VideoFileStore.shared.draftVideoURL(for: name)
+        }
+
+        /// V6.13：封面丢了之后用来现场重抽的源视频。视频库草稿优先用库文件，相册草稿用副本。
+        var sourceVideoURL: URL? {
+            if let item { return item.fileURL }
+            return draftVideoURL
         }
 
         /// 能否打开继续编辑：视频库源还在，或相册草稿源视频还在
@@ -358,6 +409,33 @@ struct CutHomeView: View {
     private var recentEntries: [RecentEntry] {
         EditorDraftStore.recent().map { pair in
             RecentEntry(id: pair.id, draft: pair.draft, item: library.video(with: pair.id))
+        }
+    }
+
+    /// V6.13：封面自愈。草稿里存的是缩略图文件名快照，视频库重建封面（backfill / 首帧迁移）
+    /// 会换掉 UUID 并删掉旧图，缓存清理或老草稿没存快照也会让这个名字失效 ——
+    /// 源片明明还在，卡片却一直显示灰底摄像机占位。这里挑出「封面文件不在、源片还在」的记录，
+    /// 后台从源片重抽一张写回草稿；写盘广播 revision 后卡片重建，ThumbnailView 就能出图。
+    /// 全程不碰源视频、不删任何文件；重抽失败的记录下次进页面会再试一次，不会死循环。
+    private func repairRecentThumbnails() {
+        let fm = FileManager.default
+        let files = VideoFileStore.shared
+        let candidates: [(UUID, URL)] = recentEntries.compactMap { entry in
+            // V6.15：设过自定义封面的项目直接显示封面，不用再费一次解码抽首帧
+            guard entry.customCoverURL == nil else { return nil }
+            if let name = entry.thumbnailName,
+               fm.fileExists(atPath: files.thumbnailURL(named: name).path) {
+                return nil
+            }
+            guard let url = entry.sourceVideoURL, fm.fileExists(atPath: url.path) else { return nil }
+            return (entry.id, url)
+        }
+        guard !candidates.isEmpty else { return }
+        Task.detached(priority: .utility) {
+            for (id, url) in candidates {
+                guard let name = await ThumbnailService.generateCover(forVideoAt: url, at: 0) else { continue }
+                await MainActor.run { EditorDraftStore.setThumbnail(name, for: id) }
+            }
         }
     }
 
@@ -390,10 +468,35 @@ struct CutHomeView: View {
                 .id(draftCenter.revision)
             }
         }
+        // V6.11：重命名弹框挂在另一层视图上 —— 同一视图上链两个 .alert 只有最后一个生效，
+        // 删除确认已经挂在 ScrollView 上，这里单独挂，两个弹框才都能弹出来（依旧屏幕居中）。
+        .alert(
+            L("重命名"),
+            isPresented: Binding(
+                get: { pendingRename != nil },
+                set: { if !$0 { pendingRename = nil } }
+            )
+        ) {
+            TextField(L("项目名称"), text: $renameText)
+                .autocorrectionDisabled()
+            Button(L("取消"), role: .cancel) { pendingRename = nil }
+            Button(L("保存")) {
+                if let entry = pendingRename {
+                    let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !name.isEmpty {
+                        EditorDraftStore.rename(id: entry.id, to: name)
+                        toastMessage = L("已重命名")
+                    }
+                }
+                pendingRename = nil
+            }
+        } message: {
+            Text(L("给这条编辑记录换个名字，不影响视频库里的文件。"))
+        }
     }
 
     /// 最近编辑里的一张卡：照 Mac 端 MacRecentProjectCard 的样子来 ——
-    /// 只有缩略图 + 右上「…」菜单；项目名和时长贴住卡片底边（挂卡片层，不受缩略图 padding 影响）；
+    /// 缩略图 + 右上「…」菜单；V6.11 去掉时长胶囊，只留项目名贴住卡片底边（挂卡片层，不受缩略图 padding 影响）；
     /// 整块套一张圆角卡片，源片没了就把缩略图换成「找不到源视频」。
     private func recentCard(_ entry: RecentEntry) -> some View {
         let missing = !entry.hasSource
@@ -423,9 +526,9 @@ struct CutHomeView: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(.white.opacity(0.06), lineWidth: 1)
         )
-        // 项目名 + 时长贴住卡片底边（挂卡片层，不再受缩略图 8pt padding 影响）
+        // V6.11：时长胶囊去掉，只留项目名贴住卡片底边（挂卡片层，不受缩略图 8pt padding 影响）
         .overlay(alignment: .bottom) {
-            HStack(spacing: 4) {
+            HStack {
                 Text(entry.title)
                     .font(.caption2.monospacedDigit().weight(.semibold))
                     .foregroundStyle(.white)
@@ -434,45 +537,29 @@ struct CutHomeView: View {
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
                     .background(.black.opacity(0.7), in: Capsule())
-                Spacer(minLength: 4)
-                Text(entry.draft.outputDuration.timecode)
-                    .font(.caption2.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(.black.opacity(0.7), in: Capsule())
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
             .padding(.bottom, 8)
             .allowsHitTesting(false)
         }
-        .contextMenu {
-            if entry.hasSource {
-                Button {
-                    if let source = entry.editorSource { editorSource = source }
-                } label: {
-                    Label(L("编辑"), systemImage: "scissors")
-                }
-            }
-            Button(role: .destructive) {
-                pendingRemove = entry
-            } label: {
-                Label(L("从最近编辑移除"), systemImage: "trash")
-            }
-        }
+        .contextMenu { recentActions(entry) }
     }
 
     /// 缩略图：16:10 的画面 + 右上「…」；缺源时换成「找不到源视频」。
-    /// 项目名 + 时长不在这里，挂在 recentCard 的卡片层贴住底边。
+    /// V6.11：项目名不在这里，挂在 recentCard 的卡片层贴住底边；时长胶囊已移除。
     private func thumbnail(_ entry: RecentEntry, missing: Bool) -> some View {
         // 照 Mac 的写法，用无内在尺寸的 Color.clear 钉 16:10，缩略图放 overlay ——
         // 否则素材自身尺寸会把卡片撑宽、把内边距吃掉
         Color.clear
             .aspectRatio(16 / 10, contentMode: .fit)
             .overlay {
-                ThumbnailView(thumbnailName: entry.thumbnailName, cornerRadius: 10)
+                // V6.15（2）：设过封面显示封面，没设过退回当前视频第一帧（缩略图失效会由自愈重抽）
+                ProjectCoverView(
+                    coverURL: entry.customCoverURL,
+                    thumbnailName: entry.thumbnailName,
+                    cornerRadius: 10
+                )
             }
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay {
@@ -499,21 +586,11 @@ struct CutHomeView: View {
             }
     }
 
-    /// 缩略图右上角的「…」：编辑 / 从最近编辑移除
+    /// V6.11：缩略图右上角的「…」只有 Rename / Remove 两项；
+    /// 点卡片本身就能继续编辑，不再单列一个 Edit，菜单更短也不容易误触。
     private func recentMenu(_ entry: RecentEntry) -> some View {
         Menu {
-            if entry.hasSource {
-                Button {
-                    if let source = entry.editorSource { editorSource = source }
-                } label: {
-                    Label(L("编辑"), systemImage: "scissors")
-                }
-            }
-            Button(role: .destructive) {
-                pendingRemove = entry
-            } label: {
-                Label(L("从最近编辑移除"), systemImage: "trash")
-            }
+            recentActions(entry)
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 11, weight: .bold))
@@ -525,6 +602,24 @@ struct CutHomeView: View {
                 .contentShape(Rectangle().inset(by: -11))
         }
         .buttonStyle(.plain)
+    }
+
+    /// V6.11：右上角「…」和长按菜单共用这两项。
+    /// Remove 走删除确认、Rename 走输入框，两个弹框都由系统 alert 呈现，天然屏幕居中。
+    @ViewBuilder
+    private func recentActions(_ entry: RecentEntry) -> some View {
+        Button {
+            // 输入框预填当前项目名；两个 @State 在同一轮里赋值，alert 出现时名字已经就位
+            renameText = entry.title
+            pendingRename = entry
+        } label: {
+            Label(L("重命名"), systemImage: "pencil")
+        }
+        Button(role: .destructive) {
+            pendingRemove = entry
+        } label: {
+            Label(L("移除"), systemImage: "trash")
+        }
     }
 
     // MARK: - 导入

@@ -16,6 +16,18 @@ enum ImageCache {
         return image
     }
 
+    /// V6.15：项目自定义封面（Covers/<key>.jpg）。同一个 key 换封面时文件会被覆盖，
+    /// 缓存键带上文件修改时间，改完封面能立刻读到新图，不会一直显示旧的那张。
+    static func cover(at url: URL) -> UIImage? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let date = attrs[.modificationDate] as? Date else { return nil }
+        let key = "\(url.path)|\(date.timeIntervalSince1970)" as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+        guard let image = UIImage(contentsOfFile: url.path) else { return nil }
+        cache.setObject(image, forKey: key)
+        return image
+    }
+
     static func clear() {
         cache.removeAllObjects()
     }
@@ -47,6 +59,42 @@ struct ThumbnailView: View {
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .task(id: thumbnailName) {
             image = ImageCache.thumbnail(named: thumbnailName)
+        }
+    }
+}
+
+/// V6.15：最近编辑卡片的封面 —— 项目设过自定义封面就显示它，没设过退回当前视频第一帧。
+/// 自定义封面在 Covers/、缩略图在 Thumbnails/，是两套不同命名的文件，ThumbnailView 只认后者，
+/// 所以这里单独做一层：有封面走 coverURL，没有/文件失效就走原来的首帧缩略图。
+struct ProjectCoverView: View {
+    let coverURL: URL?
+    let thumbnailName: String?
+    var cornerRadius: CGFloat = 10
+
+    @State private var image: UIImage?
+    private var token: String { (coverURL?.path ?? "") + "|" + (thumbnailName ?? "") }
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                LinearGradient(
+                    colors: [Color(hex: 0x2A2B31), Color(hex: 0x3A3230)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                Image(systemName: "video.fill")
+                    .font(.title3)
+                    .foregroundStyle(.white.opacity(0.35))
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .task(id: token) {
+            image = coverURL.flatMap { ImageCache.cover(at: $0) }
+                ?? ImageCache.thumbnail(named: thumbnailName)
         }
     }
 }
