@@ -13,6 +13,7 @@ enum IOSStrings {
     "移除": "Remove",
     "只会去掉这条编辑记录，视频库里的文件和原片都不受影响。": "Only this edit record is removed — files in your library and the original stay untouched.",
     "已从最近编辑移除，视频库里的文件没有动": "Removed from recent edits; your library files were left alone",
+    "给这条编辑记录换个名字，不影响视频库里的文件。": "Give this edit a new name. Files in your library stay untouched.",
     "源视频已经不在了，这条记录可以移除": "The source video is gone; you can remove this entry",
     "源文件不见了，可能已经在视频库里删掉": "The source file is gone — it may have been deleted from your library",
     "去订阅": "Subscribe",
