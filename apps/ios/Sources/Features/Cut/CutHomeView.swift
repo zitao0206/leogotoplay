@@ -332,6 +332,29 @@ struct CutHomeView: View {
 
         var title: String { item?.title ?? draft.title ?? L("视频") }
         var duration: Double { item?.duration ?? draft.duration ?? 0 }
+        var thumbnailName: String? { item?.thumbnailName ?? draft.thumbnailName }
+        var clipCount: Int { max(1, draft.clips.count) }
+        var segmentsText: String {
+            L("{1} 段", clipCount) + " · " + draft.outputDuration.timecode
+        }
+
+        /// 相对时间按界面语言走（照 Mac 端 MacRecentProjectCard 的口径）
+        var relativeText: String {
+            let formatter = RelativeDateTimeFormatter()
+            formatter.locale = Self.relativeLocale
+            formatter.unitsStyle = .short
+            return formatter.localizedString(for: draft.updatedAt, relativeTo: Date())
+        }
+
+        static var relativeLocale: Locale {
+            switch IOSLang.current {
+            case .zh: return Locale(identifier: "zh_CN")
+            case .en: return Locale(identifier: "en_US")
+            case .de: return Locale(identifier: "de_DE")
+            case .fr: return Locale(identifier: "fr_FR")
+            case .es: return Locale(identifier: "es_ES")
+            }
+        }
     }
 
     private var recentEntries: [RecentEntry] {
@@ -359,96 +382,155 @@ struct CutHomeView: View {
                         }
                     }
                     .padding(.vertical, 2)
-                    // V6.10：草稿一有写入就换个身份重建，卡片上的草稿时长角标随之刷新
+                    // V6.10：草稿一有写入就换个身份重建，卡片上的段数 / 时长 / 相对时间随之刷新
                     .id(draftCenter.revision)
                 }
             }
         }
     }
 
-    /// 最近编辑里的一张卡：源片还在就正常打开编辑台，源片没了就只留占位
-    @ViewBuilder
+    /// 最近编辑里的一张卡：照 Mac 端 MacRecentProjectCard 的样子来 ——
+    /// 缩略图（右上「…」菜单、右下时长）、一行标题、下面「N 段 · 时长」和相对时间，
+    /// 整块套一张圆角卡片；源片没了就把缩略图换成「找不到源视频」。
     private func recentCard(_ entry: RecentEntry) -> some View {
-        if let item = entry.item {
+        let missing = entry.item == nil
+        return ZStack(alignment: .topTrailing) {
+            // 打底的整卡按钮（点哪儿都能进剪辑页）；内容层不吃手势，
+            // 「…」单独挂在缩略图上层，点它只弹菜单
             Button {
-                // 编辑器载入时会自动还原上次的现场
-                editorSource = .library(item)
+                if let item = entry.item {
+                    // 编辑器载入时会自动还原上次的现场
+                    editorSource = .library(item)
+                } else {
+                    toastMessage = L("源视频已经不在了，这条记录可以移除")
+                }
             } label: {
-                VideoCard(item: item)
-                    .frame(width: 148)
-                    .overlay(alignment: .topTrailing) {
-                        draftBadge(entry.draft.outputDuration)
-                    }
+                Color.clear.contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .contextMenu {
+
+            VStack(alignment: .leading, spacing: 8) {
+                thumbnail(entry, missing: missing)
+
+                Text(entry.title)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .allowsHitTesting(false)
+
+                HStack(spacing: 6) {
+                    Text(entry.segmentsText)
+                        .font(.system(size: 10.5).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.5))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Spacer(minLength: 4)
+                    Text(entry.relativeText)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.white.opacity(0.38))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
+                .allowsHitTesting(false)
+            }
+            .padding(8)
+        }
+        .frame(width: 184)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Theme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(.white.opacity(0.06), lineWidth: 1)
+        )
+        .contextMenu {
+            if let item = entry.item {
                 Button {
                     editorSource = .library(item)
                 } label: {
                     Label(L("编辑"), systemImage: "scissors")
                 }
-                Button(role: .destructive) {
-                    pendingRemove = entry
-                } label: {
-                    Label(L("从最近编辑移除"), systemImage: "trash")
-                }
             }
-        } else {
-            Button {
-                toastMessage = L("源视频已经不在了，这条记录可以移除")
+            Button(role: .destructive) {
+                pendingRemove = entry
             } label: {
-                missingSourceCard(entry)
+                Label(L("从最近编辑移除"), systemImage: "trash")
             }
-            .buttonStyle(.plain)
-            .contextMenu {
-                Button(role: .destructive) {
-                    pendingRemove = entry
+        }
+    }
+
+    /// 缩略图：16:10 的画面 + 右下时长 + 右上「…」；缺源时换成「找不到源视频」
+    private func thumbnail(_ entry: RecentEntry, missing: Bool) -> some View {
+        ZStack(alignment: .bottomTrailing) {
+            // 照 Mac 的写法，用无内在尺寸的 Color.clear 钉 16:10，缩略图放 overlay ——
+            // 否则素材自身尺寸会把卡片撑宽、把内边距吃掉
+            Color.clear
+                .aspectRatio(16 / 10, contentMode: .fit)
+                .overlay {
+                    ThumbnailView(thumbnailName: entry.thumbnailName, cornerRadius: 10)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay {
+                    if missing {
+                        ZStack {
+                            Color(hex: 0x1F1518)
+                            VStack(spacing: 6) {
+                                Image(systemName: "video.slash")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.32))
+                                Text(L("找不到源视频"))
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.5))
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                }
+                .allowsHitTesting(false)
+
+            Text(entry.draft.outputDuration.timecode)
+                .font(.caption2.monospacedDigit().weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(.black.opacity(0.7), in: Capsule())
+                .padding(6)
+                .allowsHitTesting(false)
+        }
+        .overlay(alignment: .topTrailing) {
+            recentMenu(entry)
+                .padding(6)
+        }
+    }
+
+    /// 缩略图右上角的「…」：编辑 / 从最近编辑移除
+    private func recentMenu(_ entry: RecentEntry) -> some View {
+        Menu {
+            if let item = entry.item {
+                Button {
+                    editorSource = .library(item)
                 } label: {
-                    Label(L("从最近编辑移除"), systemImage: "trash")
+                    Label(L("编辑"), systemImage: "scissors")
                 }
             }
-        }
-    }
-
-    private func draftBadge(_ duration: Double) -> some View {
-        HStack(spacing: 3) {
-            Image(systemName: "square.and.pencil")
-                .font(.system(size: 9, weight: .bold))
-            Text(L("草稿"))
-                .font(.caption2.weight(.bold))
-            Text(duration.timecode)
-                .font(.caption2.monospacedDigit())
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 4)
-        .background(Theme.accent, in: Capsule())
-        .padding(6)
-    }
-
-    /// 源视频被删掉之后的占位卡：标题还在，缩略图位显示「找不到源视频」
-    private func missingSourceCard(_ entry: RecentEntry) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Theme.surface)
-                    .aspectRatio(16 / 10, contentMode: .fit)
-                VStack(spacing: 6) {
-                    Image(systemName: "video.slash")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.32))
-                    Text(L("找不到源视频"))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.5))
-                }
+            Button(role: .destructive) {
+                pendingRemove = entry
+            } label: {
+                Label(L("从最近编辑移除"), systemImage: "trash")
             }
-            Text(entry.title)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.55))
-                .lineLimit(1)
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.white.opacity(0.85))
+                .frame(width: 24, height: 20)
+                .background(.black.opacity(0.38),
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                // 视觉只有 24×20，命中区往外扩到 ~46pt，手指好按
+                .contentShape(Rectangle().inset(by: -11))
         }
-        .frame(width: 148)
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
     }
 
     // MARK: - 导入
