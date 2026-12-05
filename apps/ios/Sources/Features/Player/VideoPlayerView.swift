@@ -115,7 +115,7 @@ struct VideoPlayerView: View {
             // V6.16：投屏面板打开时别让底层控件自动隐藏；关闭后刷新一次路由状态
             if isShowing {
                 autoHideTask?.cancel()
-                viewModel.refreshAirPlayRoute()
+                viewModel.refreshAirPlayRoute(immediate: true)
             } else {
                 scheduleAutoHide()
             }
@@ -949,7 +949,7 @@ struct VideoPlayerView: View {
                 if presenting {
                     autoHideTask?.cancel()
                 } else {
-                    viewModel.refreshAirPlayRoute()
+                    viewModel.refreshAirPlayRoute(immediate: true)
                     scheduleAutoHide()
                 }
             }
@@ -979,7 +979,7 @@ struct VideoPlayerView: View {
         .padding(.top, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.black.opacity(0.92))
-        .onAppear { viewModel.refreshAirPlayRoute() }
+        .onAppear { viewModel.refreshAirPlayRoute(immediate: true) }
     }
 
     private var rateSheet: some View {

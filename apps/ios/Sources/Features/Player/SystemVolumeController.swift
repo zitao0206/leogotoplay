@@ -25,12 +25,19 @@ final class SystemVolumeController: ObservableObject {
     }
 
     /// 等 MPVolumeView 完成布局再取滑杆；最多等 ~2s。
+    /// V6.29：音量读取挪到后台串行队列，这里用 continuation 等结果回来再返回，
+    /// 保证 .task 里拿到的是真实系统音量而不是初始占位值。
     func refreshWhenReady() async {
         for _ in 0..<20 {
             if slider != nil { break }
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
-        refresh()
+        let current = await withCheckedContinuation { (continuation: CheckedContinuation<Float, Never>) in
+            AudioSessionConfigurator.workQueue.async {
+                continuation.resume(returning: AVAudioSession.sharedInstance().outputVolume)
+            }
+        }
+        value = current
     }
 
     init() {
@@ -41,8 +48,13 @@ final class SystemVolumeController: ObservableObject {
 
     /// 读真实系统音量。V6.23 改用 AVAudioSession.outputVolume：
     /// MPVolumeView 平时不在视图层级里，它的 slider.value 不保证跟着物理音量键更新。
+    /// V6.29 P0：outputVolume 同样是 AVAudioSession 同步 getter，放后台串行队列读，
+    /// 回主线程再更新 @Published，避免与投屏路由切换抢单例锁。
     func refresh() {
-        value = AVAudioSession.sharedInstance().outputVolume
+        AudioSessionConfigurator.workQueue.async { [weak self] in
+            let current = AVAudioSession.sharedInstance().outputVolume
+            Task { @MainActor in self?.value = current }
+        }
     }
 
     func set(_ newValue: Float) {
