@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LeogotoPlayCore
 
 /// 播放器页：全屏播放 + 进度拖动 + 播放控制（上一个 / ±10s / 下一个）+ 循环模式 + 倍速滑块。
@@ -161,10 +162,19 @@ struct VideoPlayerView: View {
         }
         // V6.17 / V6.21：投屏期间整页旋转会被镜像再摆一遍，一进入投屏就归正到 0°。
         // 直接赋值不走长动画：若从 270° 插值回 0°，画面会逆时针倒转一大圈。
+        // V6.28：这条依赖 isCasting 的音频路由检测，从控制中心开镜像时可能滞后；
+        // 下面再用生命周期通知兜底，不依赖任何投屏检测。
         .onChange(of: viewModel.isCasting) { casting in
             if casting, rotationTurns % 4 != 0 {
                 rotationTurns = 0
             }
+        }
+        // V6.28：来源 2 最小修复 —— 失活 / 入后台就归正到 0°，早于镜像真正开始。
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            resetRotationForBackground()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            resetRotationForBackground()
         }
         .sheet(isPresented: $showCastSheet) {
             castSheet
@@ -553,6 +563,18 @@ struct VideoPlayerView: View {
     }
 
     // MARK: - 旋转 / 投屏
+
+    /// V6.28：来源 2 最小修复 —— App 失活 / 入后台时无条件把整页旋转归正到 0°。
+    /// `isCasting` 靠音频路由 + `isExternalPlaybackActive` 推断，从控制中心开屏幕镜像时
+    /// routeChange 通知可能滞后或在后台不派发，等检测到再归正，旋转态已经被镜像出去了。
+    /// 生命周期通知不依赖任何投屏检测：下拉控制中心、上滑回桌面、切 App、来电都会
+    /// 先触发 willResignActive / didEnterBackground，早于镜像真正开始。
+    /// 代价：切 App 再回来播放页回到 0°，不再保留用户手动旋转的角度。
+    private func resetRotationForBackground() {
+        guard rotationTurns % 4 != 0 else { return }
+        // 直接赋值、不走动画：否则从 270° 插值回 0° 会逆时针倒转一大圈。
+        rotationTurns = 0
+    }
 
     /// V6.21：整页顺时针 +90°，四态循环 0°(竖) → 90°(横) → 180°(竖) → 270°(横) → 360°(竖)。
     /// 次数单调递增不回绕，角度插值才是持续顺时针；若写成 turns % 4，
