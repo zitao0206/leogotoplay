@@ -243,14 +243,9 @@ struct LibraryView: View {
             Image(systemName: "folder")
                 .font(.system(size: 40, weight: .semibold))
                 .foregroundStyle(Theme.accent.opacity(0.85))
-            Text(L("根目录是空的，点击右上角可以创建文件夹或者导入视频。"))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
+        .padding(.vertical, 28)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Theme.surface)
