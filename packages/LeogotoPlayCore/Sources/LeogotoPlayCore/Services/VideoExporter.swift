@@ -864,9 +864,11 @@ public enum VideoExporter {
         var audioInput: AVAssetWriterInput?
         if audioOutput != nil {
             // 直通时 outputSettings 给 nil：writer 按输入 buffer 自带的格式写，不再解一遍
+            // 只有压缩直通时 hint 才是真·源格式；解成 PCM 再编码必须传 nil，
+            // 否则 writer 拿 AAC 的 hint 去校验 PCM buffer，收尾必失败（-11822 Invalid source media）。
             let input = AVAssetWriterInput(mediaType: .audio,
                                            outputSettings: audioWriterSettings,
-                                           sourceFormatHint: audioFormatHint)
+                                           sourceFormatHint: audioPassthrough ? audioFormatHint : nil)
             input.expectsMediaDataInRealTime = false
             // 不允许静默丢音轨：加不进去就报错，让上层降级成「无声 + 明确提示」
             guard writer.canAdd(input) else {
