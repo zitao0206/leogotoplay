@@ -80,9 +80,21 @@ final class EditorViewModel: ObservableObject {
         var bitrateMbps: Double
         var codec: String
         var container: IOSExportFormat
+        /// V6.12：源片实际文件大小（字节）。probeSourceInfo 原本就读它算码率，这里顺手存下来，
+        /// 导出面板「当前视频配置」最前面要显示成 `30M`。内部兜底构造没读盘，默认 0。
+        var fileBytes: Int64 = 0
 
         var shortSide: Double { min(displaySize.width, displaySize.height) }
         var pixelText: String { "\(Int(displaySize.width))×\(Int(displaySize.height))" }
+
+        /// 单位只用一位字母：30M / 1.2G；读不到大小时给个占位，不显示误导性的 0M
+        var fileSizeText: String {
+            guard fileBytes > 0 else { return "–" }
+            let mb = Double(fileBytes) / 1_000_000
+            if mb >= 1000 { return String(format: "%.1fG", mb / 1000) }
+            if mb < 10 { return String(format: "%.1fM", mb) }
+            return String(format: "%.0fM", mb)
+        }
     }
 
     static func durationLabel(_ seconds: Double) -> String {
@@ -99,6 +111,10 @@ final class EditorViewModel: ObservableObject {
 
     let source: Source
     let player: AVPlayer
+
+    /// 相册草稿源视频已落盘后的文件名。第一次落盘成功后记住，之后 saveDraft 重入
+    /// 一律复用副本，不再从（可能已被 onDismiss 清理的）临时文件重新复制。
+    private var persistedDraftFileName: String?
 
     @Published var duration: Double = 0
     @Published var clips: [Clip] = []
@@ -155,6 +171,8 @@ final class EditorViewModel: ObservableObject {
 
     init(source: Source) {
         self.source = source
+        // 恢复进来的相册草稿已经有落盘副本，记住文件名避免重入时重复落盘
+        self.persistedDraftFileName = source.persistedDraftURL?.lastPathComponent
         // V6.8：剪辑页同样要能出声，静音拨片不再影响
         AudioSessionConfigurator.activate()
         self.player = AVPlayer(url: source.url)
@@ -267,7 +285,8 @@ final class EditorViewModel: ObservableObject {
             frameRate: max(24, min(120, fps)),
             bitrateMbps: bitrate,
             codec: codec,
-            container: container
+            container: container,
+            fileBytes: Int64(bytes)
         )
     }
 
@@ -290,19 +309,43 @@ final class EditorViewModel: ObservableObject {
 
     /// 离开剪辑页时调用：只要打开过就存成草稿（V3.6 起「最近编辑」里一律是草稿，不再区分改没改过）
     /// V2.0.x：相册来源也存草稿——源视频落盘到草稿目录，不进视频库。
-    func saveDraft() {
-        guard duration > 0.1, !clips.isEmpty else { return }
-        guard let draftID = source.draftID else { return }
+    /// V6.13：缩略图文件真的还在，这个名字才值得复用 / 快照。
+    /// 视频库重建封面会换 UUID 并删掉旧图，盲信旧名字会把「灰底空块」写进草稿。
+    private static func liveThumbnailName(_ name: String?) -> String? {
+        guard let name, !name.isEmpty,
+              FileManager.default.fileExists(atPath: VideoFileStore.shared.thumbnailURL(named: name).path)
+        else { return nil }
+        return name
+    }
 
+    func saveDraft() {
+        guard let draftID = source.draftID else { return }
+        // V6.15（1）：退出前再确认一次项目还有没有可用源片，没有就把自定义封面一起清掉
+        dropCoverIfSourceGone()
+        let fm = FileManager.default
+        let files = VideoFileStore.shared
+        let existing = EditorDraftStore.draft(forDraftID: draftID)
         let data = clips.map {
             EditorDraft.ClipData(start: $0.start, end: $0.end, speed: $0.speed, volume: $0.volume)
         }
-        // 项目名一次定下来就不再变：同一条草稿再次进来还是叫 1205(01)
-        let existing = EditorDraftStore.draft(forDraftID: draftID)
+        // 项目名一次定下来就不再变：同一条草稿再次进来还是叫 1205-01
         let projectTitle = existing?.title ?? EditorDraftStore.nextProjectName()
+        // V6.15：load() 还没跑完就退出时 duration 仍是 0，存 nil 而不是把 0 写进草稿
+        let recordedDuration: Double? = duration > 0.01 ? duration : nil
 
+        // V6.15（3）：不再要求 duration > 0.1 且 clips 非空 —— 只要项目里有导入的视频
+        // （源片还在），哪怕一段都没拖到时间轴上、或刚进页面就退出，也要留下这条编辑记录。
         // 视频库来源：文件名 / 缩略图都来自 item，草稿只存剪辑现场
         if let item = source.libraryItem {
+            // V6.15（1）：源片被删了，封面一起清掉，记录留着显示「找不到源视频」
+            guard fm.fileExists(atPath: item.fileURL.path) else {
+                EditorDraftStore.clearCovers(forDraftID: draftID)
+                return
+            }
+            // V6.13：封面文件可能已被视频库换名 / 清掉，先校验，失效就从源片现场重抽，
+            // 别把死名字快照进草稿（否则卡片永远显示灰底摄像机占位）。
+            let thumbName = Self.liveThumbnailName(item.thumbnailName)
+                ?? ThumbnailService.generateCoverSync(forVideoAt: item.fileURL)
             EditorDraftStore.save(
                 EditorDraft(
                     clips: data,
@@ -310,29 +353,39 @@ final class EditorViewModel: ObservableObject {
                     isAspectFill: isAspectFill,
                     updatedAt: Date(),
                     title: projectTitle,
-                    duration: duration,
-                    thumbnailName: item.thumbnailName
+                    duration: recordedDuration,
+                    thumbnailName: thumbName,
+                    sourceFileName: nil,
+                    coverKey: coverKey
                 ),
                 draftID: draftID
             )
             return
         }
 
-        // 相册来源：把源视频复制进草稿目录（已落盘的恢复草稿直接复用），只落一次
-        let files = VideoFileStore.shared
+        // 相册来源：副本一旦落盘成功就记住文件名，后续 saveDraft 重入一律复用，
+        // 不再从（可能已被 onDismiss 清理的）临时文件复制，避免删掉好副本。
         let sourceFileName: String?
-        if let persisted = source.persistedDraftURL {
-            sourceFileName = persisted.lastPathComponent
+        if let remembered = persistedDraftFileName,
+           fm.fileExists(atPath: files.draftVideoURL(for: remembered).path) {
+            // 已有完好副本：直接复用，不碰临时文件
+            sourceFileName = remembered
         } else {
+            // 首次落盘：源临时文件此时应还在
             let ext = source.url.pathExtension.isEmpty ? "mp4" : source.url.pathExtension
             let name = "\(draftID.uuidString).\(ext.lowercased())"
             sourceFileName = try? files.persistDraftVideo(from: source.url, fileName: name)
+            if sourceFileName != nil { persistedDraftFileName = sourceFileName }
         }
-        // 已落盘失败（源临时文件已失效）就不写草稿，避免留下无源记录
+        // V6.15（1）：临时文件和副本都不在 = 项目里已经没有视频，清封面、不写无源草稿
         guard let sourceFileName,
-              FileManager.default.fileExists(atPath: files.draftVideoURL(for: sourceFileName).path) else { return }
+              fm.fileExists(atPath: files.draftVideoURL(for: sourceFileName).path) else {
+            EditorDraftStore.clearCovers(forDraftID: draftID)
+            return
+        }
 
-        let thumbName = existing?.thumbnailName
+        // V6.13：旧快照失效（文件被删 / 换名）就重新抽，别一直复用死名字
+        let thumbName = Self.liveThumbnailName(existing?.thumbnailName)
             ?? ThumbnailService.generateCoverSync(forVideoAt: files.draftVideoURL(for: sourceFileName))
         EditorDraftStore.save(
             EditorDraft(
@@ -341,9 +394,10 @@ final class EditorViewModel: ObservableObject {
                 isAspectFill: isAspectFill,
                 updatedAt: Date(),
                 title: projectTitle,
-                duration: duration,
+                duration: recordedDuration,
                 thumbnailName: thumbName,
-                sourceFileName: sourceFileName
+                sourceFileName: sourceFileName,
+                coverKey: coverKey
             ),
             draftID: draftID
         )
@@ -1003,13 +1057,15 @@ final class EditorViewModel: ObservableObject {
         }
     }
 
-    /// 「当前视频配置」那一行：分辨率 · 帧率 · 码率 · 格式
+    /// V6.12：「当前视频配置」那一行：大小 | 分辨率 | 帧率 | 码率 | 容器 | 编码。
+    /// 源片实际大小放最前面，分隔符统一 ` | `，容器和编码拆成独立两段。
     var sourceConfigSummary: String {
         guard let info = sourceInfo else { return L("读取中…") }
-        let fps = "\(IOSExportFrameRate.label(info.frameRate)) fps"
+        let pixels = "\(Int(info.displaySize.width))*\(Int(info.displaySize.height))"
+        let fps = "\(IOSExportFrameRate.label(info.frameRate))fps"
         let mbps = String(format: "%.2f Mbps", info.bitrateMbps)
-        let format = "\(info.container.shortTitle)（\(info.codec == "hevc" ? "HEVC" : "H.264")）"
-        return "\(info.pixelText) · \(fps) · \(mbps) · \(format)"
+        let codec = info.codec == "hevc" ? "HEVC" : "H.264"
+        return "\(info.fileSizeText) | \(pixels) | \(fps) | \(mbps) | \(info.container.shortTitle) | \(codec)"
     }
 
     func recommendedBitrateMbps(for resolution: IOSExportResolution, codec: IOSExportCodec?) -> Double {

@@ -6,13 +6,32 @@ import LeogotoPlayCore
 ///
 /// 落盘走 `VideoCoverStore`：视频库条目按条目 id、临时视频按文件路径哈希，重进剪辑页还在。
 extension EditorViewModel {
-    /// 这条视频的封面 key
+    /// 这条项目的封面 key。
+    /// V6.15：优先用草稿里快照下来的 key —— 相册草稿从「最近编辑」恢复后 source.url 变成草稿副本，
+    /// 再按路径哈希算会得到另一个 key，原先设好的封面就凭空丢了。
     var coverKey: String {
+        if let id = source.draftID,
+           let saved = EditorDraftStore.draft(forDraftID: id)?.coverKey,
+           !saved.isEmpty { return saved }
         if let item = source.libraryItem { return VideoCoverKeys.library(item.id) }
         return VideoCoverKeys.temporary(source.url)
     }
 
     var hasCustomCover: Bool { VideoCoverStore.shared.record(for: coverKey) != nil }
+
+    /// V6.15（对齐 Mac 端 `dropCoverIfSourceGone`）：项目已经没有可用源片时，自定义封面跟着清掉，
+    /// 否则卡片和时间轴上的封面按钮还挂着一张对应不上的图。
+    /// 「没有可用源片」= 源文件不在 / 时间轴上一段视频都没有 / 视频没有可播放的画面（时长≈0）。
+    /// 载入中 clips 暂时为空是正常的，isLoading 期间一律跳过，避免误删刚设好的封面。
+    func dropCoverIfSourceGone() {
+        guard !isLoading, VideoCoverStore.shared.record(for: coverKey) != nil else { return }
+        let sourceAlive = FileManager.default.fileExists(atPath: source.url.path)
+        guard !sourceAlive || clips.isEmpty || duration <= 0.01 else { return }
+        clearCover()
+        if let id = source.draftID {
+            EditorDraftStore.clearCovers(forDraftID: id)
+        }
+    }
 
     /// 时间轴封面按钮上的图（只有设过封面才有，没设过就是空封面位）
     func coverBadgeImage(maxSide: CGFloat = 360) -> UIImage? {

@@ -149,6 +149,9 @@ struct VideoEditorView: View {
         }
         .task {
             await viewModel.load()
+            // V6.15（对齐 Mac）：源片被删 / 导入的视频没有可播放画面 / 时间轴上一段都没有时，
+            // 先把自定义封面清掉，再刷时间轴最左边那一格，别挂着一张对不上号的图。
+            viewModel.dropCoverIfSourceGone()
             refreshCoverThumb()
         }
         // V4.0：离开剪辑页把现场存成草稿，下次从「最近编辑」点回来可以还原
