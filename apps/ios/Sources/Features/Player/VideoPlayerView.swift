@@ -15,6 +15,10 @@ struct VideoPlayerView: View {
     @State private var brightness: Double = Double(UIScreen.main.brightness)
     @State private var activeSide: Side?
     @State private var dragStartValue: Double?
+    /// V6.23：MPVolumeView 只在「进场读系统音量」和「滑动调音量」期间挂在层级里。
+    /// iOS 规则：只要它在 window 层级中就会抑制系统音量 HUD；平时移除，
+    /// 用户按物理音量键时屏幕才会弹出系统音量条。
+    @State private var volumeViewMounted = true
 
     // V6.21：右上角旋转键 —— 累计顺时针 90° 的次数，单调递增、不回绕。
     // 角度 = turns * 90，所以第 4 次点击是 270°→360° 继续顺时针，
@@ -149,6 +153,9 @@ struct VideoPlayerView: View {
             await viewModel.reloadDuration()
             brightness = Double(UIScreen.main.brightness)
             await volume.refreshWhenReady()
+            // V6.23：拿到系统音量滑杆后立刻把 MPVolumeView 移出层级，
+            // 否则 iOS 会一直抑制按物理音量键时的系统音量条。
+            volumeViewMounted = false
             // V3.2.1：从列表进来默认直接播放（以前是暂停等用户点）
             if !viewModel.isPlaying { viewModel.play() }
         }
@@ -204,15 +211,20 @@ struct VideoPlayerView: View {
                     .allowsHitTesting(controlsVisible && !isLocked)
             }
 
+            // V6.23：左右半屏滑动区不再跟随 controlsVisible 整体淡出 ——
+            // 控件隐藏时也能直接滑动唤起调节 bar。bar 由 activeSide 单独控制显隐，
+            // 锁按钮由 lockButtonVisible 单独控制；锁定时只留解锁按钮可点。
             sideControls
-                .opacity(isLocked ? (lockUIvisible ? 1 : 0) : (controlsVisible ? 1 : 0))
-                .allowsHitTesting(isLocked ? lockUIvisible : controlsVisible)
+                .allowsHitTesting(isLocked ? lockUIvisible : true)
 
-            // 隐藏的系统音量控件（只用来读写系统音量；被视频画面盖住，不可见）
-            SystemVolumeHost(controller: volume)
-                .frame(width: 240, height: 44)
-                .opacity(0.01)
-                .allowsHitTesting(false)
+            // V6.23：MPVolumeView 按需挂载。iOS 只要它在 window 层级里就抑制系统音量 HUD，
+            // 平时移除，按物理音量键时屏幕才会展示系统音量条；滑动调音量时临时挂回。
+            if volumeViewMounted {
+                SystemVolumeHost(controller: volume)
+                    .frame(width: 240, height: 44)
+                    .opacity(0.01)
+                    .allowsHitTesting(false)
+            }
 
             VStack(spacing: 0) {
                 // V6.22：顶栏（返回 / 标题 / 旋转 / 更多）与 bottomPanel 一起跟随
@@ -243,7 +255,7 @@ struct VideoPlayerView: View {
         .overlay(alignment: .topTrailing) {
             if showMoreMenu {
                 moreMenu
-                    .padding(.trailing, 16)
+                    .padding(.trailing, 16 + landscapeInset)
                     .padding(.top, (isLandscape ? 58 : 62) + 34 + 8)
                     .transition(.opacity)
             }
@@ -252,7 +264,7 @@ struct VideoPlayerView: View {
             // 循环按钮在底部控制栏左侧，菜单向上弹、左边缘与按钮对齐
             if showLoopMenu {
                 loopMenuPopup
-                    .padding(.leading, 18)
+                    .padding(.leading, 18 + landscapeInset)
                     .padding(.bottom, 120)
                     .transition(.opacity)
             }
@@ -391,7 +403,7 @@ struct VideoPlayerView: View {
             .frame(width: 34, height: 34)
             .accessibilityLabel(L("更多"))
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 16 + landscapeInset)
         // 顶栏整排（返回 / 标题 / 横屏 / 更多）整体下移到灵动岛下方：
         // iPhone 15 Pro Max 的安全区顶部是 59pt，灵动岛占 11~48pt，
         // 所以竖屏留 62pt、横屏（整页旋转后顶部变成物理左侧那条）留 58pt。
@@ -465,7 +477,7 @@ struct VideoPlayerView: View {
             .opacity(isLocked ? 0 : 1)
             .allowsHitTesting(!isLocked)
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 18 + landscapeInset)
         .padding(.top, 14)
         // V3.2.1：整块控制区上移（30 + 15 = 45pt）
         .padding(.bottom, 65)
@@ -620,31 +632,41 @@ struct VideoPlayerView: View {
 
     // MARK: - 左右侧亮度 / 音量
 
-    private var sliderHeight: CGFloat { isLandscape ? 96 : 210 }
+    /// V6.25：横屏是整页 rotationEffect(90° / 270°)，playerContent 的 leading
+    /// 或 trailing 边会正好落在物理屏幕顶部 —— 灵动岛（药丸）就横在那条边
+    /// 中部，贴边的锁按钮 / 返回键会被盖住。横屏时整块控制区左右各向画面
+    /// 中间收 60pt；90° 与 270° 是镜像的，两侧一起收即可，不必判断朝向。
+    /// 半屏滑动的「触控区」仍铺满全屏，只内收可见的按钮与调节条。
+    private var landscapeInset: CGFloat { isLandscape ? 60 : 0 }
 
-    /// V2.6：两侧触控区大幅加宽，滑杆平时不显示，只在滑动时浮现。
-    private var sideZoneWidth: CGFloat { isLandscape ? 132 : 96 }
+    private var sliderHeight: CGFloat { isLandscape ? 96 : 210 }
 
     private var lockButtonVisible: Bool {
         isLocked ? lockUIvisible : controlsVisible
     }
 
-    private var sideColumnHeight: CGFloat { sliderHeight + 16 + 48 }
-
+    /// V6.23：整个画面一分为二 —— 左半屏上下滑动调亮度、右半屏上下滑动调音量。
+    /// 触控区铺满全高，不再局限于边缘 96pt 窄条；滑动时 bar 直接浮现，
+    /// 不需要先点一下把控制层唤回来。锁按钮仍保持在左侧亮度条下方。
     private var sideControls: some View {
-        HStack(alignment: .center, spacing: 0) {
-            // V2.6：锁按钮挪到左侧，亮度滑杆下面。
-            VStack(spacing: 16) {
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 0) {
                 sideZone(.brightness)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                sideZone(.volume)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            VStack(spacing: 16) {
+                Color.clear.frame(width: 46, height: sliderHeight)
                 lockButton
                     .opacity(lockButtonVisible ? 1 : 0)
                     .allowsHitTesting(lockButtonVisible)
             }
-            Spacer(minLength: 0)
-            sideZone(.volume)
+            .padding(.leading, 12 + landscapeInset)
+            .padding(.top, isLandscape ? 64 : 92)
         }
-        .padding(.top, isLandscape ? 64 : 92)
-        .padding(.bottom, isLandscape ? 176 : 184)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func sideValue(_ side: Side) -> Double {
@@ -653,23 +675,23 @@ struct VideoPlayerView: View {
             : (volume.isAvailable ? Double(volume.value) : Double(viewModel.playerVolume))
     }
 
-    /// 透明的大触控区 + 只在交互时浮现的滑杆。
+    /// 半屏透明触控区 + 只在竖直滑动时浮现的调节条。
     private func sideZone(_ side: Side) -> some View {
         let active = activeSide == side
         let value = sideValue(side)
         return ZStack(alignment: side == .brightness ? .leading : .trailing) {
             Color.clear.contentShape(Rectangle())
             sideSlider(side, active: active, value: value)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 12 + landscapeInset)
                 .opacity(active && !isLocked ? 1 : 0)
                 .allowsHitTesting(false)
         }
-        .frame(width: sideZoneWidth, height: sliderHeight)
-        .frame(height: sideColumnHeight, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .gesture(sideDrag(side))
-        // V3.2.1：控制层隐藏 / 锁定时，两侧不再接管手势，滑动只负责把控件唤回
-        .allowsHitTesting(!isLocked && controlsVisible)
+        // V6.23：不再依赖 controlsVisible —— 控件隐藏时滑动也能直接唤起 bar；
+        // 只有锁定时让出触摸，交给解锁按钮 / 点画面唤回锁按钮。
+        .allowsHitTesting(!isLocked)
         .accessibilityLabel(side.title)
         .accessibilityValue("\(Int(value * 100))%")
     }
@@ -710,12 +732,17 @@ struct VideoPlayerView: View {
     private func sideDrag(_ side: Side) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { drag in
-                // V3.2.1：控件没显示时不准动亮度/音量，避免"看不见却在调"
-                guard controlsVisible, !isLocked else { return }
+                guard !isLocked else { return }
                 if dragStartValue == nil {
-                    // V3.2.1：只接竖直方向的滑动；横向划屏（想翻页/随便滑）不弹滑杆
+                    // 只接竖直方向的滑动；横向划屏（想翻页 / 随便滑）不弹调节条
                     let t = drag.translation
                     guard abs(t.height) > abs(t.width), abs(t.height) > 4 else { return }
+                    if side == .volume {
+                        // V6.23：滑动调音量期间把 MPVolumeView 挂回层级，改系统音量才生效；
+                        // 同时读一次真实系统音量，避免上次按物理音量键后起点不准。
+                        volumeViewMounted = true
+                        volume.refresh()
+                    }
                     dragStartValue = sideValue(side)
                     activeSide = side
                 }
@@ -724,8 +751,17 @@ struct VideoPlayerView: View {
                 let delta = Double(-drag.translation.height) / 190.0
                 applySideValue(base + delta, to: side)
             }
-            .onEnded { _ in
+            .onEnded { drag in
+                let wasAdjusting = dragStartValue != nil
                 dragStartValue = nil
+                // V6.23：松开就移出层级，之后按物理音量键系统音量条能正常弹出
+                if side == .volume { volumeViewMounted = false }
+                // V6.23：半屏触控区盖住了下层的「点画面切换控件」，轻点在这里补回来
+                if !wasAdjusting,
+                   abs(drag.translation.height) < 6, abs(drag.translation.width) < 6,
+                   !isLocked {
+                    toggleControls()
+                }
                 let finished = side
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                     if activeSide == finished { activeSide = nil }
