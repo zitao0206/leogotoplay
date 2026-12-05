@@ -161,6 +161,18 @@ final class IOSCoverSession: ObservableObject {
         cropRect = Self.defaultCrop
     }
 
+    /// 删掉导入的封面后回到「从画面取帧」（对齐 Mac 端 `revertToFrame`）：
+    /// 操作台换回当前时间点那一帧，「+」格退回空态，底部也不再说「当前使用导入的图片」。
+    func revertToFrame(editor: EditorViewModel) async {
+        importedImage = nil
+        isImportedImage = false
+        isCropping = false
+        undoStack.removeAll()
+        redoStack.removeAll()
+        let clamped = min(max(0, selectedTime), max(0, duration - 0.01))
+        await loadImage(at: clamped, editor: editor)
+    }
+
     // MARK: - 裁剪 / 撤销
 
     func beginCrop() {
