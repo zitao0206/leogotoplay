@@ -9,8 +9,9 @@ import LeogotoPlayCore
 struct EditTimelineView: View {
     /// 胶片帧：按成片时间直接查缓存，未命中先画占位
     let frameAt: (Double) -> UIImage?
-    /// 可视窗口里缺帧时回调，交给 ViewModel 懒加载
-    var onRequestFrames: ([Double]) -> Void = { _ in }
+    /// 可视窗口里缺帧时回调，交给 ViewModel 懒加载；
+    /// 第二个参数是当前档位一格代表的成片秒数，换档时 ViewModel 据此作废在途批次（P0.5）
+    var onRequestFrames: ([Double], Double) -> Void = { _, _ in }
     /// 每补一帧自增，驱动时间轴重绘
     let frameRevision: Int
     /// 成片总时长（已算进倍速、已去掉被删的片段）
@@ -166,6 +167,10 @@ struct EditTimelineView: View {
             let total = max(outputDuration, 0.01)
             let span = baseSpan > 0.1 ? baseSpan : total
             let pps = width / CGFloat(max(span, 0.01)) * CGFloat(max(zoom, 0.01))
+            // P0：zoom 是按钮 ×2 的离散档，pps 随之 ×2，所以「一格 69pt 代表的成片秒数」
+            // step 天然也是 ×2 离散。把取样点吸附到 k·step 后，相邻档的格点集合严格嵌套，
+            // 换档时旧帧直接命中，不再整屏 miss 重解码（闪烁 + 越放大越卡的根因）。
+            let step = frameStep(pps: pps)
             let inset = Self.coverInset
             let contentWidth = inset + CGFloat(total) * pps + trailingInset
             let maxOffset = max(0, contentWidth - width)
@@ -245,7 +250,7 @@ struct EditTimelineView: View {
                 try? await Task.sleep(nanoseconds: 120_000_000)
                 guard !Task.isCancelled else { return }
                 let times = visibleFrameTimes(width: width, total: total, pps: pps, offset: offset)
-                if !times.isEmpty { onRequestFrames(times) }
+                if !times.isEmpty { onRequestFrames(times, step) }
             }
             .onChange(of: playhead) { _ in
                 followPlayhead(width: width, total: total, pps: pps, maxOffset: maxOffset)
@@ -318,6 +323,11 @@ struct EditTimelineView: View {
                 isScrubbing = false
                 if mode == .pan {
                     scrollOffset = min(max(scrollOffset, 0), maxOffset)
+                    // 惯性滚动：松手后按系统预测的落点继续滑一段再减速
+                    fling(
+                        predictedExtra: value.predictedEndTranslation.width - value.translation.width,
+                        maxOffset: maxOffset
+                    )
                     return
                 }
                 let tapped = clamp(timeAt(x: value.location.x, pps: pps, offset: offset), total: total)
@@ -337,8 +347,12 @@ struct EditTimelineView: View {
                 let base = panBase ?? offset
                 scrollOffset = min(max(base - value.translation.width, 0), maxOffset)
             }
-            .onEnded { _ in
+            .onEnded { value in
                 panBase = nil
+                fling(
+                    predictedExtra: value.predictedEndTranslation.width - value.translation.width,
+                    maxOffset: maxOffset
+                )
             }
     }
 
@@ -353,9 +367,31 @@ struct EditTimelineView: View {
             }
             .onEnded { value in
                 panBase = nil
-                guard abs(value.translation.width) < 3 else { return }
+                let dx = value.translation.width
+                guard abs(dx) < 3 else {
+                    fling(
+                        predictedExtra: value.predictedEndTranslation.width - dx,
+                        maxOffset: maxOffset
+                    )
+                    return
+                }
                 seekTapMoveOnly(x: value.location.x, total: total, pps: pps, offset: offset)
             }
+    }
+
+    /// 惯性滚动：自绘时间轴没有 ScrollView 的减速，用系统给的
+    /// predictedEndTranslation 补出「松手后还会滑多远」，再用 easeOut 衰减过去。
+    /// predictedExtra = 预测位移 - 实际位移，已经含了速度方向和力度，
+    /// 不必自己维护 CADisplayLink / 速度积分，也不会和自绘手势打架。
+    private func fling(predictedExtra: CGFloat, maxOffset: CGFloat) {
+        guard abs(predictedExtra) > 14 else { return }
+        let target = min(max(scrollOffset - predictedExtra, 0), maxOffset)
+        let distance = abs(target - scrollOffset)
+        guard distance > 4 else { return }
+        let duration = min(0.85, max(0.22, Double(distance / 900)))
+        withAnimation(.easeOut(duration: duration)) {
+            scrollOffset = target
+        }
     }
 
     /// 轨道外点按：只把指针挪到点击 x，不动选中态（清掉原有选中）
@@ -640,13 +676,33 @@ struct EditTimelineView: View {
 
     // MARK: - 胶片
 
-    private func frameRequestKey(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> String {
-        // 平移按 8pt 合并，避免一次拖动触发几十次取帧；片段边界变化也要重新取帧
-        let clipKey = clips.map { "\(Int($0.outputDuration * 1000))" }.joined(separator: ",")
-        return "\(clips.count)-\(clipKey)-\(Int(total * 1000))-\(Int(offset / 8))-\(Int(pps))-\(Int(width))"
+    /// 一格 69pt 代表的成片秒数。zoom ×2 → pps ×2 → step ÷2，
+    /// 所以 step 本身就是离散档位值；相邻档的 k·step 格点是严格的倍数关系。
+    private func frameStep(pps: CGFloat) -> Double {
+        Double(trackHeight) / Double(max(pps, 0.0001))
     }
 
-    /// 只请求当前可视窗口附近的帧；最大 30fps 时一屏只有 6～8 格，不会把整条长片一次解码。
+    /// 把「片段内第 index 格的几何位置」换算成吸附到 k·step 的成片时间（P0）。
+    /// k = (contentX - inset)/side 与 pps 无关，只由格子几何决定；再乘 step 得到时间：
+    /// 换档时同一成片时间 t 的 k 恰好翻倍，格点严格嵌套，旧帧缓存直接复用。
+    /// 显示查询与懒加载请求共用它，保证「请求的帧」正好是「显示的帧」；
+    /// 顺手减掉 coverInset —— 原来不减，整条胶片会整整偏移 61/pps 秒。
+    private func snappedSampleTime(contentX: CGFloat, pps: CGFloat, total: Double) -> Double {
+        let k = ((Double(contentX) - Double(Self.coverInset)) / Double(trackHeight)).rounded()
+        let snapped = k * frameStep(pps: pps)
+        return min(max(snapped, 0), max(total - 0.001, 0))
+    }
+
+    private func frameRequestKey(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> String {
+        // 平移按 8pt 合并，避免一次拖动触发几十次取帧；片段边界变化也要重新取帧。
+        // 用档位 token 取代 Int(pps)：同一档内 pps 恒定，只有换档才重启取帧批次（P1）。
+        let clipKey = clips.map { "\(Int($0.outputDuration * 1000))" }.joined(separator: ",")
+        let token = Int((frameStep(pps: pps) * 1000).rounded())
+        return "\(clips.count)-\(clipKey)-\(Int(total * 1000))-\(Int(offset / 8))-\(token)-\(Int(width))"
+    }
+
+    /// 只请求当前可视窗口附近的帧；格子按固定 69pt 切，一屏永远 6～8 格，
+    /// 请求量不随放大增长。左右各多预热 2 格（P1），滑动时新格先有图再滚进视野。
     private func visibleFrameTimes(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> [Double] {
         let side = trackHeight
         var times: [Double] = []
@@ -655,15 +711,15 @@ struct EditTimelineView: View {
             let span = max(block.drawWidth, side)
             let tiles = max(1, Int(ceil(span / side)))
             let localStart = max(0, offset - block.drawX)
-            let first = max(0, Int(floor(localStart / side)) - 1)
-            let last = min(tiles - 1, Int(floor((localStart + width) / side)) + 1)
+            let first = max(0, Int(floor(localStart / side)) - 2)
+            let last = min(tiles - 1, Int(floor((localStart + width) / side)) + 2)
             guard first <= last else { continue }
             for index in first...last {
-                let time = min(
-                    Double(block.drawX + CGFloat(index) * side) / Double(max(pps, 0.0001)),
-                    max(total - 0.001, 0)
-                )
-                times.append(time)
+                times.append(snappedSampleTime(
+                    contentX: block.drawX + CGFloat(index) * side,
+                    pps: pps,
+                    total: total
+                ))
             }
         }
         return times
@@ -675,31 +731,24 @@ struct EditTimelineView: View {
         let side = trackHeight
         let span = max(block.drawWidth, side)
         let tiles = max(1, Int(ceil(span / side)))
-        // 视口相对本片段左边缘的偏移；只铺看得见的几格
+        // 视口相对本片段左边缘的偏移；只铺看得见的几格（与取帧窗口同样的 ±2 预热）
         let localStart = max(0, offset - block.drawX)
-        let first = max(0, Int(floor(localStart / side)) - 1)
-        let last = min(tiles - 1, Int(floor((localStart + viewportWidth) / side)) + 1)
+        let first = max(0, Int(floor(localStart / side)) - 2)
+        let last = min(tiles - 1, Int(floor((localStart + viewportWidth) / side)) + 2)
 
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
                 if first <= last {
                     ForEach(first...last, id: \.self) { index in
-                        let time = min(
-                            Double(block.drawX + CGFloat(index) * side) / Double(max(pps, 0.0001)),
-                            max(total - 0.001, 0)
+                        let time = snappedSampleTime(
+                            contentX: block.drawX + CGFloat(index) * side,
+                            pps: pps,
+                            total: total
                         )
-                        ZStack {
-                            // 占位色和轨道底色一致，极短空档不会闪出一块亮灰
-                            Color.white.opacity(0.05)
-                            if let image = frameAt(time) {
-                                Image(uiImage: image)
-                                    .resizable()
-                                    .scaledToFill()
-                            }
-                        }
-                        .frame(width: side, height: side)
-                        .clipped()
-                        .position(x: CGFloat(index) * side + side / 2, y: geo.size.height / 2)
+                        // P3：只有这一格的帧对象真的换了才淡入，
+                        // 不会每次 frameRevision 一变就让整条胶片集体闪一下。
+                        FilmstripTile(image: frameAt(time), side: side)
+                            .position(x: CGFloat(index) * side + side / 2, y: geo.size.height / 2)
                     }
                 }
             }
@@ -707,6 +756,37 @@ struct EditTimelineView: View {
         }
         .frame(width: block.drawWidth, height: trackHeight)
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+
+    /// 单个胶片格（P3）：帧对象真的换了才做一次淡入。
+    /// 用 ObjectIdentifier 比较 UIImage 实例 —— 借用的邻帧 / poster 换成精确帧时才动画，
+    /// 其余格子保持静止，避免整屏一起闪。
+    private struct FilmstripTile: View {
+        let image: UIImage?
+        let side: CGFloat
+        @State private var displayed: UIImage?
+
+        var body: some View {
+            ZStack {
+                // 占位色和轨道底色一致，极短空档不会闪出一块亮灰
+                Color.white.opacity(0.05)
+                if let displayed {
+                    Image(uiImage: displayed)
+                        .resizable()
+                        .scaledToFill()
+                        .id(ObjectIdentifier(displayed))
+                        .transition(.opacity)
+                }
+            }
+            .frame(width: side, height: side)
+            .clipped()
+            .onAppear {
+                withAnimation(.easeIn(duration: 0.18)) { displayed = image }
+            }
+            .onChange(of: image.map { ObjectIdentifier($0) }) { _ in
+                withAnimation(.easeIn(duration: 0.18)) { displayed = image }
+            }
+        }
     }
 
 }

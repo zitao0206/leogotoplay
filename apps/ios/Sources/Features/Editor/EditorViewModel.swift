@@ -149,15 +149,26 @@ final class EditorViewModel: ObservableObject {
     private var redoStack: [Snapshot] = []
     private let historyLimit = 40
 
-    // MARK: 胶片帧缓存（V6.7.18）
-    // 以「源素材时间量化到 1/30s」为键。分割不改总时长，撤销 / 删除 / 变速后
-    // 新胶片里大部分时间点仍能命中旧图，先铺旧图再补新图，不再整条清空闪白。
+    // MARK: 胶片帧缓存（V6.18 一期）
+    // key 仍是「源素材时间量化到 1/30s」的绝对 tick —— 与缩放档位无关，
+    // 切割 / 撤销 / 变速后新胶片里的同一素材时刻仍能命中旧图，画面不会错。
+    // 闪烁的根子不在这个 key，而在「取样时间点随 pps 漂移」：由时间轴把取样点
+    // 吸附到离散档位格点（k·step）后，缩放换档时取样集合是嵌套的，跨档直接复用。
     private static let frameTickRate: Double = 30
-    private static let frameCacheLimit = 512
+    private static let frameCacheLimit = 1024
     private var filmstripCache: [Int: UIImage] = [:]
+    /// LRU：命中的 tick 移到末尾，淘汰最久没用到的，基准帧不再被 FIFO 冲掉
     private var filmstripCacheOrder: [Int] = []
-    /// 只让最新一次胶片请求回写，避免连续撤销 / 删除时旧回调覆盖新图
     private var frameRequestsInFlight: Set<Int> = []
+    /// 换档 / 片段结构变化时代次 +1，旧批次的解码回调一律丢弃（P0.5）
+    private var filmstripGeneration = 0
+    private var currentStepToken: Int?
+    /// 当前档位一格代表的成片秒数，决定「借用邻帧」的半径
+    private var currentStep: Double = 1.0 / 30
+    /// 整段一张帧都没到时的兜底（首帧），避免灰格（P3）
+    private var posterFrame: UIImage?
+    /// 一批流式回调合并成一次重绘（P3）
+    private var revisionTask: Task<Void, Never>?
 
     private var composition: AVMutableComposition?
     private var audioMix: AVAudioMix?
@@ -403,47 +414,69 @@ final class EditorViewModel: ObservableObject {
         )
     }
 
-    /// 时间轴取帧：按「成片时间」映射回源素材时间，命中缓存直接返回。
-    /// V6.7.20：不再维护固定 8 格数组，改为按需取帧 + 320 帧 LRU 缓存。
+    /// 时间轴取帧：成片时间 → 源素材时间 → 命中缓存。
+    /// 借用半径跟着当前档位 step 走：粗档一格好几秒也能借到邻格旧帧，
+    /// 细档一格 1/30s 也不会把半条片子认成同一张。全 miss 时退到首帧 poster。
     func frame(atOutputTime time: Double) -> UIImage? {
         guard !clips.isEmpty, outputDuration > 0.01 else { return nil }
         let out = min(max(time, 0), max(outputDuration - 0.001, 0))
         let src = sourceTime(forCompositionTime: out)
         return cachedFrame(
             atSourceTime: min(max(src, 0), max(duration - 0.01, 0)),
-            tolerance: 0.35
+            tolerance: max(0.35, currentStep * 1.2)
         )
     }
 
-    /// 进场先取第一帧，再按 t/8 的间隔把整条胶片的 9 个基准帧陆续补齐。
-    /// 其余缩放后的密集帧由时间轴按可视窗口调用 `requestFrames` 懒加载。
+    /// 进场 / 剪辑后只解首帧作 poster（并写进缓存），其余帧全部由时间轴按
+    ///「可视窗口 + 当前档位」懒加载。V6.18：之前这里预取整条 9 个基准帧，
+    /// 那些时间点不随档位走、缩放后基本命不中，白解码还和可视窗口抢解码队列。
+    ///
+    /// 这里刻意「不换代」：换代只交给 requestFrames 的档位变化（P0.5）。
+    /// 缓存按源素材时间 tick 存，结构编辑前在飞的批次写的仍是正确源时刻的帧，
+    /// 不会画错；而本方法和时间轴 .task 的 120ms 防抖存在先后竞态，若在这里
+    /// 换代，晚到的这一代会误杀刚按新结构发出的取帧回调，且 .task 的 id 不含
+    /// generation 不会再重启，那批帧就永久缺了。
     func refreshFilmstrip() async {
         guard !clips.isEmpty, outputDuration > 0.01 else { return }
-        let total = outputDuration
         let firstSource = sourceTime(forCompositionTime: 0)
         let clampedFirst = min(max(firstSource, 0), max(duration - 0.01, 0))
-
-        if cachedFrame(atSourceTime: clampedFirst) == nil {
-            await ThumbnailService.generateFramesStreaming(
-                forVideoAt: source.url,
-                times: [clampedFirst]
-            ) { [weak self] _, image in
+        await ThumbnailService.generateFramesStreaming(
+            forVideoAt: source.url,
+            times: [clampedFirst]
+        ) { _, image in
+            let frame = UIImage(cgImage: image)
+            // 首帧与档位无关，不设 generation guard：换档换代也照样落地，
+            // 保证任何时刻都至少有一张 poster 兜底，不出现灰格。
+            Task { @MainActor [weak self] in
                 guard let self else { return }
-                let frame = UIImage(cgImage: image)
-                Task { @MainActor [weak self] in
-                    self?.storeFrame(frame, atSourceTime: clampedFirst)
-                    self?.frameRevision &+= 1
-                }
+                self.posterFrame = frame
+                self.storeFrame(frame, atSourceTime: clampedFirst)
+                self.scheduleRevisionBump()
             }
         }
-
-        let sampleTimes: [Double] = (0...8).map { Double($0) / 8.0 * total }
-        requestFrames(atOutputTimes: sampleTimes)
     }
 
-    /// 请求一批成片时间点上的胶片帧；已在缓存或正在生成的跳过，避免缩放 / 平移时重复解码。
-    func requestFrames(atOutputTimes times: [Double]) {
+    /// 请求一批（已吸附到档位格点的）成片时间点上的胶片帧。
+    /// P0.5：档位 step 一变就换代，旧批次流式回调被 guard 丢弃，
+    ///       不再发生「旧档解码回来把新档画面刷一遍」的交替闪烁。
+    /// P3：一批回调合并成一次 frameRevision，不再每帧整条 content 重算。
+    func requestFrames(atOutputTimes times: [Double], step: Double) {
         guard !clips.isEmpty, outputDuration > 0.01 else { return }
+        let token = Self.stepToken(step)
+        if currentStepToken != token {
+            // 首次进页面只是登记档位：此刻没有「旧档」在途批次需要作废，
+            // 换代反而会清掉刚登记的在途 tick，让那批帧永远等不到回调。
+            // 只有真正换档（已有登记档位）才换代作废在途批次。
+            let isFirstRegistration = currentStepToken == nil
+            currentStepToken = token
+            currentStep = step
+            if !isFirstRegistration {
+                filmstripGeneration &+= 1
+                frameRequestsInFlight.removeAll()
+            }
+        }
+        let generation = filmstripGeneration
+
         var pending: [(tick: Int, source: Double)] = []
         var seen: Set<Int> = []
 
@@ -468,18 +501,42 @@ final class EditorViewModel: ObservableObject {
             await ThumbnailService.generateFramesStreaming(
                 forVideoAt: url,
                 times: sourceTimes
-            ) { [weak self] index, image in
-                guard sourceTimes.indices.contains(index), let self else { return }
+            ) { index, image in
+                guard sourceTimes.indices.contains(index) else { return }
                 let frame = UIImage(cgImage: image)
                 let sourceTime = sourceTimes[index]
                 Task { @MainActor [weak self] in
-                    self?.storeFrame(frame, atSourceTime: sourceTime)
-                    self?.frameRevision &+= 1
+                    guard let self, self.filmstripGeneration == generation else { return }
+                    self.storeFrame(frame, atSourceTime: sourceTime)
+                    self.scheduleRevisionBump()
                 }
             }
+            // 只清自己这一代的在途标记：换代时已 removeAll，
+            // 旧批次收尾别把新批次刚登记的同名 tick 误删掉。
+            guard let self, self.filmstripGeneration == generation else { return }
             for tick in ticks {
-                self?.frameRequestsInFlight.remove(tick)
+                self.frameRequestsInFlight.remove(tick)
             }
+        }
+    }
+
+    /// 档位 token：step 已由时间轴吸附成离散值（base·2ⁿ），乘 1000 取整就是稳定档位号。
+    /// 用它换代，避免 1/30、1/15 这类循环小数直接比较时抖出假换档。
+    private static func stepToken(_ step: Double) -> Int {
+        Int((max(step, 0.000001) * 1000).rounded())
+    }
+
+    /// P3：一批流式回调只让 frameRevision +1 一次。
+    /// 24ms 的合并窗口 ≈ 一帧半，人眼看不出延迟，却能把「一屏 8 张帧陆续到达」
+    /// 从 8 次整条胶片重算压成 1 次。
+    private func scheduleRevisionBump() {
+        guard revisionTask == nil else { return }
+        revisionTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 24_000_000)
+            guard let self else { return }
+            self.revisionTask = nil
+            guard !Task.isCancelled else { return }
+            self.frameRevision &+= 1
         }
     }
 
@@ -487,33 +544,54 @@ final class EditorViewModel: ObservableObject {
         Int((max(0, seconds) * frameTickRate).rounded())
     }
 
-    /// 精确帧没解码好时，先用 ±0.35s 内最近的一帧顶上，避免缩放 / 删除后出现空灰格闪烁；
-    /// 精确帧到达后 `frameRevision` 重绘会自动换回。
+    /// 精确帧没解码好时，先从近到远借 ±tolerance 内最近的一帧顶上（P2.1 邻档借用），
+    /// 借用半径跟着当前档位 step 走；一圈都没借到再退到首帧 poster（P3），
+    /// 让换档 / 快速滑动的空窗里也不出现灰格。命中一律 touch 到 LRU 末尾。
     private func cachedFrame(atSourceTime seconds: Double, tolerance: Double = 0) -> UIImage? {
         let tick = Self.frameTick(seconds)
-        if let image = filmstripCache[tick] { return image }
-        let radius = Int((tolerance * Self.frameTickRate).rounded())
-        guard radius > 0 else { return nil }
-        for offset in 1...radius {
-            if let image = filmstripCache[tick - offset] { return image }
-            if let image = filmstripCache[tick + offset] { return image }
+        if let image = filmstripCache[tick] {
+            touchFrame(tick)
+            return image
         }
-        return nil
-    }
-
-    private func storeFrame(_ image: UIImage, atSourceTime seconds: Double) {
-        let tick = Self.frameTick(seconds)
-        if filmstripCache[tick] == nil {
-            filmstripCacheOrder.append(tick)
-            if filmstripCacheOrder.count > Self.frameCacheLimit {
-                let overflow = filmstripCacheOrder.count - Self.frameCacheLimit
-                for stale in filmstripCacheOrder.prefix(overflow) {
-                    filmstripCache[stale] = nil
+        // 半径按当前档位放宽，但封顶 300 tick（10s）：长视频缩到极限时
+        // step 接近整片时长，不封顶会退化成上万次字典查找，反而卡住重绘。
+        // 超出 10s 的借用画面差异本来就大，直接落到 poster 更一致。
+        let radius = min(300, Int((tolerance * Self.frameTickRate).rounded()))
+        if radius > 0 {
+            for offset in 1...radius {
+                if let image = filmstripCache[tick - offset] {
+                    touchFrame(tick - offset)
+                    return image
                 }
-                filmstripCacheOrder.removeFirst(overflow)
+                if let image = filmstripCache[tick + offset] {
+                    touchFrame(tick + offset)
+                    return image
+                }
             }
         }
+        return posterFrame
+    }
+
+    /// 命中过的 tick 提到 LRU 末尾，基准帧不会被后来的一批帧 FIFO 冲掉。
+    private func touchFrame(_ tick: Int) {
+        guard filmstripCacheOrder.last != tick,
+              let index = filmstripCacheOrder.firstIndex(of: tick) else { return }
+        filmstripCacheOrder.remove(at: index)
+        filmstripCacheOrder.append(tick)
+    }
+
+    /// 真 LRU：写入即 touch，超限时淘汰最久没用到的 tick。
+    private func storeFrame(_ image: UIImage, atSourceTime seconds: Double) {
+        let tick = Self.frameTick(seconds)
+        if let index = filmstripCacheOrder.firstIndex(of: tick) {
+            filmstripCacheOrder.remove(at: index)
+        }
+        filmstripCacheOrder.append(tick)
         filmstripCache[tick] = image
+        while filmstripCacheOrder.count > Self.frameCacheLimit {
+            let evicted = filmstripCacheOrder.removeFirst()
+            filmstripCache[evicted] = nil
+        }
     }
 
     // MARK: - 播放控制

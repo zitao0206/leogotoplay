@@ -552,7 +552,9 @@ struct VideoEditorView: View {
         VStack(spacing: 6) {
             EditTimelineView(
                 frameAt: { viewModel.frame(atOutputTime: $0) },
-                onRequestFrames: { viewModel.requestFrames(atOutputTimes: $0) },
+                onRequestFrames: { times, step in
+                    viewModel.requestFrames(atOutputTimes: times, step: step)
+                },
                 frameRevision: viewModel.frameRevision,
                 outputDuration: viewModel.outputDuration,
                 baseSpan: $timelineBaseSpan,
