@@ -9,6 +9,7 @@ extension IOSStrings {
     "找不到源视频": "Quellvideo nicht gefunden",
     "项目已删除": "Projekt gelöscht",
     "删除封面": "Titelbild löschen",
+    "投屏时保持竖屏，电视画面才不会旋转": "Beim Übertragen aufrecht halten, damit das Bild am Fernseher nicht gedreht wird",
     "从最近编辑移除": "Aus letzten Bearbeitungen entfernen",
     "从最近编辑移除「{1}」？": "„{1}“ aus den letzten Bearbeitungen entfernen?",
     "从最近编辑移除？": "Aus den letzten Bearbeitungen entfernen?",

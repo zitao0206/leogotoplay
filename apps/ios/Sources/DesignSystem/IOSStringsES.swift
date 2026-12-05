@@ -9,6 +9,7 @@ extension IOSStrings {
     "找不到源视频": "No se encuentra el vídeo original",
     "项目已删除": "Proyecto borrado",
     "删除封面": "Eliminar la portada",
+    "投屏时保持竖屏，电视画面才不会旋转": "Mantén el teléfono en vertical al proyectar para que la imagen del televisor no gire",
     "从最近编辑移除": "Quitar de ediciones recientes",
     "从最近编辑移除「{1}」？": "¿Quitar «{1}» de las ediciones recientes?",
     "从最近编辑移除？": "¿Quitar de las ediciones recientes?",
