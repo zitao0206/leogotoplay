@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import UIKit
 import LeogotoPlayCore
 
 /// V1.1.0：循环模式。
@@ -58,6 +59,9 @@ final class PlayerViewModel: ObservableObject {
     @Published private(set) var airPlayDeviceName: String?
     /// 画面是否真的切到了外部播放。连上 AirPlay 但本地文件不被支持时仍为 false。
     @Published private(set) var isExternalPlaybackActive = false
+    /// V6.17：是否正在投屏（音频路由走 AirPlay；屏幕镜像也会把音频一起路由过去）。
+    /// 播放页据此自动退出「整页旋转」的横屏布局，避免镜像画面跟着转。
+    @Published private(set) var isCasting = false
 
     /// 当前播放队列（同一个文件夹内的视频），供列表循环 / 上一个下一个使用。
     @Published private(set) var queue: [VideoItem]
@@ -66,6 +70,7 @@ final class PlayerViewModel: ObservableObject {
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
+    private var foregroundObserver: NSObjectProtocol?
 
     /// 临时文件预览：直接用指定 URL 播放，不走视频库 Media 目录解析（分割片段等未入库结果）。
     private let previewURL: URL?
@@ -83,11 +88,13 @@ final class PlayerViewModel: ObservableObject {
         // V6.8：进播放页先确保音频会话是 playback，静音拨片不再静音
         AudioSessionConfigurator.activate()
         player = AVPlayer(url: previewURL ?? item.fileURL)
-        // V6.16：把 AirPlay 外部播放显式钉死。默认虽是 true，但全局音频会话会在
-        // applicationDidBecomeActive 被反复重配，显式声明避免后续链路把它关掉；
-        // 外接屏激活时也走外部播放，而不是把画面留在手机 layer 上。
+        // V6.17：AirPlay 视频输出保持开启（用户从系统路由面板选设备时可用）。
+        // 但「外接屏一激活就自动外部播放」必须关掉 —— 屏幕镜像时 iOS 会多出一个
+        // UIScreen，这个开关会让 AVPlayer 把视频流直出到接收端，而接收端对竖屏视频的
+        // preferredTransform 处理不一致，画面会整幅躺倒（真机反馈的「有时会旋转」）。
+        // 关掉后画面留在手机 layer 上，系统按像素镜像正向画面，电视上方向就正了。
         player.allowsExternalPlayback = true
-        player.usesExternalPlaybackWhileExternalScreenIsActive = true
+        player.usesExternalPlaybackWhileExternalScreenIsActive = false
         self.mode = mode
         observe()
         // V3.2.1：进来就是播放态（不等 .task 里的异步准备）
@@ -104,6 +111,9 @@ final class PlayerViewModel: ObservableObject {
         }
         if let routeObserver {
             NotificationCenter.default.removeObserver(routeObserver)
+        }
+        if let foregroundObserver {
+            NotificationCenter.default.removeObserver(foregroundObserver)
         }
     }
 
@@ -270,6 +280,17 @@ final class PlayerViewModel: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor in self?.refreshAirPlayRoute() }
         }
+
+        // V6.17：从控制中心开镜像再回 App 时，路由变化通知可能发生在后台；
+        // 回到前台补刷一次，保证横屏按钮的禁用状态及时更新。
+        // （不用 UIScreen.didConnect / .screens —— 这两个在 iOS 16 已弃用）
+        foregroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.refreshAirPlayRoute() }
+        }
         refreshAirPlayRoute()
     }
 
@@ -284,6 +305,8 @@ final class PlayerViewModel: ObservableObject {
         airPlayDeviceName = airPlayOutput?.portName
         isExternalPlaybackActive = player.isExternalPlaybackActive
         isAirPlaying = airPlayOutput != nil || isExternalPlaybackActive
+        // 屏幕镜像会把系统音频一起送到 AirPlay 设备，路由命中即视为投屏中
+        isCasting = isAirPlaying
     }
 
     private func tick(_ seconds: Double) {
