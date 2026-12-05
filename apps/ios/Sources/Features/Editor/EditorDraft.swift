@@ -99,6 +99,34 @@ enum EditorDraftStore {
             .map { $0 }
     }
 
+    /// 新项目的默认名字：当天日期 + 当天第几个项目，形如 `1205(01)`。
+    /// 编号只增不回收，删掉一条记录也不会让后来的项目复用旧号。
+    static func nextProjectName(now: Date = Date()) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MMdd"
+        let prefix = formatter.string(from: now)
+
+        // 计数器按天存在 UserDefaults 里：翻新前的老草稿没有编号也能接着往后排
+        let counterKey = "leogotoplay.editor.projectCounter.\(prefix)"
+        var used = UserDefaults.standard.integer(forKey: counterKey)
+
+        let pattern = try? NSRegularExpression(pattern: "^\(prefix)\\((\\d+)\\)$")
+        for draft in all().values {
+            guard let title = draft.title else { continue }
+            let range = NSRange(title.startIndex..<title.endIndex, in: title)
+            guard let match = pattern?.firstMatch(in: title, range: range),
+                  let numberRange = Range(match.range(at: 1), in: title),
+                  let value = Int(title[numberRange])
+            else { continue }
+            used = max(used, value)
+        }
+
+        let next = used + 1
+        UserDefaults.standard.set(next, forKey: counterKey)
+        return "\(prefix)(\(String(format: "%02d", next)))"
+    }
+
     /// V6.10：只删这条编辑记录，视频库里的文件不动
     static func remove(id: UUID) {
         var drafts = all()
