@@ -217,19 +217,20 @@ struct IOSExportConfigSheet: View {
         .padding(.bottom, 12)
     }
 
+    /// V6.10：两行都跟下面的参数行对齐 —— 标注 `.system(size: 14)` / 白 0.75，
+    /// 值 14pt 近白，底部留 12pt（+ 分割线自身 6pt），到分割线的距离与参数行完全一致。
     private var configRow: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 5) {
             Text(L("当前视频配置"))
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.45))
+                .font(.system(size: 14))
+                .foregroundStyle(.white.opacity(0.75))
             Text(model.sourceConfigSummary)
-                .font(.system(size: 12.5).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.82))
+                .font(.system(size: 14).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.92))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 2)
         .padding(.bottom, 12)
     }
 

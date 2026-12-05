@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import LeogotoPlayCore
 
@@ -31,6 +32,26 @@ struct EditorDraft: Codable, Equatable {
     }
 }
 
+/// V6.10：草稿变化的广播。
+/// Cut / Library / Me 三个 Tab 常驻，从一个 Tab 存了草稿，另一个 Tab 的「最近编辑」
+/// 不会自己重建，看上去就像记录丢了。这里给草稿存储加一个可观察的版本号，
+/// 任何一处写入都 +1，Cut 页订阅它就能立刻重读。
+final class EditorDraftCenter: ObservableObject {
+    static let shared = EditorDraftCenter()
+
+    @Published private(set) var revision = 0
+
+    func bump() {
+        if Thread.isMainThread {
+            revision &+= 1
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.revision &+= 1
+            }
+        }
+    }
+}
+
 enum EditorDraftStore {
     private static let storageKey = "leogotoplay.editor.drafts"
 
@@ -44,6 +65,7 @@ enum EditorDraftStore {
     private static func write(_ drafts: [String: EditorDraft]) {
         guard let data = try? JSONEncoder().encode(drafts) else { return }
         UserDefaults.standard.set(data, forKey: storageKey)
+        EditorDraftCenter.shared.bump()
     }
 
     private static func key(for id: UUID) -> String { id.uuidString }

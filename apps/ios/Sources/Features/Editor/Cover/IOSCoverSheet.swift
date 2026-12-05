@@ -340,6 +340,15 @@ struct IOSCoverSheet: View {
                 }
                 .frame(width: width, height: thumbSide, alignment: .topLeading)
                 .clipped()
+                // V6.10：帧带整体裁圆角 —— 左边紧跟「+」块的那一端、右边贴屏那一端都是圆角
+                .mask {
+                    HStack(spacing: 0) {
+                        Color.clear
+                            .frame(width: plusSide + plusGap)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(.white)
+                    }
+                }
 
                 // 「+」导入块钉在最左边，不跟帧条一起滚：
                 // 整块左侧轨道用不透明底色铺满帧条高度，帧从下面滑过时上下缝也漏不出来
@@ -539,7 +548,8 @@ struct IOSCoverSheet: View {
             }
         }
         .frame(width: plusSide, height: plusSide)
-        .clipped()
+        // V6.10：「+」块跟前后的帧一起走圆角，不再是硬边方块
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .accessibilityLabel(L("可导入本地图片"))
     }
 

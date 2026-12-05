@@ -28,6 +28,8 @@ struct VideoEditorView: View {
 
     @State private var showSpeedPanel = false
     @State private var showVolumePanel = false
+    /// V6.10：导出处理页左上返回 → 问一句要不要停
+    @State private var showCancelExport = false
     @State private var volumeDraft: Double = 1
     @State private var speedDraft: Double = 1
     @Environment(\.scenePhase) private var scenePhase
@@ -129,6 +131,12 @@ struct VideoEditorView: View {
                 // 工具条贴安全区底边，Home 指示条不再压住文字
                 toolBar
                     .padding(.bottom, bottomGap)
+
+                // V6.10：导出中盖一整页处理中，跟「一键人脸打码」的处理页同款
+                if viewModel.isExporting {
+                    exportProcessingPage(topInset: insets.top)
+                        .zIndex(10)
+                }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
         }
@@ -193,6 +201,13 @@ struct VideoEditorView: View {
         } message: {
             Text(viewModel.errorMessage ?? "")
         }
+        // V6.10：导出处理页的「取消导出」确认
+        .alert(L("取消导出？"), isPresented: $showCancelExport) {
+            Button(L("取消导出"), role: .destructive) { viewModel.cancelExport() }
+            Button(L("继续"), role: .cancel) {}
+        } message: {
+            Text(L("这一次的导出进度会丢弃，原视频和已经导出的文件都不受影响。"))
+        }
     }
 
     // MARK: - 顶栏（只有关闭、导出）
@@ -253,10 +268,6 @@ struct VideoEditorView: View {
                     .background(.black.opacity(0.4), in: Circle())
                     .allowsHitTesting(false)
             }
-
-            if viewModel.isExporting {
-                exportOverlay
-            }
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -269,34 +280,63 @@ struct VideoEditorView: View {
         .clipped()
     }
 
-    private var exportOverlay: some View {
-        VStack(spacing: 12) {
-            ProgressView(value: viewModel.exportProgress)
-                .progressViewStyle(.linear)
-                .tint(Theme.accent)
-                .frame(width: 180)
-            Text(viewModel.isCancellingExport
-                 ? L("正在取消…")
-                 : L("正在导出 {1}%", Int(viewModel.exportProgress * 100)))
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.8))
+    /// V6.10：导出中不再弹小卡片，改成整页「处理中」——布局照「一键人脸打码」的处理页：
+    /// 左上返回（点它问一句要不要停）、中间光球 + 进度标题 + 一行说明。
+    private func exportProcessingPage(topInset: CGFloat) -> some View {
+        ZStack {
+            Color(red: 0.052, green: 0.052, blue: 0.058)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture {}
 
-            // 正在导出的进度框里带「取消导出」：编码循环每帧都看取消标记，点完立刻停
-            Button {
-                viewModel.cancelExport()
-            } label: {
-                Text(L("取消导出"))
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(viewModel.isCancellingExport ? 0.4 : 0.9))
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 7)
-                    .background(.white.opacity(0.14), in: Capsule())
+            VStack(spacing: 0) {
+                HStack {
+                    Button {
+                        guard !viewModel.isCancellingExport else { return }
+                        showCancelExport = true
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(.white.opacity(viewModel.isCancellingExport ? 0.35 : 0.9))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(viewModel.isCancellingExport)
+                    Spacer()
+                }
+                .padding(.leading, 6)
+                .padding(.top, 4)
+
+                Spacer(minLength: 0)
+
+                VStack(spacing: 30) {
+                    ProcessingOrb()
+
+                    VStack(spacing: 12) {
+                        Text(viewModel.isCancellingExport
+                             ? L("正在取消…")
+                             : L("正在导出 {1}%", Int(viewModel.exportProgress * 100)))
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .monospacedDigit()
+                        Text(viewModel.isCancellingExport
+                             ? L("正在停下当前这一帧，稍等")
+                             : L("正在把剪辑好的画面写成片子，请不要锁屏或切换程序"))
+                            .font(.system(size: 15))
+                            .foregroundStyle(.white.opacity(0.42))
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .offset(y: -36)
+
+                Spacer(minLength: 0)
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
-            .disabled(viewModel.isCancellingExport)
+            .padding(.horizontal, 20)
+            .padding(.top, topInset)
         }
-        .padding(18)
-        .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .transition(.opacity)
     }
 
     // MARK: - 播放条（时间 / 撤销重做）

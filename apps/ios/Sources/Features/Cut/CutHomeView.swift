@@ -37,8 +37,8 @@ struct CutHomeView: View {
     @State private var splitRequest: SplitRequest?
     /// V3.8：一键提取人脸页面
     @State private var faceExtractRequest: FaceExtractRequest?
-    /// 丢弃草稿后让「最近编辑」重新读一遍草稿状态
-    @State private var draftRevision = 0
+    /// V6.10：草稿存储的版本广播 —— 不管在哪一页存了草稿，「最近编辑」都立刻重读
+    @ObservedObject private var draftCenter = EditorDraftCenter.shared
     /// V6.10：最近编辑里待移除的一条记录（只删记录，不动视频库）
     @State private var pendingRemove: RecentEntry?
 
@@ -65,7 +65,6 @@ struct CutHomeView: View {
                 if let entry = pendingRemove {
                     // V6.10：只删这条编辑记录，视频库里的视频原样保留
                     EditorDraftStore.remove(id: entry.id)
-                    draftRevision += 1
                     toastMessage = L("已从最近编辑移除，视频库里的文件没有动")
                 }
                 pendingRemove = nil
@@ -173,8 +172,6 @@ struct CutHomeView: View {
                 VideoImporter.cleanTemporaryFile(at: url)
                 pendingTempURL = nil
             }
-            // 剪辑页刚存完草稿，让「最近编辑」重新读一遍角标
-            draftRevision += 1
         }) { source in
             VideoEditorView(source: source)
                 .environmentObject(library)
@@ -362,7 +359,8 @@ struct CutHomeView: View {
                         }
                     }
                     .padding(.vertical, 2)
-                    .id(draftRevision)
+                    // V6.10：草稿一有写入就换个身份重建，卡片上的草稿时长角标随之刷新
+                    .id(draftCenter.revision)
                 }
             }
         }
