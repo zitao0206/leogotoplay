@@ -19,6 +19,9 @@ struct VideoPlayerView: View {
     // V2.2：控制层显示状态（默认显示，3 秒无操作自动隐藏）
     @State private var isLandscape = false
     @State private var showCastSheet = false
+    /// V6.19：「更多」改成自绘弹层 —— 系统 Menu 宽度不可控，且展开时没有
+    /// isPresented 可以冻结自动隐藏，3 秒后 topBar 被摘掉会导致菜单项点击丢失。
+    @State private var showMoreMenu = false
     @State private var controlsVisible = true
     @State private var autoHideTask: Task<Void, Never>?
 
@@ -95,6 +98,15 @@ struct VideoPlayerView: View {
             if isShowing {
                 autoHideTask?.cancel()
                 viewModel.refreshAirPlayRoute()
+            } else {
+                scheduleAutoHide()
+            }
+        }
+        .onChange(of: showMoreMenu) { isShowing in
+            // V6.19：自绘菜单展开时同样冻结 3 秒自动隐藏，否则 topBar 被
+            // allowsHitTesting(false) 摘掉，菜单项就点不动了（原来系统 Menu 踩的坑）。
+            if isShowing {
+                autoHideTask?.cancel()
             } else {
                 scheduleAutoHide()
             }
@@ -192,8 +204,83 @@ struct VideoPlayerView: View {
                     .allowsHitTesting(!isLocked && controlsVisible)
             }
         }
+        // V6.19：先铺「点外面收起」的透明遮罩（下层），再铺菜单（上层），
+        // 两者都挂在 playerContent 上，横竖屏切换时会跟着整页一起旋转。
+        .overlay {
+            if showMoreMenu {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.easeOut(duration: 0.16)) { showMoreMenu = false }
+                    }
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if showMoreMenu {
+                moreMenu
+                    .padding(.trailing, 16)
+                    .padding(.top, (isLandscape ? 58 : 62) + 34 + 8)
+                    .transition(.opacity)
+            }
+        }
         .animation(.easeInOut(duration: 0.22), value: controlsVisible)
         .animation(.easeInOut(duration: 0.22), value: lockUIvisible)
+    }
+
+    // MARK: - 更多弹层（V6.19）
+
+    /// 自绘紧凑菜单：宽 176pt（系统 Menu 约 230pt），锚在右上角按钮正下方。
+    /// 普通 SwiftUI Button，点击不再受系统菜单呈现 / 自动隐藏干扰。
+    private var moreMenu: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                showMoreMenu = false
+                viewModel.isAspectFill.toggle()
+                bumpActivity()
+                toastMessage = viewModel.isAspectFill
+                    ? L("画面已改为填充")
+                    : L("画面已改为适应")
+            } label: {
+                moreMenuItem(
+                    icon: viewModel.isAspectFill ? "aspectratio" : "aspectratio.fill",
+                    title: viewModel.isAspectFill ? L("画面改为适应") : L("画面改为填充")
+                )
+            }
+
+            Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5)
+
+            Button {
+                showMoreMenu = false
+                showCastSheet = true
+            } label: {
+                moreMenuItem(icon: "airplayvideo", title: L("投屏"))
+            }
+        }
+        .frame(width: 176)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5)
+        )
+        .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
+        .buttonStyle(.plain)
+    }
+
+    private func moreMenuItem(icon: String, title: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 20)
+            Text(title)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
     }
 
     // MARK: - 顶栏
@@ -234,11 +321,16 @@ struct VideoPlayerView: View {
             Spacer()
 
             // V2.3：横屏播放按钮，放在「⋯」左边。
+            // V6.20：用「展开 / 收起」箭头，不用手机图形——横屏是整页 rotationEffect 90°，
+            // 手机图形会跟着一起转，竖屏看到的是横屏机、横屏又在用户眼里变成竖屏机，正反都别扭。
+            // 箭头只表达「放大 / 收回」，怎么旋转含义都不会反过来。
             Button {
                 bumpActivity()
                 toggleOrientation()
             } label: {
-                Image(systemName: isLandscape ? "iphone" : "iphone.landscape")
+                Image(systemName: isLandscape
+                    ? "arrow.down.right.and.arrow.up.left"
+                    : "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 34, height: 34)
@@ -248,26 +340,11 @@ struct VideoPlayerView: View {
             // 投屏中禁用横屏（整页旋转会跟着镜像出去），给个视觉提示
             .opacity(viewModel.isCasting ? 0.45 : 1)
 
-            // V6.17：换成 Menu —— 系统菜单直接锚在右上角这个按钮下方展开，
-            // 不再像 confirmationDialog 那样从屏幕底部弹出；剪辑入口一并去掉。
-            // 外层固定 34×34 + .buttonStyle(.plain)，避免 Menu 自带的内边距把圆形按钮
-            // 和左边的横屏按钮顶得上下错位（V2.2 时踩过这个坑）。
-            Menu {
-                Button {
-                    bumpActivity()
-                    viewModel.isAspectFill.toggle()
-                } label: {
-                    Label(
-                        viewModel.isAspectFill ? L("画面改为适应") : L("画面改为填充"),
-                        systemImage: viewModel.isAspectFill ? "aspectratio" : "aspectratio.fill"
-                    )
-                }
-                Button {
-                    bumpActivity()
-                    showCastSheet = true
-                } label: {
-                    Label(L("投屏"), systemImage: "airplayvideo")
-                }
+            // V6.19：系统 Menu 的宽度由系统定死（≈230pt，占了大半屏），而且没有
+            // isPresented —— 展开期间 3 秒自动隐藏照跑会把 topBar 摘掉，菜单项点击丢失。
+            // 改成自绘弹层：宽度精确可控，点击是普通 Button，展开时冻结 autoHide。
+            Button {
+                withAnimation(.easeOut(duration: 0.16)) { showMoreMenu.toggle() }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 15, weight: .bold))
@@ -277,7 +354,6 @@ struct VideoPlayerView: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .menuIndicator(.hidden)
             .frame(width: 34, height: 34)
             .accessibilityLabel(L("更多"))
         }
@@ -401,7 +477,10 @@ struct VideoPlayerView: View {
     private func scheduleAutoHide() {
         autoHideTask?.cancel()
         // 暂停时按钮常驻，不排自动隐藏
-        guard viewModel.isPlaying, controlsVisible, !isLocked else { return }
+        // V6.19：任何面板 / 菜单展开时都不排自动隐藏，避免 onChange 的
+        // cancel / schedule 先后顺序不同又把计时器重新点着。
+        guard viewModel.isPlaying, controlsVisible, !isLocked,
+              !showMoreMenu, !showCastSheet, !showRateSheet else { return }
         autoHideTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard !Task.isCancelled, viewModel.isPlaying else { return }
