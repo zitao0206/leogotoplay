@@ -160,6 +160,11 @@ public enum ThumbnailService {
     // MARK: - Private
 
     private static func writeJPEG(_ image: CGImage, to url: URL) -> Bool {
+        // 缩略图目录按需创建：没有缩略图的库不该在沙盒里留一个空文件夹
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
         guard let destination = CGImageDestinationCreateWithURL(
             url as CFURL,
             UTType.jpeg.identifier as CFString,

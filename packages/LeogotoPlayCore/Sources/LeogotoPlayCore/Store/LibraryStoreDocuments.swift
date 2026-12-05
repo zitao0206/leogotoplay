@@ -25,6 +25,41 @@ extension LibraryStore {
         migrateFlatMediaIfNeeded()
         rebuildDocumentLibrary()
         backfillDocumentMetadata()
+        purgeOrphanedFiles()
+    }
+
+    /// 清掉没人引用的缩略图 / 自定义封面，以及搬空了的空目录。
+    /// - Parameters:
+    ///   - keepingThumbnails: 视频库之外还在引用的缩略图名（例如剪辑草稿快照的封面）
+    ///   - minimumAge: 只清理至少这么久没动过的文件，避免删掉正在生成的那一张
+    public func purgeOrphanedFiles(
+        keepingThumbnails extra: Set<String> = [],
+        minimumAge: TimeInterval = 3600
+    ) {
+        let fm = FileManager.default
+        var referenced = extra
+        for item in videos {
+            if let name = item.thumbnailName { referenced.insert(name) }
+        }
+        if let names = try? fm.contentsOfDirectory(atPath: files.thumbnailDirectory.path) {
+            for name in names where !name.hasPrefix(".") {
+                let url = files.thumbnailURL(named: name)
+                // 刚生成、还没来得及写进快照的先留一小时，别自己删自己
+                let age = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+                    .contentModificationDate.map { Date().timeIntervalSince($0) } ?? .greatestFiniteMagnitude
+                if !referenced.contains(name), age > minimumAge {
+                    try? fm.removeItem(at: url)
+                }
+            }
+        }
+        files.removeIfEmpty(files.thumbnailDirectory)
+        files.removeIfEmpty(files.draftDirectory)
+        files.removeIfEmpty(files.mediaDirectory)
+        // 只在操作真实的库时清理封面：注入临时根的测试不该动到真库
+        if files.root.standardizedFileURL == VideoFileStore.shared.root.standardizedFileURL {
+            VideoCoverStore.shared.purgeLibraryCovers(keeping: Set(videos.map(\.id)))
+            files.removeIfEmpty(VideoCoverStore.shared.root)
+        }
     }
 
     /// 老布局（`LeoCool/Media` 平铺 + 索引）一次性搬进 Documents。

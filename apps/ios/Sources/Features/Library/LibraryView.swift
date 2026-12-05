@@ -461,6 +461,11 @@ struct LibraryView: View {
     private func scanExternalFiles() {
         let root = externalScanRoot
         Task {
+            // 顺带清掉没人引用的缩略图 / 封面（剪辑草稿快照里的缩略图要留着）
+            library.purgeOrphanedFiles(
+                keepingThumbnails: EditorDraftStore.thumbnailNames(),
+                minimumAge: 60
+            )
             let imported = await library.importExternalVideos(root: root)
             guard imported > 0 else { return }
             toastMessage = L("已从文件导入 {1} 个视频", "\(imported)")

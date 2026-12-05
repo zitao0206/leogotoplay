@@ -31,7 +31,7 @@ public struct VideoCoverStore {
         let resolved = root ?? VideoFileStore.shared.root.appendingPathComponent("Covers", isDirectory: true)
         self.root = resolved
         indexURL = resolved.appendingPathComponent("covers.json")
-        try? FileManager.default.createDirectory(at: resolved, withIntermediateDirectories: true)
+        // 目录按需创建：没有任何自定义封面时不留空文件夹
     }
 
     // MARK: - 读
@@ -61,6 +61,7 @@ public struct VideoCoverStore {
 
     @discardableResult
     public func save(jpegData: Data, time: Double?, for key: String) -> Bool {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let fileName = "\(key).jpg"
         let url = root.appendingPathComponent(fileName)
         do {
@@ -94,7 +95,27 @@ public struct VideoCoverStore {
 
     private func writeIndex(_ map: [String: VideoCoverRecord]) {
         guard let data = try? JSONEncoder().encode(map) else { return }
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try? data.write(to: indexURL, options: .atomic)
+    }
+
+    /// 清掉视频库里已经不存在的视频留下的自定义封面（`item-<id>`）。
+    /// 临时视频（`temp-<hash>`）不归这里管，草稿还可能在用。
+    public func purgeLibraryCovers(keeping validIDs: Set<UUID>) {
+        var map = index()
+        var purged = false
+        for (key, record) in map where key.hasPrefix("item-") {
+            let id = UUID(uuidString: String(key.dropFirst("item-".count)))
+            guard let id, !validIDs.contains(id) else { continue }
+            try? FileManager.default.removeItem(at: root.appendingPathComponent(record.fileName))
+            map[key] = nil
+            purged = true
+        }
+        guard purged else { return }
+        writeIndex(map)
+        if ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).isEmpty {
+            try? FileManager.default.removeItem(at: root)
+        }
     }
 }
 
