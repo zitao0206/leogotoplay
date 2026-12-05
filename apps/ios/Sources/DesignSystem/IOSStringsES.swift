@@ -327,6 +327,8 @@ extension IOSStrings {
     "画面字幕文字": "Texto en pantalla",
     "画面改为填充": "Rellenar la imagen",
     "画面改为适应": "Ajustar la imagen",
+    "画面已改为填充": "Imagen rellenada",
+    "画面已改为适应": "Imagen ajustada",
     "画面文字": "Texto en pantalla",
     "相册视频": "Vídeos de Fotos",
     "知道了": "Entendido",
