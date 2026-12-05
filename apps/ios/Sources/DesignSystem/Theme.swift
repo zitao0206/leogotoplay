@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LeogotoPlayCore
 
 /// 设计系统：颜色、圆角、间距、卡片样式。
@@ -27,6 +28,9 @@ enum Theme {
     static let surface = Color(hex: 0x1A1B20)
     static let surfaceElevated = Color(hex: 0x212228)
     static let inkStroke = Color.white.opacity(0.07)
+    /// V6.14：系统 .searchable 搜索框默认是亮一档的深灰（≈#2C2C2E），在纯黑页面上偏跳；
+    /// 压到跟卡片同层级，只留极淡的一层区分。单独留 token，方便继续微调明暗。
+    static let searchField = Color(hex: 0x1A1B20)
 
     static let cardRadius: CGFloat = 18
     static let pagePadding: CGFloat = 20
@@ -45,6 +49,12 @@ enum Theme {
         UINavigationBar.appearance().scrollEdgeAppearance = nav
         UITableView.appearance().backgroundColor = canvasColor
         UICollectionView.appearance().backgroundColor = canvasColor
+        // V6.14：Library 首页 .searchable 的搜索胶囊默认比页面亮一大截。
+        // UISearchTextField 是 UISearchBar 里的输入框，只能用 containment appearance 改背景色；
+        // tintColor 顺手锁白，保证光标 / 清除按钮在暗底上仍看得见。
+        UISearchTextField.appearance(whenContainedInInstancesOf: [UISearchBar.self])
+            .backgroundColor = UIColor(searchField)
+        UISearchBar.appearance().tintColor = .white
     }
 }
 
