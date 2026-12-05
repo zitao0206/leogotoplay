@@ -409,7 +409,7 @@ extension IOSStrings {
     "自定义（{1}）": "Eigene ({1})",
     "自定义…": "Eigene…",
     "原始（{1}×{2}）": "Original ({1}×{2})",
-    "时长：{1} ｜ 大小：{2}（估计）｜ 导出时间：约 {3} 秒": "Dauer: {1} ｜ Größe: {2} (geschätzt) ｜ Exportdauer: ca. {3} s",
+    "时长：{1} ｜ 约 {2} ｜ 导出时间：约 {3} 秒": "Dauer: {1} ｜ ca. {2} ｜ Exportdauer: ca. {3} s",
     "编码": "Codierung",
     "取消导出": "Export abbrechen",
     "已取消导出": "Export abgebrochen",

@@ -402,7 +402,7 @@ enum IOSStrings {
     "时长 {1} · {2}": "Duration {1} · {2}",
     "时长 {1} · 每段约 {2}": "Duration {1} · about {2} per part",
     "时长 {1} · 点一下换别的视频": "Duration {1} · click to pick another video",
-    "时长：{1} ｜ 大小：{2}（估计）｜ 导出时间：约 {3} 秒": "Duration: {1}  |  Size: {2} (estimated)  |  Export time: about {3} s",
+    "时长：{1} ｜ 约 {2} ｜ 导出时间：约 {3} 秒": "Duration: {1}  |  about {2}  |  Export time: about {3} s",
     "编码": "Encoding",
     "取消导出": "Cancel export",
     "已取消导出": "Export cancelled",

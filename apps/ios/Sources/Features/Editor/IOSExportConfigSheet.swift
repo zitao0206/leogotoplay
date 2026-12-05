@@ -306,7 +306,7 @@ struct IOSExportConfigSheet: View {
 
     private var summaryRow: some View {
         HStack(spacing: 8) {
-            Text(L("时长：{1} ｜ 大小：{2}（估计）｜ 导出时间：约 {3} 秒", durationText, sizeText, timeText))
+            Text(L("时长：{1} ｜ 约 {2} ｜ 导出时间：约 {3} 秒", durationText, sizeText, timeText))
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.62))
                 .lineLimit(2)
@@ -403,11 +403,12 @@ struct IOSExportConfigSheet: View {
                                               duration: model.outputDuration,
                                               options: options)
         let gb = Double(bytes) / 1_000_000_000
-        if gb >= 1 { return String(format: "%.2f GB", gb) }
+        // 单位只用一位字母（约 55M），「约」由外面那句文案带
+        if gb >= 1 { return String(format: "%.1fG", gb) }
         let mb = Double(bytes) / 1_000_000
-        // 小片不要四舍五入成 0 MB
-        if mb < 10 { return String(format: "%.1f MB", mb) }
-        return String(format: "%.0f MB", mb)
+        // 小片不要四舍五入成 0M
+        if mb < 10 { return String(format: "%.1fM", mb) }
+        return String(format: "%.0fM", mb)
     }
 
     private var timeText: String {

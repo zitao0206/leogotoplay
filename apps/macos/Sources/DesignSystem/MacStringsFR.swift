@@ -558,7 +558,7 @@ extension MacStrings {
     "时长 {1} · 每段约 {2}": "Durée {1} · env. {2} par partie",
     "时长 {1} · 点一下换别的视频": "Durée {1} · cliquez pour changer",
     "时长：{1} ｜ 大小：{2}（估计）": "Durée : {1} ｜ Taille : {2} (estimée)",
-    "时长：{1} ｜ 大小：{2}（估计） ｜ 导出时间：约 {3}": "Durée : {1} ｜ Taille : {2} (estimée) ｜ Durée d’export : env. {3}",
+    "时长：{1} ｜ 约 {2} ｜ 导出时间：约 {3}": "Durée : {1} ｜ env. {2} ｜ Durée d’export : env. {3}",
     "时间轴放大": "Zoom timeline +",
     "时间轴缩小": "Zoom timeline −",
     "时间轴里没有可导出的片段": "Aucune partie exportable sur la timeline",

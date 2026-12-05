@@ -309,7 +309,7 @@ enum MacStrings {
     "时长 {1} · 每段约 {2}": "Duration {1} · about {2} per part",
     "时长 {1} · 点一下换别的视频": "Duration {1} · click to pick another video",
     "时长：{1} ｜ 大小：{2}（估计）": "Duration: {1}  |  Size: {2} (estimated)",
-    "时长：{1} ｜ 大小：{2}（估计） ｜ 导出时间：约 {3}": "Duration: {1}  |  Size: {2} (estimated)  |  Export time: about {3}",
+    "时长：{1} ｜ 约 {2} ｜ 导出时间：约 {3}": "Duration: {1}  |  about {2}  |  Export time: about {3}",
     "时间轴放大": "Zoom timeline in",
     "时间轴缩小": "Zoom timeline out",
     "时间轴里没有可导出的片段": "No clips on the timeline to export",
