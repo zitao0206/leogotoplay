@@ -218,7 +218,7 @@ struct IOSExportConfigSheet: View {
     }
 
     /// V6.10：标注 `.system(size: 14)` / 白 0.75，跟「分辨率 / 帧率 …」那些行同一号字同一灰度；
-    /// 下面那行信息比标注再小一号（13pt / 白 0.75），底部留 12pt（+ 分割线自身 6pt），
+    /// 下面那行信息再小两号（12pt / 白 0.75），底部留 12pt（+ 分割线自身 6pt），
     /// 到分割线的距离和参数行一致。
     private var configRow: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -226,7 +226,7 @@ struct IOSExportConfigSheet: View {
                 .font(.system(size: 14))
                 .foregroundStyle(.white.opacity(0.75))
             Text(model.sourceConfigSummary)
-                .font(.system(size: 13).monospacedDigit())
+                .font(.system(size: 12).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.75))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -306,15 +306,13 @@ struct IOSExportConfigSheet: View {
 
     private var summaryRow: some View {
         HStack(spacing: 8) {
-            Image(systemName: "film")
-                .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.45))
             Text(L("时长：{1} ｜ 大小：{2}（估计）｜ 导出时间：约 {3} 秒", durationText, sizeText, timeText))
-                .font(.system(size: 12).monospacedDigit())
+                .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.62))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: 0)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         // V6.10：离分割线 12pt，跟上面参数行到分割线的距离一致（原来是 6）
         .padding(.top, 12)
