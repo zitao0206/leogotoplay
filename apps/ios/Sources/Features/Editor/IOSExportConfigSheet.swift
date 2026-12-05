@@ -220,15 +220,15 @@ struct IOSExportConfigSheet: View {
     }
 
     /// V6.10：标注 `.system(size: 14)` / 白 0.75，跟「分辨率 / 帧率 …」那些行同一号字同一灰度；
-    /// 下面那行信息再小两号（12pt / 白 0.75）。
-    /// 信息行到分割线再收 2pt（原 12，3x 下约 6px），文字和线不再显得分家。
+    /// 下面那行源片信息跟底部「时长 / 约 55M / 导出时间」那行统一 13pt（原来 12pt 显得两边不一样大）。
+    /// 信息行到分割线再收 2pt（3x 下约 6px），文字和线不再显得分家。
     private var configRow: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(L("当前视频配置："))
                 .font(.system(size: 14))
                 .foregroundStyle(.white.opacity(0.75))
             Text(model.sourceConfigSummary)
-                .font(.system(size: 12).monospacedDigit())
+                .font(.system(size: 13).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.75))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
