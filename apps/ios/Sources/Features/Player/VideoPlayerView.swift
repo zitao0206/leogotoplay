@@ -1,13 +1,12 @@
 import SwiftUI
 import LeogotoPlayCore
 
-/// 播放器页：全屏播放 + 进度拖动 + 播放控制（上一个 / ±10s / 下一个）+ 循环模式 + 倍速滑块，可直接进入剪辑。
+/// 播放器页：全屏播放 + 进度拖动 + 播放控制（上一个 / ±10s / 下一个）+ 循环模式 + 倍速滑块。
 struct VideoPlayerView: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
 
     @StateObject private var viewModel: PlayerViewModel
-    @State private var editorSource: EditorViewModel.Source?
     @State private var toastMessage: String?
     @State private var showRateSheet = false
 
@@ -20,9 +19,6 @@ struct VideoPlayerView: View {
     // V2.2：控制层显示状态（默认显示，3 秒无操作自动隐藏）
     @State private var isLandscape = false
     @State private var showCastSheet = false
-    @State private var showMoreMenu = false
-    // V4.0：Cut 关闭时「更多」里的剪辑入口一起收口
-    @AppStorage(TabPrefs.showCutKey) private var showCut = true
     @State private var controlsVisible = true
     @State private var autoHideTask: Task<Void, Never>?
 
@@ -108,12 +104,6 @@ struct VideoPlayerView: View {
             if UserDefaults.standard.bool(forKey: "showRateSheet") { showRateSheet = true }
             if UserDefaults.standard.bool(forKey: "lockPlayer") { toggleLock() }
             if UserDefaults.standard.bool(forKey: "showCastSheet") { showCastSheet = true }
-            // 截图钩子：直接弹出「更多」菜单（模拟器里点不到顶部小圆钮时用）
-            if UserDefaults.standard.bool(forKey: "showMoreMenu") { showMoreMenu = true }
-            // 截图钩子：从播放页直接进剪辑台，验证剪辑页安全区（这一入口以前会被压到状态栏）
-            if UserDefaults.standard.bool(forKey: "openEditorFromPlayer") {
-                editorSource = .library(viewModel.item)
-            }
         }
         #endif
         .toast($toastMessage)
@@ -128,22 +118,13 @@ struct VideoPlayerView: View {
             // V3.2.1：从列表进来默认直接播放（以前是暂停等用户点）
             if !viewModel.isPlaying { viewModel.play() }
         }
-        .confirmationDialog(L("更多"), isPresented: $showMoreMenu, titleVisibility: .visible) {
-            if showCut {
-                Button(L("剪辑")) {
-                    bumpActivity()
-                    editorSource = .library(viewModel.item)
-                }
+        // V6.17：剪辑入口已移除；「更多」改成锚在右上角按钮上的 Menu（原来 confirmationDialog 贴底弹）。
+        // 投屏期间 App 内的「横屏」是整页 rotationEffect 90°，镜像出去会把画面再转一次，
+        // 所以一进入投屏就自动回到竖屏布局。
+        .onChange(of: viewModel.isCasting) { casting in
+            if casting, isLandscape {
+                withAnimation(.easeInOut(duration: 0.25)) { isLandscape = false }
             }
-            Button(viewModel.isAspectFill ? L("画面改为适应") : L("画面改为填充")) {
-                bumpActivity()
-                viewModel.isAspectFill.toggle()
-            }
-            Button(L("投屏")) {
-                bumpActivity()
-                showCastSheet = true
-            }
-            Button(L("取消"), role: .cancel) {}
         }
         .sheet(isPresented: $showCastSheet) {
             castSheet
@@ -156,12 +137,6 @@ struct VideoPlayerView: View {
                 .presentationDetents([.height(210)])
                 .presentationDragIndicator(.visible)
                 .preferredColorScheme(.dark)
-        }
-        .fullScreenCover(item: $editorSource, onDismiss: {
-            Task { await viewModel.reloadDuration() }
-        }) { source in
-            VideoEditorView(source: source)
-                .environmentObject(library)
         }
     }
 
@@ -270,13 +245,29 @@ struct VideoPlayerView: View {
                     .background(.white.opacity(0.14), in: Circle())
             }
             .accessibilityLabel(isLandscape ? L("退出横屏") : L("横屏播放"))
+            // 投屏中禁用横屏（整页旋转会跟着镜像出去），给个视觉提示
+            .opacity(viewModel.isCasting ? 0.45 : 1)
 
-            // V2.2：右上角收敛成「⋯」更多，后续扩展项都放这里。
-            // 用 Button + confirmationDialog 而不是 Menu：Menu 自带的 icon 内边距会让
-            // 圆形按钮和左边的横屏按钮上下错位。
-            Button {
-                bumpActivity()
-                showMoreMenu = true
+            // V6.17：换成 Menu —— 系统菜单直接锚在右上角这个按钮下方展开，
+            // 不再像 confirmationDialog 那样从屏幕底部弹出；剪辑入口一并去掉。
+            // 外层固定 34×34 + .buttonStyle(.plain)，避免 Menu 自带的内边距把圆形按钮
+            // 和左边的横屏按钮顶得上下错位（V2.2 时踩过这个坑）。
+            Menu {
+                Button {
+                    bumpActivity()
+                    viewModel.isAspectFill.toggle()
+                } label: {
+                    Label(
+                        viewModel.isAspectFill ? L("画面改为适应") : L("画面改为填充"),
+                        systemImage: viewModel.isAspectFill ? "aspectratio" : "aspectratio.fill"
+                    )
+                }
+                Button {
+                    bumpActivity()
+                    showCastSheet = true
+                } label: {
+                    Label(L("投屏"), systemImage: "airplayvideo")
+                }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 15, weight: .bold))
@@ -285,6 +276,9 @@ struct VideoPlayerView: View {
                     .background(.white.opacity(0.14), in: Circle())
                     .contentShape(Circle())
             }
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .frame(width: 34, height: 34)
             .accessibilityLabel(L("更多"))
         }
         .padding(.horizontal, 16)
@@ -381,6 +375,12 @@ struct VideoPlayerView: View {
     // MARK: - 横屏 / 投屏
 
     private func toggleOrientation() {
+        // V6.17：投屏（屏幕镜像 / AirPlay）时不切「整页 rotationEffect 90°」的横屏布局 ——
+        // 镜像的是竖屏 framebuffer，电视上会把这层旋转再摆一遍，竖屏视频看起来就躺倒了。
+        guard !viewModel.isCasting else {
+            toastMessage = L("投屏时保持竖屏，电视画面才不会旋转")
+            return
+        }
         withAnimation(.easeInOut(duration: 0.3)) {
             isLandscape.toggle()
         }
