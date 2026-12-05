@@ -26,6 +26,9 @@ public struct VideoItem: Identifiable, Codable, Hashable {
     public var title: String
     /// 物理文件名（含扩展名）
     public var fileName: String
+    /// 相对视频库根目录的路径，例如 `旅行/日本/东京.mp4`。
+    /// 「文档即库」布局（iOS）下用它定位文件，`nil` 表示老布局里 Media 下的平铺文件。
+    public var relativePath: String?
     /// 所属文件夹；nil 表示「未分类」
     public var folderID: UUID?
     /// 时长（秒）
@@ -42,6 +45,7 @@ public struct VideoItem: Identifiable, Codable, Hashable {
         id: UUID = UUID(),
         title: String,
         fileName: String,
+        relativePath: String? = nil,
         folderID: UUID? = nil,
         duration: Double = 0,
         fileSize: Int64 = 0,
@@ -54,6 +58,7 @@ public struct VideoItem: Identifiable, Codable, Hashable {
         self.id = id
         self.title = title
         self.fileName = fileName
+        self.relativePath = relativePath
         self.folderID = folderID
         self.duration = duration
         self.fileSize = fileSize
@@ -65,7 +70,11 @@ public struct VideoItem: Identifiable, Codable, Hashable {
     }
 
     public var fileURL: URL {
-        VideoFileStore.shared.videoURL(for: fileName)
+        let store = VideoFileStore.shared
+        if let relativePath, !relativePath.isEmpty {
+            return store.libraryFileURL(relativePath: relativePath)
+        }
+        return store.videoURL(for: fileName)
     }
 
     /// 列表展示名：标题 + 真实扩展名，例如「旅行视频.mp4」。

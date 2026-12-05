@@ -5,10 +5,22 @@ import Foundation
 /// 根目录按平台选择：
 /// - iOS：`Documents/LeoCool`（可从「文件」App 访问）
 /// - macOS：`Application Support/LeoCool`（不污染用户的文稿目录）
+/// 视频库的落盘布局。
+public enum LibraryLayout: Sendable {
+    /// 老布局：视频全在 `LeoCool/Media` 下平铺，靠 `library.json` 索引定位
+    case flatMedia
+    /// 「文档即库」（iOS 默认）：视频库的根就是沙盒 `Documents`，
+    /// 文件夹是真实目录、视频是真实文件，用爱思助手 / 文件 App 打开 Documents 就能看到同样的结构
+    case documentMirror
+}
+
 public struct VideoFileStore {
     public static let shared = VideoFileStore()
 
     public let root: URL
+    /// 落盘布局。注入了自定义 root（自动化测试）或改了测试根目录时一律走老布局，
+    /// 免得测试把整个临时目录当成视频库扫一遍。
+    public let layout: LibraryLayout
     public let mediaDirectory: URL
     public let thumbnailDirectory: URL
     /// 草稿专用媒体目录：相册临时视频进剪辑后落在这里，不进视频库（V2.0.x 最近编辑修复）。
@@ -18,22 +30,47 @@ public struct VideoFileStore {
     /// 传入 root 可自定义存储位置（测试或迁移时用）。
     /// 自动化测试可用环境变量 `LEOGOTO_TEST_LIBRARY_ROOT` 指向临时目录，
     /// 避免读写真实视频库、污染用户数据。
-    public init(root: URL? = nil) {
+    public init(root: URL? = nil, layout: LibraryLayout? = nil) {
         let resolvedRoot: URL
+        let customRoot = root != nil
+        let testRoot = ProcessInfo.processInfo.environment["LEOGOTO_TEST_LIBRARY_ROOT"] ?? ""
         if let root {
             resolvedRoot = root
-        } else if let testRoot = ProcessInfo.processInfo.environment["LEOGOTO_TEST_LIBRARY_ROOT"],
-                  !testRoot.isEmpty {
+        } else if !testRoot.isEmpty {
             resolvedRoot = URL(fileURLWithPath: testRoot, isDirectory: true)
         } else {
             resolvedRoot = Self.defaultRoot()
         }
         self.root = resolvedRoot
+        self.layout = layout ?? ((customRoot || !testRoot.isEmpty) ? .flatMedia : Self.defaultLayout())
         mediaDirectory = resolvedRoot.appendingPathComponent("Media", isDirectory: true)
         thumbnailDirectory = resolvedRoot.appendingPathComponent("Thumbnails", isDirectory: true)
         draftDirectory = resolvedRoot.appendingPathComponent("Drafts", isDirectory: true)
         libraryFileURL = resolvedRoot.appendingPathComponent("library.json")
         ensureDirectories()
+    }
+
+    static func defaultLayout() -> LibraryLayout {
+        #if os(iOS)
+        return .documentMirror
+        #else
+        return .flatMedia
+        #endif
+    }
+
+    /// 「文档即库」布局下视频库的根：沙盒 Documents 本身。
+    public var libraryRoot: URL {
+        layout == .documentMirror ? root.deletingLastPathComponent() : mediaDirectory
+    }
+
+    public var usesDocumentLibrary: Bool { layout == .documentMirror }
+
+    /// 把相对路径（`旅行/日本/a.mp4`）拼成库根下的绝对路径。
+    public func libraryFileURL(relativePath: String) -> URL {
+        guard !relativePath.isEmpty else { return libraryRoot }
+        return relativePath
+            .split(separator: "/", omittingEmptySubsequences: true)
+            .reduce(libraryRoot) { $0.appendingPathComponent(String($1)) }
     }
 
     public static func defaultRoot() -> URL {
