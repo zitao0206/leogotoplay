@@ -505,6 +505,8 @@ enum IOSStrings {
     "画面尺寸，决定清晰度的上限和文件大小": "Output size — sets the sharpness ceiling and file size",
     "画面改为填充": "Fill the screen",
     "画面改为适应": "Fit the screen",
+    "画面已改为填充": "Picture filled to screen",
+    "画面已改为适应": "Picture fitted to screen",
     "画面文字": "On-screen text",
     "界面语言": "Interface language",
     "登录": "Sign in",
