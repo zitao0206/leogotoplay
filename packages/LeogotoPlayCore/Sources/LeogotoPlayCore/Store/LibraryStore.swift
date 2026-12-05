@@ -211,35 +211,43 @@ public final class LibraryStore: ObservableObject {
         defer { isImporting = false }
 
         let fileName = files.makeFileName(fileExtension: tempURL.pathExtension)
-        try files.copyVideo(from: tempURL, to: fileName)
-
-        let storedURL = files.videoURL(for: fileName)
-        // 入库前先确认文件真能读：没有视频轨 / 时长读不出来的一律拒绝，
-        // 否则视频库里会出现一条点开黑屏、拖进剪辑页也导不出的坏记录。
-        let hasVideoTrack = ((try? await AVURLAsset(url: storedURL)
-            .loadTracks(withMediaType: .video))?.isEmpty == false)
-        let duration = await VideoImporter.duration(of: storedURL)
-        guard hasVideoTrack, duration.isFinite, duration > 0.01 else {
-            files.deleteVideo(named: fileName)
-            throw VideoImportError.unsupported
-        }
-        let size = files.fileSize(of: fileName)
-        let thumbnail = await ThumbnailService.generateCover(forVideoAt: storedURL, at: 0)
-        // 连封面都抽不出来的文件，基本都是坏文件（下载中断、导出被截断）；
-        // 这种条目入库后就是黑屏 + 打不开，直接拒掉比留个坏记录好。
-        guard let thumbnail else {
-            files.deleteVideo(named: fileName)
-            throw VideoImportError.unsupported
-        }
+        let storeFiles = files
+        // V6.15：搬文件 / 探轨道 / 抽首帧全部放到后台，主线程只留最后一步写数组。
+        // 之前这些活都在 @MainActor 上同步跑（尤其 copyItem 整份大文件），
+        // 从相册「添加视频到文件夹」时界面会明显停一下，视频越大越明显。
+        // 临时导入文件用 adoptVideo 直接 move 收编，少拷一遍。
+        let prepared: (duration: Double, size: Int64, thumbnail: String) =
+            try await Task.detached(priority: .userInitiated) {
+                () -> (duration: Double, size: Int64, thumbnail: String) in
+                try storeFiles.adoptVideo(from: tempURL, to: fileName)
+                let storedURL = storeFiles.videoURL(for: fileName)
+                // 入库前先确认文件真能读：没有视频轨 / 时长读不出来的一律拒绝，
+                // 否则视频库里会出现一条点开黑屏、拖进剪辑页也导不出的坏记录。
+                let hasVideoTrack = ((try? await AVURLAsset(url: storedURL)
+                    .loadTracks(withMediaType: .video))?.isEmpty == false)
+                let duration = await VideoImporter.duration(of: storedURL)
+                guard hasVideoTrack, duration.isFinite, duration > 0.01 else {
+                    storeFiles.deleteVideo(named: fileName)
+                    throw VideoImportError.unsupported
+                }
+                let size = storeFiles.fileSize(of: fileName)
+                // 连封面都抽不出来的文件，基本都是坏文件（下载中断、导出被截断）；
+                // 这种条目入库后就是黑屏 + 打不开，直接拒掉比留个坏记录好。
+                guard let thumbnail = await ThumbnailService.generateCover(forVideoAt: storedURL, at: 0) else {
+                    storeFiles.deleteVideo(named: fileName)
+                    throw VideoImportError.unsupported
+                }
+                return (duration, size, thumbnail)
+            }.value
 
         let item = VideoItem(
             title: suggestedTitle ?? Self.defaultTitle(),
             fileName: fileName,
             folderID: folderID,
-            duration: duration,
-            fileSize: size,
+            duration: prepared.duration,
+            fileSize: prepared.size,
             source: source,
-            thumbnailName: thumbnail
+            thumbnailName: prepared.thumbnail
         )
         videos.insert(item, at: 0)
         touchFolder(folderID)
