@@ -22,6 +22,9 @@ struct VideoPlayerView: View {
     /// V6.19：「更多」改成自绘弹层 —— 系统 Menu 宽度不可控，且展开时没有
     /// isPresented 可以冻结自动隐藏，3 秒后 topBar 被摘掉会导致菜单项点击丢失。
     @State private var showMoreMenu = false
+    /// V6.20：循环模式菜单同款改造。原来是系统 Menu，展开期间 3 秒自动隐藏
+    /// 照跑，bottomPanel 被 allowsHitTesting(false) 摘掉后四个选项点不动。
+    @State private var showLoopMenu = false
     @State private var controlsVisible = true
     @State private var autoHideTask: Task<Void, Never>?
 
@@ -105,6 +108,15 @@ struct VideoPlayerView: View {
         .onChange(of: showMoreMenu) { isShowing in
             // V6.19：自绘菜单展开时同样冻结 3 秒自动隐藏，否则 topBar 被
             // allowsHitTesting(false) 摘掉，菜单项就点不动了（原来系统 Menu 踩的坑）。
+            if isShowing {
+                autoHideTask?.cancel()
+            } else {
+                scheduleAutoHide()
+            }
+        }
+        .onChange(of: showLoopMenu) { isShowing in
+            // V6.20：循环菜单同理 —— 展开时冻结自动隐藏，否则 3 秒后
+            // bottomPanel 的 hit-testing 被关掉，四个选项就点不动了。
             if isShowing {
                 autoHideTask?.cancel()
             } else {
@@ -204,14 +216,17 @@ struct VideoPlayerView: View {
                     .allowsHitTesting(!isLocked && controlsVisible)
             }
         }
-        // V6.19：先铺「点外面收起」的透明遮罩（下层），再铺菜单（上层），
+        // V6.19/V6.20：先铺「点外面收起」的透明遮罩（下层），再铺菜单（上层），
         // 两者都挂在 playerContent 上，横竖屏切换时会跟着整页一起旋转。
         .overlay {
-            if showMoreMenu {
+            if showMoreMenu || showLoopMenu {
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        withAnimation(.easeOut(duration: 0.16)) { showMoreMenu = false }
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            showMoreMenu = false
+                            showLoopMenu = false
+                        }
                     }
             }
         }
@@ -220,6 +235,15 @@ struct VideoPlayerView: View {
                 moreMenu
                     .padding(.trailing, 16)
                     .padding(.top, (isLandscape ? 58 : 62) + 34 + 8)
+                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            // 循环按钮在底部控制栏左侧，菜单向上弹、左边缘与按钮对齐
+            if showLoopMenu {
+                loopMenuPopup
+                    .padding(.leading, 18)
+                    .padding(.bottom, 120)
                     .transition(.opacity)
             }
         }
@@ -344,7 +368,10 @@ struct VideoPlayerView: View {
             // isPresented —— 展开期间 3 秒自动隐藏照跑会把 topBar 摘掉，菜单项点击丢失。
             // 改成自绘弹层：宽度精确可控，点击是普通 Button，展开时冻结 autoHide。
             Button {
-                withAnimation(.easeOut(duration: 0.16)) { showMoreMenu.toggle() }
+                withAnimation(.easeOut(duration: 0.16)) {
+                    showLoopMenu = false
+                    showMoreMenu.toggle()
+                }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 15, weight: .bold))
@@ -477,10 +504,10 @@ struct VideoPlayerView: View {
     private func scheduleAutoHide() {
         autoHideTask?.cancel()
         // 暂停时按钮常驻，不排自动隐藏
-        // V6.19：任何面板 / 菜单展开时都不排自动隐藏，避免 onChange 的
+        // V6.19/V6.20：任何面板 / 菜单展开时都不排自动隐藏，避免 onChange 的
         // cancel / schedule 先后顺序不同又把计时器重新点着。
         guard viewModel.isPlaying, controlsVisible, !isLocked,
-              !showMoreMenu, !showCastSheet, !showRateSheet else { return }
+              !showMoreMenu, !showLoopMenu, !showCastSheet, !showRateSheet else { return }
         autoHideTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard !Task.isCancelled, viewModel.isPlaying else { return }
@@ -695,19 +722,18 @@ struct VideoPlayerView: View {
         }
     }
 
+    /// 系统 Menu 从底部按钮向上弹时是倒序铺的（第一项最靠近按钮、在最下），
+    /// 自绘时保持同一视觉顺序，不改动用户已经熟悉的排列。
+    private static let loopMenuModes: [PlaybackMode] = Array(PlaybackMode.allCases.reversed())
+
+    /// V6.20：系统 Menu 没有 isPresented，展开期间 3 秒自动隐藏照跑，会把
+    /// bottomPanel 的 hit-testing 关掉，四个选项就点不动了。改成自绘弹层 +
+    /// 普通 SwiftUI Button，展开时由 onChange 冻结 autoHide。
     private var loopMenu: some View {
-        Menu {
-            ForEach(PlaybackMode.allCases) { mode in
-                Button {
-                    bumpActivity()
-                    viewModel.setMode(mode)
-                } label: {
-                    if viewModel.mode == mode {
-                        Label(mode.title, systemImage: "checkmark")
-                    } else {
-                        Label(mode.title, systemImage: mode.icon)
-                    }
-                }
+        Button {
+            withAnimation(.easeOut(duration: 0.16)) {
+                showMoreMenu = false
+                showLoopMenu.toggle()
             }
         } label: {
             Image(systemName: viewModel.mode.icon)
@@ -716,7 +742,52 @@ struct VideoPlayerView: View {
                 .frame(width: 38, height: 30)
                 .background(Capsule().fill(.white.opacity(0.1)))
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(L("循环模式：{1}", viewModel.mode.title))
+    }
+
+    /// 循环模式弹层：当前项打勾；点选后立刻收起、切换模式并给 toast 反馈。
+    private var loopMenuPopup: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Self.loopMenuModes) { mode in
+                Button {
+                    showLoopMenu = false
+                    viewModel.setMode(mode)
+                    bumpActivity()
+                    toastMessage = L("循环模式：{1}", mode.title)
+                } label: {
+                    loopMenuItem(mode: mode)
+                }
+                if mode != Self.loopMenuModes.last {
+                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5)
+                }
+            }
+        }
+        .frame(width: 196)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5)
+        )
+        .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
+        .buttonStyle(.plain)
+    }
+
+    private func loopMenuItem(mode: PlaybackMode) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: viewModel.mode == mode ? "checkmark" : mode.icon)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 20)
+            Text(mode.title)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .contentShape(Rectangle())
     }
 
     private var speedButton: some View {
