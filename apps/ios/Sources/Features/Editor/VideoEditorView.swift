@@ -667,11 +667,25 @@ struct VideoEditorView: View {
     // MARK: - 导出动作
 
     #if DEBUG
+    /// 截图钩子每次进程只触发一次。
+    /// 否则带上 `-openExportSheet YES` 起的进程里，每进一次剪辑页都会自动弹导出面板，
+    /// 看着像「导入视频后自己弹出了导出页」的 bug。
+    @MainActor
+    private enum EditorDebugHookOnce {
+        private static var fired: Set<String> = []
+        static func consume(_ key: String) -> Bool {
+            guard !fired.contains(key) else { return false }
+            fired.insert(key)
+            return true
+        }
+    }
+
     /// 截图 / 回归钩子：`-openExportSheet YES` 直接弹导出参数面板；
     /// `-autoExport YES` 用面板默认参数跑一次导出，把成片信息写进 Documents/export-report.txt。
     private func runDebugHooks() async {
         let defaults = UserDefaults.standard
-        if defaults.bool(forKey: "openExportSheet") {
+        if defaults.bool(forKey: "openExportSheet"),
+           await EditorDebugHookOnce.consume("openExportSheet") {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             // 等源片参数读完再取默认档，否则分辨率会落在兜底档上
             var waited = 0
@@ -682,8 +696,9 @@ struct VideoEditorView: View {
             exportOptions = viewModel.defaultExportOptions()
             showExportSheet = true
         }
-        // 封面页截图钩子：`-openCoverSheet YES` 直接弹封面设置页
-        if defaults.bool(forKey: "openCoverSheet") {
+        // 封面页截图钩子：`-openCoverSheet YES` 直接弹封面设置页（同样只触发一次）
+        if defaults.bool(forKey: "openCoverSheet"),
+           await EditorDebugHookOnce.consume("openCoverSheet") {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             viewModel.pause()
             showCoverSheet = true
