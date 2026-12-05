@@ -51,12 +51,21 @@ final class PlayerViewModel: ObservableObject {
     /// 拿不到系统音量滑杆时用的播放器自身音量（0...1）。
     @Published var playerVolume: Float = 1
 
+    // MARK: - V6.16 AirPlay 状态
+    /// 当前音频输出是否走 AirPlay（选中 Apple TV / 音箱后为 true）。
+    @Published private(set) var isAirPlaying = false
+    /// 系统给出的外部设备名；nil 表示输出在本机。
+    @Published private(set) var airPlayDeviceName: String?
+    /// 画面是否真的切到了外部播放。连上 AirPlay 但本地文件不被支持时仍为 false。
+    @Published private(set) var isExternalPlaybackActive = false
+
     /// 当前播放队列（同一个文件夹内的视频），供列表循环 / 上一个下一个使用。
     @Published private(set) var queue: [VideoItem]
     private var index: Int
 
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
+    private var routeObserver: NSObjectProtocol?
 
     /// 临时文件预览：直接用指定 URL 播放，不走视频库 Media 目录解析（分割片段等未入库结果）。
     private let previewURL: URL?
@@ -74,6 +83,11 @@ final class PlayerViewModel: ObservableObject {
         // V6.8：进播放页先确保音频会话是 playback，静音拨片不再静音
         AudioSessionConfigurator.activate()
         player = AVPlayer(url: previewURL ?? item.fileURL)
+        // V6.16：把 AirPlay 外部播放显式钉死。默认虽是 true，但全局音频会话会在
+        // applicationDidBecomeActive 被反复重配，显式声明避免后续链路把它关掉；
+        // 外接屏激活时也走外部播放，而不是把画面留在手机 layer 上。
+        player.allowsExternalPlayback = true
+        player.usesExternalPlaybackWhileExternalScreenIsActive = true
         self.mode = mode
         observe()
         // V3.2.1：进来就是播放态（不等 .task 里的异步准备）
@@ -87,6 +101,9 @@ final class PlayerViewModel: ObservableObject {
         }
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
+        }
+        if let routeObserver {
+            NotificationCenter.default.removeObserver(routeObserver)
         }
     }
 
@@ -152,6 +169,8 @@ final class PlayerViewModel: ObservableObject {
         duration = max(newItem.duration, 0.01)
         currentTime = 0
         player.replaceCurrentItem(with: AVPlayerItem(url: previewURL ?? newItem.fileURL))
+        // V6.16：换片后 external playback 状态可能变化（本地文件 vs 已连接的设备）
+        refreshAirPlayRoute()
         if autoplay {
             player.playImmediately(atRate: rate)
             isPlaying = true
@@ -241,6 +260,30 @@ final class PlayerViewModel: ObservableObject {
                 self.handleEnd()
             }
         }
+
+        // V6.16：用户从系统路由面板选中 / 断开 AirPlay 时刷新状态，
+        // 播放页据此显示「已连接到 XX」以及本地文件不支持视频输出的提示。
+        routeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.refreshAirPlayRoute() }
+        }
+        refreshAirPlayRoute()
+    }
+
+    /// V6.16：从音频路由 + player 状态刷新投屏信息。
+    /// 选中 Apple TV 后 `currentRoute.outputs` 会出现 `.airPlay` 端口；
+    /// 本地 `file://` 视频即使连上 AirPlay，AVFoundation 也会因
+    /// `AVErrorExternalPlaybackNotSupportedForAsset` 拒绝把画面送出去，
+    /// 此时 `isExternalPlaybackActive` 仍为 false —— 面板据此给出准确提示。
+    func refreshAirPlayRoute() {
+        let airPlayOutput = AVAudioSession.sharedInstance().currentRoute.outputs
+            .first { $0.portType == .airPlay }
+        airPlayDeviceName = airPlayOutput?.portName
+        isExternalPlaybackActive = player.isExternalPlaybackActive
+        isAirPlaying = airPlayOutput != nil || isExternalPlaybackActive
     }
 
     private func tick(_ seconds: Double) {
