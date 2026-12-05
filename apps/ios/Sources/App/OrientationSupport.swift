@@ -12,23 +12,51 @@ enum OrientationLock {
 /// 手机静音拨片拨到静音位时整个 App 都会被静音（表现为「全程没有声音」），
 /// 音量键也只会去调铃声。这里固定成 `.playback` + `.moviePlayback`，
 /// 静音拨片不再影响播放，音量键调的就是媒体音量。
+/// V6.29 P0：AVAudioSession 的 getter / setter 都是同步跨进程调用，且共享一把
+/// 单例锁。AirPlay 投屏时系统连发 routeChange / interruption / didBecomeActive，
+/// 若这些回调都在主线程读写单例，会互相抢锁把主线程卡在 __ulock_wait 上
+/// （表现：投屏几次后 App 完全无响应）。这里把全部访问串行化到一条后台队列，
+/// 通知也改在后台队列派发，主线程只负责更新 UI 状态。
 enum AudioSessionConfigurator {
-    /// 只改类别、不激活：启动时就激活会把用户正在听的其它 App 音乐掐掉
+    /// 所有 AVAudioSession 同步访问共用这一条串行后台队列，杜绝并发抢锁。
+    static let workQueue = DispatchQueue(label: "com.leocool.audiosession", qos: .utility)
+
+    /// 通知监听专用队列（底层复用 workQueue，保证与读写串行）。
+    static let notificationQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "com.leocool.audiosession.notifications"
+        queue.underlyingQueue = workQueue
+        queue.maxConcurrentOperationCount = 1
+        return queue
+    }()
+
+    /// 只改类别、不激活：启动时就激活会把用户正在听的其它 App 音乐掐掉。
+    /// V6.29：改为异步投递到后台队列；AVPlayer 开始播放时系统会隐式激活会话，
+    /// 因此调用处不必同步等待，主线程也不会被 setCategory 阻塞。
     static func configure() {
-        do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])
-        } catch {
-            // 配置失败就保持系统默认，不阻塞启动
+        workQueue.async {
+            do {
+                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])
+            } catch {
+                // 配置失败就保持系统默认，不阻塞启动
+            }
         }
     }
 
-    /// 真正要出声前调用：改类别 + 激活会话
+    /// 真正要出声前调用：改类别 + 激活会话，同样在后台队列串行执行。
     static func activate() {
-        configure()
-        do {
-            try AVAudioSession.sharedInstance().setActive(true)
-        } catch {
-            // 激活失败（例如被其它 App 占用）不抛给播放器，继续尝试播放
+        workQueue.async {
+            let session = AVAudioSession.sharedInstance()
+            do {
+                try session.setCategory(.playback, mode: .moviePlayback, options: [])
+            } catch {
+                // 配置失败就保持系统默认
+            }
+            do {
+                try session.setActive(true)
+            } catch {
+                // 激活失败（例如被其它 App 占用）不抛给播放器，继续尝试播放
+            }
         }
     }
 }
@@ -57,11 +85,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return OrientationLock.mask
     }
 
+    /// V6.29 P0：中断通知也在后台队列派发，回调里不直接碰主线程音频会话。
     private func observeInterruption() {
         interruptionObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,
             object: AVAudioSession.sharedInstance(),
-            queue: .main
+            queue: AudioSessionConfigurator.notificationQueue
         ) { note in
             guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                   AVAudioSession.InterruptionType(rawValue: raw) == .ended else { return }

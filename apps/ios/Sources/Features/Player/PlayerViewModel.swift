@@ -3,6 +3,15 @@ import SwiftUI
 import UIKit
 import LeogotoPlayCore
 
+/// V6.29 P0：在后台线程读音频路由。`AVAudioSession.currentRoute` 是同步跨进程调用，
+/// 绝不能在主线程、也不能在 routeChange 通知线程上直接读 —— AirPlay 切换时
+/// 主线程访问这个共享单例会抢锁卡在 __ulock_wait 上。
+/// 只返回纯值，不触碰任何 @MainActor 状态。
+private func airPlayOutputPresent() -> Bool {
+    AVAudioSession.sharedInstance().currentRoute.outputs
+        .contains { $0.portType == .airPlay }
+}
+
 /// V1.1.0：循环模式。
 enum PlaybackMode: String, CaseIterable, Identifiable {
     /// 单曲循环（默认）
@@ -72,6 +81,8 @@ final class PlayerViewModel: ObservableObject {
     private var endObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
     private var foregroundObserver: NSObjectProtocol?
+    /// V6.29 P0：投屏状态刷新的合并任务（debounce），见 refreshAirPlayRoute(immediate:)。
+    private var routeRefreshWorkItem: DispatchWorkItem?
 
     /// V6.24：seek 是异步的，AVPlayer 跳到目标帧前仍用旧时间回调
     /// addPeriodicTimeObserver。抑制窗口内忽略 tick，否则进度条会在
@@ -124,6 +135,7 @@ final class PlayerViewModel: ObservableObject {
         if let foregroundObserver {
             NotificationCenter.default.removeObserver(foregroundObserver)
         }
+        routeRefreshWorkItem?.cancel()
     }
 
     // MARK: - 文案
@@ -321,11 +333,14 @@ final class PlayerViewModel: ObservableObject {
         }
 
         // V6.16：用户从系统路由面板选中 / 断开 AirPlay 时刷新状态，
-        // 播放页据此显示「已连接到 XX」以及本地文件不支持视频输出的提示。
+        // 播放页据此显示「已连接但画面送不出」提示以及旋转禁用态。
+        // V6.29 P0：系统本来就在子线程发 routeChange，这里改到后台串行队列派发；
+        // 回调里不读任何 AVAudioSession 属性，只排一次合并刷新 —— 真正的
+        // currentRoute 读取统一走 AudioSessionConfigurator.workQueue。
         routeObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.routeChangeNotification,
             object: AVAudioSession.sharedInstance(),
-            queue: .main
+            queue: AudioSessionConfigurator.notificationQueue
         ) { [weak self] _ in
             Task { @MainActor in self?.refreshAirPlayRoute() }
         }
@@ -340,7 +355,7 @@ final class PlayerViewModel: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor in self?.refreshAirPlayRoute() }
         }
-        refreshAirPlayRoute()
+        refreshAirPlayRoute(immediate: true)
     }
 
     /// V6.16：从音频路由 + player 状态刷新投屏信息。
@@ -348,11 +363,32 @@ final class PlayerViewModel: ObservableObject {
     /// 本地 `file://` 视频即使连上 AirPlay，AVFoundation 也会因
     /// `AVErrorExternalPlaybackNotSupportedForAsset` 拒绝把画面送出去，
     /// 此时 `isExternalPlaybackActive` 仍为 false —— 面板据此给出准确提示。
-    func refreshAirPlayRoute() {
-        let airPlayOutput = AVAudioSession.sharedInstance().currentRoute.outputs
-            .first { $0.portType == .airPlay }
+    ///
+    /// V6.29 P0：一次投屏会连发多个 routeChange / interruption / didBecomeActive，
+    /// 原先每次都在主线程同步读 `AVAudioSession.currentRoute`，既抢单例锁卡死
+    /// 主线程，又让 3 个 @Published 连续触发整页重绘。现在：
+    /// 1) 同步读取放到后台串行队列；2) 通知密集到达时合并成 120ms 内的一次；
+    /// 3) 只有结果回主线程写 @Published。用户主动触发用 immediate 跳过等待。
+    func refreshAirPlayRoute(immediate: Bool = false) {
+        routeRefreshWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            let hasAirPlayOutput = airPlayOutputPresent()
+            Task { @MainActor in
+                self?.applyAirPlayRoute(hasAirPlayOutput: hasAirPlayOutput)
+            }
+        }
+        routeRefreshWorkItem = work
+        if immediate {
+            AudioSessionConfigurator.workQueue.async(execute: work)
+        } else {
+            AudioSessionConfigurator.workQueue.asyncAfter(deadline: .now() + 0.12, execute: work)
+        }
+    }
+
+    /// 只在主线程执行：AVPlayer 属性保持主线程访问，写 @Published 只触发一次重绘。
+    private func applyAirPlayRoute(hasAirPlayOutput: Bool) {
         isExternalPlaybackActive = player.isExternalPlaybackActive
-        isAirPlaying = airPlayOutput != nil || isExternalPlaybackActive
+        isAirPlaying = hasAirPlayOutput || isExternalPlaybackActive
         // 屏幕镜像会把系统音频一起送到 AirPlay 设备，路由命中即视为投屏中
         isCasting = isAirPlaying
     }
