@@ -39,12 +39,10 @@ final class SystemVolumeController: ObservableObject {
         volumeView.alpha = 0.01
     }
 
-    /// 挂进视图层级后调用一次，读到真实系统音量。
+    /// 读真实系统音量。V6.23 改用 AVAudioSession.outputVolume：
+    /// MPVolumeView 平时不在视图层级里，它的 slider.value 不保证跟着物理音量键更新。
     func refresh() {
-        if let slider {
-            value = slider.value
-        }
-
+        value = AVAudioSession.sharedInstance().outputVolume
     }
 
     func set(_ newValue: Float) {
