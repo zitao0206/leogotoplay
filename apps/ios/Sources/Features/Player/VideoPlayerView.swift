@@ -16,8 +16,16 @@ struct VideoPlayerView: View {
     @State private var activeSide: Side?
     @State private var dragStartValue: Double?
 
+    // V6.21：右上角旋转键 —— 累计顺时针 90° 的次数，单调递增、不回绕。
+    // 角度 = turns * 90，所以第 4 次点击是 270°→360° 继续顺时针，
+    // 不会像 turns % 4 那样从 270° 倒着转回 0°。
+    @State private var rotationTurns = 0
+    /// 90° / 270° 时整页宽高互换（横屏展示）；0° / 180° / 360° 时保持竖屏比例。
+    /// 由旋转次数派生，现有全部 isLandscape 布局分支原样复用。
+    private var isLandscape: Bool { rotationTurns % 2 == 1 }
+    private var rotationAngle: Double { Double(rotationTurns) * 90 }
+
     // V2.2：控制层显示状态（默认显示，3 秒无操作自动隐藏）
-    @State private var isLandscape = false
     @State private var showCastSheet = false
     /// V6.19：「更多」改成自绘弹层 —— 系统 Menu 宽度不可控，且展开时没有
     /// isPresented 可以冻结自动隐藏，3 秒后 topBar 被摘掉会导致菜单项点击丢失。
@@ -48,23 +56,25 @@ struct VideoPlayerView: View {
         // 明确传了队列（如分割结果页）就不再拿整个文件夹覆盖
         hasExplicitQueue = !queue.isEmpty
         #if DEBUG
-        // 截图钩子：直接以横屏布局进入播放页
-        _isLandscape = State(initialValue: UserDefaults.standard.bool(forKey: "forceLandscape"))
+        // 截图钩子：直接以横屏布局（90°）进入播放页
+        _rotationTurns = State(initialValue: UserDefaults.standard.bool(forKey: "forceLandscape") ? 1 : 0)
         #endif
     }
 
     var body: some View {
         GeometryReader { geo in
-            if isLandscape {
-                // V2.4：横屏播放 = 播放页整体旋转 90° 铺满横向画面，不改设备方向，
-                // 其它页面仍是竖屏；再点一次按钮就回到竖屏布局。
-                playerContent
-                    .frame(width: geo.size.height, height: geo.size.width)
-                    .rotationEffect(.degrees(90))
-                    .frame(width: geo.size.width, height: geo.size.height)
-            } else {
-                playerContent
-            }
+            // V6.21：整页按累计角度顺时针旋转，四态循环 0°→90°→180°→270°→360°(→0°)。
+            // 90° / 270° 时把内容按横屏尺寸排版，转完刚好铺满竖屏屏幕；
+            // 0° / 180° / 360° 时保持竖屏尺寸。用同一条视图链而不是 if/else 分支，
+            // 换档不会重建 playerContent（AVPlayerLayer 不闪），角度插值始终顺时针。
+            let swapped = isLandscape
+            playerContent
+                .frame(
+                    width: swapped ? geo.size.height : geo.size.width,
+                    height: swapped ? geo.size.width : geo.size.height
+                )
+                .rotationEffect(.degrees(rotationAngle))
+                .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea()
         .statusBarHidden()
@@ -142,12 +152,11 @@ struct VideoPlayerView: View {
             // V3.2.1：从列表进来默认直接播放（以前是暂停等用户点）
             if !viewModel.isPlaying { viewModel.play() }
         }
-        // V6.17：剪辑入口已移除；「更多」改成锚在右上角按钮上的 Menu（原来 confirmationDialog 贴底弹）。
-        // 投屏期间 App 内的「横屏」是整页 rotationEffect 90°，镜像出去会把画面再转一次，
-        // 所以一进入投屏就自动回到竖屏布局。
+        // V6.17 / V6.21：投屏期间整页旋转会被镜像再摆一遍，一进入投屏就归正到 0°。
+        // 直接赋值不走长动画：若从 270° 插值回 0°，画面会逆时针倒转一大圈。
         .onChange(of: viewModel.isCasting) { casting in
-            if casting, isLandscape {
-                withAnimation(.easeInOut(duration: 0.25)) { isLandscape = false }
+            if casting, rotationTurns % 4 != 0 {
+                rotationTurns = 0
             }
         }
         .sheet(isPresented: $showCastSheet) {
@@ -205,8 +214,8 @@ struct VideoPlayerView: View {
                 .allowsHitTesting(false)
 
             VStack(spacing: 0) {
-                // V2.4：横屏播放时顶栏（返回 + 横屏退出）常驻，方便随时退出全屏；
-                // 锁定时顶栏也一起隐藏。
+                // V6.22：顶栏（返回 / 标题 / 旋转 / 更多）与 bottomPanel 一起跟随
+                // controlsVisible 自动隐藏；锁定时顶栏始终隐藏。
                 topBar
                     .opacity(topBarVisible ? 1 : 0)
                     .allowsHitTesting(topBarVisible)
@@ -344,24 +353,21 @@ struct VideoPlayerView: View {
 
             Spacer()
 
-            // V2.3：横屏播放按钮，放在「⋯」左边。
-            // V6.20：用「展开 / 收起」箭头，不用手机图形——横屏是整页 rotationEffect 90°，
-            // 手机图形会跟着一起转，竖屏看到的是横屏机、横屏又在用户眼里变成竖屏机，正反都别扭。
-            // 箭头只表达「放大 / 收回」，怎么旋转含义都不会反过来。
+            // V6.21：右上角「旋转」键，放在「⋯」左边。图标用设计稿对应的
+            // rectangle.portrait.rotate（圆角矩形 + 右上 / 左下两个对角弧箭头），
+            // 固定不随状态切换：点一次整页顺时针 +90°，四次回到初始。
             Button {
                 bumpActivity()
-                toggleOrientation()
+                rotateClockwise()
             } label: {
-                Image(systemName: isLandscape
-                    ? "arrow.down.right.and.arrow.up.left"
-                    : "arrow.up.left.and.arrow.down.right")
+                Image(systemName: "rectangle.portrait.rotate")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 34, height: 34)
                     .background(.white.opacity(0.14), in: Circle())
             }
-            .accessibilityLabel(isLandscape ? L("退出横屏") : L("横屏播放"))
-            // 投屏中禁用横屏（整页旋转会跟着镜像出去），给个视觉提示
+            .accessibilityLabel(L("旋转"))
+            // 投屏中禁用旋转（整页旋转会跟着镜像出去），给个视觉提示
             .opacity(viewModel.isCasting ? 0.45 : 1)
 
             // V6.19：系统 Menu 的宽度由系统定死（≈230pt，占了大半屏），而且没有
@@ -475,17 +481,20 @@ struct VideoPlayerView: View {
         )
     }
 
-    // MARK: - 横屏 / 投屏
+    // MARK: - 旋转 / 投屏
 
-    private func toggleOrientation() {
-        // V6.17：投屏（屏幕镜像 / AirPlay）时不切「整页 rotationEffect 90°」的横屏布局 ——
-        // 镜像的是竖屏 framebuffer，电视上会把这层旋转再摆一遍，竖屏视频看起来就躺倒了。
+    /// V6.21：整页顺时针 +90°，四态循环 0°(竖) → 90°(横) → 180°(竖) → 270°(横) → 360°(竖)。
+    /// 次数单调递增不回绕，角度插值才是持续顺时针；若写成 turns % 4，
+    /// 第四次会从 270° 倒着转回 0°，与「每次都顺时针」相反。
+    private func rotateClockwise() {
+        // V6.17：投屏（屏幕镜像 / AirPlay）时不让整页旋转 —— 镜像的是竖屏 framebuffer，
+        // 电视上会把这层旋转再摆一遍，竖屏视频看起来就躺倒了。
         guard !viewModel.isCasting else {
             toastMessage = L("投屏时保持竖屏，电视画面才不会旋转")
             return
         }
         withAnimation(.easeInOut(duration: 0.3)) {
-            isLandscape.toggle()
+            rotationTurns += 1
         }
     }
 
@@ -497,8 +506,11 @@ struct VideoPlayerView: View {
         scheduleAutoHide()
     }
 
+    /// V6.22：顶栏与底部控制栏同步 3 秒自动隐藏。V2.4 时横屏顶栏常驻是为了
+    /// 方便随时退出全屏，但整页旋转后的横屏里返回 / 标题 / 旋转 / 更多会一直
+    /// 压在画面上，和下方按键不同步；点一下画面即可唤回，退出路径不受影响。
     private var topBarVisible: Bool {
-        !isLocked && (controlsVisible || isLandscape)
+        !isLocked && controlsVisible
     }
 
     private func scheduleAutoHide() {

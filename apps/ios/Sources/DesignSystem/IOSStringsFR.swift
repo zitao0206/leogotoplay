@@ -384,6 +384,7 @@ extension IOSStrings {
     "这个设置会记在这台手机上，下次进来还是你的选择。": "Ce réglage est mémorisé sur cet appareil.",
     "这台设备不支持这种编码": "Cet appareil ne prend pas en charge ce codec",
     "这是个空文件夹": "Ce dossier est vide",
+    "旋转": "Pivoter",
     "退出横屏": "Quitter le paysage",
     "选一段视频，处理好后把每张脸列出来": "Choisissez une vidéo, chaque visage sera listé",
     "选一段视频，处理好后生成一个打码新片": "Choisissez une vidéo : une nouvelle vidéo floutée sera créée",
