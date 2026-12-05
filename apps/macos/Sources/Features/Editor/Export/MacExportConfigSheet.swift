@@ -39,9 +39,10 @@ struct MacExportConfigSheet: View {
                                               duration: model.outputDuration,
                                               options: options)
         let gb = Double(bytes) / 1_000_000_000
-        if gb >= 1 { return String(format: "%.2f GB", gb) }
+        // 单位只用一位字母（约 55M），「约」由外面那句文案带
+        if gb >= 1 { return String(format: "%.1fG", gb) }
         let mb = Double(bytes) / 1_000_000
-        return String(format: "%.0f MB", mb)
+        return String(format: "%.0fM", mb)
     }
 
     /// 导出耗时预估（秒 → 用户可读文本），随分辨率 / 帧率 / 码率切换实时变化
@@ -224,7 +225,7 @@ struct MacExportConfigSheet: View {
                 Image(systemName: "film")
                     .font(.system(size: 12))
                     .foregroundStyle(.white.opacity(0.45))
-                Text(T("时长：{1} ｜ 大小：{2}（估计） ｜ 导出时间：约 {3}",
+                Text(T("时长：{1} ｜ 约 {2} ｜ 导出时间：约 {3}",
                        durationText, sizeText, estimatedTimeText))
                     // 和上面「原始视频」那行同一字号，同样只折行不缩字
                     .font(exportInfoFont)
