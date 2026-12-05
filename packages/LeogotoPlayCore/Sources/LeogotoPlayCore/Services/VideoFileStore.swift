@@ -77,6 +77,27 @@ public struct VideoFileStore {
         try fm.copyItem(at: sourceURL, to: destination)
     }
 
+    /// V6.15：把「本 App 自己生成的一次性导入文件」收进视频库。
+    /// 相册 / 文件导入会先落到 `tmp/import-UUID.ext`，再复制进 Media —— 几百 MB 的片要整份拷两遍，
+    /// 大文件导入时明显卡一下。这类文件用 moveItem 直接收编（同盘 O(1)），调用方之后的
+    /// cleanTemporaryFile 自然空跑；其它来源（文件 App 原件、导出成片）仍走 copy，绝不改动用户原文件。
+    public func adoptVideo(from sourceURL: URL, to fileName: String) throws {
+        let destination = videoURL(for: fileName)
+        let fm = FileManager.default
+        if fm.fileExists(atPath: destination.path) {
+            try fm.removeItem(at: destination)
+        }
+        let tmpRoot = fm.temporaryDirectory.standardizedFileURL.path
+        let sourcePath = sourceURL.standardizedFileURL.path
+        let isOwnTemporary = sourcePath.hasPrefix(tmpRoot + "/")
+            && sourceURL.lastPathComponent.hasPrefix("import-")
+        if isOwnTemporary {
+            try fm.moveItem(at: sourceURL, to: destination)
+        } else {
+            try fm.copyItem(at: sourceURL, to: destination)
+        }
+    }
+
     public func fileSize(of fileName: String) -> Int64 {
         let attributes = try? FileManager.default.attributesOfItem(atPath: videoURL(for: fileName).path)
         return (attributes?[.size] as? NSNumber)?.int64Value ?? 0
@@ -98,13 +119,20 @@ public struct VideoFileStore {
     }
 
     /// 把相册来源的临时视频复制到草稿目录，返回落盘后的文件名。
+    /// 幂等：目标副本已存在且源临时文件已被清理时直接复用，绝不「先删后复制」——
+    /// saveDraft 会被关闭按钮 / onDisappear / 切后台多处重入，一旦某次在临时文件
+    /// 删除之后调用，旧逻辑会删掉好副本又复制失败，草稿就变成「找不到源视频」。
     public func persistDraftVideo(from sourceURL: URL, fileName: String) throws -> String {
         try ensureDirectories()
         let destination = draftVideoURL(for: fileName)
         let fm = FileManager.default
+        let sourceAlive = fm.fileExists(atPath: sourceURL.path)
         if fm.fileExists(atPath: destination.path) {
+            // 副本已在：源没了就复用副本（不删），源还在才原子替换
+            if !sourceAlive { return fileName }
             try fm.removeItem(at: destination)
         }
+        guard sourceAlive else { throw VideoImportError.missingFile }
         try fm.copyItem(at: sourceURL, to: destination)
         return fileName
     }
