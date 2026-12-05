@@ -550,6 +550,25 @@ struct IOSCoverSheet: View {
         .frame(width: plusSide, height: plusSide)
         // V6.10：「+」块跟前后的帧一起走圆角，不再是硬边方块
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        // V6.16：跟编辑页时间轴封面按钮同款 —— 项目已有封面时，这块右上角也挂一个删除角标，
+        // 点它直接删掉当前封面（对齐 Mac 端 coverBadge 的叉）。
+        // 用 highPriorityGesture 而不是普通 Button：整块压在帧条的 onTapGesture 上，
+        // 普通 Button 的点击可能冒泡触发「打开相册」，highPriority 保证叉只做删除。
+        .overlay(alignment: .topTrailing) {
+            if hadCover {
+                Image(systemName: "xmark")
+                    .font(.system(size: 7, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 14, height: 14)
+                    .background(Color.black.opacity(0.75), in: Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.3), lineWidth: 0.5))
+                    .contentShape(Circle())
+                    .highPriorityGesture(TapGesture().onEnded { deleteCover() })
+                    .offset(x: 5, y: -5)
+                    .accessibilityLabel(L("删除封面"))
+                    .accessibilityAddTraits(.isButton)
+            }
+        }
         .accessibilityLabel(L("可导入本地图片"))
     }
 

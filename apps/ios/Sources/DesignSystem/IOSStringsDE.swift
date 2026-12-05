@@ -7,6 +7,7 @@ extension IOSStrings {
     "还没有编辑记录": "Noch keine Bearbeitungen",
     "在剪辑台剪过的视频会留在这里，方便接着上次的现场继续。": "In Cut bearbeitete Videos bleiben hier, damit du dort weitermachen kannst, wo du aufgehört hast.",
     "找不到源视频": "Quellvideo nicht gefunden",
+    "删除封面": "Titelbild löschen",
     "从最近编辑移除": "Aus letzten Bearbeitungen entfernen",
     "从最近编辑移除「{1}」？": "„{1}“ aus den letzten Bearbeitungen entfernen?",
     "从最近编辑移除？": "Aus den letzten Bearbeitungen entfernen?",

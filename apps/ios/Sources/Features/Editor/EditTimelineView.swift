@@ -61,8 +61,9 @@ struct EditTimelineView: View {
 
     // MARK: - 时间轴最左边的封面按钮
 
-    /// 方块边长：跟轨道高度（69）成比例，和 Mac 端 coverBadge 一个比例
-    private static let coverSide: CGFloat = 46
+    /// 方块边长：跟轨道高度（69）成比例，和 Mac 端 coverBadge 一个比例；
+    /// V6.16：按 UI 反馈再放大 5pt（46 → 51），coverInset 会跟着一起变，时间 0 仍从它右边起算。
+    private static let coverSide: CGFloat = 51
     private static let coverGap: CGFloat = 10
     /// 封面块占掉的时间轴内容宽度（方块 + 与首帧的间距）：时间 0 从它右边开始
     private static var coverInset: CGFloat { coverSide + coverGap }
