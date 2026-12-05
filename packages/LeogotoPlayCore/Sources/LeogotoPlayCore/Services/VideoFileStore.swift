@@ -11,6 +11,8 @@ public struct VideoFileStore {
     public let root: URL
     public let mediaDirectory: URL
     public let thumbnailDirectory: URL
+    /// 草稿专用媒体目录：相册临时视频进剪辑后落在这里，不进视频库（V2.0.x 最近编辑修复）。
+    public let draftDirectory: URL
     public let libraryFileURL: URL
 
     /// 传入 root 可自定义存储位置（测试或迁移时用）。
@@ -29,6 +31,7 @@ public struct VideoFileStore {
         self.root = resolvedRoot
         mediaDirectory = resolvedRoot.appendingPathComponent("Media", isDirectory: true)
         thumbnailDirectory = resolvedRoot.appendingPathComponent("Thumbnails", isDirectory: true)
+        draftDirectory = resolvedRoot.appendingPathComponent("Drafts", isDirectory: true)
         libraryFileURL = resolvedRoot.appendingPathComponent("library.json")
         ensureDirectories()
     }
@@ -51,7 +54,7 @@ public struct VideoFileStore {
 
     public func ensureDirectories() {
         let fm = FileManager.default
-        for dir in [root, mediaDirectory, thumbnailDirectory] where !fm.fileExists(atPath: dir.path) {
+        for dir in [root, mediaDirectory, thumbnailDirectory, draftDirectory] where !fm.fileExists(atPath: dir.path) {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
     }
@@ -86,6 +89,29 @@ public struct VideoFileStore {
     public func deleteThumbnail(named name: String?) {
         guard let name else { return }
         try? FileManager.default.removeItem(at: thumbnailURL(named: name))
+    }
+
+    // MARK: - 草稿媒体（相册来源的剪辑草稿，独立于视频库）
+
+    public func draftVideoURL(for fileName: String) -> URL {
+        draftDirectory.appendingPathComponent(fileName)
+    }
+
+    /// 把相册来源的临时视频复制到草稿目录，返回落盘后的文件名。
+    public func persistDraftVideo(from sourceURL: URL, fileName: String) throws -> String {
+        try ensureDirectories()
+        let destination = draftVideoURL(for: fileName)
+        let fm = FileManager.default
+        if fm.fileExists(atPath: destination.path) {
+            try fm.removeItem(at: destination)
+        }
+        try fm.copyItem(at: sourceURL, to: destination)
+        return fileName
+    }
+
+    public func deleteDraftVideo(named fileName: String?) {
+        guard let fileName else { return }
+        try? FileManager.default.removeItem(at: draftVideoURL(for: fileName))
     }
 
     /// 素材目录总占用。

@@ -7,6 +7,24 @@ import UniformTypeIdentifiers
 /// 缩略图 / 时间轴胶片帧生成（跨平台：只产出 CGImage，不依赖 UIKit / AppKit）。
 public enum ThumbnailService {
 
+    /// 同步版首帧封面：供"离开编辑器存草稿"这类同步时机使用（VideoEditorView.saveDraft）。
+    /// 内部直接用同步 API，只在退出编辑器时调用一次，几十毫秒的阻塞可接受。
+    public static func generateCoverSync(forVideoAt url: URL, at seconds: Double = 0) -> String? {
+        let name = "\(UUID().uuidString).jpg"
+        let destination = VideoFileStore.shared.thumbnailURL(named: name)
+        let asset = AVURLAsset(url: url)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 640, height: 640)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let time = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
+        let cgImage = (try? generator.copyCGImage(at: time, actualTime: nil))
+            ?? (try? generator.copyCGImage(at: time, actualTime: nil))
+        guard let cgImage, writeJPEG(cgImage, to: destination) else { return nil }
+        return name
+    }
+
     /// 为视频生成封面缩略图，成功后返回沙盒内的文件名。
     public static func generateCover(forVideoAt url: URL, at seconds: Double = 0) async -> String? {
         let name = "\(UUID().uuidString).jpg"

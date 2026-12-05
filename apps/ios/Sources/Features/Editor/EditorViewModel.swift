@@ -13,7 +13,8 @@ final class EditorViewModel: ObservableObject {
     struct Source {
         enum Kind {
             case library(VideoItem)
-            case temporary(URL)
+            /// draftID：相册草稿的稳定 id；草稿源视频已落盘到草稿目录时传 persistedURL。
+            case temporary(URL, draftID: UUID?, persistedURL: URL?)
         }
 
         let kind: Kind
@@ -24,8 +25,14 @@ final class EditorViewModel: ObservableObject {
             Source(kind: .library(item), url: item.fileURL, title: item.title)
         }
 
-        static func temporary(_ url: URL, title: String) -> Source {
-            Source(kind: .temporary(url), url: url, title: title)
+        /// 相册新导入：还没有草稿，先进编辑器，退出时由 saveDraft 落盘。
+        static func temporary(_ url: URL, title: String, draftID: UUID? = nil) -> Source {
+            Source(kind: .temporary(url, draftID: draftID, persistedURL: nil), url: url, title: title)
+        }
+
+        /// 从最近编辑恢复相册草稿：url 指向已落盘的草稿源视频。
+        static func restoredDraft(_ url: URL, title: String, draftID: UUID) -> Source {
+            Source(kind: .temporary(url, draftID: draftID, persistedURL: url), url: url, title: title)
         }
 
         var libraryItem: VideoItem? {
@@ -36,6 +43,20 @@ final class EditorViewModel: ObservableObject {
         var isTemporary: Bool {
             if case .temporary = kind { return true }
             return false
+        }
+
+        /// 草稿 id：视频库来源用 item.id，相册来源用创建时分配的 id。
+        var draftID: UUID? {
+            switch kind {
+            case .library(let item): return item.id
+            case .temporary(_, let draftID, _): return draftID
+            }
+        }
+
+        /// 相册草稿是否已落盘（恢复进来时为真；新导入待保存时为假）。
+        var persistedDraftURL: URL? {
+            if case .temporary(_, _, let persistedURL) = kind { return persistedURL }
+            return nil
         }
     }
 
@@ -196,7 +217,8 @@ final class EditorViewModel: ObservableObject {
         currentTime = 0
 
         // V4.0：有草稿就先还原上次的现场（分段、倍速、音量、播放头）
-        let draft = source.libraryItem.flatMap { EditorDraftStore.draft(for: $0) }
+        // 相册来源草稿用独立 draftID 读；视频库来源 draftID 就是 item.id
+        let draft = source.draftID.flatMap { EditorDraftStore.draft(forDraftID: $0) }
         var playhead: Double = 0
         if let restored = restoredClips(from: draft), let first = restored.first, let last = restored.last {
             clips = restored
@@ -267,14 +289,51 @@ final class EditorViewModel: ObservableObject {
     // MARK: - 草稿
 
     /// 离开剪辑页时调用：只要打开过就存成草稿（V3.6 起「最近编辑」里一律是草稿，不再区分改没改过）
+    /// V2.0.x：相册来源也存草稿——源视频落盘到草稿目录，不进视频库。
     func saveDraft() {
-        guard let item = source.libraryItem, duration > 0.1, !clips.isEmpty else { return }
+        guard duration > 0.1, !clips.isEmpty else { return }
+        guard let draftID = source.draftID else { return }
+
         let data = clips.map {
             EditorDraft.ClipData(start: $0.start, end: $0.end, speed: $0.speed, volume: $0.volume)
         }
-        // 项目名一次定下来就不再变：同一条素材再次进来还是叫 1205(01)
-        let projectTitle = EditorDraftStore.draft(for: item)?.title
-            ?? EditorDraftStore.nextProjectName()
+        // 项目名一次定下来就不再变：同一条草稿再次进来还是叫 1205(01)
+        let existing = EditorDraftStore.draft(forDraftID: draftID)
+        let projectTitle = existing?.title ?? EditorDraftStore.nextProjectName()
+
+        // 视频库来源：文件名 / 缩略图都来自 item，草稿只存剪辑现场
+        if let item = source.libraryItem {
+            EditorDraftStore.save(
+                EditorDraft(
+                    clips: data,
+                    playhead: currentTime,
+                    isAspectFill: isAspectFill,
+                    updatedAt: Date(),
+                    title: projectTitle,
+                    duration: duration,
+                    thumbnailName: item.thumbnailName
+                ),
+                draftID: draftID
+            )
+            return
+        }
+
+        // 相册来源：把源视频复制进草稿目录（已落盘的恢复草稿直接复用），只落一次
+        let files = VideoFileStore.shared
+        let sourceFileName: String?
+        if let persisted = source.persistedDraftURL {
+            sourceFileName = persisted.lastPathComponent
+        } else {
+            let ext = source.url.pathExtension.isEmpty ? "mp4" : source.url.pathExtension
+            let name = "\(draftID.uuidString).\(ext.lowercased())"
+            sourceFileName = try? files.persistDraftVideo(from: source.url, fileName: name)
+        }
+        // 已落盘失败（源临时文件已失效）就不写草稿，避免留下无源记录
+        guard let sourceFileName,
+              FileManager.default.fileExists(atPath: files.draftVideoURL(for: sourceFileName).path) else { return }
+
+        let thumbName = existing?.thumbnailName
+            ?? ThumbnailService.generateCoverSync(forVideoAt: files.draftVideoURL(for: sourceFileName))
         EditorDraftStore.save(
             EditorDraft(
                 clips: data,
@@ -283,9 +342,10 @@ final class EditorViewModel: ObservableObject {
                 updatedAt: Date(),
                 title: projectTitle,
                 duration: duration,
-                thumbnailName: item.thumbnailName
+                thumbnailName: thumbName,
+                sourceFileName: sourceFileName
             ),
-            for: item
+            draftID: draftID
         )
     }
 

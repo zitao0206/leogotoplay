@@ -26,6 +26,10 @@ struct EditorDraft: Codable, Equatable {
     var duration: Double? = nil
     var thumbnailName: String? = nil
 
+    /// 相册来源草稿的源视频：落盘到草稿目录后的文件名（仅 temporary 来源有值）。
+    /// 视频库来源的草稿用 item.id 直接指向库文件，不需要这个字段。旧草稿按 nil 处理。
+    var sourceFileName: String? = nil
+
     /// 成片时长，用来在「最近编辑」卡片上标草稿的时长
     var outputDuration: Double {
         clips.reduce(0) { $0 + max(0, $1.end - $1.start) / max($1.speed, 0.01) }
@@ -70,8 +74,21 @@ enum EditorDraftStore {
 
     private static func key(for id: UUID) -> String { id.uuidString }
 
+    /// 按草稿 id 读取。视频库来源的草稿 id 就是 item.id；相册来源是独立生成的 id。
+    static func draft(forDraftID id: UUID) -> EditorDraft? {
+        all()[key(for: id)]
+    }
+
+    /// 按草稿 id 保存（temporary 来源用）。
+    static func save(_ draft: EditorDraft, draftID: UUID) {
+        var drafts = all()
+        drafts[key(for: draftID)] = draft
+        write(drafts)
+    }
+
+    // 以下按 VideoItem 的接口保留给视频库来源：草稿 id 就是 item.id
     static func draft(for item: VideoItem) -> EditorDraft? {
-        all()[key(for: item.id)]
+        draft(forDraftID: item.id)
     }
 
     static func hasDraft(for item: VideoItem) -> Bool {
@@ -79,9 +96,7 @@ enum EditorDraftStore {
     }
 
     static func save(_ draft: EditorDraft, for item: VideoItem) {
-        var drafts = all()
-        drafts[key(for: item.id)] = draft
-        write(drafts)
+        save(draft, draftID: item.id)
     }
 
     static func clear(for item: VideoItem) {
@@ -127,10 +142,16 @@ enum EditorDraftStore {
         return "\(prefix)(\(String(format: "%02d", next)))"
     }
 
-    /// V6.10：只删这条编辑记录，视频库里的文件不动
+    /// V6.10：只删这条编辑记录，视频库里的文件不动。
+    /// 相册来源的草稿有专属源视频/缩略图，随记录一起清掉，避免垃圾堆积。
     static func remove(id: UUID) {
         var drafts = all()
-        drafts.removeValue(forKey: key(for: id))
+        let removed = drafts.removeValue(forKey: key(for: id))
         write(drafts)
+        guard let removed, removed.sourceFileName != nil else { return }
+        // 只有相册草稿才落专属文件；缩略图名是草稿专属生成的，不会与视频库共用
+        let files = VideoFileStore.shared
+        files.deleteDraftVideo(named: removed.sourceFileName)
+        files.deleteThumbnail(named: removed.thumbnailName)
     }
 }
