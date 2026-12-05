@@ -44,6 +44,8 @@ struct CutHomeView: View {
     /// V6.11：待重命名的一条记录，以及重命名弹框输入框里的名字
     @State private var pendingRename: RecentEntry?
     @State private var renameText = ""
+    /// V6.16：点开了「找不到源视频」的那条记录 —— 弹居中确认框，可直接删掉这条坏记录
+    @State private var pendingMissingSource: RecentEntry?
 
     var body: some View {
         ScrollView {
@@ -105,6 +107,10 @@ struct CutHomeView: View {
             // 截图钩子：直接弹「删除视频」确认框（取消即可，不会真删）
             if UserDefaults.standard.bool(forKey: "cutDeleteDialog") {
                 pendingRemove = recentEntries.first
+            }
+            // 截图钩子：直接弹「找不到源视频」确认框（取消即可，不会真删）
+            if UserDefaults.standard.bool(forKey: "cutMissingSourceDialog") {
+                pendingMissingSource = recentEntries.first
             }
             // 截图钩子：直接弹「重命名」输入框（取消即可，不会真的改名）
             if UserDefaults.standard.bool(forKey: "cutRenameDialog") {
@@ -296,6 +302,28 @@ struct CutHomeView: View {
             .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
+        // V6.16：源片被删后点卡片的确认框。ScrollView 已挂 Remove、recentSection 已挂 Rename，
+        // 同一视图上链两个 .alert 只有最后一个生效，这里单独挂在 heroCard 这一层，三个框互不覆盖，
+        // 且都是系统 alert —— 天然铺在屏幕正中央。
+        .alert(
+            L("找不到源视频"),
+            isPresented: Binding(
+                get: { pendingMissingSource != nil },
+                set: { if !$0 { pendingMissingSource = nil } }
+            )
+        ) {
+            Button(L("取消"), role: .cancel) { pendingMissingSource = nil }
+            Button(L("删除"), role: .destructive) {
+                if let entry = pendingMissingSource {
+                    // 只删这条编辑记录（连带它的封面 / 相册草稿副本），视频库里的文件不动
+                    EditorDraftStore.remove(id: entry.id)
+                    toastMessage = L("项目已删除")
+                }
+                pendingMissingSource = nil
+            }
+        } message: {
+            Text(L("源文件不见了，可能已经在视频库里删掉"))
+        }
     }
 
     // MARK: - 快捷动作
@@ -504,11 +532,14 @@ struct CutHomeView: View {
             // 打底的整卡按钮（点哪儿都能进剪辑页）；内容层不吃手势，
             // 「…」单独挂在缩略图上层，点它只弹菜单
             Button {
-                if let source = entry.editorSource {
+                // V6.16：先判源片在不在。editorSource 只看「有没有 item / 草稿文件名」，
+                // 文件本身被删时它仍会返回一个指向死路径的 source，直接进编辑器只会再报一次
+                // 「Source video not found」—— 缺源一律弹居中确认框，让用户直接删掉这条坏记录。
+                if !missing, let source = entry.editorSource {
                     // 编辑器载入时会自动还原上次的现场（视频库 / 相册草稿都支持）
                     editorSource = source
                 } else {
-                    toastMessage = L("源视频已经不在了，这条记录可以移除")
+                    pendingMissingSource = entry
                 }
             } label: {
                 Color.clear.contentShape(Rectangle())
