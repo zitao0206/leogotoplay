@@ -44,6 +44,9 @@ final class PlayerViewModel: ObservableObject {
     @Published var isPlaying = false
     @Published var currentTime: Double = 0
     @Published var duration: Double
+    /// V6.24：手指正在拖动进度条。拖动期间暂停播放、只改显示值不真正 seek，
+    /// 松手后精确跳一次并恢复播放；中央大播放按钮据此不冒出来。
+    @Published private(set) var isScrubbing = false
     /// 0.25x ... 5x
     @Published var rate: Float = 1
     @Published var mode: PlaybackMode = .repeatOne
@@ -71,6 +74,14 @@ final class PlayerViewModel: ObservableObject {
     private var endObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
     private var foregroundObserver: NSObjectProtocol?
+
+    /// V6.24：seek 是异步的，AVPlayer 跳到目标帧前仍用旧时间回调
+    /// addPeriodicTimeObserver。抑制窗口内忽略 tick，否则进度条会在
+    ///「目标值 ↔ 旧值」之间来回跳 —— 就是点快进/后退时看到的「闪」。
+    private var isSeekPending = false
+    private var seekGuardUntil: TimeInterval = 0
+    private var resumeAfterScrub = false
+    private static let seekGuardDuration: TimeInterval = 0.32
 
     /// 临时文件预览：直接用指定 URL 播放，不走视频库 Media 目录解析（分割片段等未入库结果）。
     private let previewURL: URL?
@@ -178,6 +189,10 @@ final class PlayerViewModel: ObservableObject {
         item = newItem
         duration = max(newItem.duration, 0.01)
         currentTime = 0
+        // V6.24：换片时清掉上一首残留的 seek 抑制 / 拖动态
+        isSeekPending = false
+        isScrubbing = false
+        resumeAfterScrub = false
         player.replaceCurrentItem(with: AVPlayerItem(url: previewURL ?? newItem.fileURL))
         // V6.16：换片后 external playback 状态可能变化（本地文件 vs 已连接的设备）
         refreshAirPlayRoute()
@@ -216,8 +231,44 @@ final class PlayerViewModel: ObservableObject {
     func seek(to seconds: Double) {
         let clamped = min(max(0, seconds), duration)
         currentTime = clamped
+        // V6.24：先抑制 tick，等 AVPlayer 真正跳到目标帧再恢复 —— 否则
+        // periodic observer 在这期间回调的旧时间会把进度条拽回去，肉眼就是闪。
+        isSeekPending = true
+        seekGuardUntil = Date().timeIntervalSinceReferenceDate + Self.seekGuardDuration
         player.seek(to: CMTime(seconds: clamped, preferredTimescale: 600),
-                    toleranceBefore: .zero, toleranceAfter: .zero)
+                    toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+            Task { @MainActor in
+                // 只解除抑制，不主动回写 player.currentTime() —— 某些时刻它仍可能
+                // 是旧值，反而把进度条拉回去再闪一次；交给后续 tick 自然接上即可。
+                guard let self, finished, self.isSeekPending else { return }
+                self.isSeekPending = false
+                self.seekGuardUntil = 0
+            }
+        }
+    }
+
+    /// V6.24：拖动中只改显示值，不发起连续 seek（那会让画面和进度条一起抖）。
+    func scrub(to seconds: Double) {
+        currentTime = min(max(0, seconds), duration)
+    }
+
+    /// 手指按下进度条：记住播放态并暂停，避免边播边拖时进度被播放推进顶走。
+    func beginScrub() {
+        guard !isScrubbing else { return }
+        isScrubbing = true
+        resumeAfterScrub = isPlaying
+        if isPlaying { pause() }
+    }
+
+    /// 手指松开：精确跳一次，再按拖动前的状态恢复播放。
+    func endScrub(at seconds: Double) {
+        guard isScrubbing else { return }
+        isScrubbing = false
+        seek(to: seconds)
+        if resumeAfterScrub {
+            resumeAfterScrub = false
+            play()
+        }
     }
 
     /// 前进 / 倒退，传负数即倒退。
@@ -310,7 +361,15 @@ final class PlayerViewModel: ObservableObject {
     }
 
     private func tick(_ seconds: Double) {
-        guard seconds.isFinite else { return }
+        guard seconds.isFinite, !isScrubbing else { return }
+        if isSeekPending {
+            if Date().timeIntervalSinceReferenceDate >= seekGuardUntil {
+                // completion 没来（seek 被打断 / 系统没回调）时兜底解除，避免进度条永久冻结
+                isSeekPending = false
+            } else {
+                return
+            }
+        }
         currentTime = seconds
     }
 
