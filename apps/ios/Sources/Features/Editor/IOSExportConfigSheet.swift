@@ -21,7 +21,11 @@ struct IOSExportConfigSheet: View {
     /// 参数控件统一宽度
     private static let fieldWidth: CGFloat = 230
 
-    private var isPassthrough: Bool { options.quality == .highest }
+    /// 「原始」且编码没改，才是真的不重编码；改了编码照样要重编，帧率 / 码率仍然生效
+    private var isPassthrough: Bool {
+        options.resolution == .original
+            && options.codec == IOSExportCodec(sourceCodec: model.sourceInfo?.codec ?? "h264")
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,9 +46,9 @@ struct IOSExportConfigSheet: View {
                     divider
 
                     optionRow(L("分辨率"), topic: .resolution) {
-                        menuField(model.resolutionTitle(options.quality)) {
-                            ForEach(VideoExporter.Quality.allCases, id: \.self) { quality in
-                                Button(model.resolutionTitle(quality)) { options.quality = quality }
+                        menuField(model.resolutionTitle(options.resolution)) {
+                            ForEach(IOSExportResolution.allCases, id: \.self) { resolution in
+                                Button(model.resolutionTitle(resolution)) { options.resolution = resolution }
                             }
                         }
                     }
@@ -63,8 +67,12 @@ struct IOSExportConfigSheet: View {
                     }
 
                     optionRow(L("码率"), topic: .bitrate) {
-                        menuField(model.bitrateTitle(options.bitrate, quality: options.quality, customMbps: options.customMbps)) {
-                            Button(L("推荐（{1}）", formatMbps(model.recommendedBitrateMbps(for: options.quality)))) {
+                        menuField(model.bitrateTitle(options.bitrate,
+                                                     resolution: options.resolution,
+                                                     codec: options.codec,
+                                                     customMbps: options.customMbps)) {
+                            Button(L("推荐（{1}）", formatMbps(model.recommendedBitrateMbps(for: options.resolution,
+                                                                                          codec: options.codec)))) {
                                 options.bitrate = .recommended
                             }
                             Button(L("更低")) { options.bitrate = .lower }
@@ -72,7 +80,8 @@ struct IOSExportConfigSheet: View {
                             Button(L("自定义…")) {
                                 options.bitrate = .custom
                                 if options.customMbps <= 0 {
-                                    options.customMbps = (model.recommendedBitrateMbps(for: options.quality) * 10).rounded() / 10
+                                    options.customMbps = (model.recommendedBitrateMbps(for: options.resolution,
+                                                                                       codec: options.codec) * 10).rounded() / 10
                                 }
                             }
                         }
@@ -115,6 +124,23 @@ struct IOSExportConfigSheet: View {
                                 Button(format.title) { options.format = format }
                             }
                         }
+                    }
+
+                    optionRow(L("编码"), topic: .codec) {
+                        menuField(options.codec.title) {
+                            ForEach(IOSExportCodec.allCases) { codec in
+                                Button(codec.title) { options.codec = codec }
+                            }
+                        }
+                    }
+
+                    if model.hasCustomCover {
+                        Text(L("已设置封面：封面会作为成片第一帧写进去，所以本片需要重新编码（选「原始」也一样）"))
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.4))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, 94)
+                            .padding(.bottom, 10)
                     }
 
                     divider
@@ -281,9 +307,11 @@ struct IOSExportConfigSheet: View {
             Image(systemName: "film")
                 .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.45))
-            Text(L("时长：{1} ｜ 大小：{2}（估计）", durationText, sizeText))
+            Text(L("时长：{1} ｜ 大小：{2}（估计）｜ 导出时间：约 {3} 秒", durationText, sizeText, timeText))
                 .font(.system(size: 12).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.62))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Spacer(minLength: 0)
         }
         .padding(.top, 6)
@@ -370,7 +398,7 @@ struct IOSExportConfigSheet: View {
     }
 
     private var sizeText: String {
-        let bytes = model.estimatedExportBytes(quality: options.quality,
+        let bytes = model.estimatedExportBytes(resolution: options.resolution,
                                               duration: model.outputDuration,
                                               options: options)
         let gb = Double(bytes) / 1_000_000_000
@@ -379,6 +407,11 @@ struct IOSExportConfigSheet: View {
         // 小片不要四舍五入成 0 MB
         if mb < 10 { return String(format: "%.1f MB", mb) }
         return String(format: "%.0f MB", mb)
+    }
+
+    private var timeText: String {
+        let seconds = model.estimatedExportSeconds(duration: model.outputDuration, options: options)
+        return String(Int(seconds.rounded()))
     }
 
     private func formatMbps(_ value: Double) -> String {
