@@ -220,8 +220,8 @@ struct IOSExportConfigSheet: View {
     }
 
     /// V6.10：标注 `.system(size: 14)` / 白 0.75，跟「分辨率 / 帧率 …」那些行同一号字同一灰度；
-    /// 下面那行信息再小两号（12pt / 白 0.75），底部留 12pt（+ 分割线自身 6pt），
-    /// 到分割线的距离和参数行一致。
+    /// 下面那行信息再小两号（12pt / 白 0.75）。
+    /// 信息行到分割线再收 2pt（原 12，3x 下约 6px），文字和线不再显得分家。
     private var configRow: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(L("当前视频配置："))
@@ -234,7 +234,7 @@ struct IOSExportConfigSheet: View {
                 .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.bottom, 12)
+        .padding(.bottom, 10)
     }
 
     private var divider: some View {
