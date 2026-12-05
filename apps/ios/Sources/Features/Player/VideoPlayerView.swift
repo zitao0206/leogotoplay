@@ -192,7 +192,8 @@ struct VideoPlayerView: View {
                     if isLocked { toggleLockUI() } else { toggleControls() }
                 }
 
-            if !viewModel.isPlaying {
+            // V6.24：拖动进度条时 ViewModel 会先暂停，但别冒出这个大播放按钮
+            if !viewModel.isPlaying, !viewModel.isScrubbing {
                 Image(systemName: "play.fill")
                     .font(.system(size: 30, weight: .semibold))
                     .foregroundStyle(.white)
@@ -415,17 +416,9 @@ struct VideoPlayerView: View {
                     .foregroundStyle(.white.opacity(0.55))
             }
 
-            Slider(
-                value: Binding(
-                    get: { viewModel.currentTime },
-                    set: {
-                        bumpActivity()
-                        viewModel.seek(to: $0)
-                    }
-                ),
-                in: 0...max(viewModel.duration, 0.1)
-            )
-            .tint(Theme.accent)
+            // V6.24：自绘细进度条 —— 系统 Slider 的白色圆 thumb 约 28pt 太大，
+            // 且没有可靠的公开 API 调小；自绘后轨道 3pt / 圆点 10pt，触控区仍留 26pt。
+            progressBar
 
             // V1.1.0：左侧循环模式 / 居中播放控制 / 右侧倍速，三段同排。
             ZStack {
@@ -479,6 +472,68 @@ struct VideoPlayerView: View {
         .background(
             LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
         )
+    }
+
+    /// V6.24：自绘进度条。系统 Slider 的白色圆 thumb 尺寸不可控（约 28pt），
+    /// 且拖动时 periodic observer 会不断把 value 拽回播放位置；自绘配合
+    /// ViewModel 的 scrub / seek 抑制窗口，尺寸与拖动行为都完全可控。
+    private var progressBar: some View {
+        GeometryReader { geo in
+            let total = max(viewModel.duration, 0.1)
+            let fraction = min(max(viewModel.currentTime / total, 0), 1)
+            let width = max(geo.size.width, 1)
+            // 圆点中心内缩半径，保证 0% / 100% 两端都不会被裁掉
+            let x = min(max(width * fraction, 5), max(width - 5, 5))
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(.white.opacity(0.22))
+                    .frame(height: 3)
+                Capsule()
+                    .fill(Theme.accent)
+                    .frame(width: max(x, 3), height: 3)
+                Circle()
+                    .fill(.white)
+                    .frame(width: 10, height: 10)
+                    .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                    .offset(x: x - 5)
+            }
+            .frame(width: width, height: geo.size.height)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        // 按下即冻结自动隐藏并暂停；拖动中只改显示值，不发起连续 seek
+                        if !viewModel.isScrubbing { startScrubbing() }
+                        let f = min(max(Double(drag.location.x / width), 0), 1)
+                        viewModel.scrub(to: f * total)
+                    }
+                    .onEnded { drag in
+                        let f = min(max(Double(drag.location.x / width), 0), 1)
+                        let target = f * total
+                        if viewModel.isScrubbing {
+                            finishScrubbing(at: target)
+                        } else {
+                            // 纯点按（没触发 onChanged）：直接跳一次，不打断播放
+                            viewModel.seek(to: target)
+                            bumpActivity()
+                        }
+                    }
+            )
+        }
+        .frame(height: 26)
+    }
+
+    /// 按下进度条：冻结 3 秒自动隐藏，并让 ViewModel 记住播放态后暂停。
+    private func startScrubbing() {
+        autoHideTask?.cancel()
+        viewModel.beginScrub()
+    }
+
+    /// 松开：精确 seek 一次 → 按拖动前状态恢复播放 → 重新排自动隐藏。
+    private func finishScrubbing(at seconds: Double) {
+        viewModel.endScrub(at: seconds)
+        scheduleAutoHide()
     }
 
     // MARK: - 旋转 / 投屏
