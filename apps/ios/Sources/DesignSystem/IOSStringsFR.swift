@@ -7,6 +7,7 @@ extension IOSStrings {
     "还没有编辑记录": "Aucune modification",
     "在剪辑台剪过的视频会留在这里，方便接着上次的现场继续。": "Les vidéos modifiées dans Cut restent ici, pour reprendre là où vous en étiez.",
     "找不到源视频": "Vidéo source introuvable",
+    "删除封面": "Supprimer la couverture",
     "从最近编辑移除": "Retirer des modifications récentes",
     "从最近编辑移除「{1}」？": "Retirer « {1} » des modifications récentes ?",
     "从最近编辑移除？": "Retirer des modifications récentes ?",
