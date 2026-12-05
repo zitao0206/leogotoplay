@@ -725,7 +725,7 @@ enum IOSStrings {
     "西班牙语": "Spanish",
     "中文": "Chinese",
     "相册": "Album",
-    "当前视频配置": "Current video settings",
+    "当前视频配置：": "Current video settings:",
     "导出设置": "Export settings",
     "保存位置": "Save to",
     "时间轴还没准备好，请稍后再试": "The timeline isn't ready yet — please try again.",

@@ -43,7 +43,9 @@ struct IOSExportConfigSheet: View {
                         }
                     }
                     configRow
+                    // 这条线到下面「分辨率」那一行的距离再大一点（线上方仍是 18pt）
                     divider
+                        .padding(.bottom, 8)
 
                     optionRow(L("分辨率"), topic: .resolution) {
                         menuField(model.resolutionTitle(options.resolution)) {
@@ -222,7 +224,7 @@ struct IOSExportConfigSheet: View {
     /// 到分割线的距离和参数行一致。
     private var configRow: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(L("当前视频配置"))
+            Text(L("当前视频配置："))
                 .font(.system(size: 14))
                 .foregroundStyle(.white.opacity(0.75))
             Text(model.sourceConfigSummary)
