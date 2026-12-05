@@ -922,21 +922,8 @@ struct VideoPlayerView: View {
                 .font(.headline)
                 .foregroundStyle(.white)
 
-            // V6.16：把当前输出设备摆出来 —— 选没选中、选了谁，一眼可见
-            HStack(spacing: 7) {
-                Image(systemName: viewModel.isAirPlaying ? "airplayvideo" : "iphone")
-                    .font(.system(size: 13, weight: .semibold))
-                Text(viewModel.airPlayDeviceName ?? "iPhone")
-                    .font(.subheadline.weight(.medium))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(viewModel.isAirPlaying ? Theme.accentSecondary : .white.opacity(0.65))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(.white.opacity(0.08)))
-
             AirPlayRoutePicker { presenting in
-                // 系统路由面板弹出时冻结自动隐藏；收起后读一次路由，状态行立刻更新
+                // 系统路由面板弹出时冻结自动隐藏；收起后读一次路由，提示文案立刻更新
                 if presenting {
                     autoHideTask?.cancel()
                 } else {
