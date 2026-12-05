@@ -18,6 +18,8 @@ public struct VideoFileStore {
     public static let shared = VideoFileStore()
 
     public let root: URL
+    /// 用户内容（文件夹 / 视频）的根。文档布局下是沙盒 `Documents`，老布局下是 `Media`。
+    public let libraryRoot: URL
     /// 落盘布局。注入了自定义 root（自动化测试）或改了测试根目录时一律走老布局，
     /// 免得测试把整个临时目录当成视频库扫一遍。
     public let layout: LibraryLayout
@@ -41,12 +43,28 @@ public struct VideoFileStore {
         } else {
             resolvedRoot = Self.defaultRoot()
         }
+        let resolvedLayout = layout ?? ((customRoot || !testRoot.isEmpty) ? .flatMedia : Self.defaultLayout())
         self.root = resolvedRoot
-        self.layout = layout ?? ((customRoot || !testRoot.isEmpty) ? .flatMedia : Self.defaultLayout())
+        self.layout = resolvedLayout
         mediaDirectory = resolvedRoot.appendingPathComponent("Media", isDirectory: true)
         thumbnailDirectory = resolvedRoot.appendingPathComponent("Thumbnails", isDirectory: true)
         draftDirectory = resolvedRoot.appendingPathComponent("Drafts", isDirectory: true)
         libraryFileURL = resolvedRoot.appendingPathComponent("library.json")
+        if customRoot {
+            // 测试 / 迁移注入的根：库根就是它的上一级，行为与改造前一致
+            libraryRoot = resolvedLayout == .documentMirror
+                ? resolvedRoot.deletingLastPathComponent()
+                : resolvedRoot.appendingPathComponent("Media", isDirectory: true)
+        } else if resolvedLayout == .documentMirror {
+            libraryRoot = Self.documentsDirectory()
+        } else {
+            libraryRoot = resolvedRoot.appendingPathComponent("Media", isDirectory: true)
+        }
+        if !customRoot {
+            // V6.18：内部数据（索引 / 封面 / 草稿 / 缩略图）搬出 Documents，
+            // 「文件」App 和爱思助手就只看到用户的文件夹和视频
+            relocateLegacyInternalDirectory()
+        }
         ensureDirectories()
     }
 
@@ -58,10 +76,6 @@ public struct VideoFileStore {
         #endif
     }
 
-    /// 「文档即库」布局下视频库的根：沙盒 Documents 本身。
-    public var libraryRoot: URL {
-        layout == .documentMirror ? root.deletingLastPathComponent() : mediaDirectory
-    }
 
     public var usesDocumentLibrary: Bool { layout == .documentMirror }
 
@@ -73,13 +87,16 @@ public struct VideoFileStore {
             .reduce(libraryRoot) { $0.appendingPathComponent(String($1)) }
     }
 
+    /// 沙盒 `Documents`：用户可见，只放文件夹和视频。
+    public static func documentsDirectory() -> URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+
     public static func defaultRoot() -> URL {
         let fm = FileManager.default
-        #if os(macOS)
+        // V6.18：内部数据统一放 Application Support，两个平台一致；
+        // iOS 的 Documents 留给用户内容（文件 App / 爱思助手可见）
         let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        #else
-        let base = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        #endif
         let target = base.appendingPathComponent("LeoCool", isDirectory: true)
         // V6.3.3 改名：老目录（LeogotoPlay）整包搬一次，新目录已在就跳过
         let legacy = base.appendingPathComponent("LeogotoPlay", isDirectory: true)
@@ -91,8 +108,58 @@ public struct VideoFileStore {
 
     public func ensureDirectories() {
         let fm = FileManager.default
-        for dir in [root, mediaDirectory, thumbnailDirectory, draftDirectory] where !fm.fileExists(atPath: dir.path) {
+        var dirs = [root, thumbnailDirectory, draftDirectory]
+        // 文档布局下 Media 只是老布局的兜底，没内容就不建空目录
+        if layout == .flatMedia { dirs.append(mediaDirectory) }
+        for dir in dirs where !fm.fileExists(atPath: dir.path) {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        if layout == .documentMirror { removeIfEmpty(mediaDirectory) }
+    }
+
+    /// 目录存在且为空就删掉，别在沙盒里留一堆空壳。
+    public func removeIfEmpty(_ dir: URL) {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: dir.path),
+              let names = try? fm.contentsOfDirectory(atPath: dir.path),
+              names.isEmpty
+        else { return }
+        try? fm.removeItem(at: dir)
+    }
+
+    /// V6.18：旧版把内部数据放在 `Documents/LeoCool`，一次性合并进 `Application Support/LeoCool`。
+    /// 只搬目标里没有的；两边都有同名目录就逐项合并，宁可留空壳也不删用户数据。
+    func relocateLegacyInternalDirectory() {
+        let fm = FileManager.default
+        let docs = Self.documentsDirectory()
+        for name in ["LeoCool", "LeogotoPlay"] {
+            let legacy = docs.appendingPathComponent(name, isDirectory: true)
+            guard fm.fileExists(atPath: legacy.path), legacy.path != root.path else { continue }
+            mergeContents(of: legacy, into: root)
+            if ((try? fm.contentsOfDirectory(atPath: legacy.path)) ?? []).isEmpty {
+                try? fm.removeItem(at: legacy)
+            }
+        }
+    }
+
+    private func mergeContents(of source: URL, into destination: URL) {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: destination, withIntermediateDirectories: true)
+        let children = (try? fm.contentsOfDirectory(
+            at: source,
+            includingPropertiesForKeys: [.isDirectoryKey]
+        )) ?? []
+        for child in children where !child.lastPathComponent.hasPrefix(".") {
+            let target = destination.appendingPathComponent(child.lastPathComponent)
+            let childIsDir = (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            if !fm.fileExists(atPath: target.path) {
+                try? fm.moveItem(at: child, to: target)
+            } else if childIsDir,
+                      (try? target.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                // 两边都有同名目录（比如 Media）：把里面的文件补进去，同名的以新目录为准
+                mergeContents(of: child, into: target)
+                try? fm.removeItem(at: child)
+            }
         }
     }
 

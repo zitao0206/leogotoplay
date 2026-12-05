@@ -77,6 +77,11 @@ enum EditorDraftStore {
         EditorDraftCenter.shared.bump()
     }
 
+    /// 草稿卡片快照下来的缩略图名：清孤儿缩略图时要把它们排除在外。
+    static func thumbnailNames() -> Set<String> {
+        Set(all().values.compactMap { $0.thumbnailName })
+    }
+
     private static func key(for id: UUID) -> String { id.uuidString }
 
     /// 按草稿 id 读取。视频库来源的草稿 id 就是 item.id；相册来源是独立生成的 id。
