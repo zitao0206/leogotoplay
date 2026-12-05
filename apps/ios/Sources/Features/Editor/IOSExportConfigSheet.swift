@@ -219,8 +219,9 @@ struct IOSExportConfigSheet: View {
         .padding(.bottom, 12)
     }
 
-    /// V6.10：标注 `.system(size: 14)` / 白 0.75，跟「分辨率 / 帧率 …」那些行同一号字同一灰度；
-    /// 下面那行源片信息跟底部「时长 / 约 55M / 导出时间」那行统一 13pt（原来 12pt 显得两边不一样大）。
+    /// 标注 `.system(size: 14)` / 白 0.75，跟「分辨率 / 帧率 …」那些行同一号字同一灰度；
+    /// V6.12：源片信息行比原来再小一号（13pt → 12pt），加了文件大小后整行更长，
+    /// 仍保留等宽数字与 `lineLimit(1) + minimumScaleFactor` 让它在一行内自适应，不撑破面板。
     /// 信息行到分割线累计收了 6pt（3x 下约 18px），文字贴着线不再发飘。
     private var configRow: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -228,7 +229,7 @@ struct IOSExportConfigSheet: View {
                 .font(.system(size: 14))
                 .foregroundStyle(.white.opacity(0.75))
             Text(model.sourceConfigSummary)
-                .font(.system(size: 13).monospacedDigit())
+                .font(.system(size: 12).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.75))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
