@@ -17,8 +17,6 @@ struct IOSCoverSheet: View {
     @StateObject private var session = IOSCoverSession()
     @State private var pickItem: PhotosPickerItem?
     @State private var showPicker = false
-    /// 进页面时这条视频有没有已保存的封面：有才在封面右上角挂删除角标
-    @State private var hadCover = false
     /// 帧条当前的水平位移（0 = 第一格正好停在中间指针下）
     @State private var stripOffset: CGFloat = 0
     /// 拖拽起点位移，手指抬起前一直以它为基准算 translation
@@ -58,7 +56,6 @@ struct IOSCoverSheet: View {
         }
         .preferredColorScheme(.dark)
         .task {
-            hadCover = model.hasCustomCover
             await session.start(editor: model)
             // 调试参数 `-coverCrop YES`：直接进裁剪态，方便截图 / 联调（和 Mac 端同名参数）
             #if DEBUG
@@ -78,9 +75,9 @@ struct IOSCoverSheet: View {
                 session.cropRect = CGRect(x: 0.25, y: 0.05, width: 0.4, height: 0.9)
                 session.commitCrop()
             }
-            // 调试参数 `-coverDelete YES`：验证「删除封面」角标
+            // 调试参数 `-coverDelete YES`：验证「删除封面」（「+」格右上角那个叉）
             if UserDefaults.standard.bool(forKey: "coverDelete") {
-                deleteCover()
+                removeImportedCover()
             }
             // 调试参数 `-coverAutoSave YES`：直接按下「设为封面」，用来验证落盘 / 时间轴封面位
             if UserDefaults.standard.bool(forKey: "coverAutoSave") {
@@ -186,24 +183,6 @@ struct IOSCoverSheet: View {
                                 ProgressView()
                                     .tint(.white.opacity(0.7))
                                     .padding(8)
-                            }
-                        }
-                        // 已有封面时，封面右上角挂一个删除角标
-                        .overlay(alignment: .topTrailing) {
-                            if hadCover {
-                                Button(role: .destructive) {
-                                    deleteCover()
-                                } label: {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .foregroundStyle(.black.opacity(0.75))
-                                        .frame(width: 22, height: 22)
-                                        .background(Color.white.opacity(0.92), in: Circle())
-                                        .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
-                                }
-                                .buttonStyle(.plain)
-                                .padding(6)
-                                .accessibilityLabel(L("删除封面"))
                             }
                         }
                         .position(x: frame.midX, y: frame.midY)
@@ -351,14 +330,14 @@ struct IOSCoverSheet: View {
                 }
 
                 // 「+」导入块钉在最左边，不跟帧条一起滚：
-                // 整块左侧轨道用不透明底色铺满帧条高度，帧从下面滑过时上下缝也漏不出来
+                // 整块左侧轨道用不透明底色铺满帧条高度，帧从下面滑过时上下缝也漏不出来。
+                // 点击由方块自己接管（见 importCell），这里只负责铺底和裁切。
                 ZStack(alignment: .topLeading) {
                     Color.black
                     importCell
                         .position(x: plusSide / 2, y: thumbSide / 2)
                 }
                 .frame(width: plusSide + plusGap, height: thumbSide + 18, alignment: .topLeading)
-                .onTapGesture { tapImportTile() }
 
                 // 指针固定在屏幕正中：帧条从它下面滑过去
                 stripPointer
@@ -532,11 +511,11 @@ struct IOSCoverSheet: View {
         showPicker = true
     }
 
-    /// 「+」块：导入本地图片（跟着整条一起滚，选过导入图后这里留着那张图的缩略）
+    /// 「+」块：导入本地图片；当前封面就是导入的那张图时，块里铺这张图、右上角挂删除叉
     private var importCell: some View {
         ZStack {
-            if let imported = session.importedImage {
-                Image(uiImage: imported)
+            if session.isImportedImage, let image = session.image {
+                Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
             } else {
@@ -550,26 +529,42 @@ struct IOSCoverSheet: View {
         .frame(width: plusSide, height: plusSide)
         // V6.10：「+」块跟前后的帧一起走圆角，不再是硬边方块
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        // V6.16：跟编辑页时间轴封面按钮同款 —— 项目已有封面时，这块右上角也挂一个删除角标，
-        // 点它直接删掉当前封面（对齐 Mac 端 coverBadge 的叉）。
-        // 用 highPriorityGesture 而不是普通 Button：整块压在帧条的 onTapGesture 上，
-        // 普通 Button 的点击可能冒泡触发「打开相册」，highPriority 保证叉只做删除。
+        // V6.17：跟编辑页时间轴封面块、Mac 端 coverBadge 同一套打法 ——
+        // 整块一个手势 + 位置判定：右上角圆叉算「删封面」，其余算「导入 / 换图」。
+        // 之前把叉做成叠在块外的 highPriorityGesture 图标：叉被裁掉一半，且落在块边界外点不到；
+        // 条件还用的是「进页面时有没有封面」，于是没导入图片的「+」上也挂着一个叉。
+        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 0)
+                .onEnded { value in
+                    if Self.isRemoveHit(value.location, tileSide: plusSide, hasImportedCover: session.isImportedImage) {
+                        removeImportedCover()
+                    } else {
+                        tapImportTile()
+                    }
+                }
+        )
         .overlay(alignment: .topTrailing) {
-            if hadCover {
+            if session.isImportedImage {
+                // 叉只画在块里，点击交给上面的位置判定
                 Image(systemName: "xmark")
                     .font(.system(size: 7, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 14, height: 14)
-                    .background(Color.black.opacity(0.75), in: Circle())
-                    .overlay(Circle().stroke(Color.white.opacity(0.3), lineWidth: 0.5))
-                    .contentShape(Circle())
-                    .highPriorityGesture(TapGesture().onEnded { deleteCover() })
-                    .offset(x: 5, y: -5)
-                    .accessibilityLabel(L("删除封面"))
-                    .accessibilityAddTraits(.isButton)
+                    .frame(width: 15, height: 15)
+                    .background(Circle().fill(Color.black.opacity(0.78)))
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.4), radius: 1, y: 0.5)
+                    .allowsHitTesting(false)
             }
         }
-        .accessibilityLabel(L("可导入本地图片"))
+        .accessibilityLabel(session.isImportedImage ? L("点击更换封面") : L("可导入本地图片"))
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// 右上角圆叉的判定范围（对齐 Mac 端 `isRemoveHit`）：从方块左上角量起
+    static func isRemoveHit(_ point: CGPoint, tileSide: CGFloat, hasImportedCover: Bool) -> Bool {
+        let zone: CGFloat = 22
+        return hasImportedCover && point.x >= tileSide - zone && point.y <= zone
     }
 
     private func frameCell(_ thumb: IOSCoverSession.Thumb) -> some View {
@@ -589,11 +584,15 @@ struct IOSCoverSheet: View {
 
     // MARK: - 删除封面
 
-    /// 删掉已保存的封面：清掉落盘文件、收起角标，并通知外面刷新时间轴封面位
-    private func deleteCover() {
+    /// 删掉导入的封面（对齐 Mac 端 `removeImportedCover`）：清掉落盘文件、
+    /// 页面同时切回「从画面取帧」—— 操作台换成当前时间点那一帧，「+」格退回空态，
+    /// 并通知外面刷新时间轴封面位。
+    /// 之前只 `clearCover()`：封面已经删了，页面还显示着那张导入图、底部还写着
+    ///「当前使用导入的图片」，叉也一并消失，看起来像没删掉。
+    private func removeImportedCover() {
         model.clearCover()
-        hadCover = false
         onDeleted()
+        Task { await session.revertToFrame(editor: model) }
     }
 
     // MARK: - 底栏

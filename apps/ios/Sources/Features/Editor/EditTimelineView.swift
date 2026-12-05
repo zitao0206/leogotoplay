@@ -68,6 +68,14 @@ struct EditTimelineView: View {
     /// 封面块占掉的时间轴内容宽度（方块 + 与首帧的间距）：时间 0 从它右边开始
     private static var coverInset: CGFloat { coverSide + coverGap }
 
+    /// 右上角圆叉的判定范围：从封面块左上角量起，跟画出来的叉差不多大，点偏一点也算中
+    private static let coverRemoveZone: CGFloat = 24
+
+    /// 点在右上角那一小块里 = 删封面
+    private static func isCoverRemoveHit(_ point: CGPoint) -> Bool {
+        point.x >= coverSide - coverRemoveZone && point.y <= coverRemoveZone
+    }
+
     private var coverSlot: some View {
         ZStack {
             if let coverImage {
@@ -107,37 +115,48 @@ struct EditTimelineView: View {
                 )
         )
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        // 有封面时右上角挂删除角标（Mac 端同款），点它直接删掉封面
+        // 方块只负责画：点击统一由画布那层的「点空白定位」手势按位置分流（见 coverTap），
+        // 这里再挂手势永远抢不到 —— 那一层是 highPriorityGesture，压在它上面的子视图都收不到点击。
+        .allowsHitTesting(false)
+        // 圆叉只画在方块右上角，点击交给位置判定
         .overlay(alignment: .topTrailing) {
             if hasCustomCover {
-                Button {
-                    onRemoveCover()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 7, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 14, height: 14)
-                        .background(Color.black.opacity(0.75), in: Circle())
-                        .overlay(Circle().stroke(Color.white.opacity(0.3), lineWidth: 0.5))
-                }
-                .buttonStyle(.plain)
-                .offset(x: 5, y: -5)
-                .accessibilityLabel(L("移除封面"))
+                coverRemoveGlyph
+                    .offset(x: 3, y: -3)
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .onTapGesture { onOpenCover() }
-        .contextMenu {
-            if hasCustomCover {
-                Button(role: .destructive) {
-                    onRemoveCover()
-                } label: {
-                    Label(L("移除封面"), systemImage: "trash")
-                }
-            }
-        }
-        // 轨道在「刻度尺以下的剩余区域」里居中，封面方块的竖向中心跟轨道中心对齐
-        .accessibilityLabel(L("设置封面"))
+        .accessibilityHidden(true)
+    }
+
+    private enum CoverTap {
+        case open
+        case remove
+    }
+
+    /// 点是不是落在封面块上（轨道层自身坐标：y 从轨道顶算起，x 同样跟着平移走）。
+    /// 右上角圆叉那块 = 删封面，其余 = 打开封面设置（对齐 Mac 端 coverBadge 的位置判定）。
+    private func coverTap(at point: CGPoint, offset: CGFloat) -> CoverTap? {
+        let rect = CGRect(
+            x: -offset,
+            y: (trackHeight - Self.coverSide) / 2,
+            width: Self.coverSide,
+            height: Self.coverSide
+        )
+        guard rect.contains(point) else { return nil }
+        let local = CGPoint(x: point.x - rect.minX, y: point.y - rect.minY)
+        if hasCustomCover, Self.isCoverRemoveHit(local) { return .remove }
+        return .open
+    }
+
+    /// 封面块右上角的小圆叉（跟 Mac 端 coverRemoveGlyph 同款：15pt，压一圈半透明白描边）
+    private var coverRemoveGlyph: some View {
+        Image(systemName: "xmark")
+            .font(.system(size: 7, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 15, height: 15)
+            .background(Circle().fill(Color.black.opacity(0.78)))
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+            .shadow(color: .black.opacity(0.4), radius: 1, y: 0.5)
     }
 
     /// 时间轴本体（原 body 里那层 GeometryReader）
@@ -194,6 +213,15 @@ struct EditTimelineView: View {
                 )
                 .offset(y: trackY)
 
+                // 封面格：跟轨道一起左右平移。
+                // 这里只负责画（coverSlot 自己 allowsHitTesting(false)）—— 这块区域的触摸
+                // 实际被轨道层的整条拖动识别器拿走，所以点击在那一层按位置分流（见 coverTap）。
+                coverSlot
+                    .position(
+                        x: Self.coverSide / 2 - offset,
+                        y: trackY + trackHeight / 2
+                    )
+
                 // 播放头：顶部小帽 + 通长指针，从刻度尺顶贯穿到轨道底
                 playheadShape
                     // V6.7.20：指针整体向下加长 5pt
@@ -202,6 +230,8 @@ struct EditTimelineView: View {
                     .allowsHitTesting(false)
             }
             .frame(width: width, height: regionHeight, alignment: .topLeading)
+            // 封面格随滚动滑出可视区时要真的被裁掉，不能压在左边距上
+            .clipped()
             .contentShape(Rectangle())
             .onAppear {
                 onViewportWidth(width)
@@ -277,6 +307,13 @@ struct EditTimelineView: View {
             .onEnded { value in
                 let mode = trackDragMode
                 trackDragMode = nil
+                // 轻点封面块：删封面 / 开封面设置。方块本身画在轨道左边那一格里，
+                // 这一层的整条拖动识别器才拿得到这里的手势，所以按位置在这儿分流。
+                if mode == nil,
+                   let tap = coverTap(at: value.location, offset: offset) {
+                    if tap == .remove { onRemoveCover() } else { onOpenCover() }
+                    return
+                }
                 panBase = nil
                 isScrubbing = false
                 if mode == .pan {
@@ -431,10 +468,6 @@ struct EditTimelineView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Color.black)
                 .frame(width: width, height: trackHeight)
-
-            // 封面方块是时间轴内容的一部分：跟着整条轨道一起左右平移
-            coverSlot
-                .offset(x: -offset, y: (trackHeight - Self.coverSide) / 2)
 
             ForEach(layout(pps: pps)) { block in
                 let isSelected = block.id == selectedClipID
