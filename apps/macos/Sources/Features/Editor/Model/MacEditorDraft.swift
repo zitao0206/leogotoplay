@@ -172,8 +172,15 @@ struct MacProjectRecord: Codable, Equatable, Identifiable {
 
     var outputDuration: Double { clips.reduce(0) { $0 + $1.duration } }
 
-    /// 首条素材的 id（最近编辑卡片用它找缩略图）
-    var coverMaterialID: UUID? { materials.first?.id }
+    /// V6.16：卡片封面取哪条素材的首帧 —— 优先「当前视频」= 时间轴第一段引用的素材，
+    /// 时间轴还空着（只导入了素材）、或旧存档里的 sourceID 已经对不上素材时，
+    /// 一律退回首条导入的素材，避免卡片因为脏 id 变灰底。
+    var coverMaterialID: UUID? {
+        if let id = clips.first?.sourceID, materials.contains(where: { $0.id == id }) {
+            return id
+        }
+        return materials.first?.id
+    }
 }
 
 enum MacProjectStore {
@@ -221,7 +228,7 @@ enum MacProjectStore {
         thumbsRoot.appendingPathComponent("\(projectID.uuidString)-cover.jpg")
     }
 
-    /// 卡片要显示的那张封面：设过就用自定义封面，没设过退回首条素材的第一帧
+    /// 卡片要显示的那张封面：设过就用自定义封面，没设过退回「当前视频」的第一帧
     static func cover(for record: MacProjectRecord) -> NSImage? {
         if let name = record.coverFileName,
            let image = NSImage(contentsOf: thumbsRoot.appendingPathComponent(name)) {
@@ -233,6 +240,36 @@ enum MacProjectStore {
         return nil
     }
 
+    /// V6.16：卡片专用异步封面解析 —— 自定义封面优先；没设过就取「当前视频」首帧，
+    /// 缩略图缓存不在（老项目 / 缓存被清 / 异步生成还没落盘）就从源片现场抽一帧并写回。
+    /// 抽帧放在后台，卡片不会卡住；这样灰底占位只在源片真的解不出画面时才出现。
+    static func resolveCover(for record: MacProjectRecord) async -> NSImage? {
+        if let name = record.coverFileName,
+           let image = NSImage(contentsOf: thumbsRoot.appendingPathComponent(name)) {
+            return image
+        }
+        guard let materialID = record.coverMaterialID,
+              let material = record.materials.first(where: { $0.id == materialID })
+        else { return nil }
+        if let cached = thumbnail(for: materialID) { return cached }
+
+        let url = materialURL(for: material, projectID: record.id)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let frame: CGImage? = await Task.detached(priority: .utility) { () -> CGImage? in
+            let asset = AVURLAsset(url: url)
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 480, height: 480)
+            generator.requestedTimeToleranceBefore = .zero
+            generator.requestedTimeToleranceAfter = .zero
+            guard let cg = try? generator.copyCGImage(at: .zero, actualTime: nil) else { return nil }
+            writeThumbnail(cg, for: materialID)
+            return cg
+        }.value
+        guard let frame else { return nil }
+        return NSImage(cgImage: frame, size: NSSize(width: frame.width, height: frame.height))
+    }
+
     // MARK: 索引
 
     static func projects() -> [MacProjectRecord] {
@@ -242,9 +279,10 @@ enum MacProjectStore {
         return list.sorted { $0.updatedAt > $1.updatedAt }
     }
 
-    /// 最近编辑只展示真正动过时间轴的项目
+    /// V6.16：最近编辑展示「项目里还有东西」的记录 —— 只要导入了素材就留一条，
+    /// 哪怕一段都没拖上时间轴。之前只认 clips，导入完没上轨的项目在首页凭空消失。
     static func recentProjects() -> [MacProjectRecord] {
-        projects().filter { !$0.clips.isEmpty }
+        projects().filter { !$0.materials.isEmpty || !$0.clips.isEmpty }
     }
 
     static func project(id: UUID) -> MacProjectRecord? {
@@ -392,7 +430,8 @@ enum MacProjectStore {
         ensureDirectories()
         let rep = NSBitmapImageRep(cgImage: image)
         guard let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.72]) else { return }
-        try? data.write(to: thumbnailURL(for: materialID))
+        // V6.16：导入时的异步首帧生成和卡片自愈可能同时写同一张图，原子写避免写坏半张 jpg
+        try? data.write(to: thumbnailURL(for: materialID), options: .atomic)
     }
 
     /// 没有缩略图就补一张首帧（异步，失败就算了）

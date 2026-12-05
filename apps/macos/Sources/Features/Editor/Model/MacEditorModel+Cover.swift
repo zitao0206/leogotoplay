@@ -153,16 +153,26 @@ extension MacEditorModel {
         return true
     }
 
-    /// 项目的源片已经没了（素材被删光，或原文件全部不在了）：封面跟着清掉，
-    /// 否则卡片和封面按钮还挂着一张对应不上的图。
+    /// V6.16：项目里已经没有可对应的画面时把自定义封面清掉，否则卡片和封面按钮
+    /// 还挂着一张对不上的图。三种情况都算「没有画面」：
+    /// 时间轴被删空（clips 空）、素材被删光、原文件全部不在了。
+    ///
+    /// 这里只清状态 + 删文件，**不 persist、不发通知**：`persist()` 开头会调它，
+    /// 而所有编辑操作（删片段 / 撤销 / 裁剪 / 删素材 / 缺源巡检）末尾都会 persist，
+    /// 一处就能覆盖全部路径；`coverFileName` 是 @Published，改了按钮会自己重绘，
+    /// 首页卡片则在编辑窗口关闭时 reloadProjects() 刷新。
     func dropCoverIfSourceGone() {
-        guard coverFileName != nil else { return }
-        guard !materials.isEmpty else {
-            clearCover()
-            return
-        }
-        let allMissing = materials.allSatisfy { missingMaterialIDs.contains($0.id) }
-        if allMissing { clearCover() }
+        // load() 期间 clips 还是空的（现场暂存在 pendingClips），此时判断会误删刚恢复的封面
+        guard !isLoading else { return }
+        let hasCoverFile = FileManager.default.fileExists(atPath: coverURL.path)
+        guard coverFileName != nil || hasCoverFile else { return }
+        let noFootage = materials.isEmpty
+            || clips.isEmpty
+            || materials.allSatisfy { missingMaterialIDs.contains($0.id) }
+        guard noFootage else { return }
+        try? FileManager.default.removeItem(at: coverURL)
+        coverFileName = nil
+        coverTime = nil
     }
 
     /// 恢复成「默认取首帧」：删掉自定义封面
