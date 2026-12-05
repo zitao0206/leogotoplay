@@ -402,7 +402,12 @@ enum IOSStrings {
     "时长 {1} · {2}": "Duration {1} · {2}",
     "时长 {1} · 每段约 {2}": "Duration {1} · about {2} per part",
     "时长 {1} · 点一下换别的视频": "Duration {1} · click to pick another video",
-    "时长：{1} ｜ 大小：{2}（估计）": "Duration: {1}  |  Size: {2} (estimated)",
+    "时长：{1} ｜ 大小：{2}（估计）｜ 导出时间：约 {3} 秒": "Duration: {1}  |  Size: {2} (estimated)  |  Export time: about {3} s",
+    "编码": "Encoding",
+    "取消导出": "Cancel export",
+    "已取消导出": "Export cancelled",
+    "正在取消…": "Cancelling…",
+    "已设置封面：封面会作为成片第一帧写进去，所以本片需要重新编码（选「原始」也一样）": "A cover is set: it's written as the film's first frame, so this export has to be re-encoded (same with the Original preset).",
     "时间轴上还没有视频": "No clips on the timeline yet",
     "时间轴放大": "Zoom timeline in",
     "时间轴缩小": "Zoom timeline out",
@@ -723,7 +728,8 @@ enum IOSStrings {
     "输出画面的像素尺寸（宽×高），是清晰度的天花板。只能缩不能提：放大会靠插值补像素，画面只会更软，选比源大的档位没有意义。体积大致随像素数线性涨，1080p 的面积是 720p 的 2.25 倍。要存档或留剪辑余量选「原始」或 1080p；只发社交平台，720p 也够。": "Pixel dimensions (width × height) of the output — the ceiling for sharpness. You can only scale down: upscaling just interpolates pixels and looks softer, so picking a size above the source is pointless. File size grows roughly with pixel count: 1080p covers 2.25× the area of 720p. Choose Original or 1080p to archive or keep editing headroom; 720p is enough for social posting.",
     "封装容器，画面编码都是 H.264，两者画质与体积基本一致，差别在「外壳」。MP4 通用性最好，微信、抖音、B 站、网页、Windows 播放器都直接认。MOV 在苹果生态里更顺，Final Cut / QuickTime 友好，但部分平台或网页不认。要上传或发给别人选 MP4；只留着自己继续剪，MOV 更顺手。": "The container. Video is H.264 either way, so quality and size are basically identical — only the wrapper differs. MP4 is the most compatible: WeChat, Douyin, Bilibili, browsers and Windows players all open it. MOV suits Apple workflows like Final Cut and QuickTime, but some platforms and web pages won't take it. Use MP4 to upload or share; MOV if it stays on your Apple devices.",
         "每秒几张画面。这里的档位只降不升：选低于源片的帧率会抽掉多余帧，成片更小更顺，但动作快时容易顿；高于源片的档位不提供，因为不插帧只是白标数字。「跟随源」= 按源片帧率原样输出。": "How many frames per second. These options only go down: picking a rate below the source drops the extra frames, so the file gets smaller and smoother but fast motion can stutter; higher rates aren't offered because without interpolation only the number would change. Match source keeps the original cadence.",
-    "每秒分给画面的数据量，直接决定清晰度和体积：1080p 一般 4–8 Mbps，720p 2–4 Mbps。「推荐」按源片码率和目标像素折算，且不会超过源码率；想文件更小选「更低」（×0.6），要留后期余量选「更高」（×1.6），也可以自己填 Mbps。": "How much data the picture gets per second — this drives sharpness and file size. 1080p usually sits at 4–8 Mbps, 720p at 2–4 Mbps. Recommended is derived from the source bitrate and target pixel count and never exceeds the source; pick Lower (×0.6) to shrink the file, Higher (×1.6) to keep more headroom, or type your own Mbps.",
+    "每秒分给画面的数据量，直接决定清晰度和体积：1080p 一般 4–8 Mbps，720p 2–4 Mbps。「推荐」按源片码率和目标像素折算，且不会超过源码率；想文件更小选「更低」（×0.6），要留后期余量选「更高」（×1.6），也可以自己填 Mbps。选 HEVC 时推荐码率会按七折折算。": "How much data the picture gets per second — this drives sharpness and file size. 1080p usually sits at 4–8 Mbps, 720p at 2–4 Mbps. Recommended is derived from the source bitrate and target pixel count and never exceeds the source; pick Lower (×0.6) to shrink the file, Higher (×1.6) to keep more headroom, or type your own Mbps. With HEVC the recommended bitrate is scaled to about 70%.",
+    "画面用什么编码器压缩。H.264 兼容性最好，任何设备、任何平台都能播，体积相对大一些。HEVC（H.265）同画质大约只要七成码率，文件更小，iPhone / Mac / 主流平台都支持，但个别老设备、老网页播放器不认。要发给不确定的对象选 H.264；自己存着、想省空间选 HEVC。选「原始」分辨率且其它项都没改时不会重编码，编码按源片原样保留。": "Which encoder compresses the picture. H.264 is the most compatible: everything plays it, files are a bit larger. HEVC (H.265) needs roughly 70% of the bitrate for the same quality, so files get smaller — iPhone, Mac and mainstream platforms all support it, though some older devices and web players don't. Pick H.264 when you're not sure who'll play it; pick HEVC to save space on your own. With the Original resolution and nothing else changed, the video isn't re-encoded and keeps the source codec.",
     "导出到哪里？": "Export to?",
 ]
 }

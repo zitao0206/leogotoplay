@@ -91,6 +91,10 @@ final class EditorViewModel: ObservableObject {
     @Published var isLoading = true
     @Published var isExporting = false
     @Published var exportProgress: Double = 0
+    /// 用户已经点了「取消导出」，进度框据此切成「正在取消…」
+    @Published var isCancellingExport = false
+    /// 导出取消令牌：AVAssetExportSession 不看 Task.isCancelled，得显式传标记进去
+    private let exportCancelToken = ExportCancelToken()
     @Published var errorMessage: String?
     @Published private(set) var canUndo = false
     @Published private(set) var canRedo = false
@@ -815,33 +819,33 @@ final class EditorViewModel: ObservableObject {
 
     // MARK: - 导出（V6.6.1：先弹参数面板，和 Mac 端同一套参数）
 
-    /// 面板默认配置 = 源片参数：分辨率挑与源匹配的档位，帧率跟随源，码率按源码率折算，容器跟源文件
+    /// 面板默认配置 = 源片参数：分辨率挑与源匹配的档位，帧率跟随源，码率按源码率折算，
+    /// 容器与编码跟源文件（和 Mac 端同一套口径）
     func defaultExportOptions() -> IOSExportOptions {
         IOSExportOptions(
             title: L("{1} 剪辑版", source.title),
             destination: .album,
-            quality: sourceMatchingQuality,
+            resolution: sourceMatchingResolution,
             frameRate: .followSource,
             bitrate: .recommended,
             customMbps: 0,
-            format: sourceInfo?.container ?? .mp4
+            format: sourceInfo?.container ?? .mp4,
+            codec: IOSExportCodec(sourceCodec: sourceInfo?.codec ?? "h264")
         )
     }
 
-    /// 默认分辨率档：短边 1080 附近 → 1080p、720 附近 → 720p，其余（竖屏 / 方形 / 竖直 4K）→ 原始
-    var sourceMatchingQuality: VideoExporter.Quality {
-        let short = sourceInfo?.shortSide ?? 1080
-        if abs(short - 1080) <= 60 { return .p1080 }
-        if abs(short - 720) <= 60 { return .p720 }
-        return .highest
+    /// 默认分辨率档：短边 1080 / 720 / 480 附近对应各档，其余（竖屏 / 方形 / 竖直 4K）→ 原始
+    var sourceMatchingResolution: IOSExportResolution {
+        IOSExportResolution(shortSide: sourceInfo?.shortSide ?? 1080)
     }
 
     /// 导出画面 / 码率方案：目标码率 = 源码率 × (目标像素/源像素)^0.9，且不超过源码率，
     /// 避免像 `AVAssetExportPreset1280x720` 那样把小片重新灌成大体积
-    func exportPlan(for quality: VideoExporter.Quality,
+    func exportPlan(for resolution: IOSExportResolution,
                     frameRateChoice: IOSExportFrameRate = .followSource,
                     bitrateChoice: IOSExportBitrate = .recommended,
-                    customMbps: Double = 0) -> VideoExporter.ExportPlan {
+                    customMbps: Double = 0,
+                    codecChoice: IOSExportCodec? = nil) -> VideoExporter.ExportPlan {
         let info = sourceInfo ?? SourceInfo(
             displaySize: CGSize(width: 1920, height: 1080),
             frameRate: 30,
@@ -853,14 +857,12 @@ final class EditorViewModel: ObservableObject {
         let srcH = max(2, Int(info.displaySize.height.rounded()))
         let srcFps = max(24, min(60, info.frameRate))
         let srcKbps = max(0, info.bitrateMbps) * 1000
+        let srcCodec = info.codec
+        // 面板里选了就按选的那一项导；没选（内部兜底）跟随源片编码
+        let targetCodec = codecChoice ?? IOSExportCodec(sourceCodec: srcCodec)
 
-        let targetShortSide: Double
-        switch quality {
-        case .highest: targetShortSide = Double(min(srcW, srcH))
-        case .p1080: targetShortSide = 1080
-        case .p720: targetShortSide = 720
-        }
         let shortSide = Double(min(srcW, srcH))
+        let targetShortSide = resolution.targetShortSide ?? shortSide
         let scale = min(1, targetShortSide / shortSide)
         let even = { (value: Double) in max(2, Int((value / 2).rounded()) * 2) }
         let width = even(Double(srcW) * scale)
@@ -873,7 +875,12 @@ final class EditorViewModel: ObservableObject {
         var kbps = baseKbps * pow(min(1, areaRatio), 0.9)
         kbps = min(kbps, baseKbps)
         kbps = max(kbps, floorKbps)
-        kbps = min(kbps, max(12_000, floorKbps))
+        if targetCodec == .h264 { kbps = min(kbps, max(12_000, floorKbps)) }
+        // 源是 H.264、这次要导 HEVC：同画质大约只要七成码率，按这个折算才是真的更省空间。
+        // 源本来就是 HEVC 就不再打折，免得 HEVC→HEVC 掉一代画质。
+        if targetCodec == .hevc, srcCodec.lowercased() != "hevc" {
+            kbps = max(floorKbps, kbps * 0.7)
+        }
 
         switch bitrateChoice {
         case .recommended:
@@ -881,10 +888,10 @@ final class EditorViewModel: ObservableObject {
         case .lower:
             kbps = max(floorKbps * 0.6, kbps * 0.6)
         case .higher:
-            kbps = min(20_000, kbps * 1.6)
+            kbps = min(targetCodec == .h264 ? 20_000 : 30_000, kbps * 1.6)
         case .custom:
             let custom = customMbps > 0 ? customMbps : kbps / 1000
-            kbps = min(40_000, max(300, custom * 1000))
+            kbps = min(targetCodec == .h264 ? 40_000 : 60_000, max(300, custom * 1000))
         }
 
         // 帧率只降不升：不插帧，选比源高的档位没有意义
@@ -893,24 +900,24 @@ final class EditorViewModel: ObservableObject {
             fps = min(srcFps, value)
         }
 
-        // 输出统一 H.264：HEVC 编码器在模拟器 / 老设备上不保证有，宁可选个一定能出的
         return VideoExporter.ExportPlan(
             width: width,
             height: height,
             frameRate: fps,
             bitrate: Int(kbps * 1000),
-            codec: "h264"
+            codec: targetCodec.coreValue
         )
     }
 
-    /// 分辨率菜单当前值
-    func resolutionTitle(_ quality: VideoExporter.Quality) -> String {
-        switch quality {
-        case .highest:
-            let plan = exportPlan(for: .highest)
+    /// 分辨率菜单当前值（和 Mac 端一致，直接标出具体像素）
+    func resolutionTitle(_ resolution: IOSExportResolution) -> String {
+        switch resolution {
+        case .original:
+            let plan = exportPlan(for: .original)
             return L("原始（{1}×{2}）", plan.width, plan.height)
-        case .p1080: return "1080p"
-        case .p720: return "720p"
+        case .p1080: return "1920×1080p"
+        case .p720: return "1280×720p"
+        case .p480: return "854×480p"
         }
     }
 
@@ -921,10 +928,11 @@ final class EditorViewModel: ObservableObject {
     }
 
     /// 码率菜单当前值
-    func bitrateTitle(_ choice: IOSExportBitrate, quality: VideoExporter.Quality, customMbps: Double) -> String {
+    func bitrateTitle(_ choice: IOSExportBitrate, resolution: IOSExportResolution,
+                      codec: IOSExportCodec, customMbps: Double) -> String {
         switch choice {
         case .recommended:
-            return L("推荐（{1}）", formatMbps(recommendedBitrateMbps(for: quality)))
+            return L("推荐（{1}）", formatMbps(recommendedBitrateMbps(for: resolution, codec: codec)))
         case .lower: return L("更低")
         case .higher: return L("更高")
         case .custom:
@@ -941,19 +949,32 @@ final class EditorViewModel: ObservableObject {
         return "\(info.pixelText) · \(fps) · \(mbps) · \(format)"
     }
 
-    func recommendedBitrateMbps(for quality: VideoExporter.Quality) -> Double {
-        Double(exportPlan(for: quality).bitrate) / 1_000_000
+    func recommendedBitrateMbps(for resolution: IOSExportResolution, codec: IOSExportCodec?) -> Double {
+        let plan = exportPlan(for: resolution, codecChoice: codec)
+        return Double(plan.bitrate) / 1_000_000
     }
 
     /// 面板里的体积预估：码率方案 × 时长 + 128kbps 音轨
-    func estimatedExportBytes(quality: VideoExporter.Quality, duration: Double, options: IOSExportOptions) -> Int64 {
+    func estimatedExportBytes(resolution: IOSExportResolution, duration: Double,
+                              options: IOSExportOptions) -> Int64 {
         guard duration > 0 else { return 0 }
-        let plan = exportPlan(for: quality,
+        let plan = exportPlan(for: resolution,
                               frameRateChoice: options.frameRate,
                               bitrateChoice: options.bitrate,
-                              customMbps: options.customMbps)
+                              customMbps: options.customMbps,
+                              codecChoice: options.codec)
         let totalKbps = Double(plan.bitrate) / 1000 + 128
         return Int64(totalKbps * 1000 * duration / 8)
+    }
+
+    /// 面板里的导出耗时粗估：按成片时长折算（重编码比换封装慢，和 Mac 端口径一致）
+    func estimatedExportSeconds(duration: Double, options: IOSExportOptions) -> Double {
+        guard duration > 0 else { return 0 }
+        let untouched = clips.allSatisfy { abs($0.speed - 1) < 0.001 && abs($0.volume - 1) < 0.001 }
+        let keepsSourceCodec = IOSExportCodec(sourceCodec: sourceInfo?.codec ?? "h264") == options.codec
+        let passthrough = options.resolution == .original && untouched && !hasCustomCover && keepsSourceCodec
+        // 实测 iPhone 上重编码约 0.4× 实时，直接换封装约 0.06× 实时
+        return max(1, duration * (passthrough ? 0.06 : 0.4))
     }
 
     private func formatMbps(_ value: Double) -> String {
@@ -976,15 +997,22 @@ final class EditorViewModel: ObservableObject {
         }
 
         pause()
+        errorMessage = nil
         isExporting = true
+        isCancellingExport = false
         exportProgress = 0
-        defer { isExporting = false }
+        exportCancelToken.reset()
+        defer {
+            isExporting = false
+            isCancellingExport = false
+        }
 
-        let plan = exportPlan(for: options.quality,
+        let plan = exportPlan(for: options.resolution,
                               frameRateChoice: options.frameRate,
                               bitrateChoice: options.bitrate,
-                              customMbps: options.customMbps)
-        // 没有任何倍速 / 音量改动时，「原始」可以直接换封装，不重编码
+                              customMbps: options.customMbps,
+                              codecChoice: options.codec)
+        // 没有任何倍速 / 音量改动、编码也没改时，「原始」可以直接换封装，不重编码
         let untouched = clips.allSatisfy { abs($0.speed - 1) < 0.001 && abs($0.volume - 1) < 0.001 }
         let progress: @MainActor (Double) -> Void = { [weak self] value in
             self?.exportProgress = value
@@ -992,7 +1020,9 @@ final class EditorViewModel: ObservableObject {
 
         // 设过封面：把封面图写进成片开头（和 Mac 端一致），这种情况下不能走「直接换封装」
         let coverFrame = coverCGImage()
-        let canPassthrough = options.quality == .highest && untouched && coverFrame == nil
+        let keepsSourceCodec = IOSExportCodec(sourceCodec: sourceInfo?.codec ?? "h264") == options.codec
+        let canPassthrough = options.resolution == .original && untouched
+            && coverFrame == nil && keepsSourceCodec
 
         do {
             let url: URL
@@ -1001,15 +1031,19 @@ final class EditorViewModel: ObservableObject {
                     url = try await VideoExporter.exportPassthrough(
                         composition: composition,
                         fileType: options.format.fileType,
+                        cancelToken: exportCancelToken,
                         progressHandler: progress
                     )
                 } catch {
+                    // 取消不是失败：别再兜底重导一遍
+                    if isExportCancelled(error) { return nil }
                     url = try await VideoExporter.exportWithPlan(
                         composition: composition,
                         plan: plan,
                         fileType: options.format.fileType,
                         audioMix: VideoExporter.ExportAudioMix(audioMix),
                         useTrackTransform: true,
+                        cancelToken: exportCancelToken,
                         progressHandler: progress,
                         coverFrame: coverFrame
                     )
@@ -1021,22 +1055,44 @@ final class EditorViewModel: ObservableObject {
                     fileType: options.format.fileType,
                     audioMix: VideoExporter.ExportAudioMix(audioMix),
                     useTrackTransform: true,
+                    cancelToken: exportCancelToken,
                     progressHandler: progress,
                     coverFrame: coverFrame
                 )
+            }
+            if exportCancelToken.isCancelled {
+                try? FileManager.default.removeItem(at: url)
+                return nil
             }
             // 导出后自检：文件必须能被 AVFoundation 正常读出来；源片有声音时成片也得有音轨，
             // 否则宁可直接报错，也不要把一条无声的片子存进相册 / 视频库。
             if let problem = await exportProblem(with: url) {
                 try? FileManager.default.removeItem(at: url)
+                if exportCancelToken.isCancelled { return nil }
                 errorMessage = problem
                 return nil
             }
             return url
         } catch {
+            // 用户主动取消：静默收尾，别弹「已取消导出」这种错误
+            if isExportCancelled(error) { return nil }
             errorMessage = error.localizedDescription
             return nil
         }
+    }
+
+    /// 进度框里的「取消导出」：置取消标记，导出循环下一轮就停
+    func cancelExport() {
+        guard isExporting else { return }
+        isCancellingExport = true
+        exportCancelToken.cancel()
+    }
+
+    private func isExportCancelled(_ error: Error) -> Bool {
+        if exportCancelToken.isCancelled { return true }
+        if case ExportError.cancelled = error { return true }
+        if error is CancellationError { return true }
+        return false
     }
 
     /// 导出结果自检，返回 nil 表示没问题，否则返回给用户看的错误文案。

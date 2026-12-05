@@ -15,7 +15,7 @@ struct VideoEditorView: View {
     @State private var exportOptions = IOSExportOptions(
         title: "",
         destination: .album,
-        quality: .highest
+        resolution: .original
     )
     @State private var timelineZoom: Double = 1
     /// 时间轴一屏尺度（首次载入的总时长），缩放上下限按它算
@@ -270,14 +270,30 @@ struct VideoEditorView: View {
     }
 
     private var exportOverlay: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             ProgressView(value: viewModel.exportProgress)
                 .progressViewStyle(.linear)
                 .tint(Theme.accent)
                 .frame(width: 180)
-            Text(L("正在导出 {1}%", Int(viewModel.exportProgress * 100)))
+            Text(viewModel.isCancellingExport
+                 ? L("正在取消…")
+                 : L("正在导出 {1}%", Int(viewModel.exportProgress * 100)))
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.8))
+
+            // 正在导出的进度框里带「取消导出」：编码循环每帧都看取消标记，点完立刻停
+            Button {
+                viewModel.cancelExport()
+            } label: {
+                Text(L("取消导出"))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(viewModel.isCancellingExport ? 0.4 : 0.9))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 7)
+                    .background(.white.opacity(0.14), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(viewModel.isCancellingExport)
         }
         .padding(18)
         .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -617,6 +633,12 @@ struct VideoEditorView: View {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "openExportSheet") {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
+            // 等源片参数读完再取默认档，否则分辨率会落在兜底档上
+            var waited = 0
+            while viewModel.sourceInfo == nil && waited < 40 {
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                waited += 1
+            }
             exportOptions = viewModel.defaultExportOptions()
             showExportSheet = true
         }
@@ -671,10 +693,29 @@ struct VideoEditorView: View {
         }
         guard defaults.bool(forKey: "autoExport") else { return }
         try? await Task.sleep(nanoseconds: 1_800_000_000)
+        var waited = 0
+        while viewModel.sourceInfo == nil && waited < 40 {
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            waited += 1
+        }
         exportOptions = viewModel.defaultExportOptions()
+        // 回归钩子：`-exportPreset p480+hevc+mov` 直接改这几项，验证参数真的落到成片上
+        for part in (defaults.string(forKey: "exportPreset") ?? "").split(separator: "+") {
+            switch part {
+            case "p1080": exportOptions.resolution = .p1080
+            case "p720": exportOptions.resolution = .p720
+            case "p480": exportOptions.resolution = .p480
+            case "original": exportOptions.resolution = .original
+            case "hevc": exportOptions.codec = .hevc
+            case "h264": exportOptions.codec = .h264
+            case "mov": exportOptions.format = .mov
+            case "mp4": exportOptions.format = .mp4
+            default: break
+            }
+        }
         var report = "sheet-default-name=\(exportOptions.fileName)\n"
         report += "source=\(viewModel.sourceConfigSummary)\n"
-        report += "resolution=\(viewModel.resolutionTitle(viewModel.defaultExportOptions().quality))\n"
+        report += "resolution=\(viewModel.resolutionTitle(exportOptions.resolution)) codec=\(exportOptions.codec.title) format=\(exportOptions.format.title)\n"
         guard let url = await viewModel.export(options: exportOptions) else {
             report += "export=FAIL error=\(viewModel.errorMessage ?? "-")\n"
             writeDebugReport(report)
@@ -686,6 +727,7 @@ struct VideoEditorView: View {
         let audioTracks = (try? await asset.loadTracks(withMediaType: .audio))?.count ?? 0
         var sizeText = "-"
         var transformText = "-"
+        var codecText = "-"
         if let videoTrack {
             if let size = try? await videoTrack.load(.naturalSize) {
                 sizeText = "\(Int(size.width))x\(Int(size.height))"
@@ -695,10 +737,18 @@ struct VideoEditorView: View {
                                        transform.a, transform.b, transform.c, transform.d,
                                        transform.tx, transform.ty)
             }
+            if let formats = try? await videoTrack.load(.formatDescriptions) {
+                let fourCC = formats.map { description -> String in
+                    let sub = CMFormatDescriptionGetMediaSubType(description)
+                    return String(format: "%c%c%c%c",
+                                  (sub >> 24) & 0xFF, (sub >> 16) & 0xFF, (sub >> 8) & 0xFF, sub & 0xFF)
+                }
+                if !fourCC.isEmpty { codecText = fourCC.joined(separator: ",") }
+            }
         }
         let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
         let bytes = (attrs?[.size] as? Int) ?? 0
-        report += "export=OK duration=\(String(format: "%.2f", duration)) size=\(sizeText) audio=\(audioTracks) transform=\(transformText) bytes=\(bytes) file=\(url.lastPathComponent)\n"
+        report += "export=OK duration=\(String(format: "%.2f", duration)) size=\(sizeText) audio=\(audioTracks) transform=\(transformText) bytes=\(bytes) codec=\(codecText) file=\(url.lastPathComponent)\n"
         writeDebugReport(report)
     }
 
@@ -712,7 +762,11 @@ struct VideoEditorView: View {
     /// 面板确认后才走这里：按参数导出，再按落点存到相册或视频库
     private func runExport(_ options: IOSExportOptions) async {
         viewModel.pause()
-        guard let url = await viewModel.export(options: options) else { return }
+        guard let url = await viewModel.export(options: options) else {
+            // 没有错误文案 = 用户点了「取消导出」，轻提示一下，别当失败处理
+            if viewModel.errorMessage == nil { toastMessage = L("已取消导出") }
+            return
+        }
         switch options.destination {
         case .album:
             do {
