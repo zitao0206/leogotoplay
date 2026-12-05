@@ -366,9 +366,11 @@ struct VideoPlayerView: View {
 
             Spacer()
 
-            // V6.21：右上角「旋转」键，放在「⋯」左边。图标用设计稿对应的
-            // rectangle.portrait.rotate（圆角矩形 + 右上 / 左下两个对角弧箭头），
-            // 固定不随状态切换：点一次整页顺时针 +90°，四次回到初始。
+            // V6.26：右上角「旋转」键，放在「⋯」左边。图标沿用设计稿的
+            // rectangle.portrait.rotate（圆角矩形 + 两个对角弧箭头），但按实际
+            // 行为校正：画面每次顺时针 +90°，而 symbol 自带的是逆时针箭头 ——
+            // 先水平镜像把箭头翻成顺时针，再把整个图标顺时针转 90°
+            // （竖矩形 → 横矩形）。变换只加在 Image 上，34×34 圆形底不变形。
             Button {
                 bumpActivity()
                 rotateClockwise()
@@ -376,6 +378,8 @@ struct VideoPlayerView: View {
                 Image(systemName: "rectangle.portrait.rotate")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.white)
+                    .scaleEffect(x: -1, y: 1)
+                    .rotationEffect(.degrees(90))
                     .frame(width: 34, height: 34)
                     .background(.white.opacity(0.14), in: Circle())
             }
