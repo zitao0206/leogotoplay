@@ -246,9 +246,11 @@ extension MacPlayerView {
         .foregroundStyle(.white)
     }
 
-    /// 钉子显隐：未置顶时常显；置顶（在最前）时鼠标进入播放器区域才出现
+    /// 钉子显隐：跟随控制面板（鼠标进出 / 全屏空闲自动隐藏）。
+    /// 播放列表展开时暂时收起，避免「在最前」钉子盖在列表右上角；
+    /// 关闭列表后自动恢复原来的显隐规则（pinButton 已有 0.2s 淡入淡出）。
     var pinVisible: Bool {
-        showControls
+        !showPlaylist && showControls
     }
 
     var volumeIcon: String {
