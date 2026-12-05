@@ -333,6 +333,26 @@ struct CutHomeView: View {
         /// 卡片只显示项目名（形如 1205(01)），草稿里没存名字时退回素材标题
         var title: String { draft.title ?? item?.title ?? L("视频") }
         var thumbnailName: String? { item?.thumbnailName ?? draft.thumbnailName }
+
+        /// 相册草稿的源视频落盘 URL；视频库草稿为 nil（用 item.fileURL）
+        var draftVideoURL: URL? {
+            guard let name = draft.sourceFileName else { return nil }
+            return VideoFileStore.shared.draftVideoURL(for: name)
+        }
+
+        /// 能否打开继续编辑：视频库源还在，或相册草稿源视频还在
+        var hasSource: Bool {
+            if let item { return FileManager.default.fileExists(atPath: item.fileURL.path) }
+            if let url = draftVideoURL { return FileManager.default.fileExists(atPath: url.path) }
+            return false
+        }
+
+        /// 构造编辑器来源：视频库走 .library，相册草稿走 .restoredDraft
+        var editorSource: EditorViewModel.Source? {
+            if let item { return .library(item) }
+            if let url = draftVideoURL { return .restoredDraft(url, title: title, draftID: id) }
+            return nil
+        }
     }
 
     private var recentEntries: [RecentEntry] {
@@ -373,17 +393,17 @@ struct CutHomeView: View {
     }
 
     /// 最近编辑里的一张卡：照 Mac 端 MacRecentProjectCard 的样子来 ——
-    /// 只有缩略图：右上「…」菜单，底部一行左边项目名、右边时长；
+    /// 只有缩略图 + 右上「…」菜单；项目名和时长贴住卡片底边（挂卡片层，不受缩略图 padding 影响）；
     /// 整块套一张圆角卡片，源片没了就把缩略图换成「找不到源视频」。
     private func recentCard(_ entry: RecentEntry) -> some View {
-        let missing = entry.item == nil
+        let missing = !entry.hasSource
         return ZStack(alignment: .topTrailing) {
             // 打底的整卡按钮（点哪儿都能进剪辑页）；内容层不吃手势，
             // 「…」单独挂在缩略图上层，点它只弹菜单
             Button {
-                if let item = entry.item {
-                    // 编辑器载入时会自动还原上次的现场
-                    editorSource = .library(item)
+                if let source = entry.editorSource {
+                    // 编辑器载入时会自动还原上次的现场（视频库 / 相册草稿都支持）
+                    editorSource = source
                 } else {
                     toastMessage = L("源视频已经不在了，这条记录可以移除")
                 }
@@ -403,10 +423,35 @@ struct CutHomeView: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(.white.opacity(0.06), lineWidth: 1)
         )
+        // 项目名 + 时长贴住卡片底边（挂卡片层，不再受缩略图 8pt padding 影响）
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 4) {
+                Text(entry.title)
+                    .font(.caption2.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(.black.opacity(0.7), in: Capsule())
+                Spacer(minLength: 4)
+                Text(entry.draft.outputDuration.timecode)
+                    .font(.caption2.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(.black.opacity(0.7), in: Capsule())
+            }
+            .padding(.horizontal, 8)
+            .padding(.bottom, 8)
+            .allowsHitTesting(false)
+        }
         .contextMenu {
-            if let item = entry.item {
+            if entry.hasSource {
                 Button {
-                    editorSource = .library(item)
+                    if let source = entry.editorSource { editorSource = source }
                 } label: {
                     Label(L("编辑"), systemImage: "scissors")
                 }
@@ -419,8 +464,8 @@ struct CutHomeView: View {
         }
     }
 
-    /// 缩略图：16:10 的画面 + 底部一行（左项目名、右时长）+ 右上「…」；
-    /// 缺源时换成「找不到源视频」。
+    /// 缩略图：16:10 的画面 + 右上「…」；缺源时换成「找不到源视频」。
+    /// 项目名 + 时长不在这里，挂在 recentCard 的卡片层贴住底边。
     private func thumbnail(_ entry: RecentEntry, missing: Bool) -> some View {
         // 照 Mac 的写法，用无内在尺寸的 Color.clear 钉 16:10，缩略图放 overlay ——
         // 否则素材自身尺寸会把卡片撑宽、把内边距吃掉
@@ -442,33 +487,10 @@ struct CutHomeView: View {
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(.white.opacity(0.5))
                         }
+                        .offset(y: -5)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-            }
-            // 底部同一行：左边项目名（移到缩略图内），右边时长
-            .overlay(alignment: .bottom) {
-                HStack(spacing: 4) {
-                    Text(entry.title)
-                        .font(.caption2.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(.black.opacity(0.7), in: Capsule())
-                    Spacer(minLength: 4)
-                    Text(entry.draft.outputDuration.timecode)
-                        .font(.caption2.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(.black.opacity(0.7), in: Capsule())
-                }
-                .padding(6)
-                .allowsHitTesting(false)
             }
             .allowsHitTesting(false)
             .overlay(alignment: .topTrailing) {
@@ -480,9 +502,9 @@ struct CutHomeView: View {
     /// 缩略图右上角的「…」：编辑 / 从最近编辑移除
     private func recentMenu(_ entry: RecentEntry) -> some View {
         Menu {
-            if let item = entry.item {
+            if entry.hasSource {
                 Button {
-                    editorSource = .library(item)
+                    if let source = entry.editorSource { editorSource = source }
                 } label: {
                     Label(L("编辑"), systemImage: "scissors")
                 }
@@ -516,7 +538,9 @@ struct CutHomeView: View {
         do {
             let url = try await VideoImporter.prepare(from: item)
             pendingTempURL = url
-            editorSource = .temporary(url, title: L("相册视频"))
+            // V2.0.x：相册导入分配稳定草稿 id，退出时 saveDraft 把源视频落盘，
+            // 这条编辑才会出现在「最近编辑」，下次能直接接回现场。
+            editorSource = .temporary(url, title: L("相册视频"), draftID: UUID())
         } catch {
             toastMessage = error.localizedDescription
         }
