@@ -58,8 +58,6 @@ final class PlayerViewModel: ObservableObject {
     // MARK: - V6.16 AirPlay 状态
     /// 当前音频输出是否走 AirPlay（选中 Apple TV / 音箱后为 true）。
     @Published private(set) var isAirPlaying = false
-    /// 系统给出的外部设备名；nil 表示输出在本机。
-    @Published private(set) var airPlayDeviceName: String?
     /// 画面是否真的切到了外部播放。连上 AirPlay 但本地文件不被支持时仍为 false。
     @Published private(set) var isExternalPlaybackActive = false
     /// V6.17：是否正在投屏（音频路由走 AirPlay；屏幕镜像也会把音频一起路由过去）。
@@ -353,7 +351,6 @@ final class PlayerViewModel: ObservableObject {
     func refreshAirPlayRoute() {
         let airPlayOutput = AVAudioSession.sharedInstance().currentRoute.outputs
             .first { $0.portType == .airPlay }
-        airPlayDeviceName = airPlayOutput?.portName
         isExternalPlaybackActive = player.isExternalPlaybackActive
         isAirPlaying = airPlayOutput != nil || isExternalPlaybackActive
         // 屏幕镜像会把系统音频一起送到 AirPlay 设备，路由命中即视为投屏中
