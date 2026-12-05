@@ -5,14 +5,18 @@ import Foundation
 /// 视频库核心 Store：文件夹 / 视频的增删改查、导入落盘、持久化。
 @MainActor
 public final class LibraryStore: ObservableObject {
-    @Published public private(set) var folders: [VideoFolder] = []
-    @Published public private(set) var videos: [VideoItem] = []
+    // 集合的写入在模块内开放：「文档即库」那套（LibraryStore+Documents.swift）要重建这两个数组，
+    // 但 App / 其它模块仍然只能读。
+    @Published public internal(set) var folders: [VideoFolder] = []
+    @Published public internal(set) var videos: [VideoItem] = []
     @Published public private(set) var isImporting = false
     /// 正在扫沙盒里的外部视频（爱思助手 / 文件 App 放进去的那种）
     @Published public private(set) var isScanningExternal = false
     @Published public var lastErrorMessage: String?
 
-    private let files: VideoFileStore
+    let files: VideoFileStore
+    /// 「文档即库」下已经尝试过解时长 / 抽封面的相对路径：坏文件不反复重试
+    var attemptedMetadataPaths: Set<String> = []
     private var saveTask: Task<Void, Never>?
 
     /// `files` 可注入临时目录，自动化测试不会读写真实视频库。
@@ -126,6 +130,9 @@ public final class LibraryStore: ObservableObject {
 
     @discardableResult
     public func createFolder(named name: String, parentID: UUID? = nil) -> VideoFolder? {
+        if files.usesDocumentLibrary {
+            return documentCreateFolder(named: name, parentID: parentID)
+        }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             lastErrorMessage = "文件夹名称不能为空"
@@ -142,6 +149,10 @@ public final class LibraryStore: ObservableObject {
 
     /// 把文件夹移到另一个父级下（`nil` = 根目录）。不允许移到自己或自己的子孙里。
     public func moveFolder(_ folderID: UUID, to parentID: UUID?) {
+        if files.usesDocumentLibrary {
+            documentMoveFolder(folderID, to: parentID)
+            return
+        }
         guard let index = folders.firstIndex(where: { $0.id == folderID }) else { return }
         if let parentID {
             var cursor: UUID? = parentID
@@ -163,6 +174,10 @@ public final class LibraryStore: ObservableObject {
     }
 
     public func renameFolder(_ folderID: UUID, to name: String) {
+        if files.usesDocumentLibrary {
+            documentRenameFolder(folderID, to: name)
+            return
+        }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let index = folders.firstIndex(where: { $0.id == folderID }) else { return }
         folders[index].name = trimmed
@@ -173,6 +188,10 @@ public final class LibraryStore: ObservableObject {
     /// 删除文件夹：连同其所有子文件夹一起处理。
     /// `deleteVideos == true` 时删除子树里的全部视频文件，否则这些视频回到「未分类」。
     public func deleteFolder(_ folderID: UUID, deleteVideos: Bool) {
+        if files.usesDocumentLibrary {
+            documentDeleteFolder(folderID, deleteVideos: deleteVideos)
+            return
+        }
         guard folders.contains(where: { $0.id == folderID }) else { return }
         let parentID = folder(with: folderID)?.parentID
         let removedIDs = Set([folderID] + descendantFolderIDs(of: folderID))
@@ -211,6 +230,15 @@ public final class LibraryStore: ObservableObject {
     ) async throws -> VideoItem {
         isImporting = true
         defer { isImporting = false }
+
+        if files.usesDocumentLibrary {
+            return try await documentImportVideo(
+                fromTempURL: tempURL,
+                source: source,
+                folderID: folderID,
+                suggestedTitle: suggestedTitle
+            )
+        }
 
         let fileName = files.makeFileName(fileExtension: tempURL.pathExtension)
         let storeFiles = files
@@ -319,6 +347,9 @@ public final class LibraryStore: ObservableObject {
     /// 外部目录 `旅行/日本` 就对应库里的「旅行」下再挂一个「日本」，跟 App 内建的结构一致。
     @discardableResult
     public func ensureFolder(path: [String]) -> UUID? {
+        if files.usesDocumentLibrary {
+            return documentEnsureFolder(path: path)
+        }
         var parentID: UUID?
         var created = false
         for raw in path {
@@ -348,6 +379,11 @@ public final class LibraryStore: ObservableObject {
         isScanningExternal = true
         defer { isScanningExternal = false }
 
+        // 文档即库：外部文件本来就在库里（Documents 就是库），扫一遍重建即可
+        if files.usesDocumentLibrary {
+            return await documentReconcile()
+        }
+
         let found = ExternalLibraryScanner.collectVideoFiles(
             root: root,
             excluding: [files.root],
@@ -374,6 +410,10 @@ public final class LibraryStore: ObservableObject {
     }
 
     public func deleteVideo(_ videoID: UUID) {
+        if files.usesDocumentLibrary {
+            documentDeleteVideo(videoID)
+            return
+        }
         guard let index = videos.firstIndex(where: { $0.id == videoID }) else { return }
         let item = videos[index]
         files.deleteVideo(named: item.fileName)
@@ -384,6 +424,10 @@ public final class LibraryStore: ObservableObject {
     }
 
     public func moveVideo(_ videoID: UUID, to folderID: UUID?) {
+        if files.usesDocumentLibrary {
+            documentMoveVideo(videoID, to: folderID)
+            return
+        }
         guard let index = videos.firstIndex(where: { $0.id == videoID }) else { return }
         let oldFolder = videos[index].folderID
         videos[index].folderID = folderID
@@ -394,6 +438,10 @@ public final class LibraryStore: ObservableObject {
     }
 
     public func renameVideo(_ videoID: UUID, to title: String) {
+        if files.usesDocumentLibrary {
+            documentRenameVideo(videoID, to: title)
+            return
+        }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let index = videos.firstIndex(where: { $0.id == videoID }) else { return }
         videos[index].title = trimmed
@@ -409,6 +457,10 @@ public final class LibraryStore: ObservableObject {
 
     /// 剪辑完成 / 元数据变化时刷新。
     public func refreshMetadata(for videoID: UUID) async {
+        if files.usesDocumentLibrary {
+            await documentRefreshMetadata(videoID)
+            return
+        }
         guard let index = videos.firstIndex(where: { $0.id == videoID }) else { return }
         let storedURL = files.videoURL(for: videos[index].fileName)
         let duration = await VideoImporter.duration(of: storedURL)
@@ -432,7 +484,7 @@ public final class LibraryStore: ObservableObject {
         folders[index].updatedAt = Date()
     }
 
-    private static func defaultTitle() -> String {
+    static func defaultTitle() -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "MM-dd HH:mm"
         return "视频 \(formatter.string(from: Date()))"
@@ -441,6 +493,10 @@ public final class LibraryStore: ObservableObject {
     // MARK: - 落盘
 
     private func load() {
+        if files.usesDocumentLibrary {
+            loadDocumentLibrary()
+            return
+        }
         guard let data = try? Data(contentsOf: files.libraryFileURL),
               let snapshot = try? JSONDecoder().decode(LibrarySnapshot.self, from: data) else {
             return
@@ -503,7 +559,7 @@ public final class LibraryStore: ObservableObject {
         }
     }
 
-    private func persist() {
+    func persist() {
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 120_000_000)
@@ -512,7 +568,7 @@ public final class LibraryStore: ObservableObject {
         }
     }
 
-    private func persistNow() {
+    func persistNow() {
         let snapshot = LibrarySnapshot(folders: folders, videos: videos)
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         try? data.write(to: files.libraryFileURL, options: .atomic)
