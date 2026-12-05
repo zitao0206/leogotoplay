@@ -8,6 +8,7 @@ enum IOSStrings {
     "在剪辑台剪过的视频会留在这里，方便接着上次的现场继续。": "Videos you edit in Cut stay here, so you can pick up where you left off.",
     "找不到源视频": "Source video not found",
     "投屏时保持竖屏，电视画面才不会旋转": "Keep the phone upright while casting so the TV picture stays straight",
+    "已从文件导入 {1} 个视频": "Imported {1} video(s) from your files",
     "从最近编辑移除": "Remove from recent edits",
     "从最近编辑移除「{1}」？": "Remove “{1}” from recent edits?",
     "从最近编辑移除？": "Remove from recent edits?",

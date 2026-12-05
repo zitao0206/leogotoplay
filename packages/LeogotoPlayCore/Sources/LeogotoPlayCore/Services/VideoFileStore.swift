@@ -98,6 +98,23 @@ public struct VideoFileStore {
         }
     }
 
+    /// 把用户放在沙盒文档目录里的视频「搬进」Media（外部文件收编用）。
+    /// 同盘 move 是 O(1)、不多占空间；跨卷或权限原因搬不动时退回「拷贝 + 删源」，
+    /// 两条路都不成功就抛错，绝不留下半个文件。
+    public func moveVideo(from sourceURL: URL, to fileName: String) throws {
+        let destination = videoURL(for: fileName)
+        let fm = FileManager.default
+        if fm.fileExists(atPath: destination.path) {
+            try fm.removeItem(at: destination)
+        }
+        do {
+            try fm.moveItem(at: sourceURL, to: destination)
+        } catch {
+            try fm.copyItem(at: sourceURL, to: destination)
+            try? fm.removeItem(at: sourceURL)
+        }
+    }
+
     public func fileSize(of fileName: String) -> Int64 {
         let attributes = try? FileManager.default.attributesOfItem(atPath: videoURL(for: fileName).path)
         return (attributes?[.size] as? NSNumber)?.int64Value ?? 0

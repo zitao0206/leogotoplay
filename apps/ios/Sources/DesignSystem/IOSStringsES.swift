@@ -10,6 +10,7 @@ extension IOSStrings {
     "项目已删除": "Proyecto borrado",
     "删除封面": "Eliminar la portada",
     "投屏时保持竖屏，电视画面才不会旋转": "Mantén el teléfono en vertical al proyectar para que la imagen del televisor no gire",
+    "已从文件导入 {1} 个视频": "Se importaron {1} video(s) de tus archivos",
     "从最近编辑移除": "Quitar de ediciones recientes",
     "从最近编辑移除「{1}」？": "¿Quitar «{1}» de las ediciones recientes?",
     "从最近编辑移除？": "¿Quitar de las ediciones recientes?",

@@ -8,6 +8,8 @@ public final class LibraryStore: ObservableObject {
     @Published public private(set) var folders: [VideoFolder] = []
     @Published public private(set) var videos: [VideoItem] = []
     @Published public private(set) var isImporting = false
+    /// 正在扫沙盒里的外部视频（爱思助手 / 文件 App 放进去的那种）
+    @Published public private(set) var isScanningExternal = false
     @Published public var lastErrorMessage: String?
 
     private let files: VideoFileStore
@@ -259,6 +261,116 @@ public final class LibraryStore: ObservableObject {
     @discardableResult
     public func importExport(fileURL: URL, title: String? = nil, folderID: UUID? = nil) async throws -> VideoItem {
         try await importVideo(fromTempURL: fileURL, source: .editor, folderID: folderID, suggestedTitle: title)
+    }
+
+    // MARK: - 外部文件收编
+
+    /// 把用户从外部写进沙盒的视频（爱思助手、文件 App、隔空投送落到文档目录的）收编进视频库。
+    ///
+    /// 跟相册导入的区别只有两点，都是外部文件特有的：
+    /// 1. **先校验再搬**：读不出视频轨 / 时长的文件直接放弃，绝不因为校验失败去删用户的文件
+    ///    （相册导入的文件是 App 自己的临时副本，删了无所谓）。
+    /// 2. **搬而不是拷**：文件本来就躺在自己的容器里，move 进 Media 不会多占一份空间；
+    ///    搬完原目录就空了，下一轮扫描天然不会重复导入。
+    @discardableResult
+    public func importExternalVideo(
+        fromFileURL sourceURL: URL,
+        folderID: UUID? = nil,
+        title: String? = nil
+    ) async throws -> VideoItem {
+        isImporting = true
+        defer { isImporting = false }
+
+        let fileName = files.makeFileName(fileExtension: sourceURL.pathExtension)
+        let storeFiles = files
+        let prepared: (duration: Double, size: Int64, thumbnail: String) =
+            try await Task.detached(priority: .userInitiated) {
+                () -> (duration: Double, size: Int64, thumbnail: String) in
+                // 校验阶段只读源文件，不动它
+                let hasVideoTrack = ((try? await AVURLAsset(url: sourceURL)
+                    .loadTracks(withMediaType: .video))?.isEmpty == false)
+                let duration = await VideoImporter.duration(of: sourceURL)
+                guard hasVideoTrack, duration.isFinite, duration > 0.01 else {
+                    throw VideoImportError.unsupported
+                }
+                guard let thumbnail = await ThumbnailService.generateCover(forVideoAt: sourceURL, at: 0) else {
+                    throw VideoImportError.unsupported
+                }
+                try storeFiles.moveVideo(from: sourceURL, to: fileName)
+                return (duration, storeFiles.fileSize(of: fileName), thumbnail)
+            }.value
+
+        let item = VideoItem(
+            title: title ?? sourceURL.deletingPathExtension().lastPathComponent,
+            fileName: fileName,
+            folderID: folderID,
+            duration: prepared.duration,
+            fileSize: prepared.size,
+            source: .files,
+            thumbnailName: prepared.thumbnail
+        )
+        videos.insert(item, at: 0)
+        touchFolder(folderID)
+        persist()
+        return item
+    }
+
+    /// 按目录层级找到（没有就建）视频库里的文件夹，返回最深那一级的 id。
+    /// 外部目录 `旅行/日本` 就对应库里的「旅行」下再挂一个「日本」，跟 App 内建的结构一致。
+    @discardableResult
+    public func ensureFolder(path: [String]) -> UUID? {
+        var parentID: UUID?
+        var created = false
+        for raw in path {
+            let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            if let existing = folders.first(where: { $0.parentID == parentID && $0.name == name }) {
+                parentID = existing.id
+            } else {
+                let folder = VideoFolder(name: name, parentID: parentID)
+                folders.append(folder)
+                parentID = folder.id
+                created = true
+            }
+        }
+        if created { persist() }
+        return parentID
+    }
+
+    /// 扫一遍指定根目录（iOS 是沙盒 Documents）并把新出现的外部视频收编进库，返回导入条数。
+    /// 跳过库自己的目录，避免把 Media 里的文件当成新的又搬一遍。
+    @discardableResult
+    public func importExternalVideos(
+        root: URL,
+        minimumAge: TimeInterval = 3
+    ) async -> Int {
+        guard !isScanningExternal else { return 0 }
+        isScanningExternal = true
+        defer { isScanningExternal = false }
+
+        let found = ExternalLibraryScanner.collectVideoFiles(
+            root: root,
+            excluding: [files.root],
+            minimumAge: minimumAge
+        )
+        guard !found.isEmpty else { return 0 }
+
+        var imported = 0
+        for entry in found {
+            let folderID = ensureFolder(path: entry.folderPath)
+            do {
+                try await importExternalVideo(
+                    fromFileURL: entry.url,
+                    folderID: folderID,
+                    title: entry.url.deletingPathExtension().lastPathComponent
+                )
+                imported += 1
+            } catch {
+                // 单个文件读不出来（不支持的编码 / 半个文件）就跳过，不打断整轮扫描
+                lastErrorMessage = error.localizedDescription
+            }
+        }
+        return imported
     }
 
     public func deleteVideo(_ videoID: UUID) {

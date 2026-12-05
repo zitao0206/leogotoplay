@@ -7,6 +7,7 @@ import LeogotoPlayCore
 /// 视频总数 / 占用空间 / 总时长，点击进入全部视频页。
 struct LibraryView: View {
     @EnvironmentObject private var library: LibraryStore
+    @Environment(\.scenePhase) private var scenePhase
     /// Cut 被关掉就没有剪辑页，长按菜单不再给「剪辑」
     @AppStorage(TabPrefs.showCutKey) private var showCut = true
     private let config = AppConfig.current
@@ -115,6 +116,13 @@ struct LibraryView: View {
                 route = .editor(.library(first))
             }
             #endif
+            scanExternalFiles()
+        }
+        // 用爱思助手 / 文件 App 往沙盒文档目录里放视频时 App 多半在后台，
+        // 回到前台补扫一次，用户切回 Library 就能看到刚放进去的片子。
+        .onChange(of: scenePhase) { phase in
+            guard phase == .active else { return }
+            scanExternalFiles()
         }
         .toast($toastMessage)
         .overlay {
@@ -436,6 +444,27 @@ struct LibraryView: View {
         }
         .padding(22)
         .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    // MARK: - 外部文件（爱思助手 / 文件 App 写进沙盒的）
+
+    /// 扫描根目录：正常就是沙盒 Documents；自动化测试可用 `LEOGOTO_SCAN_ROOT` 指到临时目录。
+    private var externalScanRoot: URL {
+        if let testRoot = ProcessInfo.processInfo.environment["LEOGOTO_SCAN_ROOT"], !testRoot.isEmpty {
+            return URL(fileURLWithPath: testRoot, isDirectory: true)
+        }
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+
+    /// 视频库只认 library.json 里的索引，外部拷进来的文件不会自己出现。
+    /// 这里在进页面 / 回前台时扫一遍 Documents，把新视频收编进库（按目录名自动建文件夹）。
+    private func scanExternalFiles() {
+        let root = externalScanRoot
+        Task {
+            let imported = await library.importExternalVideos(root: root)
+            guard imported > 0 else { return }
+            toastMessage = L("已从文件导入 {1} 个视频", "\(imported)")
+        }
     }
 
     private func importFromPhotos(_ item: PhotosPickerItem) async {
