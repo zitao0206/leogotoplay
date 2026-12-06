@@ -61,6 +61,9 @@ final class PlayerViewModel: ObservableObject {
     @Published private(set) var isScrubbing = false
     /// 0.25x ... 5x
     @Published var rate: Float = 1
+    /// V6.49：长按快进中的临时倍速（nil 表示没在快进）。只改 `player.rate`，
+    /// 不动 `rate` —— 否则倍速胶囊文案、锁屏 rate、回后台恢复的速率都会被污染。
+    @Published private(set) var fastForwardRate: Float?
     /// V6.41：默认值取自 PlaybackPrefs（记住上次选择，装机默认 .stopAtEnd）。
     @Published var mode: PlaybackMode = PlaybackPrefs.currentPlaybackMode
     /// V2.3：默认按视频原始比例完整显示（不裁切）。
@@ -389,6 +392,8 @@ final class PlayerViewModel: ObservableObject {
         // V6.46：换片前先把当前视频的进度落盘（列表播放 / 上一个下一个）
         savePlaybackPosition()
         player.pause()
+        // V6.49：换片一律清掉长按快进
+        fastForwardRate = nil
         item = newItem
         duration = max(newItem.duration, 0.01)
         currentTime = 0
@@ -426,13 +431,15 @@ final class PlayerViewModel: ObservableObject {
         if currentTime >= duration - 0.05 {
             seek(to: 0)
         }
-        player.playImmediately(atRate: rate)
+        player.playImmediately(atRate: fastForwardRate ?? rate)
         isPlaying = true
         userWantsPlayback = true
         pushNowPlaying()
     }
 
     func pause() {
+        // V6.49：暂停时结束长按快进，避免恢复播放时还带着临时倍速
+        fastForwardRate = nil
         player.pause()
         isPlaying = false
         userWantsPlayback = false
@@ -547,10 +554,37 @@ final class PlayerViewModel: ObservableObject {
 
     func setRate(_ value: Float) {
         rate = min(max(value, Self.minRate), Self.maxRate)
-        if isPlaying {
+        // V6.49：长按快进中改倍速，等松手再按新倍速恢复，别把快进打断
+        if isPlaying, fastForwardRate == nil {
             player.rate = rate
         }
         pushNowPlaying()
+    }
+
+    // MARK: - V6.49 长按快进
+
+    /// 长按画面：临时切到设置页选定的倍速。只在播放中生效 —— 暂停时长按不应该
+    /// 突然开始播，误触代价太大。
+    func beginFastForward() {
+        guard isPlaying, !isScrubbing, fastForwardRate == nil else { return }
+        let target = Float(PlaybackPrefs.currentLongPressRate)
+        guard target > 0 else { return }
+        fastForwardRate = target
+        if player.rate > 0 {
+            player.rate = target
+        } else {
+            // 被系统暂停但仍处于「想播」状态，拉回来再加速
+            player.playImmediately(atRate: target)
+            isPlaying = true
+        }
+    }
+
+    /// 松手：回到用户自己选的播放倍速；若期间已经不在播放则保持暂停。
+    func endFastForward() {
+        guard fastForwardRate != nil else { return }
+        fastForwardRate = nil
+        guard isPlaying else { return }
+        player.rate = rate
     }
 
     func setVolume(_ value: Float) {
@@ -781,6 +815,8 @@ final class PlayerViewModel: ObservableObject {
     private var lastNowPlayingSecond = -1
 
     private func handleEnd() {
+        // V6.49：播到片尾就结束快进，否则下一次起播会带着临时倍速
+        fastForwardRate = nil
         switch mode {
         case .repeatOne:
             player.seek(to: .zero)

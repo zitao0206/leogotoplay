@@ -449,6 +449,8 @@ extension IOSStrings {
     "启用视频库": "Activar Library",
     "启用剪辑": "Activar Cut",
     "记住播放位置": "Recordar posición de reproducción",
+    "长按快进播放": "Mantener pulsado para avanzar rápido",
+    "播放时按住画面，会以这个速度快进；松手立刻回到你选的播放倍速。": "Mantén pulsada la imagen mientras se reproduce para avanzar a esta velocidad; al soltar vuelve a la velocidad de reproducción elegida.",
     "全局设置": "General",
     "Library设置": "Library",
     "Cut设置": "Cut",

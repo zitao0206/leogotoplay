@@ -101,6 +101,36 @@ enum PlaybackPrefs {
         UserDefaults.standard.set(mode.rawValue, forKey: playbackModeKey)
     }
 
+    // MARK: - V6.49 长按快进
+
+    /// 长按画面时临时使用的播放倍速，存 Double。默认 2.0x。
+    static let longPressRateKey = "playback.longPress.rate"
+
+    /// 可选倍速，也是唯一合法集合：读出来不在集合里（旧缓存 / 被改坏）一律回落默认值。
+    static let longPressRates: [Double] = [1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0]
+
+    static let defaultLongPressRate: Double = 2.0
+
+    /// 当前长按快进倍速。播放器每次长按都现读一次，所以设置页改完立刻生效。
+    static var currentLongPressRate: Double {
+        guard let stored = UserDefaults.standard.object(forKey: longPressRateKey) as? Double,
+              longPressRates.contains(where: { abs($0 - stored) < 0.001 }) else {
+            return defaultLongPressRate
+        }
+        return stored
+    }
+
+    static func saveLongPressRate(_ value: Double) {
+        guard longPressRates.contains(where: { abs($0 - value) < 0.001 }) else { return }
+        UserDefaults.standard.set(value, forKey: longPressRateKey)
+    }
+
+    /// 1.5 → "1.5x"、2 → "2x"、2.5 → "2.5x"：整数不带小数点，与播放器倍速胶囊一致。
+    static func longPressRateLabel(_ value: Double) -> String {
+        if abs(value - value.rounded()) < 0.001 { return "\(Int(value.rounded()))x" }
+        return String(format: "%.1fx", value)
+    }
+
     // MARK: - V6.46 记住播放位置（V6.47 文件原子写 / V6.48 双写 + 缓存加固）
 
     /// 是否记住每个视频上次看到的位置。装机默认关闭，不改变既有行为。
