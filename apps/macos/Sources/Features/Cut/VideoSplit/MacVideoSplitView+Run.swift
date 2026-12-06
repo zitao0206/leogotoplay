@@ -108,7 +108,7 @@ extension MacVideoSplitView {
             var saved = 0
             for part in result.parts {
                 guard let url = part.url else { continue }
-                await MainActor.run { phaseText = T("正在存入视频库 {1} / {2}", part.index, result.parts.count) }
+                await MainActor.run { phaseText = T("正在导出到 Library {1} / {2}", part.index, result.parts.count) }
                 do {
                     _ = try await library.importExport(fileURL: url, title: "\(result.baseName) \(part.index)")
                     saved += 1
@@ -120,7 +120,7 @@ extension MacVideoSplitView {
             await MainActor.run {
                 isSaving = false
                 phaseText = ""
-                if saved > 0 { showToast(T("已存入视频库 {1} 段", saved)) }
+                if saved > 0 { showToast(T("已导出到 Library {1} 段", saved)) }
             }
         }
     }

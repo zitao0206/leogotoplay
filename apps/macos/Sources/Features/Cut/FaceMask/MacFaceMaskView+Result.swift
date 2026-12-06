@@ -14,14 +14,14 @@ extension MacFaceMaskView {
                 title: T("打码完成"),
                 trailing: AnyView(
                     HStack(spacing: 10) {
-                        Button(isSaving ? T("保存中…") : T("存入视频库")) {
+                        Button(isSaving ? T("保存中…") : T("导出到 Library")) {
                             // V6.9：存入视频库是高级功能，未订阅先引导订阅
                             guard requireSubscription($showProAlert) else { return }
                             saveToLibrary(result)
                         }
-                        .buttonStyle(MacMaskAccentButtonStyle())
+                        .buttonStyle(.bordered)
                         .disabled(isSaving || isExporting)
-                        Button(isExporting ? T("导出中…") : T("另存为…")) {
+                        Button(isExporting ? T("导出中…") : T("导出到文件夹")) {
                             // V6.9：另存为同样属于「拿走结果」，一并门禁
                             guard requireSubscription($showProAlert) else { return }
                             exportCopy(result)
