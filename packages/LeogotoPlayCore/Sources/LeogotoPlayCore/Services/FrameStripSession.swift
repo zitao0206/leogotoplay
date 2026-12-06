@@ -70,26 +70,31 @@ public final class FrameStripSession: @unchecked Sendable {
 
         let token: Int
         let generator: AVAssetImageGenerator
+        let tol = CMTime(seconds: max(0, tolerance), preferredTimescale: 600)
         lock.lock()
         batchToken &+= 1
         token = batchToken
         // 上一批可能被 cancel() 打断过，新一批重新激活会话，容器 / generator 都不重建
         isCancelled = false
         generator = self.generator
-        lock.unlock()
-
-        let tol = CMTime(seconds: max(0, tolerance), preferredTimescale: 600)
+        // 容差是 generator 上的可变属性：跟取 generator 放在同一把锁里改，
+        // 避免和 cancel() 换 generator 撞在一起
         generator.requestedTimeToleranceBefore = tol
         generator.requestedTimeToleranceAfter = tol
+        lock.unlock()
 
         var times: [NSValue] = []
-        var indexByKey: [String: Int] = [:]
+        // 同一时刻只请求一次，但下标可能不止一个：末尾那几格会被夹到同一个时间点，
+        // 以前只把图交给第一个下标，剩下的格子永远等不到帧（尾部一直空着）。
+        var indexesByKey: [String: [Int]] = [:]
         for (index, seconds) in secondsList.enumerated() {
             let time = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
             let key = "\(time.value)-\(time.timescale)"
-            // 同一时刻只请求一次，重复下标共用同一张图
-            if indexByKey[key] != nil { continue }
-            indexByKey[key] = index
+            if indexesByKey[key] != nil {
+                indexesByKey[key]?.append(index)
+                continue
+            }
+            indexesByKey[key] = [index]
             times.append(NSValue(time: time))
         }
 
@@ -104,8 +109,8 @@ public final class FrameStripSession: @unchecked Sendable {
 
             if current,
                let image,
-               let index = indexByKey["\(requested.value)-\(requested.timescale)"] {
-                onFrame(index, image)
+               let indexes = indexesByKey["\(requested.value)-\(requested.timescale)"] {
+                for index in indexes { onFrame(index, image) }
             }
             if counter.finishOne() { onFinish() }
         }
