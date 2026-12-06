@@ -22,10 +22,25 @@ extension LibraryStore {
 
     /// 载入：先把老布局的 Media 收编进 Documents，再从磁盘重建。
     func loadDocumentLibrary() {
+        seedSnapshotCache()
         migrateFlatMediaIfNeeded()
         rebuildDocumentLibrary()
         backfillDocumentMetadata()
         purgeOrphanedFiles()
+    }
+
+    /// V6.50：文档库每次启动都从磁盘重建列表，而 `rebuildDocumentLibrary` 是拿内存里的
+    /// `videos` / `folders` 当作「上一条记录」来继承 id、封面名、收藏的。这条路径此前
+    /// 从没读过 `library.json`，启动时内存是空的 → 每个文件都拿到一个全新 UUID。
+    /// 于是所有按 id 存的东西（播放位置、封面、收藏）在重启后全部对不上，
+    /// 表现就是「记住播放位置」看似生效、重启 App 后进度归零。
+    /// 先按快照铺一层缓存即可；真正的存在与否仍以磁盘扫描结果为准。
+    private func seedSnapshotCache() {
+        guard videos.isEmpty, folders.isEmpty else { return }
+        guard let data = try? Data(contentsOf: files.libraryFileURL),
+              let snapshot = try? JSONDecoder().decode(LibrarySnapshot.self, from: data) else { return }
+        folders = snapshot.folders
+        videos = snapshot.videos
     }
 
     /// 清掉没人引用的缩略图 / 自定义封面，以及搬空了的空目录。

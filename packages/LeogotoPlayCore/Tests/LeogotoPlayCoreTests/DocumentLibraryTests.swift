@@ -133,6 +133,32 @@ final class DocumentLibraryTests: XCTestCase {
         XCTAssertEqual(store.videos.first { $0.fileName == "嵌套.mp4" }?.folderID, nestedID)
     }
 
+    /// V6.50：重启 App 后 id 必须稳定。文档库每次启动都从磁盘重建列表，
+    /// 早期实现拿内存里的空列表当「上一条记录」，于是每个文件都拿到新 UUID，
+    /// 按 id 存的播放位置 / 封面 / 收藏在重启后全部对不上。
+    func testRestartKeepsVideoAndFolderIDs() async throws {
+        let folder = try XCTUnwrap(store.createFolder(named: "旅行"))
+        // 源文件放在库外，避免被当作「外部投放的视频」一并收编
+        let source = FileManager.default.temporaryDirectory
+            .appendingPathComponent("restart-src-\(UUID().uuidString).mp4")
+        try makeVideo(at: source)
+        let item = try await store.importVideo(
+            fromTempURL: source,
+            source: .files,
+            folderID: folder.id,
+            suggestedTitle: "海边"
+        )
+
+        // 模拟冷启动：同一个磁盘目录，换一个全新的 store（内存为空）
+        let reopened = LibraryStore(loadFromDisk: true, files: files)
+
+        XCTAssertEqual(reopened.videos.count, 1)
+        XCTAssertEqual(reopened.videos.first?.id, item.id)
+        XCTAssertEqual(reopened.folders.first(where: { $0.name == "旅行" })?.id, folder.id)
+        XCTAssertEqual(reopened.videos.first?.folderID, folder.id)
+        XCTAssertEqual(reopened.videos.first?.relativePath, "旅行/海边.mp4")
+    }
+
     func testFlatMediaIsMigratedIntoDocuments() throws {
         // 老布局：Media 平铺 + library.json 索引
         let media = files.mediaDirectory
