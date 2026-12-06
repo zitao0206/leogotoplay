@@ -156,7 +156,14 @@ final class EditorViewModel: ObservableObject {
     // 吸附到离散档位格点（k·step）后，缩放换档时取样集合是嵌套的，跨档直接复用。
     private static let frameTickRate: Double = 30
     private static let frameCacheLimit = 1024
+    /// 胶片缓存的内存预算。一格 @3x 约 200×200 的 RGBA ≈ 160KB，
+    /// 旧实现只按「1024 张」封顶，最坏要占 160MB；长视频再叠上解码缓冲，
+    /// 低端机很容易被系统直接杀掉。现在按字节淘汰，张数只当硬上限。
+    private static let frameCacheBytes = 64 * 1024 * 1024
     private var filmstripCache: [Int: UIImage] = [:]
+    /// 每张图占的字节数，用来算总预算
+    private var filmstripCacheBytes: [Int: Int] = [:]
+    private var filmstripCacheTotalBytes = 0
     /// LRU：命中的 tick 移到末尾，淘汰最久没用到的，基准帧不再被 FIFO 冲掉
     private var filmstripCacheOrder: [Int] = []
     private var frameRequestsInFlight: Set<Int> = []
@@ -671,18 +678,38 @@ final class EditorViewModel: ObservableObject {
         filmstripCacheOrder.append(tick)
     }
 
-    /// 真 LRU：写入即 touch，超限时淘汰最久没用到的 tick。
+    /// 真 LRU：写入即 touch，超张数或超字节预算时淘汰最久没用到的 tick。
     private func storeFrame(_ image: UIImage, atSourceTime seconds: Double) {
         let tick = Self.frameTick(seconds)
         if let index = filmstripCacheOrder.firstIndex(of: tick) {
             filmstripCacheOrder.remove(at: index)
         }
-        filmstripCacheOrder.append(tick)
+        if let previous = filmstripCacheBytes.removeValue(forKey: tick) {
+            filmstripCacheTotalBytes -= previous
+        }
+        let cost = Self.frameCost(image)
         filmstripCache[tick] = image
-        while filmstripCacheOrder.count > Self.frameCacheLimit {
+        filmstripCacheBytes[tick] = cost
+        filmstripCacheTotalBytes += cost
+        filmstripCacheOrder.append(tick)
+        // 至少保留一张（当前播放头那一格），否则刚存进来就被自己淘汰掉
+        while filmstripCacheOrder.count > 1,
+              (filmstripCacheOrder.count > Self.frameCacheLimit
+               || filmstripCacheTotalBytes > Self.frameCacheBytes) {
             let evicted = filmstripCacheOrder.removeFirst()
             filmstripCache[evicted] = nil
+            if let reclaimed = filmstripCacheBytes.removeValue(forKey: evicted) {
+                filmstripCacheTotalBytes -= reclaimed
+            }
         }
+    }
+
+    /// 一张胶片帧大概占多少内存：优先按 CGImage 的实际行宽算，拿不到再退回 size × 4。
+    private static func frameCost(_ image: UIImage) -> Int {
+        if let cgImage = image.cgImage {
+            return cgImage.bytesPerRow * cgImage.height
+        }
+        return Int(max(image.size.width, 1) * max(image.size.height, 1) * 4)
     }
 
     // MARK: - 播放控制
@@ -1278,7 +1305,7 @@ final class EditorViewModel: ObservableObject {
     }
 
     /// 按面板参数导出成片到临时目录，返回文件 URL。
-    /// 「正在导出」整页至少展示 1 秒：短片几十毫秒就写完，不能让处理页一闪而过。
+    /// 导出进度到 100%（成功拿到成片）后，处理页再额外停留 1 秒。
     func export(options: IOSExportOptions) async -> URL? {
         guard !clips.isEmpty else {
             errorMessage = L("当前没有可导出的内容")
@@ -1304,13 +1331,11 @@ final class EditorViewModel: ObservableObject {
             isCancellingExport = false
         }
 
-        // 导出主体与「处理页最短展示时长」解耦：无论成功/失败/取消，
-        // isExporting 都要等这段补足时间走完才由 defer 置回 false。
-        let started = Date()
+        // 导出主体与「进度 100% 后的停留时长」解耦：只有成功拿到成片
+        // （进度已到 100%）才额外停留 1 秒，失败/取消直接收起。
         let url = await performExport(options: options, composition: composition)
-        let elapsed = Date().timeIntervalSince(started)
-        if elapsed < 1 {
-            try? await Task.sleep(nanoseconds: UInt64((1 - elapsed) * 1_000_000_000))
+        if url != nil {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
         return url
     }
