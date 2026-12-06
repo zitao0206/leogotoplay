@@ -518,5 +518,17 @@ enum MacStrings {
     "素材的原文件不见了，播放和导出都停用": "The source file is gone — playback and export are paused",
     "素材的原文件不见了，先恢复再导出": "The source file is gone — restore it before exporting",
     "有素材的原文件已被移动或删除，恢复后才能导出": "A source file was moved or deleted — restore it before exporting",
+    "原始视频：": "Source video:",
+    "只支持拖入视频文件": "Video files only",
+    "导出结果只有 {1}，时间轴是 {2}，已停止保存。多为源文件轨道数据不完整（容器时长与实际轨道不符），请重新导入或换一个源文件": "The export produced only {1}, but the timeline is {2}; saving stopped. This is usually because the source file has incomplete track data (container duration doesn't match the actual track). Re-import or use a different source file.",
+    "已设置封面：封面会作为成片第一帧写进去，所以本片需要重新编码（选「原始」也一样）": "A cover is set: it's written as the film's first frame, so this export has to be re-encoded (same with the Original preset).",
+    "无法写入「{1}」：{2}": "Can't write \"{1}\": {2}",
+    "松手导入到素材": "Release to import",
+    "源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本": "The source audio track can't be decoded ({1}), so this export skips audio and produces a silent version.",
+    "点击或拖动选帧": "Click or drag to pick a frame",
+    "点击更换封面": "Click to change the cover",
+    "点右上角圆叉删除封面": "Click the X in the top-right corner to remove the cover",
+    "该文件容器标注 {1}，实际视频轨只有 {2}，已按实际时长导入": "This file's container reports {1}, but the actual video track is only {2}; imported using the actual duration.",
+    "选择保存位置": "Choose a save location",
     ]
 }

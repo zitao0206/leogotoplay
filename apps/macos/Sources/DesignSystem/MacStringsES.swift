@@ -657,5 +657,17 @@ extension MacStrings {
     "素材的原文件不见了，播放和导出都停用": "Falta el archivo original: reproducción y exportación en pausa",
     "素材的原文件不见了，先恢复再导出": "Falta el archivo original: restáuralo antes de exportar",
     "有素材的原文件已被移动或删除，恢复后才能导出": "Un archivo original se movió o se eliminó: restáuralo antes de exportar",
+    "原始视频：": "Vídeo original:",
+    "只支持拖入视频文件": "Solo archivos de vídeo",
+    "导出结果只有 {1}，时间轴是 {2}，已停止保存。多为源文件轨道数据不完整（容器时长与实际轨道不符），请重新导入或换一个源文件": "La exportación solo produjo {1}, pero la línea de tiempo es de {2}; se detuvo el guardado. Suele deberse a datos de pista incompletos en el archivo de origen (la duración del contenedor no coincide con la pista real). Vuelve a importar o usa otro archivo de origen.",
+    "已设置封面：封面会作为成片第一帧写进去，所以本片需要重新编码（选「原始」也一样）": "Hay una portada: se escribe como primer fotograma de la película, así que esta exportación debe recodificarse (también con el preajuste « Original »).",
+    "无法写入「{1}」：{2}": "No se puede escribir « {1} »: {2}",
+    "松手导入到素材": "Suelta para importar",
+    "源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本": "No se puede decodificar la pista de audio de origen ({1}); se omite el audio y se produce una versión silenciosa.",
+    "点击或拖动选帧": "Haz clic o arrastra para elegir un fotograma",
+    "点击更换封面": "Haz clic para cambiar la portada",
+    "点右上角圆叉删除封面": "Haz clic en la X arriba a la derecha para eliminar la portada",
+    "该文件容器标注 {1}，实际视频轨只有 {2}，已按实际时长导入": "El contenedor de este archivo indica {1}, pero la pista de vídeo real solo dura {2}; se importó con la duración real.",
+    "选择保存位置": "Elegir ubicación de guardado",
     ]
 }
