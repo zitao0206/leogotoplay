@@ -140,6 +140,13 @@ struct VideoPlayerView: View {
                 }
             }
         }
+        // V6.51：单曲播放 / 列表播放放完即退出播放页，不停在最后一帧等用户手动返回
+        .onChange(of: viewModel.didFinishPlayback) { finished in
+            guard finished else { return }
+            viewModel.savePlaybackPosition()
+            viewModel.pause()
+            dismiss()
+        }
         .onChange(of: showRateSheet) { isShowing in
             if isShowing {
                 autoHideTask?.cancel()

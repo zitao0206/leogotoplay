@@ -74,6 +74,8 @@ final class PlayerViewModel: ObservableObject {
     // MARK: - V6.16 AirPlay 状态
     /// 当前音频输出是否走 AirPlay（选中 Apple TV / 音箱后为 true）。
     @Published private(set) var isAirPlaying = false
+    /// V6.51：单曲播放 / 列表播放走到头了，播放页据此自动退出。
+    @Published private(set) var didFinishPlayback = false
     /// 画面是否真的切到了外部播放（AirPlay 视频直出，V6.50 起会为 true）。
     /// 为 true 时本地 player 的画面层是黑的，UI 要换成「正在电视上播放」占位层。
     @Published private(set) var isExternalPlaybackActive = false
@@ -427,6 +429,7 @@ final class PlayerViewModel: ObservableObject {
         isScrubbing = false
         resumeAfterScrub = false
         endHandled = false
+        didFinishPlayback = false
         player.replaceCurrentItem(with: AVPlayerItem(url: previewURL ?? newItem.fileURL))
         // V6.16：换片后 external playback 状态可能变化（本地文件 vs 已连接的设备）
         refreshAirPlayRoute()
@@ -455,6 +458,7 @@ final class PlayerViewModel: ObservableObject {
 
     func play() {
         endHandled = false
+        didFinishPlayback = false
         if currentTime >= duration - 0.05 {
             seek(to: 0)
         }
@@ -506,7 +510,7 @@ final class PlayerViewModel: ObservableObject {
         if #available(iOS 15.0, *) {
             // 投屏时必须 continuesIfPossible：.pauses 会在锁屏时把远端播放一起停掉
             let enabled = UserDefaults.standard.bool(forKey: PlaybackPrefs.backgroundPlayKey)
-                || isExternalPlaybackActive
+                || isExternalPlaybackActive || player.isExternalPlaybackActive
             player.audiovisualBackgroundPlaybackPolicy = enabled ? .continuesIfPossible : .pauses
         }
     }
@@ -521,7 +525,7 @@ final class PlayerViewModel: ObservableObject {
         // 下面的 guard 会提前 return，但系统策略仍必须按开关保持正确。
         applyPlaybackPolicy()
         let backgroundPlay = UserDefaults.standard.bool(forKey: PlaybackPrefs.backgroundPlayKey)
-        guard backgroundPlay || isExternalPlaybackActive,
+        guard backgroundPlay || isExternalPlaybackActive || player.isExternalPlaybackActive,
               userWantsPlayback, !isScrubbing else { return }
         // 会话必须在后台保持 active；补一次激活是幂等的。
         AudioSessionConfigurator.activate()
@@ -741,6 +745,7 @@ final class PlayerViewModel: ObservableObject {
             Task { @MainActor in self?.applyPlaybackPolicy() }
         }
         refreshAirPlayRoute(immediate: true)
+        startCastWatchdog()
     }
 
     // MARK: - V6.33 后台播放 / 中断恢复
@@ -764,8 +769,9 @@ final class PlayerViewModel: ObservableObject {
         // 再决定声音是否继续。两件事互不替代：pause() 拦不住小窗。
         onEnterBackground?()
         let backgroundPlay = UserDefaults.standard.bool(forKey: PlaybackPrefs.backgroundPlayKey)
-        // V6.50：投屏直出时电视端由系统会话接管，锁屏 / 切后台不该把电视上的播放掐掉
-        guard backgroundPlay || isExternalPlaybackActive else {
+        // V6.50：投屏直出时电视端由系统会话接管，锁屏 / 切后台不该把电视上的播放掐掉。
+        // V6.51：这里读 player 的实时值，不读可能还没被 route 通知刷新的镜像属性。
+        guard backgroundPlay || isExternalPlaybackActive || player.isExternalPlaybackActive else {
             if isPlaying { pause() }
             return
         }
@@ -843,33 +849,29 @@ final class PlayerViewModel: ObservableObject {
         isAirPlaying = hasAirPlayOutput || isExternalPlaybackActive
         // 屏幕镜像会把系统音频一起送到 AirPlay 设备，路由命中即视为投屏中
         isCasting = isAirPlaying
-        updateCastWatchdog()
     }
 
     /// V6.51：投屏直出时本地 AVPlayer 是 dormant，addPeriodicTimeObserver 不再回调，
     /// 于是 tick 里的片尾判定、列表自动续播、进度落盘、锁屏进度全部停摆 ——
-    /// 表现就是「投屏后列表播放不会自己播下一条」。
-    /// 这里用 0.5s 的定时器读 player.currentTime() 自己喂 tick，本地播放时不停表。
-    private func updateCastWatchdog() {
-        if isExternalPlaybackActive {
-            guard castWatchdog == nil else { return }
-            let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.castTick() }
-            }
-            // .common：用户拖着面板 / 菜单展开（tracking mode）时也要继续走
-            RunLoop.main.add(timer, forMode: .common)
-            castWatchdog = timer
-        } else {
-            castWatchdog?.invalidate()
-            castWatchdog = nil
+    /// 表现就是「投屏后不会播下一条」。
+    ///
+    /// 这个表只建一次、活到 deinit，**不跟着投屏状态开关**：切后台那一刻 route 通知
+    /// 会让 isExternalPlaybackActive 短暂抖动，按它建/拆表会正好把后台这一段弄丢。
+    /// 非投屏时 castTick 直接返回，开销只有一次布尔判断。
+    private func startCastWatchdog() {
+        guard castWatchdog == nil else { return }
+        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.castTick() }
         }
+        // .common：用户拖着面板 / 菜单展开（tracking mode）时也要继续走
+        RunLoop.main.add(timer, forMode: .common)
+        castWatchdog = timer
     }
 
     private func castTick() {
-        guard isExternalPlaybackActive else {
-            updateCastWatchdog()
-            return
-        }
+        // isAirPlaying 也认：视频直出标志抖动时，音频路由那条还在
+        guard isExternalPlaybackActive || isAirPlaying || player.isExternalPlaybackActive,
+              isPlaying, player.currentItem != nil else { return }
         let seconds = player.currentTime().seconds
         guard seconds.isFinite else { return }
         tick(seconds)
@@ -947,6 +949,8 @@ final class PlayerViewModel: ObservableObject {
     }
 
     private func stopAtEnd() {
+        // V6.51：单曲播放 / 列表播放放完是「看完了」，不该停在最后一帧等用户点返回
+        didFinishPlayback = true
         player.pause()
         isPlaying = false
         userWantsPlayback = false
