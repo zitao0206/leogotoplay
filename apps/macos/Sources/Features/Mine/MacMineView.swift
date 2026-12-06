@@ -9,6 +9,8 @@ struct MacMineView: View {
     // V4.0：功能选择（Library / Cut 至少留一个），侧栏按这里实时过滤
     @AppStorage(MacTabPrefs.showListKey) private var showLibrary = true
     @AppStorage(MacTabPrefs.showCutKey) private var showCut = true
+    // V6.52：Library 专属 —— 记住每个视频上次看到的位置
+    @AppStorage(MacPlaybackPrefs.rememberPositionKey) private var rememberPosition = false
 
     /// 本地缓存（缩略图目录）当前占用，进来后每 2 秒刷新一次
     @State private var cacheBytes: Int64 = 0
@@ -43,7 +45,9 @@ struct MacMineView: View {
                     onPrivacy: { showPrivacy = true }
                 )
                 globalCard
-                featureCard
+                libraryCard
+                cutCard
+                debugCard
                 settingsCard
             }
             .padding(MacTheme.pagePadding)
@@ -216,16 +220,10 @@ struct MacMineView: View {
         )
     }
 
-    /// V4.0：功能选择——Library / Cut 至少留一个（仿 iOS 的 TabLayoutView）
-    private var featureCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(T("功能选择")).font(.headline).padding(.bottom, 4)
-            Text(T("至少保留一个功能；关掉的那个不会出现在左侧栏。"))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .padding(.bottom, 10)
-
-            settingRow("Library") {
+    /// V6.52：Library / Cut 拆成两张卡（对齐 iOS 的「Library设置 / Cut设置」两个 Section）
+    private var libraryCard: some View {
+        settingCard(T("Library设置"), caption: T("至少保留一个功能；关掉的那个不会出现在左侧栏。")) {
+            settingRow(T("启用")) {
                 Toggle("", isOn: $showLibrary)
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -235,12 +233,58 @@ struct MacMineView: View {
 
             Divider()
 
-            settingRow("Cut") {
+            settingRow(T("记住播放位置")) {
+                Toggle("", isOn: $rememberPosition)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+            }
+        }
+    }
+
+    private var cutCard: some View {
+        settingCard(T("Cut设置")) {
+            settingRow(T("启用此 Tab")) {
                 Toggle("", isOn: $showCut)
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .disabled(!showLibrary)
             }
+        }
+    }
+
+    /// 只在 Debug 构建出现：打开后忽略订阅状态，方便验收付费墙后面的功能
+    @ViewBuilder
+    private var debugCard: some View {
+        #if DEBUG
+        settingCard(T("调试"), caption: T("仅 Debug 构建可见。打开后忽略订阅状态，高级工具全部可用。")) {
+            settingRow(T("关闭所有订阅")) {
+                Toggle("", isOn: Binding(
+                    get: { subscription.debugUnlockAll },
+                    set: { subscription.setDebugUnlockAll($0) }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+            }
+        }
+        #endif
+    }
+
+    /// 统一的卡片外壳：标题 + 可选说明 + 行内容
+    private func settingCard<Content: View>(
+        _ title: String,
+        caption: String? = nil,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.headline).padding(.bottom, caption == nil ? 10 : 4)
+            if let caption {
+                Text(caption)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 10)
+            }
+            content()
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)

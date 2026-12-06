@@ -35,6 +35,33 @@ public final class SubscriptionStore: ObservableObject {
     private var mockMode = false
     #endif
 
+    // MARK: - 调试：关闭所有订阅
+
+    #if DEBUG
+    /// 「关闭所有订阅」开关的存储键（macOS Me 页 Debug 卡片）
+    public static let debugUnlockAllKey = "debug.subscription.unlockAll"
+
+    /// 打开后忽略真实权益，所有订阅动作直接放行 —— 方便在没有沙盒账号的机器上
+    /// 验收付费墙后面的功能。只存在于 Debug 构建，Release 里这段代码根本不会编进去。
+    @Published public private(set) var debugUnlockAll =
+        UserDefaults.standard.bool(forKey: debugUnlockAllKey)
+
+    public func setDebugUnlockAll(_ value: Bool) {
+        guard debugUnlockAll != value else { return }
+        UserDefaults.standard.set(value, forKey: Self.debugUnlockAllKey)
+        debugUnlockAll = value
+    }
+    #endif
+
+    /// 判断「这一下能不能走」的唯一入口：正常就是真实订阅状态，
+    /// Debug 下还可能被上面的开关强制打开。
+    public var isUnlocked: Bool {
+        #if DEBUG
+        if debugUnlockAll { return true }
+        #endif
+        return isActive
+    }
+
     public var renewalText: String? {
         guard let expirationDate else { return nil }
         return DateText.ymd(expirationDate)

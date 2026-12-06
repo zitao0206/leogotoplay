@@ -14,7 +14,7 @@ extension MacCutView {
                     .foregroundStyle(.white)
                 Spacer()
                 // V6.9：原火苗图标换成订阅入口；已订阅只留图标，不再推销
-                if subscription.isActive {
+                if subscription.isUnlocked {
                     Image(systemName: "crown.fill")
                         .font(.footnote.weight(.bold))
                         .foregroundStyle(MacTheme.accent.opacity(0.92))
