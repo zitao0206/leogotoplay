@@ -160,6 +160,13 @@ final class EditorViewModel: ObservableObject {
     /// LRU：命中的 tick 移到末尾，淘汰最久没用到的，基准帧不再被 FIFO 冲掉
     private var filmstripCacheOrder: [Int] = []
     private var frameRequestsInFlight: Set<Int> = []
+    /// V6.52：常驻解码会话（同一个视频只解析一次容器），以及一个按「可视区优先」排队的待解队列
+    private var stripSession: FrameStripSession?
+    private var stripSessionURL: URL?
+    private var stripQueue: [(tick: Int, source: Double)] = []
+    private var stripBusy = false
+    /// 批号：只用来让超时兜底认得出「我等的还是不是同一批」
+    private var stripBatchID = 0
     /// 换档 / 片段结构变化时代次 +1，旧批次的解码回调一律丢弃（P0.5）
     private var filmstripGeneration = 0
     private var currentStepToken: Int?
@@ -457,9 +464,10 @@ final class EditorViewModel: ObservableObject {
     }
 
     /// 请求一批（已吸附到档位格点的）成片时间点上的胶片帧。
-    /// P0.5：档位 step 一变就换代，旧批次流式回调被 guard 丢弃，
-    ///       不再发生「旧档解码回来把新档画面刷一遍」的交替闪烁。
-    /// P3：一批回调合并成一次 frameRevision，不再每帧整条 content 重算。
+    /// V6.52：不再「每批新建 asset + generator」，改成常驻会话逐批提交，并按可视区优先级排队：
+    /// - 滚动时每来一批新格子，先把队列里已经滚出屏幕的丢掉，新格子排到前面；
+    /// - 一批只解到 48 张就交还给系统，期间不再插队取消，避免解一半被新批次打断反复重来；
+    /// - 换档（缩放）才真正作废在途批次：旧档的时间点对新档已经没有意义（P0.5）。
     func requestFrames(atOutputTimes times: [Double], step: Double) {
         guard !clips.isEmpty, outputDuration > 0.01 else { return }
         let token = Self.stepToken(step)
@@ -473,51 +481,130 @@ final class EditorViewModel: ObservableObject {
             if !isFirstRegistration {
                 filmstripGeneration &+= 1
                 frameRequestsInFlight.removeAll()
+                stripQueue.removeAll()
+                // 换档要真的停掉在飞的那一批，并且立刻释放泵：
+                // 等它的回调回来再清 busy 的话，新档位的第一屏要白等好几秒。
+                stripBatchID &+= 1
+                stripBusy = false
+                stripSession?.cancel()
             }
         }
-        let generation = filmstripGeneration
 
         var pending: [(tick: Int, source: Double)] = []
         var seen: Set<Int> = []
-
+        var needed: Set<Int> = []
         for outputTime in times {
             let out = min(max(outputTime, 0), max(outputDuration - 0.001, 0))
             let source = sourceTime(forCompositionTime: out)
             let clamped = min(max(source, 0), max(duration - 0.01, 0))
             let tick = Self.frameTick(clamped)
+            needed.insert(tick)
             guard seen.insert(tick).inserted,
                   filmstripCache[tick] == nil,
                   !frameRequestsInFlight.contains(tick) else { continue }
             pending.append((tick, clamped))
         }
-        guard !pending.isEmpty else { return }
 
-        let ticks = pending.map { $0.tick }
-        let sourceTimes = pending.map { $0.source }
-        frameRequestsInFlight.formUnion(ticks)
-        let url = source.url
-
-        Task { [weak self] in
-            await ThumbnailService.generateFramesStreaming(
-                forVideoAt: url,
-                times: sourceTimes
-            ) { index, image in
-                guard sourceTimes.indices.contains(index) else { return }
-                let frame = UIImage(cgImage: image)
-                let sourceTime = sourceTimes[index]
-                Task { @MainActor [weak self] in
-                    guard let self, self.filmstripGeneration == generation else { return }
-                    self.storeFrame(frame, atSourceTime: sourceTime)
-                    self.scheduleRevisionBump()
-                }
-            }
-            // 只清自己这一代的在途标记：换代时已 removeAll，
-            // 旧批次收尾别把新批次刚登记的同名 tick 误删掉。
-            guard let self, self.filmstripGeneration == generation else { return }
-            for tick in ticks {
-                self.frameRequestsInFlight.remove(tick)
+        // 滚出可视区的格子从队列里撤掉，把解码预算让给当前这一屏
+        if !stripQueue.isEmpty {
+            let stale = stripQueue.filter { !needed.contains($0.tick) }
+            if !stale.isEmpty {
+                stripQueue.removeAll { !needed.contains($0.tick) }
+                for item in stale { frameRequestsInFlight.remove(item.tick) }
             }
         }
+        for item in pending {
+            stripQueue.append(item)
+            frameRequestsInFlight.insert(item.tick)
+        }
+        // 上限兜底：极端快速拖动时别让队列无限长
+        if stripQueue.count > 96 {
+            let dropped = stripQueue.prefix(stripQueue.count - 96)
+            for item in dropped { frameRequestsInFlight.remove(item.tick) }
+            stripQueue.removeFirst(stripQueue.count - 96)
+        }
+        pumpFilmstripQueue()
+    }
+
+    /// 队列泵：一次只跑一批，跑完自动接下一批。
+    /// 这样连续滚动时解码器始终在干活，不会像「每批都取消上一批」那样永远解不完第一张。
+    /// 一批只取 6 张（不到一屏）：批次越大，换屏 / 换档的响应越慢，
+    /// 2GB 的长视频上「一批解两秒」会让新滚进来的一屏一直排在旧批次后面。
+    /// 6 张在实测里单批 250～380ms，滚动中一个格子的等待基本感觉不到。
+    private func pumpFilmstripQueue() {
+        guard !stripBusy, !stripQueue.isEmpty else { return }
+        let url = source.url
+        let session = stripSession(for: url)
+        let batch = Array(stripQueue.prefix(6))
+        stripQueue.removeFirst(batch.count)
+        stripBusy = true
+        stripBatchID &+= 1
+        let batchID = stripBatchID
+        let generation = filmstripGeneration
+        let sourceTimes = batch.map(\.source)
+        let tolerance = decodeTolerance(for: sourceTimes)
+
+        session.request(times: sourceTimes, tolerance: tolerance) { index, image in
+            guard sourceTimes.indices.contains(index) else { return }
+            let frame = UIImage(cgImage: image)
+            let sourceTime = sourceTimes[index]
+            Task { @MainActor [weak self] in
+                guard let self, self.filmstripGeneration == generation else { return }
+                self.storeFrame(frame, atSourceTime: sourceTime)
+                self.scheduleRevisionBump()
+            }
+        } onFinish: {
+            Task { @MainActor [weak self] in
+                guard let self, self.stripBatchID == batchID else { return }
+                for item in batch { self.frameRequestsInFlight.remove(item.tick) }
+                self.stripBusy = false
+                if self.filmstripGeneration == generation {
+                    self.pumpFilmstripQueue()
+                }
+            }
+        }
+
+        // 兜底：系统回调万一没回来（换档丢掉批次 / 素材异常），别让泵永远卡在 busy，
+        // 否则时间轴后面再也取不到帧。6 秒足够解完一屏。
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard let self, self.stripBatchID == batchID, self.stripBusy else { return }
+            for item in batch { self.frameRequestsInFlight.remove(item.tick) }
+            self.stripBusy = false
+            if self.filmstripGeneration == generation {
+                self.pumpFilmstripQueue()
+            }
+        }
+    }
+
+    /// 同一个视频复用同一个会话：容器只解析一次，之后每批只提交时间点。
+    private func stripSession(for url: URL) -> FrameStripSession {
+        if let stripSession, stripSessionURL == url { return stripSession }
+        stripSession?.cancel()
+        // 胶片格 69pt，@3x 约 207px；给 200 够清晰又不变重
+        let session = FrameStripSession(url: url, maximumSize: CGSize(width: 200, height: 200))
+        stripSession = session
+        stripSessionURL = url
+        return session
+    }
+
+    /// 解码容差（V6.52）：决定「每张缩略图有多贵」的唯一开关。
+    /// 实测 002.mp4（651s / 1080p）同一批 7 张：容差 2.0s 用 255ms，
+    /// 容差 1.67s 就要 3824ms —— 因为容差一旦没覆盖到关键帧间隔，
+    /// 系统得从更早的关键帧一路解码过来，一格的代价翻十几倍。
+    /// 所以这里宁可比「一格的间隔」再宽一点，也别收得太紧：
+    /// - 粗档（一格好几秒）：直接 2s，命中最邻近关键帧；
+    /// - 细档：下限放到 0.5s，相邻两格偶尔同一张，也好过整条迟迟不出图。
+    private func decodeTolerance(for sources: [Double]) -> Double {
+        guard sources.count > 1 else { return 0.5 }
+        var deltas: [Double] = []
+        for index in 1..<sources.count {
+            let delta = abs(sources[index] - sources[index - 1])
+            if delta > 0 { deltas.append(delta) }
+        }
+        guard !deltas.isEmpty else { return 0.5 }
+        let typical = deltas.sorted()[deltas.count / 2]
+        return min(2.0, max(0.5, typical * 0.9))
     }
 
     /// 档位 token：step 已由时间轴吸附成离散值（base·2ⁿ），乘 1000 取整就是稳定档位号。
@@ -545,8 +632,12 @@ final class EditorViewModel: ObservableObject {
     }
 
     /// 精确帧没解码好时，先从近到远借 ±tolerance 内最近的一帧顶上（P2.1 邻档借用），
-    /// 借用半径跟着当前档位 step 走；一圈都没借到再退到首帧 poster（P3），
-    /// 让换档 / 快速滑动的空窗里也不出现灰格。命中一律 touch 到 LRU 末尾。
+    /// 借用半径跟着当前档位 step 走。命中一律 touch 到 LRU 末尾。
+    ///
+    /// V6.52：不再无条件退到首帧 poster —— 滚到中段时把整条胶片填成第 0 秒的画面，
+    /// 等精确帧到达再整屏替换，正是用户说的「闪一下 / 像是没加载出来」。
+    /// 只有目标时间本身就靠近片头（借用半径内）才用 poster 兜底，其余情况返回 nil，
+    /// 由格子画同色占位底，等这一格的精确帧（通常几十毫秒）。
     private func cachedFrame(atSourceTime seconds: Double, tolerance: Double = 0) -> UIImage? {
         let tick = Self.frameTick(seconds)
         if let image = filmstripCache[tick] {
@@ -569,7 +660,7 @@ final class EditorViewModel: ObservableObject {
                 }
             }
         }
-        return posterFrame
+        return tick <= radius ? posterFrame : nil
     }
 
     /// 命中过的 tick 提到 LRU 末尾，基准帧不会被后来的一批帧 FIFO 冲掉。
