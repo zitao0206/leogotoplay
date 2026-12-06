@@ -94,6 +94,26 @@ final class PlayerViewModel: ObservableObject {
     private var endObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
     private var foregroundObserver: NSObjectProtocol?
+    private var interruptionObserver: NSObjectProtocol?
+    private var backgroundObserver: NSObjectProtocol?
+    /// V6.40：后台播放开关变化监听（UserDefaults.didChangeNotification）。
+    /// 用通知而非 SwiftUI onChange —— 在 Me 设置页改开关时播放器视图可能不在层级，
+    /// onChange 不派发（V6.36 已踩过），通知是进程级必然触发的。
+    private var prefsObserver: NSObjectProtocol?
+    /// V6.33：锁屏信息 + 远程控制
+    private let nowPlaying = NowPlayingController()
+    /// V6.33：中断（来电等）前是否在播放，用于中断结束后恢复
+    private var wasPlayingBeforeInterruption = false
+    /// V6.39：用户的播放意图。与 isPlaying 分开维护 —— 后者会被
+    /// syncPlayingStateFromPlayer() 按系统暂停后的 rate=0 改成 false，
+    /// 而后台播放需要在系统暂停后仍能判断「用户本来是想继续播的」。
+    private var userWantsPlayback = false
+    /// V6.33：PiP 是否激活，由播放器页面同步；仅用于音频中断结束后的恢复判断。
+    /// V6.36：切后台是否暂停只看「后台播放」开关，不再受 PiP 激活态影响。
+    var isPiPActive = false
+    /// V6.36：切后台由页面注入的 PiP 结算回调。与 pause 共用同一个已验证会触发的
+    /// didEnterBackground observer，作为 onReceive 之外的第二通道兜底。
+    var onEnterBackground: (() -> Void)?
     /// V6.29 P0：投屏状态刷新的合并任务（debounce），见 refreshAirPlayRoute(immediate:)。
     private var routeRefreshWorkItem: DispatchWorkItem?
 
@@ -131,10 +151,37 @@ final class PlayerViewModel: ObservableObject {
         player.allowsExternalPlayback = false
         player.usesExternalPlaybackWhileExternalScreenIsActive = false
         self.mode = mode
+        // V6.40：把「后台播放」开关写进系统级后台策略，必须在首次播放前设好。
+        // 放在所有存储属性初始化之后，避免 Swift 的 self 未完全初始化检查。
+        applyPlaybackPolicy()
         observe()
+        installNowPlaying()
         // V3.2.1：进来就是播放态（不等 .task 里的异步准备）
         player.playImmediately(atRate: 1)
         isPlaying = true
+        userWantsPlayback = true
+    }
+
+    /// V6.33：锁屏信息 + 远程控制接线
+    private func installNowPlaying() {
+        nowPlaying.onTogglePlay = { [weak self] in self?.togglePlay() }
+        nowPlaying.onNext = { [weak self] in self?.playNext() }
+        nowPlaying.onPrevious = { [weak self] in self?.playPrevious() }
+        nowPlaying.onSeek = { [weak self] seconds in self?.seek(to: seconds) }
+        nowPlaying.install()
+        pushNowPlaying()
+    }
+
+    /// V6.33：把当前播放状态写进锁屏 / 控制中心
+    private func pushNowPlaying() {
+        nowPlaying.update(
+            title: item.title,
+            duration: duration,
+            elapsed: currentTime,
+            rate: rate,
+            isPlaying: isPlaying,
+            coverName: item.thumbnailName
+        )
     }
 
     deinit {
@@ -150,7 +197,18 @@ final class PlayerViewModel: ObservableObject {
         if let foregroundObserver {
             NotificationCenter.default.removeObserver(foregroundObserver)
         }
+        if let interruptionObserver {
+            NotificationCenter.default.removeObserver(interruptionObserver)
+        }
+        if let backgroundObserver {
+            NotificationCenter.default.removeObserver(backgroundObserver)
+        }
+        if let prefsObserver {
+            NotificationCenter.default.removeObserver(prefsObserver)
+        }
         routeRefreshWorkItem?.cancel()
+        // V6.33：退出播放页清空锁屏信息
+        nowPlaying.clear()
     }
 
     // MARK: - 文案
@@ -221,13 +279,17 @@ final class PlayerViewModel: ObservableObject {
         player.replaceCurrentItem(with: AVPlayerItem(url: previewURL ?? newItem.fileURL))
         // V6.16：换片后 external playback 状态可能变化（本地文件 vs 已连接的设备）
         refreshAirPlayRoute()
+        lastNowPlayingSecond = -1
         if autoplay {
             player.playImmediately(atRate: rate)
             isPlaying = true
+            userWantsPlayback = true
             Task { await reloadDuration() }
         } else {
             isPlaying = false
+            userWantsPlayback = false
         }
+        pushNowPlaying()
     }
 
     // MARK: - 播放控制
@@ -246,11 +308,68 @@ final class PlayerViewModel: ObservableObject {
         }
         player.playImmediately(atRate: rate)
         isPlaying = true
+        userWantsPlayback = true
+        pushNowPlaying()
     }
 
     func pause() {
         player.pause()
         isPlaying = false
+        userWantsPlayback = false
+        pushNowPlaying()
+    }
+
+    /// V6.34：把 UI 播放态同步回 AVPlayer 的真实状态。
+    /// PiP 关闭后系统可能暂停 player，此处以 rate 为准校正 isPlaying，
+    /// 保证「按钮图标」与「画面是否真的在动」一致；不主动 play/pause，只对齐显示。
+    func syncPlayingStateFromPlayer() {
+        let reallyPlaying = player.rate > 0
+        if isPlaying != reallyPlaying {
+            isPlaying = reallyPlaying
+            pushNowPlaying()
+        }
+    }
+
+    /// V6.40：把「后台播放」开关写进 AVPlayer 的系统级后台策略 —— 这是
+    /// 「带画面的视频播放器切后台是否继续」的真正总闸，也是前几轮一直没碰到的根因。
+    ///
+    /// iOS 15+ 的 `AVPlayer.audiovisualBackgroundPlaybackPolicy` 默认是 `.automatic`：
+    /// 当 AVPlayer 的当前 item 正在屏幕上显示视频时，系统转后台会**把 rate 强制置 0**
+    /// （Apple QA1668 与公开案例描述的症状与本项目完全一致）。此时
+    /// `UIBackgroundModes=audio`、`AVAudioSession(.playback)` 都配好了也没用，
+    /// V6.39 在 willResignActive / didEnterBackground / didBecomeActive /
+    /// interruption.ended 四处 `playImmediately` 也追不上 —— 系统策略是持续强制的，
+    /// App 挂起后再没有回调能把它拉回来，所以补丁永远慢一步。
+    ///
+    /// - 开 → `.continuesIfPossible`：明确告诉系统后台继续播放（音频持续）
+    /// - 关 → `.pauses`：系统转后台自动暂停，与 handleEnterBackground() 的 pause() 双保险
+    ///
+    /// 这是声明式系统级设置，不依赖任何生命周期通知的时序；配合保留的
+    /// ensureBackgroundAudio()（会话激活 + rate 恢复）形成完整闭环。
+    func applyPlaybackPolicy() {
+        if #available(iOS 15.0, *) {
+            let enabled = UserDefaults.standard.bool(forKey: PlaybackPrefs.backgroundPlayKey)
+            player.audiovisualBackgroundPlaybackPolicy = enabled ? .continuesIfPossible : .pauses
+        }
+    }
+
+    /// V6.39：后台播放开关开启时，主动把音频会话与播放速率拉回正确状态。
+    /// iOS 在 App 挂起 / 音频中断（appWasSuspended）时会把 AVPlayer 暂停，且中断
+    /// .ended 常常不带 .shouldResume；仅「不调用 pause()」不足以让声音在后台持续。
+    /// 用 userWantsPlayback 记录用户意图，避免被 syncPlayingStateFromPlayer() 按
+    /// 系统暂停后的 rate=0 把「本来想继续播」抹掉。
+    func ensureBackgroundAudio() {
+        // V6.40：策略先于 guard 结算 —— 用户主动暂停（userWantsPlayback=false）时
+        // 下面的 guard 会提前 return，但系统策略仍必须按开关保持正确。
+        applyPlaybackPolicy()
+        guard UserDefaults.standard.bool(forKey: PlaybackPrefs.backgroundPlayKey),
+              userWantsPlayback, !isScrubbing else { return }
+        // 会话必须在后台保持 active；补一次激活是幂等的。
+        AudioSessionConfigurator.activate()
+        guard player.currentItem != nil, player.rate <= 0 else { return }
+        player.playImmediately(atRate: rate)
+        isPlaying = true
+        pushNowPlaying()
     }
 
     func seek(to seconds: Double) {
@@ -306,6 +425,7 @@ final class PlayerViewModel: ObservableObject {
         if isPlaying {
             player.rate = rate
         }
+        pushNowPlaying()
     }
 
     func setVolume(_ value: Float) {
@@ -347,6 +467,31 @@ final class PlayerViewModel: ObservableObject {
             }
         }
 
+        // V6.36：切后台 —— 这里只负责「声音」：关后台播放就暂停，开了就继续出声。
+        // 「会不会冒出小窗」由 VideoPlayerView 在 willResignActive / didEnterBackground
+        // 调用 PiPController.applySettings() 在系统层单独结算，pause() 拦不住小窗。
+        // 通知在后台队列到达（避免碰撞音频会话锁），处理统一切回主线程。
+        backgroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil,
+            queue: AudioSessionConfigurator.notificationQueue
+        ) { [weak self] _ in
+            Task { @MainActor in self?.handleEnterBackground() }
+        }
+
+        // V6.33：来电 / Siri 等音频中断，结束后按需要恢复播放
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: AudioSessionConfigurator.notificationQueue
+        ) { [weak self] note in
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            let shouldResume = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt)
+                .map { AVAudioSession.InterruptionOptions(rawValue: $0).contains(.shouldResume) } ?? false
+            Task { @MainActor in self?.handleInterruption(type: type, shouldResume: shouldResume) }
+        }
+
         // V6.16：用户从系统路由面板选中 / 断开 AirPlay 时刷新状态，
         // 播放页据此显示「已连接但画面送不出」提示以及旋转禁用态。
         // V6.29 P0：系统本来就在子线程发 routeChange，这里改到后台串行队列派发；
@@ -368,9 +513,78 @@ final class PlayerViewModel: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.refreshAirPlayRoute() }
+            Task { @MainActor in
+                self?.refreshAirPlayRoute()
+                // V6.39：后台播放开启时先把被系统暂停的播放拉回来，再对齐 UI 状态。
+                // 否则 sync 只会把 UI 改成「已暂停」，声音再也不会回来。
+                if UserDefaults.standard.bool(forKey: PlaybackPrefs.backgroundPlayKey) {
+                    self?.ensureBackgroundAudio()
+                }
+                self?.syncPlayingStateFromPlayer()
+            }
+        }
+
+        // V6.40：开关（Me 设置页 / 播放器内「其他」面板）一改动就同步系统级
+        // 后台策略。UserDefaults.didChangeNotification 是进程级通知，不依赖
+        // SwiftUI 视图是否在层级内，也不依赖 @AppStorage 的 onChange 是否派发。
+        // [weak self]：VM 释放后 block 弱引用变 nil，不会向已释放对象发消息。
+        prefsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: UserDefaults.standard,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.applyPlaybackPolicy() }
         }
         refreshAirPlayRoute(immediate: true)
+    }
+
+    // MARK: - V6.33 后台播放 / 中断恢复
+
+    /// V6.36：切到后台 —— 「后台播放」开关只管声音，是总闸。
+    /// - 关：无条件暂停（画面/声音都停），严格满足「关后台播放即停」。
+    /// - 开：让 AVPlayer 继续出声。
+    /// 小窗完全交给 PiPController.applySettings()：两个开关都开才创建 controller
+    /// 并允许自动启动；任一关闭就销毁整个 controller（V6.38，避免上滑手势
+    /// 抢在生命周期通知之前被系统拉起小窗）。
+    /// 早期版本把两个开关 OR 在一起、且只在 onAppear/onChange 写这个系统属性，
+    /// 导致在 Me 设置页改开关后旧 controller 仍留着 true —— 这就是「开关无效」的根因。
+    private func handleEnterBackground() {
+        // V6.40：切后台前最后一次按 UserDefaults 结算系统级后台策略。
+        // 这是必然触发的生命周期路径，覆盖「在 Me 设置页改开关 → 回播放器 → 切后台」
+        // 且 didChangeNotification 万一漏掉的情况。
+        applyPlaybackPolicy()
+        // 先按当前开关结算系统级 PiP（关后台播放 / 关画中画就禁自动启动并停窗），
+        // 再决定声音是否继续。两件事互不替代：pause() 拦不住小窗。
+        onEnterBackground?()
+        guard UserDefaults.standard.bool(forKey: PlaybackPrefs.backgroundPlayKey) else {
+            if isPlaying { pause() }
+            return
+        }
+        // V6.39：开 = 主动维持音频。原实现在这里「什么都不做」，但 iOS 会在
+        // App 挂起 / 音频中断时把 AVPlayer 暂停，一旦暂停就没人拉回来 → 声音断。
+        // 重新激活会话并恢复 rate，才能真正「切后台继续播放声音」。
+        ensureBackgroundAudio()
+    }
+
+    /// 音频中断：记录中断前播放态；结束时按 shouldResume 恢复
+    private func handleInterruption(type: AVAudioSession.InterruptionType, shouldResume: Bool) {
+        switch type {
+        case .began:
+            wasPlayingBeforeInterruption = isPlaying
+        case .ended:
+            let backgroundPlay = UserDefaults.standard.bool(forKey: PlaybackPrefs.backgroundPlayKey)
+            // V6.39：App 挂起类中断（appWasSuspended）的 .ended 常不带 .shouldResume。
+            // 后台播放开着且用户意图是播放时无条件恢复，否则切后台声音就断了。
+            let shouldRestore = (wasPlayingBeforeInterruption && shouldResume)
+                || (backgroundPlay && userWantsPlayback && !isScrubbing)
+            // PiP 期间中断结束交给系统 PiP 自行续播。
+            guard shouldRestore, !isPiPActive else { return }
+            wasPlayingBeforeInterruption = false
+            AudioSessionConfigurator.activate()
+            play()
+        @unknown default:
+            break
+        }
     }
 
     /// V6.16：从音频路由 + player 状态刷新投屏信息。
@@ -420,7 +634,16 @@ final class PlayerViewModel: ObservableObject {
             }
         }
         currentTime = seconds
+        // V6.33：锁屏进度按整秒更新，避免 30fps 每次都写 MPNowPlayingInfoCenter
+        let whole = Int(seconds)
+        if whole != lastNowPlayingSecond {
+            lastNowPlayingSecond = whole
+            pushNowPlaying()
+        }
     }
+
+    /// V6.33：上次写锁屏信息的整秒，用于节流
+    private var lastNowPlayingSecond = -1
 
     private func handleEnd() {
         switch mode {
@@ -450,6 +673,7 @@ final class PlayerViewModel: ObservableObject {
     private func stopAtEnd() {
         player.pause()
         isPlaying = false
+        userWantsPlayback = false
         currentTime = duration
     }
 }
