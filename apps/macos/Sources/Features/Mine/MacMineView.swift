@@ -42,7 +42,7 @@ struct MacMineView: View {
                     onTerms: { showTerms = true },
                     onPrivacy: { showPrivacy = true }
                 )
-                languageCard
+                globalCard
                 featureCard
                 settingsCard
             }
@@ -107,11 +107,11 @@ struct MacMineView: View {
     }
     #endif
 
-    // MARK: - 语言（V4.3.4：从设置卡片里单独拉出来，独占一项）
+    // MARK: - 全局设置（V6.52：界面语言 + 本地缓存合并为一张卡，与 iOS 设置页对齐）
 
-    private var languageCard: some View {
+    private var globalCard: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(T("语言")).font(.headline).padding(.bottom, 10)
+            Text(T("全局设置")).font(.headline).padding(.bottom, 10)
 
             // V6.1：改成点开独立列表页选择（英文最上、中文最下）
             settingRow(T("界面语言")) {
@@ -135,6 +135,23 @@ struct MacMineView: View {
                 }
                 .buttonStyle(.plain)
             }
+
+            Divider()
+
+            // V6.52：本地缓存紧跟在界面语言下面，同一个「全局设置」section
+            settingRow(T("本地缓存")) {
+                HStack(spacing: 10) {
+                    Text(cacheBytes.fileSizeText)
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Button(T("清理")) {
+                        library.clearThumbnailCache()
+                        MacImageCache.clear()
+                        cacheBytes = Self.thumbnailCacheSize()
+                    }
+                    .buttonStyle(.link)
+                }
+            }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -149,22 +166,6 @@ struct MacMineView: View {
     private var settingsCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(T("设置")).font(.headline).padding(.bottom, 10)
-
-            settingRow(T("本地缓存")) {
-                HStack(spacing: 10) {
-                    Text(cacheBytes.fileSizeText)
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    Button(T("清理")) {
-                        library.clearThumbnailCache()
-                        MacImageCache.clear()
-                        cacheBytes = Self.thumbnailCacheSize()
-                    }
-                    .buttonStyle(.link)
-                }
-            }
-
-            Divider()
 
             settingRow(T("隐私政策")) {
                 linkButton(T("查看")) { showPrivacy = true }
