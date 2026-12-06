@@ -333,7 +333,7 @@ struct LongPressSpeedSettingsView: View {
                     longPressRate = PlaybackPrefs.longPressDisabledValue
                 } label: {
                     HStack {
-                        Text(L("关闭快进"))
+                        Text(L("关闭"))
                             .foregroundStyle(.primary)
                         Spacer()
                         if abs(longPressRate - PlaybackPrefs.longPressDisabledValue) < 0.001 {
