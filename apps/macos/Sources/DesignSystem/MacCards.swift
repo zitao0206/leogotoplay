@@ -157,7 +157,8 @@ struct MacFolderCard: View {
 struct MacEmptyStateView: View {
     let symbol: String
     let title: String
-    let message: String
+    /// V6.52：可选 —— 视频区的空态只留图标 + 一句话，不要副标题和按钮
+    var message: String? = nil
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
 
@@ -167,11 +168,13 @@ struct MacEmptyStateView: View {
                 .font(.system(size: 34, weight: .semibold))
                 .foregroundStyle(MacTheme.accent.opacity(0.8))
             Text(title).font(.headline)
-            Text(message)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            if let message {
+                Text(message)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
                     .buttonStyle(.borderedProminent)
