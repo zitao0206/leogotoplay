@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import LeogotoPlayCore
 
@@ -69,5 +70,34 @@ enum TabPrefs {
         case .cut: return UserDefaults.standard.object(forKey: showCutKey) as? Bool ?? true
         case .mine: return true
         }
+    }
+}
+
+/// V6.31：播放与后台偏好。播放器「其他」面板和 Me 设置共用同一组 key，
+/// 两处都用 @AppStorage 绑定，改一处另一处即时同步。
+/// V6.41：循环播放模式的选择也在此持久化（currentPlaybackMode / savePlaybackMode）。
+enum PlaybackPrefs {
+    static let backgroundPlayKey = "playback.background.enabled"
+    static let pictureInPictureKey = "playback.pip.enabled"
+
+    /// 默认导出落点，存 IOSExportDestination.rawValue（"album" / "library"），默认相册。
+    static let exportDestinationKey = "export.destination.default"
+
+    /// V6.41：循环播放模式，存 PlaybackMode.rawValue（"repeatOne" / "listLoop" /
+    /// "listOnce" / "stopAtEnd"）。玩家在播放器里点选后写入，下次打开沿用。
+    static let playbackModeKey = "playback.mode"
+
+    /// V6.41：记住上一次的循环模式。装机（无缓存）或值非法时默认 `.stopAtEnd`
+    /// —— 即循环菜单的第一项「单曲停止」（播放一次就停止）：
+    /// `loopMenuModes = allCases.reversed()`，`.stopAtEnd` 排在弹层最上方。
+    static var currentPlaybackMode: PlaybackMode {
+        guard let raw = UserDefaults.standard.string(forKey: playbackModeKey),
+              let mode = PlaybackMode(rawValue: raw) else { return .stopAtEnd }
+        return mode
+    }
+
+    /// V6.41：用户点选循环模式后落盘，下次打开播放器沿用。
+    static func savePlaybackMode(_ mode: PlaybackMode) {
+        UserDefaults.standard.set(mode.rawValue, forKey: playbackModeKey)
     }
 }

@@ -440,5 +440,18 @@ extension IOSStrings {
     "每秒分给画面的数据量，直接决定清晰度和体积：1080p 一般 4–8 Mbps，720p 2–4 Mbps。「推荐」按源片码率和目标像素折算，且不会超过源码率；想文件更小选「更低」（×0.6），要留后期余量选「更高」（×1.6），也可以自己填 Mbps。选 HEVC 时推荐码率会按七折折算。": "Cuántos datos recibe la imagen por segundo: de eso dependen la nitidez y el tamaño. 1080p suele ir a 4–8 Mbps y 720p a 2–4 Mbps. «Recomendado» se calcula desde la tasa de la fuente y los píxeles de destino, sin superar nunca la fuente; «Más bajo» (×0,6) para archivos menores, «Más alto» (×1,6) para más margen, o escribe los Mbps. Con HEVC el bitrate recomendado se reduce un 30 %.",
     "画面用什么编码器压缩。H.264 兼容性最好，任何设备、任何平台都能播，体积相对大一些。HEVC（H.265）同画质大约只要七成码率，文件更小，iPhone / Mac / 主流平台都支持，但个别老设备、老网页播放器不认。要发给不确定的对象选 H.264；自己存着、想省空间选 HEVC。选「原始」分辨率且其它项都没改时不会重编码，编码按源片原样保留。": "Con qué codificador se comprime la imagen. H.264 es el más compatible: todo lo reproduce, aunque el archivo pesa algo más. HEVC (H.265) necesita cerca del 70 % del bitrate para la misma calidad, así que ocupa menos; lo admiten iPhone, Mac y las plataformas habituales, pero algunos equipos antiguos y reproductores web no. Elige H.264 si no sabes dónde se va a reproducir; HEVC para ahorrar espacio. Con la resolución «Original» y sin otros cambios no se recodifica y se mantiene el códec de la fuente.",
     "导出到哪里？": "¿Exportar a?",
+    "播放与后台": "Reproducción y segundo plano",
+    "后台播放": "Reproducción en segundo plano",
+    "画中画-小窗口播放": "Imagen en imagen (minirreproductor)",
+    "锁屏或切到后台后，声音继续播放": "Seguir reproduciendo el audio cuando la pantalla esté bloqueada o la app esté en segundo plano",
+    "切到后台时用小窗口继续播放画面": "Seguir reproduciendo el vídeo en una ventana pequeña al pasar a segundo plano",
+    "至少保留一个：关掉的那个不会出现在底部标签栏。后台播放与画中画只影响 Library 里的视频。": "Mantén al menos uno: el desactivado desaparece de la barra de pestañas. La reproducción en segundo plano y la imagen en imagen solo afectan a los vídeos de la Library.",
+    "默认导出到": "Exportar por defecto a",
+    "剪辑导出时「保存位置」默认用这里选的落点，导出面板里仍可临时改。关闭 Library 时只能存相册。": "« Guardar en » usa esta opción por defecto al exportar; puedes cambiarla en el panel de exportación. Si la Library está desactivada, solo está disponible el Álbum.",
+    "其他": "Otros",
+    "正在小窗播放": "Reproduciendo en imagen en imagen",
+    "启动画中画": "Iniciar imagen en imagen",
+    "启用视频库": "Activar Library",
+    "启用剪辑": "Activar Cut",
 ]
 }

@@ -745,5 +745,18 @@ enum IOSStrings {
     "每秒分给画面的数据量，直接决定清晰度和体积：1080p 一般 4–8 Mbps，720p 2–4 Mbps。「推荐」按源片码率和目标像素折算，且不会超过源码率；想文件更小选「更低」（×0.6），要留后期余量选「更高」（×1.6），也可以自己填 Mbps。选 HEVC 时推荐码率会按七折折算。": "How much data the picture gets per second — this drives sharpness and file size. 1080p usually sits at 4–8 Mbps, 720p at 2–4 Mbps. Recommended is derived from the source bitrate and target pixel count and never exceeds the source; pick Lower (×0.6) to shrink the file, Higher (×1.6) to keep more headroom, or type your own Mbps. With HEVC the recommended bitrate is scaled to about 70%.",
     "画面用什么编码器压缩。H.264 兼容性最好，任何设备、任何平台都能播，体积相对大一些。HEVC（H.265）同画质大约只要七成码率，文件更小，iPhone / Mac / 主流平台都支持，但个别老设备、老网页播放器不认。要发给不确定的对象选 H.264；自己存着、想省空间选 HEVC。选「原始」分辨率且其它项都没改时不会重编码，编码按源片原样保留。": "Which encoder compresses the picture. H.264 is the most compatible: everything plays it, files are a bit larger. HEVC (H.265) needs roughly 70% of the bitrate for the same quality, so files get smaller — iPhone, Mac and mainstream platforms all support it, though some older devices and web players don't. Pick H.264 when you're not sure who'll play it; pick HEVC to save space on your own. With the Original resolution and nothing else changed, the video isn't re-encoded and keeps the source codec.",
     "导出到哪里？": "Export to?",
+    "播放与后台": "Playback & Background",
+    "后台播放": "Background Playback",
+    "画中画-小窗口播放": "Picture-in-Picture (mini player)",
+    "锁屏或切到后台后，声音继续播放": "Keep audio playing when the screen is locked or the app is in the background",
+    "切到后台时用小窗口继续播放画面": "Keep video playing in a small window when you switch to the background",
+    "至少保留一个：关掉的那个不会出现在底部标签栏。后台播放与画中画只影响 Library 里的视频。": "Keep at least one: the one you turn off disappears from the tab bar. Background playback and Picture-in-Picture only affect videos in the Library.",
+    "默认导出到": "Default export to",
+    "剪辑导出时「保存位置」默认用这里选的落点，导出面板里仍可临时改。关闭 Library 时只能存相册。": "The \"Save to\" option in export uses this as its default; you can still change it in the export sheet. Only the Album is available when the Library is turned off.",
+    "其他": "Others",
+    "正在小窗播放": "Playing in picture-in-picture",
+    "启动画中画": "Start Picture-in-Picture",
+    "启用视频库": "Enable Library",
+    "启用剪辑": "Enable Cut",
 ]
 }

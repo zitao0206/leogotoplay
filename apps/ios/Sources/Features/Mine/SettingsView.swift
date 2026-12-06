@@ -17,6 +17,12 @@ struct SettingsView: View {
     @AppStorage(TabPrefs.showListKey) private var showLibrary = true
     @AppStorage(TabPrefs.showCutKey) private var showCut = true
 
+    // V6.31：Library 专属设置（播放与后台），与播放器共用同一组 key
+    @AppStorage(PlaybackPrefs.backgroundPlayKey) private var backgroundPlay = false
+    @AppStorage(PlaybackPrefs.pictureInPictureKey) private var pictureInPicture = false
+    // V6.31：Cut 专属设置 —— 剪辑默认导出落点
+    @AppStorage(PlaybackPrefs.exportDestinationKey) private var exportDestination = IOSExportDestination.album.rawValue
+
     @State private var cacheBytes: Int64 = 0
     @State private var showPrivacy = false
     @State private var showTerms = false
@@ -34,7 +40,8 @@ struct SettingsView: View {
         Form {
             subscriptionSection
             languageSection
-            visibilitySection
+            librarySection
+            cutSection
             storageSection
             aboutSection
         }
@@ -105,11 +112,11 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - 功能选择
+    // MARK: - Library 功能与专属设置（V6.31：一个 Section）
 
-    private var visibilitySection: some View {
+    private var librarySection: some View {
         Section {
-            Toggle("Library", isOn: Binding(
+            Toggle(L("启用视频库"), isOn: Binding(
                 get: { showLibrary },
                 set: { newValue in
                     // 至少要留一个 Tab
@@ -120,7 +127,21 @@ struct SettingsView: View {
                     showLibrary = newValue
                 }
             ))
-            Toggle("Cut", isOn: Binding(
+            // Library 专属：播放与后台
+            Toggle(L("后台播放"), isOn: $backgroundPlay)
+            Toggle(L("画中画-小窗口播放"), isOn: $pictureInPicture)
+        } header: {
+            Text("Library")
+        } footer: {
+            Text(L("至少保留一个：关掉的那个不会出现在底部标签栏。后台播放与画中画只影响 Library 里的视频。"))
+        }
+    }
+
+    // MARK: - Cut 功能与专属设置（V6.31：一个 Section）
+
+    private var cutSection: some View {
+        Section {
+            Toggle(L("启用剪辑"), isOn: Binding(
                 get: { showCut },
                 set: { newValue in
                     if !newValue && !showLibrary {
@@ -130,10 +151,16 @@ struct SettingsView: View {
                     showCut = newValue
                 }
             ))
+            // Cut 专属：默认导出落点（相册 / 视频库）
+            Picker(L("默认导出到"), selection: $exportDestination) {
+                Text(IOSExportDestination.album.title).tag(IOSExportDestination.album.rawValue)
+                Text(IOSExportDestination.library.title).tag(IOSExportDestination.library.rawValue)
+            }
+            .pickerStyle(.menu)
         } header: {
-            Text(L("功能选择"))
+            Text("Cut")
         } footer: {
-            Text(L("至少保留一个：关掉的那个不会出现在底部标签栏。"))
+            Text(L("剪辑导出时「保存位置」默认用这里选的落点，导出面板里仍可临时改。关闭 Library 时只能存相册。"))
         }
     }
 

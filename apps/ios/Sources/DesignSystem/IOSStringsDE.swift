@@ -440,5 +440,18 @@ extension IOSStrings {
     "每秒分给画面的数据量，直接决定清晰度和体积：1080p 一般 4–8 Mbps，720p 2–4 Mbps。「推荐」按源片码率和目标像素折算，且不会超过源码率；想文件更小选「更低」（×0.6），要留后期余量选「更高」（×1.6），也可以自己填 Mbps。选 HEVC 时推荐码率会按七折折算。": "Wie viele Daten das Bild pro Sekunde bekommt – das bestimmt Schärfe und Dateigröße: 1080p liegt meist bei 4–8 Mbps, 720p bei 2–4 Mbps. „Empfohlen“ rechnet aus Quellbitrate und Zielpixeln und überschreitet die Quelle nie; „Niedriger“ (×0,6) für kleinere Dateien, „Höher“ (×1,6) für mehr Reserve, oder selbst Mbps eintragen. Bei HEVC wird die empfohlene Bitrate auf rund 70 % gerechnet.",
     "画面用什么编码器压缩。H.264 兼容性最好，任何设备、任何平台都能播，体积相对大一些。HEVC（H.265）同画质大约只要七成码率，文件更小，iPhone / Mac / 主流平台都支持，但个别老设备、老网页播放器不认。要发给不确定的对象选 H.264；自己存着、想省空间选 HEVC。选「原始」分辨率且其它项都没改时不会重编码，编码按源片原样保留。": "Womit das Bild komprimiert wird. H.264 ist am kompatibelsten – läuft überall, Dateien sind etwas größer. HEVC (H.265) braucht bei gleicher Qualität rund 70 % der Bitrate und spart Platz; iPhone, Mac und gängige Plattformen unterstützen es, ältere Geräte und manche Web-Player nicht. H.264 wählen, wenn unklar ist, wo es läuft; HEVC, um Platz zu sparen. Bei „Original“ und sonst unveränderten Einstellungen wird nicht neu kodiert – der Quellcodec bleibt.",
     "导出到哪里？": "Exportieren nach?",
+    "播放与后台": "Wiedergabe & Hintergrund",
+    "后台播放": "Hintergrundwiedergabe",
+    "画中画-小窗口播放": "Bild-in-Bild (kleines Fenster)",
+    "锁屏或切到后台后，声音继续播放": "Ton weiter abspielen, wenn der Bildschirm gesperrt ist oder die App im Hintergrund läuft",
+    "切到后台时用小窗口继续播放画面": "Video in einem kleinen Fenster weiter abspielen, wenn die App in den Hintergrund wechselt",
+    "至少保留一个：关掉的那个不会出现在底部标签栏。后台播放与画中画只影响 Library 里的视频。": "Mindestens eines behalten: das ausgeschaltete verschwindet aus der Tab-Leiste. Hintergrundwiedergabe und Bild-in-Bild betreffen nur Videos in der Library.",
+    "默认导出到": "Standardmäßig exportieren nach",
+    "剪辑导出时「保存位置」默认用这里选的落点，导出面板里仍可临时改。关闭 Library 时只能存相册。": "„Speichern unter\" beim Export nutzt dies als Standard; im Exportfenster kann es trotzdem geändert werden. Ist die Library ausgeschaltet, ist nur das Album verfügbar.",
+    "其他": "Sonstiges",
+    "正在小窗播放": "Wiedergabe im Bild-in-Bild",
+    "启动画中画": "Bild-in-Bild starten",
+    "启用视频库": "Library aktivieren",
+    "启用剪辑": "Cut aktivieren",
 ]
 }
