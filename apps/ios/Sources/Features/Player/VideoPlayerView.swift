@@ -115,6 +115,8 @@ struct VideoPlayerView: View {
         .onDisappear {
             autoHideTask?.cancel()
             pip.stop()
+            // V6.46：退出播放器前把进度落盘（比 deinit 更可靠的时机）
+            viewModel.savePlaybackPosition()
         }
         .onChange(of: viewModel.isPlaying) { playing in
             // V3.2.1：暂停 → 计时取消并确保控件可见；继续播放 → 重新开始 3 秒计时
@@ -235,6 +237,8 @@ struct VideoPlayerView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             resetRotationForBackground()
             pip.applySettings()
+            // V6.46：App 挂起前把进度落盘（主线程仍活跃，是最早且可靠的时机）
+            viewModel.savePlaybackPosition()
             // V6.39：App 挂起前（主线程仍活跃）先稳住音频会话与播放速率，
             // 比 didEnterBackground 的后台队列派发更早、更可靠。
             viewModel.ensureBackgroundAudio()

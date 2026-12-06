@@ -116,6 +116,25 @@ final class PlayerViewModel: ObservableObject {
     private var resumeAfterScrub = false
     private static let seekGuardDuration: TimeInterval = 0.32
 
+    /// V6.48：播放位置落盘按整秒节流（30fps 不写盘），杀 App 最多丢最后 1 秒。
+    private var lastSavedPositionBucket = -1
+
+    // MARK: - V6.48 恢复位置：必须等 AVPlayerItem.readyToPlay 后再 seek
+
+    /// V6.48：观察 item 状态。V6.46/47 在 init 里 AVPlayer(url:) 刚创建、item 还没
+    /// readyToPlay 就 seek，紧接着 playImmediately() 从片头起播把 seek 冲掉 ——
+    /// 这是「杀 App 后位置全部丢失」的真正断点，且与用 UserDefaults 还是文件无关。
+    private var itemStatusObservation: NSKeyValueObservation?
+    /// item 就绪后是否要自动起播
+    private var pendingAutoplay = false
+    /// item 就绪后要恢复的秒数（nil 表示没有缓存位置）
+    private var pendingRestoreSeconds: Double?
+    /// 防止 KVO 与超时兜底重复起播
+    private var didStartPlayback = false
+    /// V6.48：每次 arm 递增。换片后旧 arm 的延迟回调（0.5s 兜底 / 已投递的 KVO Task）
+    /// 靠它失效，避免「上一个视频的定时器」把新片提前起播、绕过恢复 seek。
+    private var playbackArmToken = 0
+
     /// 临时文件预览：直接用指定 URL 播放，不走视频库 Media 目录解析（分割片段等未入库结果）。
     private let previewURL: URL?
 
@@ -147,10 +166,11 @@ final class PlayerViewModel: ObservableObject {
         applyPlaybackPolicy()
         observe()
         installNowPlaying()
-        // V3.2.1：进来就是播放态（不等 .task 里的异步准备）
-        player.playImmediately(atRate: 1)
-        isPlaying = true
-        userWantsPlayback = true
+        // V6.48：不再在 init 里「立即 seek + 立即 playImmediately」——
+        // AVPlayer(url:) 刚创建时 item 还没 readyToPlay，seek 会被随后的起播从片头冲掉，
+        // 而且 duration 此时可能只有 0.01，seek 目标还会被 clamp 成 0。
+        // 统一交给 armPlayback：等 item.readyToPlay 后先精确 seek、completion 里再起播。
+        armPlayback(autoplay: true)
     }
 
     /// V6.33：锁屏信息 + 远程控制接线
@@ -176,6 +196,10 @@ final class PlayerViewModel: ObservableObject {
     }
 
     deinit {
+        // V6.46：这里不做进度落盘 —— deinit 是 nonisolated 上下文，读不到
+        // @MainActor 隔离的 @Published currentTime / duration / item（编译报错）。
+        // 落盘统一交给主线程上的时机：onDisappear / willResignActive /
+        // didEnterBackground / tick 节流 / load 换片，覆盖已足够。
         if let timeObserver {
             player.removeTimeObserver(timeObserver)
         }
@@ -197,6 +221,8 @@ final class PlayerViewModel: ObservableObject {
         if let prefsObserver {
             NotificationCenter.default.removeObserver(prefsObserver)
         }
+        // V6.48：注销 item.status KVO，避免反复进出播放器时泄漏观察
+        itemStatusObservation?.invalidate()
         routeRefreshWorkItem?.cancel()
         // V6.33：退出播放页清空锁屏信息
         nowPlaying.clear()
@@ -258,7 +284,110 @@ final class PlayerViewModel: ObservableObject {
         }
     }
 
+    // MARK: - V6.48 记住播放位置
+
+    /// 把当前进度落盘。V6.48：duration 尚未回填（<=1s）时只跳过、**不再 clearPosition**
+    /// —— 旧实现用 `t < max(duration,1)-0.5` 判上界，duration=0.01 时条件恒假，
+    /// 每次 tick 都会把已有位置删掉，这是「位置全丢」的帮凶之一。
+    func savePlaybackPosition() {
+        guard previewURL == nil, PlaybackPrefs.isRememberPositionEnabled else { return }
+        let t = currentTime
+        guard t.isFinite, t > 0.5 else { return }
+        if duration > 1, t >= duration - 0.5 {
+            // 明确接近片尾：视为已看完，下次从头播
+            PlaybackPrefs.clearPosition(for: item.id)
+            return
+        }
+        PlaybackPrefs.savePosition(t, for: item.id)
+    }
+
+    /// V6.48：登记「item 就绪后恢复位置并起播」。init / load 换片都走这里。
+    ///
+    /// 前几轮的根因：V6.46/47 在 `init` 里 `AVPlayer(url:)` 刚创建、item 尚未
+    /// `.readyToPlay` 就 `seek(to: saved)`，紧接着 `playImmediately()` 从片头起播，
+    /// seek 被冲掉；随后 periodic tick 把「接近 0 的新进度」每 5 秒写盘，反过来把
+    /// 上次保存的位置覆盖掉。加上恢复 guard 用 `saved < max(duration,1)-0.5`、
+    /// 而 init 时 duration 可能只有 0.01，条件恒假 —— 三个缺陷都与存储方式无关，
+    /// 所以换成文件原子写后「仍旧是老样子」。
+    ///
+    /// 现在改为：等 `AVPlayerItem.status == .readyToPlay` → 用 item 真实时长 clamp
+    /// → 精确 seek → completion 里才 `playImmediately`。恢复不再依赖 item.duration，
+    /// 也不与起播抢时序。
+    private func armPlayback(autoplay: Bool) {
+        playbackArmToken += 1
+        let token = playbackArmToken
+        itemStatusObservation?.invalidate()
+        itemStatusObservation = nil
+        didStartPlayback = false
+        pendingAutoplay = autoplay
+        pendingRestoreSeconds = (previewURL == nil && PlaybackPrefs.isRememberPositionEnabled)
+            ? PlaybackPrefs.savedPosition(for: item.id)
+            : nil
+        // 乐观置位：与旧 init 行为一致，避免 item 就绪前的几十毫秒里
+        // 中央大播放按钮闪一下。真正的 playImmediately 仍在 ready 之后。
+        if autoplay {
+            isPlaying = true
+            userWantsPlayback = true
+        }
+        guard autoplay, let currentItem = player.currentItem else {
+            isPlaying = false
+            userWantsPlayback = false
+            return
+        }
+        itemStatusObservation = currentItem.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+            guard item.status == .readyToPlay || item.status == .failed else { return }
+            Task { @MainActor in
+                guard let self, self.playbackArmToken == token else { return }
+                self.startPlaybackIfNeeded()
+            }
+        }
+        // 兜底：状态回调万一没来（极少数本地文件），0.5s 后照常起播。
+        // token 校验拦住「换片后旧定时器」误触发；didStartPlayback 防同次重复。
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard self.playbackArmToken == token else { return }
+            self.startPlaybackIfNeeded()
+        }
+    }
+
+    private func startPlaybackIfNeeded() {
+        guard pendingAutoplay, !didStartPlayback else { return }
+        didStartPlayback = true
+        itemStatusObservation?.invalidate()
+        itemStatusObservation = nil
+
+        // 用 AVPlayerItem 的真实时长校正 duration：避免 item.duration 为 0 时
+        // 进度条分母错误、save 判上界误清缓存。
+        let realDuration = player.currentItem?.duration.seconds ?? 0
+        if realDuration.isFinite, realDuration > 1, abs(realDuration - duration) > 0.05 {
+            duration = realDuration
+        }
+
+        let restore = pendingRestoreSeconds
+        pendingRestoreSeconds = nil
+        pendingAutoplay = false
+
+        if let saved = restore, saved > 0.5 {
+            // 恢复目标只按真实时长 clamp，不再拿 init 的 0.01 做上界排除
+            let target = realDuration > 1 ? min(saved, max(realDuration - 0.25, 0)) : saved
+            seek(to: target) { [weak self] in
+                guard let self else { return }
+                self.player.playImmediately(atRate: self.rate)
+                self.isPlaying = true
+                self.userWantsPlayback = true
+                self.pushNowPlaying()
+            }
+        } else {
+            player.playImmediately(atRate: rate)
+            isPlaying = true
+            userWantsPlayback = true
+            pushNowPlaying()
+        }
+    }
+
     private func load(_ newItem: VideoItem, autoplay: Bool) {
+        // V6.46：换片前先把当前视频的进度落盘（列表播放 / 上一个下一个）
+        savePlaybackPosition()
         player.pause()
         item = newItem
         duration = max(newItem.duration, 0.01)
@@ -271,14 +400,14 @@ final class PlayerViewModel: ObservableObject {
         // V6.16：换片后 external playback 状态可能变化（本地文件 vs 已连接的设备）
         refreshAirPlayRoute()
         lastNowPlayingSecond = -1
+        lastSavedPositionBucket = -1
+        // V6.48：换片同样等新 item ready 后再恢复位置 + 起播，
+        // 不再 replaceCurrentItem 后立刻 seek（会被 playImmediately 冲掉）。
         if autoplay {
-            player.playImmediately(atRate: rate)
-            isPlaying = true
-            userWantsPlayback = true
+            armPlayback(autoplay: true)
             Task { await reloadDuration() }
         } else {
-            isPlaying = false
-            userWantsPlayback = false
+            armPlayback(autoplay: false)
         }
         pushNowPlaying()
     }
@@ -363,7 +492,7 @@ final class PlayerViewModel: ObservableObject {
         pushNowPlaying()
     }
 
-    func seek(to seconds: Double) {
+    func seek(to seconds: Double, completion: (() -> Void)? = nil) {
         let clamped = min(max(0, seconds), duration)
         currentTime = clamped
         // V6.24：先抑制 tick，等 AVPlayer 真正跳到目标帧再恢复 —— 否则
@@ -373,11 +502,16 @@ final class PlayerViewModel: ObservableObject {
         player.seek(to: CMTime(seconds: clamped, preferredTimescale: 600),
                     toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
             Task { @MainActor in
+                guard let self else { return }
                 // 只解除抑制，不主动回写 player.currentTime() —— 某些时刻它仍可能
                 // 是旧值，反而把进度条拉回去再闪一次；交给后续 tick 自然接上即可。
-                guard let self, finished, self.isSeekPending else { return }
-                self.isSeekPending = false
-                self.seekGuardUntil = 0
+                if finished, self.isSeekPending {
+                    self.isSeekPending = false
+                    self.seekGuardUntil = 0
+                }
+                // V6.48：恢复用起播回调必须无条件执行 —— 即使 seek 被打断/失败，
+                // 也不能让播放器卡在「不播」状态。其它调用点传 nil，行为不变。
+                completion?()
             }
         }
     }
@@ -542,6 +676,8 @@ final class PlayerViewModel: ObservableObject {
     /// 早期版本把两个开关 OR 在一起、且只在 onAppear/onChange 写这个系统属性，
     /// 导致在 Me 设置页改开关后旧 controller 仍留着 true —— 这就是「开关无效」的根因。
     private func handleEnterBackground() {
+        // V6.46：切后台前把进度落盘（后台播放开启时，后台仍会走 tick 持续更新）
+        savePlaybackPosition()
         // V6.40：切后台前最后一次按 UserDefaults 结算系统级后台策略。
         // 这是必然触发的生命周期路径，覆盖「在 Me 设置页改开关 → 回播放器 → 切后台」
         // 且 didChangeNotification 万一漏掉的情况。
@@ -626,6 +762,13 @@ final class PlayerViewModel: ObservableObject {
             }
         }
         currentTime = seconds
+        // V6.48：按整秒落盘（30fps 不写盘），杀 App 最多丢最后 1 秒。
+        // 存储层有内存缓存 + 原子写 + UserDefaults 镜像，每秒一次开销可忽略。
+        let bucket = Int(seconds)
+        if bucket != lastSavedPositionBucket {
+            lastSavedPositionBucket = bucket
+            savePlaybackPosition()
+        }
         // V6.33：锁屏进度按整秒更新，避免 30fps 每次都写 MPNowPlayingInfoCenter
         let whole = Int(seconds)
         if whole != lastNowPlayingSecond {
@@ -667,5 +810,7 @@ final class PlayerViewModel: ObservableObject {
         isPlaying = false
         userWantsPlayback = false
         currentTime = duration
+        // V6.46：播完就清掉续播位置，下次打开从头播
+        PlaybackPrefs.clearPosition(for: item.id)
     }
 }
