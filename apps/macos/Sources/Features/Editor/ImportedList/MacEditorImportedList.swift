@@ -59,8 +59,10 @@ extension MacEditorView {
                 .padding(.bottom, 14)
             }
         }
+        // V6.52：素材区背景改成和下方时间轴 / 操作区同一个 canvas，
+        // 原来这里是偏亮的 surface，两栏之间出现明显的横向色阶断层。
         .background(
-            MacTheme.surface
+            MacTheme.canvas
                 .contentShape(Rectangle())
                 .onTapGesture { clearSelections() }
         )
