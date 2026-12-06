@@ -12,14 +12,14 @@ extension MacVideoSplitView {
                 title: T("分割结果"),
                 trailing: AnyView(
                     HStack(spacing: 10) {
-                        Button(T("存入视频库")) {
+                        Button(T("导出到 Library")) {
                             // V6.9：存入视频库是高级功能，未订阅先引导订阅
                             guard requireSubscription($showProAlert) else { return }
                             saveToLibrary(result)
                         }
-                        .buttonStyle(MacSplitAccentButtonStyle())
+                        .buttonStyle(.bordered)
                         .disabled(isSaving)
-                        Button(T("导出到文件夹…")) {
+                        Button(T("导出到文件夹")) {
                             // V6.9：导出到文件夹同样是高级功能
                             guard requireSubscription($showProAlert) else { return }
                             exportToFolder(result)

@@ -81,7 +81,7 @@ extension MacFaceMaskView {
             do {
                 try await library.importExport(fileURL: result.url, title: title)
                 isSaving = false
-                showToast(T("已存入视频库"))
+                showToast(T("已导出到 Library"))
             } catch {
                 isSaving = false
                 errorMessage = error.localizedDescription

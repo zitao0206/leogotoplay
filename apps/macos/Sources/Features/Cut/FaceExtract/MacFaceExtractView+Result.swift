@@ -13,12 +13,12 @@ extension MacFaceExtractView {
                 title: T("提取完成"),
                 trailing: AnyView(
                     HStack(spacing: 10) {
-                        Button(isExporting ? T("导出中…") : (exportedCount != nil ? T("已导出") : T("导出到文件夹…"))) {
+                        Button(isExporting ? T("导出中…") : (exportedCount != nil ? T("已导出") : T("导出到文件夹"))) {
                             // V6.9：导出是高级功能，未订阅先引导订阅
                             guard requireSubscription($showProAlert) else { return }
                             export(result)
                         }
-                        .buttonStyle(MacAccentButtonStyle())
+                        .buttonStyle(.bordered)
                         .disabled(isExporting || exportedCount != nil)
                         Button(T("关闭")) { onClose() }
                             .buttonStyle(.bordered)

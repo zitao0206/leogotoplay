@@ -19,9 +19,9 @@ extension MacTextExtractView {
                             guard requireSubscription($showProAlert) else { return }
                             copyAll(result)
                         }
-                        .buttonStyle(MacTextAccentButtonStyle())
+                        .buttonStyle(.bordered)
                         .disabled(result.lines.isEmpty)
-                        Button(T("导出 txt…")) {
+                        Button(T("导出到文件夹")) {
                             // V6.9：导出 txt 同样属于「拿走结果」
                             guard requireSubscription($showProAlert) else { return }
                             exportTxt(result)
