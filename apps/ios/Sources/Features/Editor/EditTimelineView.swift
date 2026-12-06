@@ -160,6 +160,84 @@ struct EditTimelineView: View {
             .shadow(color: .black.opacity(0.4), radius: 1, y: 0.5)
     }
 
+    /// 一次取帧需要的几何参数（V6.52）
+    private final class FetchGeometry {
+        var width: CGFloat = 1
+        var total: Double = 0.01
+        var pps: CGFloat = 1
+        var offset: CGFloat = 0
+        var step: Double = 0.01
+        /// 片段列表和取帧回调也一起存：泵是长活任务，若捕获 self，就会一直用
+        /// 「任务启动那一刻」的空 clips（首次 onAppear 时素材还没加载），算出 0 个时间点。
+        var clips: [EditorViewModel.Clip] = []
+        var send: ([Double], Double) -> Void = { _, _ in }
+        /// 有没有「新的一屏」还没被泵取走
+        var dirty = true
+
+        func update(
+            width: CGFloat,
+            total: Double,
+            pps: CGFloat,
+            offset: CGFloat,
+            step: Double,
+            clips: [EditorViewModel.Clip],
+            send: @escaping ([Double], Double) -> Void
+        ) {
+            self.clips = clips
+            self.send = send
+            // 只在几何真的变了才记脏：frameRevision 每来一帧都会让 body 重算，
+            // 若每次都记脏，取帧泵会被自己的回帧无限触发。
+            if abs(offset - self.offset) >= 4
+                || total != self.total
+                || width != self.width
+                || step != self.step {
+                dirty = true
+            }
+            self.width = width
+            self.total = total
+            self.pps = pps
+            self.offset = offset
+            self.step = step
+        }
+    }
+
+    /// 几何用引用盒存「最新一次 body 的值」，不放进 @State。
+    /// 之前把几何当参数传给 onChange 闭包，SwiftUI 保留的是旧闭包：
+    /// 素材还在加载时（total=0.01）注册的那个闭包，在 total 变成 650 后仍带着 0.01，
+    /// 于是请求的是 0 个时间点，屏幕永远空白 —— 黑格的主因。
+    @State private var fetchGeo = FetchGeometry()
+    @State private var fetchPump: Task<Void, Never>?
+    /// 取帧节流泵（V6.52）。
+    /// 旧写法是 `.task(id: 几何) + sleep(120ms)`：拖动时每 8pt 就换一次 id，任务被反复取消重启，
+    /// sleep 永远走不完 —— 滚动过程中一个帧都不会请求，松手后才开始加载，新滚进来的格子先空着。
+    /// 现在改成「单泵 + 每次读最新几何」：最多每 48ms 发一次，发出去的一定是当下这一屏的时间点，
+    /// 滚动中也能持续把屏幕外两三格预热出来。
+    private func scheduleFrameFetch() {
+        guard fetchPump == nil else { return }
+        fetchPump = Task { @MainActor in
+            while fetchGeo.dirty, !Task.isCancelled {
+                fetchGeo.dirty = false
+                let width = fetchGeo.width
+                let total = fetchGeo.total
+                let pps = fetchGeo.pps
+                let offset = fetchGeo.offset
+                let step = fetchGeo.step
+                let times = visibleFrameTimes(
+                    width: width,
+                    total: total,
+                    pps: pps,
+                    offset: offset,
+                    clips: fetchGeo.clips
+                )
+                if !times.isEmpty { fetchGeo.send(times, step) }
+                try? await Task.sleep(nanoseconds: 48_000_000)
+            }
+            fetchPump = nil
+            // 收尾竞态：刚好在 sleep 结束与清 fetchPump 之间又有新几何，补一次
+            if fetchGeo.dirty { scheduleFrameFetch() }
+        }
+    }
+
     /// 时间轴本体（原 body 里那层 GeometryReader）
     private var canvas: some View {
         GeometryReader { geo in
@@ -175,6 +253,16 @@ struct EditTimelineView: View {
             let contentWidth = inset + CGFloat(total) * pps + trailingInset
             let maxOffset = max(0, contentWidth - width)
             let offset = min(max(scrollOffset, 0), maxOffset)
+            // 记下最新一屏的几何，取帧泵每轮现读（不在闭包里捕获，见 FetchGeometry 注释）
+            let _ = fetchGeo.update(
+                width: width,
+                total: total,
+                pps: pps,
+                offset: offset,
+                step: step,
+                clips: clips,
+                send: onRequestFrames
+            )
             let time = min(max(playhead, 0), total)
             let playheadX = inset + CGFloat(time) * pps - offset
             // V6.7.6：刻度尺钉在区域最上方；V6.7.7：轨道在「减去刻度尺后的剩余区域」里上下居中
@@ -242,15 +330,17 @@ struct EditTimelineView: View {
                 onViewportWidth(width)
                 // 素材在打开剪辑页前就已加载好时不会再触发 onChange，这里补记基准时长
                 if baseSpan <= 0.1, total > 0.1 { baseSpan = total }
+                // V6.52：首屏立刻要帧，不等用户先动一下
+                fetchGeo.dirty = true
+                scheduleFrameFetch()
             }
             .onChange(of: width) { newWidth in
                 onViewportWidth(newWidth)
             }
-            .task(id: frameRequestKey(width: width, total: total, pps: pps, offset: offset)) {
-                try? await Task.sleep(nanoseconds: 120_000_000)
-                guard !Task.isCancelled else { return }
-                let times = visibleFrameTimes(width: width, total: total, pps: pps, offset: offset)
-                if !times.isEmpty { onRequestFrames(times, step) }
+            // 几何变化（平移 / 换档 / 时长变化）统一走这里叫泵；泵读的是 body 刚写进 geo 的最新值，
+            // 闭包里的 width/pps/offset 是旧值，一个字都不能用（见 FetchGeometry 注释）。
+            .onChange(of: frameRequestKey(width: width, total: total, pps: pps, offset: offset)) { _ in
+                scheduleFrameFetch()
             }
             .onChange(of: playhead) { _ in
                 followPlayhead(width: width, total: total, pps: pps, maxOffset: maxOffset)
@@ -263,6 +353,10 @@ struct EditTimelineView: View {
                 // 基准时长只在第一次拿到有效素材时记录；之后切割 / 删除只夹偏移，画面才不会跳
                 if baseSpan <= 0.1, newDuration > 0.1 { baseSpan = newDuration }
                 scrollOffset = min(max(scrollOffset, 0), maxOffset)
+            }
+            .onDisappear {
+                fetchPump?.cancel()
+                fetchPump = nil
             }
             .onChange(of: zoom) { _ in
                 // 缩放时锚在播放头，指针不会因为放大 / 缩小跑到屏幕外
@@ -507,6 +601,7 @@ struct EditTimelineView: View {
 
             ForEach(layout(pps: pps)) { block in
                 let isSelected = block.id == selectedClipID
+                let firstTile = tileRange(for: block, viewportWidth: width, offset: offset)?.lowerBound ?? 0
 
                 if block.index > 0 {
                     Rectangle()
@@ -516,23 +611,26 @@ struct EditTimelineView: View {
                         .allowsHitTesting(false)
                 }
 
-                // 每个片段从自己的左边缘重新起格，选中框与画面严格对齐
+                // 每个片段从自己的左边缘重新起格，选中框与画面严格对齐。
+                // 只把「可见的那几格」偏移到位，视图本身始终只有一屏宽（见 filmstrip 注释）。
                 filmstrip(for: block, viewportWidth: width, total: total, pps: pps, offset: offset)
-                    .offset(x: block.drawX - offset, y: 0)
+                    .offset(x: block.drawX + CGFloat(firstTile) * trackHeight - offset, y: 0)
 
-                blockFrame(block, isSelected: isSelected)
-                    .frame(width: block.drawWidth, height: trackHeight)
-                    .offset(x: block.drawX - offset, y: 0)
+                blockFrame(block, isSelected: isSelected, viewportWidth: width, offset: offset)
                     .allowsHitTesting(false)
             }
 
             // 选中外框最后画，盖在相邻片段的 2pt 黑色分隔线上，四边都能完整包住片段
             if let selected = layout(pps: pps).first(where: { $0.id == selectedClipID }) {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color.white, lineWidth: 1.5)
-                    .frame(width: selected.drawWidth, height: trackHeight)
-                    .offset(x: selected.drawX - offset, y: 0)
-                    .allowsHitTesting(false)
+                blockOutline(
+                    drawX: selected.drawX,
+                    drawWidth: selected.drawWidth,
+                    offset: offset,
+                    viewportWidth: width,
+                    color: Color.white,
+                    lineWidth: 1.5
+                )
+                .allowsHitTesting(false)
             }
         }
         .frame(width: width, height: trackHeight, alignment: .topLeading)
@@ -548,24 +646,56 @@ struct EditTimelineView: View {
     }
 
     @MainActor
-    private func blockFrame(_ block: Block, isSelected: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .fill(Color.clear)
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(
-                        isSelected ? Color.clear : Color.white.opacity(0.18),
-                        lineWidth: 1
-                    )
+    private func blockFrame(
+        _ block: Block,
+        isSelected: Bool,
+        viewportWidth: CGFloat,
+        offset: CGFloat
+    ) -> some View {
+        ZStack(alignment: .topLeading) {
+            blockOutline(
+                drawX: block.drawX,
+                drawWidth: block.drawWidth,
+                offset: offset,
+                viewportWidth: viewportWidth,
+                color: isSelected ? Color.clear : Color.white.opacity(0.18),
+                lineWidth: 1
             )
-            .overlay(alignment: .topLeading) {
-                let showsSpeed = shouldShowSpeedBadge(block)
-                clipLabel(block, showsSpeed: showsSpeed)
-                    .padding(.leading, 3)
+            clipLabel(block, showsSpeed: shouldShowSpeedBadge(block))
+                .padding(.leading, 3)
                 .padding(.top, 4)
-                .padding(.trailing, 3)
-                .padding(.bottom, 3)
-            }
+                .offset(x: block.drawX - offset, y: 0)
+        }
+        .frame(width: viewportWidth, height: trackHeight, alignment: .topLeading)
+    }
+
+    /// 片段描边：用 Canvas 按视口尺寸画一条可能很宽的圆角矩形，
+    /// 只提交一屏大小的图层，放大到 ×16 也不会撑爆图层上限（V6.53）。
+    @MainActor
+    private func blockOutline(
+        drawX: CGFloat,
+        drawWidth: CGFloat,
+        offset: CGFloat,
+        viewportWidth: CGFloat,
+        color: Color,
+        lineWidth: CGFloat
+    ) -> some View {
+        Canvas { ctx, size in
+            let rect = CGRect(
+                x: drawX - offset + lineWidth / 2,
+                y: lineWidth / 2,
+                width: max(0, drawWidth - lineWidth),
+                height: trackHeight - lineWidth
+            )
+            guard rect.maxX >= 0, rect.minX <= size.width else { return }
+            ctx.stroke(
+                Path(roundedRect: rect, cornerRadius: 6, style: .continuous),
+                with: .color(color),
+                lineWidth: lineWidth
+            )
+        }
+        .frame(width: viewportWidth, height: trackHeight)
+        .allowsHitTesting(false)
     }
 
     /// 片段太短、时长 + 变速标签放不下时，红色变速提示整体隐藏，避免压住画面和时长
@@ -630,12 +760,13 @@ struct EditTimelineView: View {
         var id: UUID { clip.id }
     }
 
-    private func layout(pps: CGFloat) -> [Block] {
+    private func layout(pps: CGFloat, clips source: [EditorViewModel.Clip]? = nil) -> [Block] {
+        let items = source ?? clips
         var blocks: [Block] = []
         var acc: Double = 0
-        let count = clips.count
+        let count = items.count
         let inset = Self.coverInset
-        for (index, clip) in clips.enumerated() {
+        for (index, clip) in items.enumerated() {
             let fullX = inset + CGFloat(acc) * pps
             let fullWidth = CGFloat(clip.outputDuration) * pps
             let leading: CGFloat = index > 0 ? clipGap / 2 : 0
@@ -703,18 +834,18 @@ struct EditTimelineView: View {
 
     /// 只请求当前可视窗口附近的帧；格子按固定 69pt 切，一屏永远 6～8 格，
     /// 请求量不随放大增长。左右各多预热 2 格（P1），滑动时新格先有图再滚进视野。
-    private func visibleFrameTimes(width: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> [Double] {
+    private func visibleFrameTimes(
+        width: CGFloat,
+        total: Double,
+        pps: CGFloat,
+        offset: CGFloat,
+        clips source: [EditorViewModel.Clip]? = nil
+    ) -> [Double] {
         let side = trackHeight
         var times: [Double] = []
-
-        for block in layout(pps: pps) {
-            let span = max(block.drawWidth, side)
-            let tiles = max(1, Int(ceil(span / side)))
-            let localStart = max(0, offset - block.drawX)
-            let first = max(0, Int(floor(localStart / side)) - 2)
-            let last = min(tiles - 1, Int(floor((localStart + width) / side)) + 2)
-            guard first <= last else { continue }
-            for index in first...last {
+        for block in layout(pps: pps, clips: source) {
+            guard let range = tileRange(for: block, viewportWidth: width, offset: offset) else { continue }
+            for index in range {
                 times.append(snappedSampleTime(
                     contentX: block.drawX + CGFloat(index) * side,
                     pps: pps,
@@ -725,67 +856,91 @@ struct EditTimelineView: View {
         return times
     }
 
-    @ViewBuilder
-    private func filmstrip(for block: Block, viewportWidth: CGFloat, total: Double, pps: CGFloat, offset: CGFloat) -> some View {
-        let _ = frameRevision
+    /// 一个片段里当前该铺的格子下标区间（含左右各 2 格预热）。
+    /// 显示、预热、请求三处共用同一份几何，保证「画的」和「取的」永远对齐。
+    private func tileRange(
+        for block: Block,
+        viewportWidth: CGFloat,
+        offset: CGFloat
+    ) -> ClosedRange<Int>? {
         let side = trackHeight
         let span = max(block.drawWidth, side)
         let tiles = max(1, Int(ceil(span / side)))
-        // 视口相对本片段左边缘的偏移；只铺看得见的几格（与取帧窗口同样的 ±2 预热）
+        // 视口相对本片段左边缘的偏移；只铺看得见的几格
         let localStart = max(0, offset - block.drawX)
         let first = max(0, Int(floor(localStart / side)) - 2)
         let last = min(tiles - 1, Int(floor((localStart + viewportWidth) / side)) + 2)
-
-        GeometryReader { geo in
-            ZStack(alignment: .topLeading) {
-                if first <= last {
-                    ForEach(first...last, id: \.self) { index in
-                        let time = snappedSampleTime(
-                            contentX: block.drawX + CGFloat(index) * side,
-                            pps: pps,
-                            total: total
-                        )
-                        // P3：只有这一格的帧对象真的换了才淡入，
-                        // 不会每次 frameRevision 一变就让整条胶片集体闪一下。
-                        FilmstripTile(image: frameAt(time), side: side)
-                            .position(x: CGFloat(index) * side + side / 2, y: geo.size.height / 2)
-                    }
-                }
-            }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-        }
-        .frame(width: block.drawWidth, height: trackHeight)
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        guard first <= last else { return nil }
+        return first...last
     }
 
-    /// 单个胶片格（P3）：帧对象真的换了才做一次淡入。
-    /// 用 ObjectIdentifier 比较 UIImage 实例 —— 借用的邻帧 / poster 换成精确帧时才动画，
-    /// 其余格子保持静止，避免整屏一起闪。
+    /// 胶片条（V6.53）。
+    /// 关键约束：这个视图的宽度只能是「可见格数 × 69」，不能是片段总宽。
+    /// 之前把整条胶片铺成 block.drawWidth，放大到 ×16 时这一层有六千多点、三倍图快两万像素，
+    /// 超过 Core Animation 单层上限，整条轨道直接渲染不出来 —— 就是「放大后一片黑」的真因。
+    @MainActor
+    @ViewBuilder
+    private func filmstrip(
+        for block: Block,
+        viewportWidth: CGFloat,
+        total: Double,
+        pps: CGFloat,
+        offset: CGFloat
+    ) -> some View {
+        let _ = frameRevision
+        let side = trackHeight
+        if let range = tileRange(for: block, viewportWidth: viewportWidth, offset: offset) {
+            // 从可见首格到片段末尾还剩多少宽：HStack 只铺这么宽再裁掉，
+            // 既不会铺到片段之外（末尾那格可能只露出一半），也不会把整条片段铺满。
+            let remaining = max(side, block.drawWidth - CGFloat(range.lowerBound) * side)
+            HStack(spacing: 0) {
+                ForEach(range, id: \.self) { index in
+                    let time = snappedSampleTime(
+                        contentX: block.drawX + CGFloat(index) * side,
+                        pps: pps,
+                        total: total
+                    )
+                    FilmstripTile(
+                        image: frameAt(time),
+                        side: side,
+                        roundLeft: index == range.lowerBound && range.lowerBound == 0,
+                        roundRight: index == range.upperBound
+                            && CGFloat(range.upperBound + 1) * side <= block.drawWidth + 0.5
+                    )
+                }
+            }
+            .frame(width: remaining, height: side, alignment: .leading)
+            .clipped()
+        }
+    }
+
     private struct FilmstripTile: View {
         let image: UIImage?
         let side: CGFloat
-        @State private var displayed: UIImage?
+        /// 片段首/尾那一格才需要圆角，中间格保持直角，避免把片段中间的缝切成圆角
+        var roundLeft = false
+        var roundRight = false
 
         var body: some View {
             ZStack {
                 // 占位色和轨道底色一致，极短空档不会闪出一块亮灰
                 Color.white.opacity(0.05)
-                if let displayed {
-                    Image(uiImage: displayed)
+                if let image {
+                    Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
-                        .id(ObjectIdentifier(displayed))
-                        .transition(.opacity)
                 }
             }
             .frame(width: side, height: side)
-            .clipped()
-            .onAppear {
-                withAnimation(.easeIn(duration: 0.18)) { displayed = image }
-            }
-            .onChange(of: image.map { ObjectIdentifier($0) }) { _ in
-                withAnimation(.easeIn(duration: 0.18)) { displayed = image }
-            }
+            .clipShape(
+                UnevenRoundedRectangle(
+                    topLeadingRadius: roundLeft ? 6 : 0,
+                    bottomLeadingRadius: roundLeft ? 6 : 0,
+                    bottomTrailingRadius: roundRight ? 6 : 0,
+                    topTrailingRadius: roundRight ? 6 : 0,
+                    style: .continuous
+                )
+            )
         }
     }
 
