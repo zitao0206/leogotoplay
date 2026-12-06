@@ -68,7 +68,8 @@ final class PlayerViewModel: ObservableObject {
     @Published private(set) var isScrubbing = false
     /// 0.25x ... 5x
     @Published var rate: Float = 1
-    @Published var mode: PlaybackMode = .repeatOne
+    /// V6.41：默认值取自 PlaybackPrefs（记住上次选择，装机默认 .stopAtEnd）。
+    @Published var mode: PlaybackMode = PlaybackPrefs.currentPlaybackMode
     /// V2.3：默认按视频原始比例完整显示（不裁切）。
     @Published var isAspectFill = false
     /// 拿不到系统音量滑杆时用的播放器自身音量（0...1）。
@@ -131,7 +132,7 @@ final class PlayerViewModel: ObservableObject {
     static let minRate: Float = 0.25
     static let maxRate: Float = 5
 
-    init(item: VideoItem, queue: [VideoItem] = [], mode: PlaybackMode = .repeatOne, previewURL: URL? = nil) {
+    init(item: VideoItem, queue: [VideoItem] = [], mode: PlaybackMode = PlaybackPrefs.currentPlaybackMode, previewURL: URL? = nil) {
         self.item = item
         let resolved = queue.isEmpty ? [item] : queue
         self.queue = resolved
@@ -435,6 +436,8 @@ final class PlayerViewModel: ObservableObject {
 
     func setMode(_ value: PlaybackMode) {
         mode = value
+        // V6.41：记住上一次选择，下次打开播放器沿用（装机无缓存时默认 .stopAtEnd）。
+        PlaybackPrefs.savePlaybackMode(value)
     }
 
     func reloadDuration() async {

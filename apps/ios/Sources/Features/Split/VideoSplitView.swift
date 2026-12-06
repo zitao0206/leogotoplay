@@ -647,7 +647,8 @@ struct VideoSplitView: View {
             return mode
         }
         #endif
-        return .repeatOne
+        // V6.41：没有调试 flag 时沿用播放器的持久化默认（与正常入口一致）。
+        return PlaybackPrefs.currentPlaybackMode
     }
 
     /// 订阅校验通过后，把分割片段写入 App 视频库（付费动作）。
