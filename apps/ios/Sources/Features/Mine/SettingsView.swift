@@ -154,7 +154,7 @@ struct SettingsView: View {
                 HStack {
                     Text(L("长按快进播放"))
                     Spacer()
-                    Text(PlaybackPrefs.longPressRateLabel(longPressRate))
+                    Text(PlaybackPrefs.longPressMenuLabel(longPressRate))
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
@@ -327,6 +327,27 @@ struct LongPressSpeedSettingsView: View {
 
     var body: some View {
         List {
+            // V6.51：关闭档排在所有倍速之前，选中即彻底关掉长按快进
+            Section {
+                Button {
+                    longPressRate = PlaybackPrefs.longPressDisabledValue
+                } label: {
+                    HStack {
+                        Text(L("关闭快进"))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        if abs(longPressRate - PlaybackPrefs.longPressDisabledValue) < 0.001 {
+                            Image(systemName: "checkmark")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Theme.accent)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } footer: {
+                Text(L("关闭后，按住画面不会再快进。"))
+            }
             Section {
                 ForEach(PlaybackPrefs.longPressRates, id: \.self) { rate in
                     Button {

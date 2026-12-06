@@ -450,6 +450,8 @@ extension IOSStrings {
     "启用剪辑": "Cut aktivieren",
     "记住播放位置": "Wiedergabeposition merken",
     "长按快进播放": "Langes Drücken: vorspulen",
+    "关闭快进": "Aus",
+    "关闭后，按住画面不会再快进。": "Wenn aus, spult Gedrückthalten des Bildes nicht mehr vor.",
     "播放时按住画面，会以这个速度快进；松手立刻回到你选的播放倍速。": "Bild beim Abspielen gedrückt halten, um mit dieser Geschwindigkeit vorzuspulen; beim Loslassen gilt wieder die gewählte Wiedergabegeschwindigkeit.",
     "全局设置": "Allgemein",
     "Library设置": "Library",
