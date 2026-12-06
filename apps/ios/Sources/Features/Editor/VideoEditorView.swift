@@ -587,6 +587,11 @@ struct VideoEditorView: View {
                     viewModel.clearCover()
                     refreshCoverThumb()
                     toastMessage = L("已移除封面，回到首帧")
+                },
+                onInteract: {
+                    // 手指一落到时间轴上就停播：滑动 / 拖指针都不该和播放抢播放头，
+                    // 之前边播边拖会出现「时间轴自己往前跑、拖不动」和画面回跳。
+                    viewModel.pauseForScrub()
                 }
             )
             .padding(.horizontal, 12)
