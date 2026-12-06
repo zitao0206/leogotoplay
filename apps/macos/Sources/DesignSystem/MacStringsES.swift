@@ -672,13 +672,12 @@ extension MacStrings {
     "启用": "Activar",
     "启用此 Tab": "Activar esta pestaña",
     "记住播放位置": "Recordar posición de reproducción",
-    "调试": "Depuración",
     "关闭所有订阅": "Desactivar todas las suscripciones",
-    "仅 Debug 构建可见。打开后忽略订阅状态，高级工具全部可用。": "Solo en compilaciones Debug. Activado, se ignora el estado de suscripción y todas las herramientas Pro quedan disponibles.",
     "已导出到 Library": "Exportado a la biblioteca",
     "正在导出到 Library {1} / {2}": "Exportando {1} / {2} a la biblioteca",
     "已导出到 Library {1} 段": "{1} partes exportadas a la biblioteca",
     "导出到 Library": "Exportar a la biblioteca",
     "导出到文件夹": "Exportar a carpeta",
+    "「关闭所有订阅」仅 Debug 构建可见：打开后忽略订阅状态，高级工具全部可用。": "«Desactivar todas las suscripciones» solo existe en compilaciones Debug: al activarlo se ignora el estado de suscripción y todas las herramientas Pro quedan disponibles.",
     ]
 }

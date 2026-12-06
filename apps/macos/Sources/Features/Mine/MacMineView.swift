@@ -47,7 +47,6 @@ struct MacMineView: View {
                 globalCard
                 libraryCard
                 cutCard
-                debugCard
                 settingsCard
             }
             .padding(MacTheme.pagePadding)
@@ -226,21 +225,21 @@ struct MacMineView: View {
     }
 
     private var cutCard: some View {
-        settingCard(T("Cut设置")) {
+        settingCard(
+            T("Cut设置"),
+            footer: debugFooterText
+        ) {
             settingRow(T("启用此 Tab")) {
                 Toggle("", isOn: $showCut)
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .disabled(!showLibrary)
             }
-        }
-    }
 
-    /// 只在 Debug 构建出现：打开后忽略订阅状态，方便验收付费墙后面的功能
-    @ViewBuilder
-    private var debugCard: some View {
-        #if DEBUG
-        settingCard(T("调试"), caption: T("仅 Debug 构建可见。打开后忽略订阅状态，高级工具全部可用。")) {
+            #if DEBUG
+            Divider()
+
+            // 只在 Debug 构建出现：打开后忽略订阅状态，方便验收付费墙后面的功能
             settingRow(T("关闭所有订阅")) {
                 Toggle("", isOn: Binding(
                     get: { subscription.debugUnlockAll },
@@ -249,7 +248,16 @@ struct MacMineView: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
             }
+            #endif
         }
+    }
+
+    /// Cut 卡下面的小字：只有 Debug 构建有「关闭所有订阅」这一行
+    private var debugFooterText: String? {
+        #if DEBUG
+        return T("「关闭所有订阅」仅 Debug 构建可见：打开后忽略订阅状态，高级工具全部可用。")
+        #else
+        return nil
         #endif
     }
 
@@ -258,6 +266,7 @@ struct MacMineView: View {
     private func settingCard<Content: View>(
         _ title: String,
         caption: String? = nil,
+        footer: String? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -283,6 +292,14 @@ struct MacMineView: View {
                     .fill(Color(nsColor: .controlBackgroundColor))
             )
             .padding(.top, 2)
+            if let footer {
+                Text(footer)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 4)
+                    .padding(.top, 2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -342,7 +359,8 @@ struct MacMineView: View {
 
     private func settingRow<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         HStack {
-            Text(title).font(.callout)
+            // V6.52：行文字比系统 .callout（13pt）大 2 号
+            Text(title).font(.system(size: 15))
             Spacer()
             content()
         }
