@@ -34,6 +34,9 @@ struct EditTimelineView: View {
     var hasCustomCover: Bool = false
     var onOpenCover: () -> Void = {}
     var onRemoveCover: () -> Void = {}
+    /// 手指一落到时间轴上开始拖就回调：剪辑页据此先停下播放，
+    /// 否则「边播边拖」会同时有两条逻辑改播放头和偏移，画面来回跳。
+    var onInteract: () -> Void = {}
 
     @State private var scrollOffset: CGFloat = 0
     @State private var panBase: CGFloat?
@@ -41,6 +44,10 @@ struct EditTimelineView: View {
     @State private var trackDragMode: TrackDragMode?
     /// 点选后禁用自动跟随，直到下一次真正开始播放；避免 seek 回写晚于手势时把时间轴滚走
     @State private var suppressFollow = false
+    /// 惯性滚动自己驱动（而不是 withAnimation）：手指一落就能立刻停住，
+    /// 不会出现「已经在拖了、旧动画还在把偏移往后拽」的打架感。
+    @State private var flingTask: Task<Void, Never>?
+    @State private var flingID = 0
 
     private enum TrackDragMode {
         case pan
@@ -357,11 +364,29 @@ struct EditTimelineView: View {
             .onDisappear {
                 fetchPump?.cancel()
                 fetchPump = nil
+                stopFling()
             }
-            .onChange(of: zoom) { _ in
-                // 缩放时锚在播放头，指针不会因为放大 / 缩小跑到屏幕外
-                let anchorX = Self.coverInset + CGFloat(min(max(playhead, 0), total)) * pps
-                scrollOffset = min(max(0, anchorX - width / 2), maxOffset)
+            .onChange(of: zoom) { newZoom in
+                // 缩放锚点（V6.54）：锚在「正在看的那一点」上，而不是无脑把播放头挪到屏幕中间。
+                // - 播放头在视口里 → 锚在它现在的屏幕位置，缩放时指针不跳；
+                // - 播放头已经滑出视口（用户翻到别处去了）→ 锚在视口中心，
+                //   否则一按放大就被拽回播放头所在的位置，等于刚翻过去的内容全丢了。
+                // 注意闭包里拿到的 pps / offset / width 是「缩放前」那次 body 的值，
+                // 这里正需要旧值来算锚点，新值只用传进来的 newZoom 重新推一遍。
+                stopFling()
+                let span = baseSpan > 0.1 ? baseSpan : total
+                let newPPS = width / CGFloat(max(span, 0.01)) * CGFloat(max(newZoom, 0.01))
+                let newContentWidth = Self.coverInset + CGFloat(total) * newPPS + trailingInset
+                let newMaxOffset = max(0, newContentWidth - width)
+                let playheadScreenX = Self.coverInset + CGFloat(time) * pps - offset
+                let anchorScreenX = (playheadScreenX >= 0 && playheadScreenX <= width)
+                    ? playheadScreenX
+                    : width / 2
+                // 锚点下的内容位置在两种尺度之间换算：内容 0 点从封面块右边起算
+                let anchorTimeInset = max(0, anchorScreenX + offset - Self.coverInset)
+                let anchorSeconds = Double(anchorTimeInset) / max(pps, 0.0001)
+                let newAnchorContentX = Self.coverInset + CGFloat(anchorSeconds) * newPPS
+                scrollOffset = min(max(0, newAnchorContentX - anchorScreenX), newMaxOffset)
             }
         }
     }
@@ -389,6 +414,7 @@ struct EditTimelineView: View {
                         trackDragMode = .pan
                         panBase = offset
                     }
+                    noteDragBegan()
                 }
                 switch trackDragMode {
                 case .scrub:
@@ -437,7 +463,10 @@ struct EditTimelineView: View {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 guard abs(value.translation.width) >= 3 else { return }
-                if panBase == nil { panBase = offset }
+                if panBase == nil {
+                    panBase = offset
+                    noteDragBegan()
+                }
                 let base = panBase ?? offset
                 scrollOffset = min(max(base - value.translation.width, 0), maxOffset)
             }
@@ -455,7 +484,10 @@ struct EditTimelineView: View {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 guard abs(value.translation.width) >= 3 else { return }
-                if panBase == nil { panBase = offset }
+                if panBase == nil {
+                    panBase = offset
+                    noteDragBegan()
+                }
                 let base = panBase ?? offset
                 scrollOffset = min(max(base - value.translation.width, 0), maxOffset)
             }
@@ -474,18 +506,51 @@ struct EditTimelineView: View {
     }
 
     /// 惯性滚动：自绘时间轴没有 ScrollView 的减速，用系统给的
-    /// predictedEndTranslation 补出「松手后还会滑多远」，再用 easeOut 衰减过去。
-    /// predictedExtra = 预测位移 - 实际位移，已经含了速度方向和力度，
-    /// 不必自己维护 CADisplayLink / 速度积分，也不会和自绘手势打架。
+    /// predictedEndTranslation 补出「松手后还会滑多远」，再按 60Hz 逐帧 easeOutCubic 衰减。
+    ///
+    /// 为什么不用 withAnimation：`scrollOffset` 是 @State，交给隐式动画时没有任何办法中途停住。
+    /// 手指刚落下来拖的时候，旧动画还在继续写这个值，两股力量打架 —— 表现就是拖动前几百毫秒发涩、
+    /// 甚至被拽回去。改成自己驱动一个 Task，下一次触摸 / 换档立刻 cancel，位置就定在原地。
     private func fling(predictedExtra: CGFloat, maxOffset: CGFloat) {
+        stopFling()
         guard abs(predictedExtra) > 14 else { return }
-        let target = min(max(scrollOffset - predictedExtra, 0), maxOffset)
-        let distance = abs(target - scrollOffset)
-        guard distance > 4 else { return }
-        let duration = min(0.85, max(0.22, Double(distance / 900)))
-        withAnimation(.easeOut(duration: duration)) {
-            scrollOffset = target
+        let start = scrollOffset
+        let target = min(max(start - predictedExtra, 0), maxOffset)
+        let distance = target - start
+        guard abs(distance) > 4 else { return }
+        let duration = min(0.85, max(0.22, Double(abs(distance) / 900)))
+        let id = flingID
+        flingTask = Task { @MainActor in
+            let clock = ContinuousClock()
+            let begin = clock.now
+            while !Task.isCancelled {
+                let elapsed = clock.now - begin
+                let seconds = Double(elapsed.components.seconds)
+                    + Double(elapsed.components.attoseconds) / 1e18
+                let progress = min(1, seconds / duration)
+                if progress >= 1 {
+                    if flingID == id { scrollOffset = target }
+                    break
+                }
+                let eased = 1 - pow(1 - progress, 3)
+                if flingID == id { scrollOffset = start + distance * CGFloat(eased) }
+                try? await Task.sleep(nanoseconds: 16_000_000)
+            }
+            if flingID == id { flingTask = nil }
         }
+    }
+
+    /// 停掉在跑的惯性滑动。id 递增让旧任务的收尾写不回状态。
+    private func stopFling() {
+        flingID &+= 1
+        flingTask?.cancel()
+        flingTask = nil
+    }
+
+    /// 一次拖动真正开始（超过阈值）时调用：停惯性、通知外面暂停播放。
+    private func noteDragBegan() {
+        stopFling()
+        onInteract()
     }
 
     /// 轨道外点按：只把指针挪到点击 x，不动选中态（清掉原有选中）
