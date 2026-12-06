@@ -128,12 +128,12 @@ struct SettingsView: View {
                 }
             ))
             // Library 专属：播放与后台
-            Toggle(L("后台播放"), isOn: $backgroundPlay)
-            Toggle(L("画中画-小窗口播放"), isOn: $pictureInPicture)
+            Toggle(L("后台"), isOn: $backgroundPlay)
+            Toggle(L("小窗口播放"), isOn: $pictureInPicture)
         } header: {
             Text("Library")
         } footer: {
-            Text(L("至少保留一个：关掉的那个不会出现在底部标签栏。后台播放与画中画只影响 Library 里的视频。"))
+            Text(L("至少保留一个：关掉的那个不会出现在底部标签栏。后台与小窗口播放只影响 Library 里的视频。"))
         }
     }
 
