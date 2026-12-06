@@ -208,6 +208,7 @@ struct VideoPlayerView: View {
             if UserDefaults.standard.bool(forKey: "showRateSheet") { showRateSheet = true }
             if UserDefaults.standard.bool(forKey: "lockPlayer") { toggleLock() }
             if UserDefaults.standard.bool(forKey: "showCastSheet") { showCastSheet = true }
+            if UserDefaults.standard.bool(forKey: "showLoopMenu") { showLoopMenu = true }
         }
         #endif
         .toast($toastMessage)
@@ -1054,7 +1055,8 @@ struct VideoPlayerView: View {
 
     /// 系统 Menu 从底部按钮向上弹时是倒序铺的（第一项最靠近按钮、在最下），
     /// 自绘时保持同一视觉顺序，不改动用户已经熟悉的排列。
-    private static let loopMenuModes: [PlaybackMode] = Array(PlaybackMode.allCases.reversed())
+    /// V6.51：菜单固定为 单曲播放 / 单曲循环 / 列表播放 / 列表循环
+    private static let loopMenuModes: [PlaybackMode] = [.stopAtEnd, .repeatOne, .listOnce, .listLoop]
 
     /// V6.20：系统 Menu 没有 isPresented，展开期间 3 秒自动隐藏照跑，会把
     /// bottomPanel 的 hit-testing 关掉，四个选项就点不动了。改成自绘弹层 +

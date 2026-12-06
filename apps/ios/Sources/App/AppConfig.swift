@@ -88,8 +88,8 @@ enum PlaybackPrefs {
     static let playbackModeKey = "playback.mode"
 
     /// V6.41：记住上一次的循环模式。装机（无缓存）或值非法时默认 `.stopAtEnd`
-    /// —— 即循环菜单的第一项「单曲停止」（播放一次就停止）：
-    /// `loopMenuModes = allCases.reversed()`，`.stopAtEnd` 排在弹层最上方。
+    /// —— 即循环菜单的第一项「单曲播放」（播放一次就停止）：
+    /// 循环菜单按「单曲播放 / 单曲循环 / 列表播放 / 列表循环」固定排序，`.stopAtEnd` 在最上方。
     static var currentPlaybackMode: PlaybackMode {
         guard let raw = UserDefaults.standard.string(forKey: playbackModeKey),
               let mode = PlaybackMode(rawValue: raw) else { return .stopAtEnd }
