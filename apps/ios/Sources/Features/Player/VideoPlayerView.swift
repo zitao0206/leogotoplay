@@ -298,14 +298,23 @@ struct VideoPlayerView: View {
 
             // V6.24：拖动进度条时 ViewModel 会先暂停，但别冒出这个大播放按钮
             if !viewModel.isPlaying, !viewModel.isScrubbing {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 30, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 76, height: 76)
-                    .background(.black.opacity(0.45), in: Circle())
-                    .onTapGesture { viewModel.play() }
-                    .opacity(controlsVisible && !isLocked ? 1 : 0)
-                    .allowsHitTesting(controlsVisible && !isLocked)
+                Button {
+                    bumpActivity()
+                    viewModel.play()
+                } label: {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 76, height: 76)
+                        .background(.black.opacity(0.45), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .opacity(controlsVisible && !isLocked ? 1 : 0)
+                .allowsHitTesting(controlsVisible && !isLocked)
+                // V6.36：sideControls 的左右半屏透明手势区（DragGesture minimumDistance:0）
+                // 铺满全屏且未锁定时可点击，层级压在这个按钮之上，会把中心 tap 吞掉 ——
+                // 表现为「暂停态中央大播放键点了没反应」。抬到最上层保证优先命中。
+                .zIndex(10)
             }
 
             // V6.23：左右半屏滑动区不再跟随 controlsVisible 整体淡出 ——
