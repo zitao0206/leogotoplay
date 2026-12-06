@@ -37,10 +37,6 @@ extension MacStrings {
     "订阅": "Suscribirse",
     "管理订阅": "Gestionar suscripción",
     "你的订阅是它前行的动力。": "Tu suscripción lo mantiene en marcha.",
-    "无广告 · 无追踪 · 无打扰 · 极简 · Mac & iOS": "Sin anuncios · Sin rastreo · Sin interrupciones · Minimal · Mac & iOS",
-    "· {1}/年（按年付费一次，无月付打扰）": "· {1}/año – un pago al año, sin cobros mensuales",
-    "· 订阅到期后自动续费，可随时在 App Store 账户设置中取消": "· Se renueva automáticamente; cancela cuando quieras en los ajustes de tu cuenta de App Store",
-    "· 付款由 Apple 处理，开发者不接触你的支付信息": "· El pago lo gestiona Apple: el desarrollador nunca ve tus datos de pago",
     "LeoCool 已激活": "LeoCool está activo",
     "年订阅 · 下次续费 {1}": "Suscripción anual · próxima renovación {1}",
     "功能选择": "Funciones",
@@ -677,5 +673,9 @@ extension MacStrings {
     "已导出到 Library {1} 段": "{1} partes exportadas a la biblioteca",
     "导出到 Library": "Exportar a la biblioteca",
     "导出到文件夹": "Exportar a carpeta",
+    "极简 · 无广告 · 无追踪 · 无打扰 · Mac & iOS": "Minimal · Sin anuncios · Sin rastreo · Sin interrupciones · Mac & iOS",
+    "· {1}/年（年付）": "· {1}/año (anual)",
+    "· 订阅到期自动续费，可在 App Store 中取消": "· Se renueva automáticamente; se puede cancelar en el App Store",
+    "· 付款完全由 Apple 处理": "· El pago lo gestiona Apple por completo",
     ]
 }

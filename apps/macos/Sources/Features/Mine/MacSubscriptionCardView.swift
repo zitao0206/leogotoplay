@@ -28,15 +28,15 @@ struct MacSubscriptionCardView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(T("你的订阅是它前行的动力。"))
                 .font(.system(size: 14, weight: .semibold))
-            Text(T("无广告 · 无追踪 · 无打扰 · 极简 · Mac & iOS"))
+            Text(T("极简 · 无广告 · 无追踪 · 无打扰 · Mac & iOS"))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(T("订阅规则")).font(.system(size: 12, weight: .semibold))
-                Text(T("· {1}/年（按年付费一次，无月付打扰）", store.priceText))
-                Text(T("· 订阅到期后自动续费，可随时在 App Store 账户设置中取消"))
-                Text(T("· 付款由 Apple 处理，开发者不接触你的支付信息"))
+                Text(T("· {1}/年（年付）", store.priceText))
+                Text(T("· 订阅到期自动续费，可在 App Store 中取消"))
+                Text(T("· 付款完全由 Apple 处理"))
             }
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
