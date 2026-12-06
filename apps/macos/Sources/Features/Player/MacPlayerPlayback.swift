@@ -23,12 +23,84 @@ extension MacPlayerView {
             if let assetDuration = player.currentItem?.duration.seconds, assetDuration.isFinite, assetDuration > 0 {
                 duration = assetDuration
             }
+            // 每 5 秒打一次点：防止直接退出 App（不走 stop()）时丢掉最后一段进度
+            let whole = Int(seconds)
+            if whole % 5 == 0, whole != lastSavedSecond {
+                lastSavedSecond = whole
+                savePosition()
+            }
         }
 
         player.volume = Float(volume)
         observeEnd()
         loadVideoSize()
-        play()
+        armResume(autoplay: true)
+    }
+
+    // MARK: - V6.52 记住播放位置
+
+    /// 落盘当前进度。接近片尾视为看完，清掉记录下次从头播。
+    func savePosition() {
+        guard MacPlaybackPrefs.isEnabled, progress.isFinite, progress > 0.5 else { return }
+        if duration > 1, progress >= duration - 0.5 {
+            MacPlaybackPrefs.clear(for: current.id)
+            return
+        }
+        MacPlaybackPrefs.save(progress, for: current.id)
+    }
+
+    /// 有记录就等 `AVPlayerItem.status == .readyToPlay` 再 seek，再起播；
+    /// 没有记录直接起播。换片时 token 变，旧 item 的迟到回调自然作废。
+    func armResume(autoplay: Bool) {
+        resumeToken += 1
+        let token = resumeToken
+        resumeObserver?.invalidate()
+        resumeObserver = nil
+
+        guard let point = pendingResume else {
+            if autoplay { play() }
+            return
+        }
+        pendingResume = nil
+        guard let item = player.currentItem else {
+            if autoplay { play() }
+            return
+        }
+        resumeObserver = item.observe(\.status, options: [.initial, .new]) { observed, _ in
+            guard observed.status == .readyToPlay || observed.status == .failed else { return }
+            DispatchQueue.main.async {
+                applyResume(point, autoplay: autoplay, token: token)
+            }
+        }
+    }
+
+    func applyResume(_ seconds: Double, autoplay: Bool, token: Int) {
+        guard token == resumeToken else { return }
+        resumeObserver?.invalidate()
+        resumeObserver = nil
+
+        // 用 item 真实时长校正：resume 点不能落在片尾之外（差 1 秒起播会立刻触发播完）
+        let real = player.currentItem?.duration.seconds ?? 0
+        var target = seconds
+        if real.isFinite, real > 1 {
+            duration = real
+            target = min(seconds, max(0, real - 1))
+        }
+        guard target > 0.5 else {
+            if autoplay { play() }
+            return
+        }
+        progress = target
+        player.seek(
+            to: CMTime(seconds: target, preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        ) { _ in
+            DispatchQueue.main.async {
+                guard token == resumeToken else { return }
+                if autoplay { play() }
+            }
+        }
     }
 
     func loadVideoSize() {
@@ -56,6 +128,9 @@ extension MacPlayerView {
             object: player.currentItem,
             queue: .main
         ) { _ in
+            // 播完了，这条记录作废，下次从头播
+            MacPlaybackPrefs.clear(for: current.id)
+            progress = duration
             if autoLoop {
                 player.seek(to: .zero)
                 player.rate = Float(rate)
@@ -70,6 +145,7 @@ extension MacPlayerView {
     }
 
     func stop() {
+        savePosition()
         player.pause()
         setCursorHidden(false)
         if let timeObserver {
@@ -92,6 +168,7 @@ extension MacPlayerView {
     }
 
     func load(_ video: VideoItem) {
+        savePosition()
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
             self.endObserver = nil
@@ -99,11 +176,13 @@ extension MacPlayerView {
         current = video
         duration = video.duration
         progress = 0
+        lastSavedSecond = -1
+        pendingResume = MacPlaybackPrefs.savedPosition(for: video.id)
         player.pause()
         player.replaceCurrentItem(with: AVPlayerItem(url: video.fileURL))
         observeEnd()
         loadVideoSize()
-        play()
+        armResume(autoplay: true)
     }
 
     func step(by offset: Int) {
@@ -127,6 +206,7 @@ extension MacPlayerView {
     func pause() {
         player.pause()
         isPlaying = false
+        savePosition()
     }
 
     func seek(to seconds: Double) {
