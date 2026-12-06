@@ -440,5 +440,18 @@ extension IOSStrings {
     "每秒分给画面的数据量，直接决定清晰度和体积：1080p 一般 4–8 Mbps，720p 2–4 Mbps。「推荐」按源片码率和目标像素折算，且不会超过源码率；想文件更小选「更低」（×0.6），要留后期余量选「更高」（×1.6），也可以自己填 Mbps。选 HEVC 时推荐码率会按七折折算。": "Combien de données l'image reçoit chaque seconde — cela décide de la netteté et du poids : 1080p tourne autour de 4–8 Mbps, 720p de 2–4 Mbps. « Recommandé » se calcule à partir du débit source et du nombre de pixels visés, sans jamais dépasser la source ; « Plus bas » (×0,6) pour un fichier plus léger, « Plus haut » (×1,6) pour garder de la marge, ou saisissez vos Mbps. En HEVC, le débit recommandé est réduit à environ 70 %.",
     "画面用什么编码器压缩。H.264 兼容性最好，任何设备、任何平台都能播，体积相对大一些。HEVC（H.265）同画质大约只要七成码率，文件更小，iPhone / Mac / 主流平台都支持，但个别老设备、老网页播放器不认。要发给不确定的对象选 H.264；自己存着、想省空间选 HEVC。选「原始」分辨率且其它项都没改时不会重编码，编码按源片原样保留。": "Quel encodeur compresse l'image. H.264 est le plus compatible : tout le lit, le fichier est un peu plus lourd. HEVC (H.265) demande environ 70 % du débit à qualité égale, donc des fichiers plus légers ; iPhone, Mac et les plateformes courantes le lisent, mais certains appareils anciens et lecteurs web non. Choisissez H.264 si vous ne savez pas où il sera lu ; HEVC pour gagner de la place. En résolution « Original » sans autre changement, aucune réencodage : le codec de la source est conservé.",
     "导出到哪里？": "Exporter vers ?",
+    "播放与后台": "Lecture & arrière-plan",
+    "后台播放": "Lecture en arrière-plan",
+    "画中画-小窗口播放": "Image dans l'image (mini-lecteur)",
+    "锁屏或切到后台后，声音继续播放": "Continuer le son lorsque l'écran est verrouillé ou que l'app est en arrière-plan",
+    "切到后台时用小窗口继续播放画面": "Continuer la vidéo dans une petite fenêtre quand l'app passe en arrière-plan",
+    "至少保留一个：关掉的那个不会出现在底部标签栏。后台播放与画中画只影响 Library 里的视频。": "En garder au moins un : celui désactivé disparaît de la barre d'onglets. La lecture en arrière-plan et l'image dans l'image ne concernent que les vidéos de la Library.",
+    "默认导出到": "Exporter par défaut vers",
+    "剪辑导出时「保存位置」默认用这里选的落点，导出面板里仍可临时改。关闭 Library 时只能存相册。": "« Enregistrer dans » à l'export utilise cette destination par défaut ; modifiable dans le panneau d'export. Si la Library est désactivée, seul l'Album est disponible.",
+    "其他": "Autres",
+    "正在小窗播放": "Lecture en image dans l'image",
+    "启动画中画": "Lancer l'image dans l'image",
+    "启用视频库": "Activer la Library",
+    "启用剪辑": "Activer Cut",
 ]
 }

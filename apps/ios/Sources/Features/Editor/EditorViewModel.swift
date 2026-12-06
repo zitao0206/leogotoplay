@@ -1017,9 +1017,17 @@ final class EditorViewModel: ObservableObject {
     /// 面板默认配置 = 源片参数：分辨率挑与源匹配的档位，帧率跟随源，码率按源码率折算，
     /// 容器与编码跟源文件（和 Mac 端同一套口径）
     func defaultExportOptions() -> IOSExportOptions {
-        IOSExportOptions(
+        // V6.31：默认落点读 Me → Cut 里的配置；选了视频库但 Library 已关时回退相册
+        // （导出面板此时 allowLibrary=false，给不了视频库选项）
+        var destination = IOSExportDestination(
+            rawValue: UserDefaults.standard.string(forKey: PlaybackPrefs.exportDestinationKey) ?? ""
+        ) ?? .album
+        if destination == .library && !TabPrefs.isVisible(.list) {
+            destination = .album
+        }
+        return IOSExportOptions(
             title: L("{1} 剪辑版", source.title),
-            destination: .album,
+            destination: destination,
             resolution: sourceMatchingResolution,
             frameRate: .followSource,
             bitrate: .recommended,
