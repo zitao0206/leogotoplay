@@ -957,7 +957,12 @@ struct EditTimelineView: View {
         if let range = tileRange(for: block, viewportWidth: viewportWidth, offset: offset) {
             // 从可见首格到片段末尾还剩多少宽：HStack 只铺这么宽再裁掉，
             // 既不会铺到片段之外（末尾那格可能只露出一半），也不会把整条片段铺满。
-            let remaining = max(side, block.drawWidth - CGFloat(range.lowerBound) * side)
+            // 上限再按「本屏格数 × 格宽」夹一次：长片放到最大档时 drawWidth 能有十万点，
+            // 直接拿它当 frame 宽度会让这一层的 backing store 超过 CA 单层上限，整条胶片消失。
+            let remaining = min(
+                CGFloat(range.count) * side,
+                max(side, block.drawWidth - CGFloat(range.lowerBound) * side)
+            )
             HStack(spacing: 0) {
                 ForEach(range, id: \.self) { index in
                     let time = snappedSampleTime(
