@@ -6,25 +6,18 @@ import LeogotoPlayCore
 /// V6.29 P0：在后台线程读音频路由。`AVAudioSession.currentRoute` 是同步跨进程调用，
 /// 绝不能在主线程、也不能在 routeChange 通知线程上直接读 —— AirPlay 切换时
 /// 主线程访问这个共享单例会抢锁卡在 __ulock_wait 上。
-/// 只返回纯值，不触碰任何 @MainActor 状态。
-/// V6.30：同时带出当前 AirPlay 端口名，供投屏面板罗列「当前播放设备」。
-private struct AirPlayRouteSnapshot {
-    let hasAirPlayOutput: Bool
-    let deviceName: String?
-}
-
-private func airPlayRouteSnapshot() -> AirPlayRouteSnapshot {
-    let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
-    let airPlay = outputs.first { $0.portType == .airPlay }
-    return AirPlayRouteSnapshot(
-        hasAirPlayOutput: airPlay != nil,
-        deviceName: airPlay?.portName
-    )
+/// 只返回纯值（是否命中 AirPlay 端口），不触碰任何 @MainActor 状态。
+/// V6.32：投屏面板删掉设备列表后不再需要端口名，快照精简为一个 Bool。
+private func airPlayOutputPresent() -> Bool {
+    AVAudioSession.sharedInstance().currentRoute.outputs
+        .contains { $0.portType == .airPlay }
 }
 
 /// V1.1.0：循环模式。
+/// V6.41：装机默认值与「记住上次选择」统一由 PlaybackPrefs 托管（默认 .stopAtEnd，
+/// 即菜单第一项「单曲停止」），枚举本身不再承担默认值语义。
 enum PlaybackMode: String, CaseIterable, Identifiable {
-    /// 单曲循环（默认）
+    /// 单曲循环
     case repeatOne
     /// 当前列表循环播放
     case listLoop
@@ -80,9 +73,6 @@ final class PlayerViewModel: ObservableObject {
     @Published private(set) var isAirPlaying = false
     /// 画面是否真的切到了外部播放。V6.30 关掉直出后恒为 false，保留作状态兼容。
     @Published private(set) var isExternalPlaybackActive = false
-    /// V6.30：当前 AirPlay 输出端口名（如「客厅的小米电视」）；nil 表示输出在本机。
-    /// 由后台串行队列读出，投屏面板据此罗列当前播放设备。
-    @Published private(set) var airPlayDeviceName: String?
     /// V6.17：是否正在投屏（音频路由走 AirPlay；屏幕镜像也会把音频一起路由过去）。
     /// 播放页据此自动退出「整页旋转」的横屏布局，避免镜像画面跟着转。
     @Published private(set) var isCasting = false
@@ -604,9 +594,9 @@ final class PlayerViewModel: ObservableObject {
     func refreshAirPlayRoute(immediate: Bool = false) {
         routeRefreshWorkItem?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            let snapshot = airPlayRouteSnapshot()
+            let hasAirPlayOutput = airPlayOutputPresent()
             Task { @MainActor in
-                self?.applyAirPlayRoute(snapshot)
+                self?.applyAirPlayRoute(hasAirPlayOutput: hasAirPlayOutput)
             }
         }
         routeRefreshWorkItem = work
@@ -618,10 +608,9 @@ final class PlayerViewModel: ObservableObject {
     }
 
     /// 只在主线程执行：AVPlayer 属性保持主线程访问，写 @Published 只触发一次重绘。
-    private func applyAirPlayRoute(_ snapshot: AirPlayRouteSnapshot) {
+    private func applyAirPlayRoute(hasAirPlayOutput: Bool) {
         isExternalPlaybackActive = player.isExternalPlaybackActive
-        isAirPlaying = snapshot.hasAirPlayOutput || isExternalPlaybackActive
-        airPlayDeviceName = snapshot.deviceName
+        isAirPlaying = hasAirPlayOutput || isExternalPlaybackActive
         // 屏幕镜像会把系统音频一起送到 AirPlay 设备，路由命中即视为投屏中
         isCasting = isAirPlaying
     }
