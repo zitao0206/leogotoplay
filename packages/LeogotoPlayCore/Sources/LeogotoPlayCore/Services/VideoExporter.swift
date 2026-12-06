@@ -953,6 +953,13 @@ public enum VideoExporter {
                         }
                         try? await Task.sleep(nanoseconds: 2_000_000)
                     }
+                    // writer 在「刚判断完可写」到「真正 append」之间也可能因为磁盘满 / 编码器
+                    // 内部错误转成 failed，此时 append 会抛 ObjC 异常直接崩 App，必须先复核状态
+                    guard writer.status == .writing else {
+                        throw ExportError.exportFailed(
+                            writer.error?.localizedDescription ?? "编码器已中断"
+                        )
+                    }
                     videoInput.append(buffer)
                 }
 
@@ -1131,6 +1138,8 @@ public enum VideoExporter {
                         if audioReadSession?.status == .failed { return nil }
                         try? await Task.sleep(nanoseconds: 2_000_000)
                     }
+                    // 同视频轨：failed 的 writer 上 append 会抛 ObjC 异常，这里静默丢掉音轨
+                    guard writer.status == .writing else { return nil }
                     audioWriter.append(buffer)
                 }
                 audioWriter?.markAsFinished()
