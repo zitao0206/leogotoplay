@@ -533,13 +533,12 @@ enum MacStrings {
     "启用": "Enable",
     "启用此 Tab": "Enable this tab",
     "记住播放位置": "Remember playback position",
-    "调试": "Debug",
     "关闭所有订阅": "Disable all subscriptions",
-    "仅 Debug 构建可见。打开后忽略订阅状态，高级工具全部可用。": "Debug builds only. When on, the subscription state is ignored and every Pro tool is available.",
     "已导出到 Library": "Exported to Library",
     "正在导出到 Library {1} / {2}": "Exporting part {1} of {2} to Library",
     "已导出到 Library {1} 段": "Exported {1} parts to Library",
     "导出到 Library": "Export to Library",
     "导出到文件夹": "Export to folder",
+    "「关闭所有订阅」仅 Debug 构建可见：打开后忽略订阅状态，高级工具全部可用。": "「Disable all subscriptions」 is Debug-only: when on, the subscription state is ignored and every Pro tool is available.",
     ]
 }
