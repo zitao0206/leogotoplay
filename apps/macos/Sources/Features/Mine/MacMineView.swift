@@ -114,9 +114,7 @@ struct MacMineView: View {
     // MARK: - 全局设置（V6.52：界面语言 + 本地缓存合并为一张卡，与 iOS 设置页对齐）
 
     private var globalCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(T("全局设置")).font(.headline).padding(.bottom, 10)
-
+        settingCard(T("全局设置")) {
             // V6.1：改成点开独立列表页选择（英文最上、中文最下）
             settingRow(T("界面语言")) {
                 Button {
@@ -157,20 +155,12 @@ struct MacMineView: View {
                 }
             }
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
-        )
     }
 
     // MARK: - 设置
 
     private var settingsCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(T("设置")).font(.headline).padding(.bottom, 10)
-
+        settingCard(T("设置")) {
             settingRow(T("隐私政策")) {
                 linkButton(T("查看")) { showPrivacy = true }
             }
@@ -212,12 +202,6 @@ struct MacMineView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
-        )
     }
 
     /// V6.52：Library / Cut 拆成两张卡（对齐 iOS 的「Library设置 / Cut设置」两个 Section）
@@ -269,29 +253,38 @@ struct MacMineView: View {
         #endif
     }
 
-    /// 统一的卡片外壳：标题 + 可选说明 + 行内容
+    /// 统一的卡片外壳：标题（和说明）画在卡片外面、卡片正上方，卡里只放行内容
+    /// —— 和 iOS 的 Section header 一个意思，macOS 上卡内标题会让人以为标题也是一行设置。
     private func settingCard<Content: View>(
         _ title: String,
         caption: String? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.headline).padding(.bottom, caption == nil ? 10 : 4)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
             if let caption {
                 Text(caption)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 10)
+                    .padding(.leading, 4)
+                    .padding(.bottom, 2)
             }
-            content()
+            VStack(alignment: .leading, spacing: 0) {
+                content()
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(nsColor: .controlBackgroundColor))
+            )
+            .padding(.top, 2)
         }
-        .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
-        )
     }
 
     /// 缩略图目录的磁盘占用（缓存「有多大」就是它 + 少量内存缓存）
