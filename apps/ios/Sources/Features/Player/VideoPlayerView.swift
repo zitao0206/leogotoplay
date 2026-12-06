@@ -178,7 +178,7 @@ struct VideoPlayerView: View {
         }
         .sheet(isPresented: $showCastSheet) {
             castSheet
-                .presentationDetents([.height(290)])
+                .presentationDetents([.height(380)])
                 .presentationDragIndicator(.visible)
                 .preferredColorScheme(.dark)
         }
@@ -938,34 +938,80 @@ struct VideoPlayerView: View {
         .accessibilityLabel(L("播放速度 {1}", viewModel.rateLabel))
     }
 
+    /// V6.30：按设计稿罗列「播放设备」—— 本机 + 当前 AirPlay 设备，当前项打勾。
+    /// iOS 不开放「枚举附近 AirPlay 设备」的 API，其它设备只能由系统
+    /// AVRoutePickerView 面板承载（点它会列出所有附近接收端）。
     private var castSheet: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 14) {
             Text(L("投屏"))
                 .font(.headline)
                 .foregroundStyle(.white)
 
-            AirPlayRoutePicker { presenting in
-                // 系统路由面板弹出时冻结自动隐藏；收起后读一次路由，提示文案立刻更新
-                if presenting {
-                    autoHideTask?.cancel()
+            HStack {
+                Text(L("播放设备"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.45))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 22)
+
+            VStack(spacing: 0) {
+                castDeviceRow(title: "iPhone", selected: !viewModel.isAirPlaying) {
+                    if viewModel.isAirPlaying {
+                        toastMessage = L("请在下方 AirPlay 面板或控制中心中选择 iPhone 切回本机")
+                    }
+                }
+
+                Rectangle().fill(.white.opacity(0.1)).frame(height: 0.5)
+                    .padding(.leading, 20)
+
+                if let name = viewModel.airPlayDeviceName, viewModel.isAirPlaying {
+                    castDeviceRow(title: name, selected: true, interactive: false)
                 } else {
-                    viewModel.refreshAirPlayRoute(immediate: true)
-                    scheduleAutoHide()
+                    castDeviceRow(
+                        title: L("未连接其它设备"),
+                        selected: false,
+                        dimmed: true,
+                        interactive: false
+                    )
                 }
             }
-            .frame(width: 56, height: 56)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(.white.opacity(0.07))
+            )
+            .padding(.horizontal, 18)
 
-            // V6.16：视频库里的片都是本地 file://，AVFoundation 不支持把它们作为
-            // AirPlay 视频输出，连上设备也可能只有声音 / 手机黑屏。这里如实告知，
-            // 并给出确定可用的路径（控制中心「屏幕镜像」）。
-            if viewModel.isAirPlaying, !viewModel.isExternalPlaybackActive {
+            // V6.30：其它设备由系统路由面板承载 —— iOS 上唯一能列全附近
+            // AirPlay 接收端的入口，App 无法自己枚举设备名。
+            HStack(spacing: 12) {
+                Text(L("选择其它设备"))
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.85))
+                Spacer(minLength: 0)
+                AirPlayRoutePicker { presenting in
+                    // 系统路由面板弹出时冻结自动隐藏；收起后读一次路由，设备列表立刻更新
+                    if presenting {
+                        autoHideTask?.cancel()
+                    } else {
+                        viewModel.refreshAirPlayRoute(immediate: true)
+                        scheduleAutoHide()
+                    }
+                }
+                .frame(width: 44, height: 44)
+            }
+            .padding(.horizontal, 22)
+
+            // V6.16 / V6.30：本地 file:// 视频不走 AirPlay 视频直出，
+            // 音频仍经 AVAudioSession 路由到设备；要在电视上看画面请用屏幕镜像。
+            if viewModel.isAirPlaying {
                 Text(L("已连接，但本地视频无法通过 AirPlay 送出画面。请用控制中心的「屏幕镜像」投到电视。"))
                     .font(.caption)
                     .foregroundStyle(Theme.accentSecondary.opacity(0.9))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
             } else {
-                Text(L("点上面的 AirPlay 按钮，选择同一 Wi-Fi 下的电视或音箱；手机与电视需在同一网络。"))
+                Text(L("点下面的 AirPlay 按钮，选择同一 Wi-Fi 下的电视或音箱；手机与电视需在同一网络。"))
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.6))
                     .multilineTextAlignment(.center)
@@ -980,6 +1026,35 @@ struct VideoPlayerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.black.opacity(0.92))
         .onAppear { viewModel.refreshAirPlayRoute(immediate: true) }
+    }
+
+    /// 单行设备：左侧名称，右侧选中打勾（系统蓝，对齐设计稿）。
+    private func castDeviceRow(
+        title: String,
+        selected: Bool,
+        dimmed: Bool = false,
+        interactive: Bool = true,
+        action: @escaping () -> Void = { }
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(.white.opacity(dimmed ? 0.4 : 0.95))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color(uiColor: .systemBlue))
+                }
+            }
+            .padding(.horizontal, 20)
+            .frame(height: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(interactive)
     }
 
     private var rateSheet: some View {

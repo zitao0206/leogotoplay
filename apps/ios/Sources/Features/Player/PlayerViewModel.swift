@@ -7,9 +7,19 @@ import LeogotoPlayCore
 /// 绝不能在主线程、也不能在 routeChange 通知线程上直接读 —— AirPlay 切换时
 /// 主线程访问这个共享单例会抢锁卡在 __ulock_wait 上。
 /// 只返回纯值，不触碰任何 @MainActor 状态。
-private func airPlayOutputPresent() -> Bool {
-    AVAudioSession.sharedInstance().currentRoute.outputs
-        .contains { $0.portType == .airPlay }
+/// V6.30：同时带出当前 AirPlay 端口名，供投屏面板罗列「当前播放设备」。
+private struct AirPlayRouteSnapshot {
+    let hasAirPlayOutput: Bool
+    let deviceName: String?
+}
+
+private func airPlayRouteSnapshot() -> AirPlayRouteSnapshot {
+    let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+    let airPlay = outputs.first { $0.portType == .airPlay }
+    return AirPlayRouteSnapshot(
+        hasAirPlayOutput: airPlay != nil,
+        deviceName: airPlay?.portName
+    )
 }
 
 /// V1.1.0：循环模式。
@@ -67,8 +77,11 @@ final class PlayerViewModel: ObservableObject {
     // MARK: - V6.16 AirPlay 状态
     /// 当前音频输出是否走 AirPlay（选中 Apple TV / 音箱后为 true）。
     @Published private(set) var isAirPlaying = false
-    /// 画面是否真的切到了外部播放。连上 AirPlay 但本地文件不被支持时仍为 false。
+    /// 画面是否真的切到了外部播放。V6.30 关掉直出后恒为 false，保留作状态兼容。
     @Published private(set) var isExternalPlaybackActive = false
+    /// V6.30：当前 AirPlay 输出端口名（如「客厅的小米电视」）；nil 表示输出在本机。
+    /// 由后台串行队列读出，投屏面板据此罗列当前播放设备。
+    @Published private(set) var airPlayDeviceName: String?
     /// V6.17：是否正在投屏（音频路由走 AirPlay；屏幕镜像也会把音频一起路由过去）。
     /// 播放页据此自动退出「整页旋转」的横屏布局，避免镜像画面跟着转。
     @Published private(set) var isCasting = false
@@ -108,12 +121,14 @@ final class PlayerViewModel: ObservableObject {
         // V6.8：进播放页先确保音频会话是 playback，静音拨片不再静音
         AudioSessionConfigurator.activate()
         player = AVPlayer(url: previewURL ?? item.fileURL)
-        // V6.17：AirPlay 视频输出保持开启（用户从系统路由面板选设备时可用）。
-        // 但「外接屏一激活就自动外部播放」必须关掉 —— 屏幕镜像时 iOS 会多出一个
-        // UIScreen，这个开关会让 AVPlayer 把视频流直出到接收端，而接收端对竖屏视频的
-        // preferredTransform 处理不一致，画面会整幅躺倒（真机反馈的「有时会旋转」）。
-        // 关掉后画面留在手机 layer 上，系统按像素镜像正向画面，电视上方向就正了。
-        player.allowsExternalPlayback = true
+        // V6.30：AirPlay 视频直出必须关掉。开启时 iOS 把媒体 URL 整个交给接收端，
+        // 由接收端接管播放时间线，本地 AVPlayer 进入 dormant：
+        // AVPlayerItemDidPlayToEndTime 不再派发 → handleEnd() 永不执行 →
+        // 列表播放 / 循环播放 / 单曲循环全部失效（真机反馈「播完一段就停」）。
+        // 关掉后音频仍经 AVAudioSession 路由到 AirPlay 设备，画面留在手机 layer，
+        // 本地 player 重新掌控时间线；也顺带消除接收端解释 preferredTransform
+        // 造成的 90° 旋转。要在电视上看画面，走控制中心「屏幕镜像」（castSheet 已引导）。
+        player.allowsExternalPlayback = false
         player.usesExternalPlaybackWhileExternalScreenIsActive = false
         self.mode = mode
         observe()
@@ -359,10 +374,10 @@ final class PlayerViewModel: ObservableObject {
     }
 
     /// V6.16：从音频路由 + player 状态刷新投屏信息。
-    /// 选中 Apple TV 后 `currentRoute.outputs` 会出现 `.airPlay` 端口；
-    /// 本地 `file://` 视频即使连上 AirPlay，AVFoundation 也会因
-    /// `AVErrorExternalPlaybackNotSupportedForAsset` 拒绝把画面送出去，
-    /// 此时 `isExternalPlaybackActive` 仍为 false —— 面板据此给出准确提示。
+    /// 选中 Apple TV 后 `currentRoute.outputs` 会出现 `.airPlay` 端口，并带出设备名；
+    /// V6.30 起 `allowsExternalPlayback = false`，画面留在手机 layer、
+    /// 音频经 AVAudioSession 路由到设备，`isExternalPlaybackActive` 恒为 false，
+    /// 面板据此引导用户用控制中心「屏幕镜像」在电视上看画面。
     ///
     /// V6.29 P0：一次投屏会连发多个 routeChange / interruption / didBecomeActive，
     /// 原先每次都在主线程同步读 `AVAudioSession.currentRoute`，既抢单例锁卡死
@@ -372,9 +387,9 @@ final class PlayerViewModel: ObservableObject {
     func refreshAirPlayRoute(immediate: Bool = false) {
         routeRefreshWorkItem?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            let hasAirPlayOutput = airPlayOutputPresent()
+            let snapshot = airPlayRouteSnapshot()
             Task { @MainActor in
-                self?.applyAirPlayRoute(hasAirPlayOutput: hasAirPlayOutput)
+                self?.applyAirPlayRoute(snapshot)
             }
         }
         routeRefreshWorkItem = work
@@ -386,9 +401,10 @@ final class PlayerViewModel: ObservableObject {
     }
 
     /// 只在主线程执行：AVPlayer 属性保持主线程访问，写 @Published 只触发一次重绘。
-    private func applyAirPlayRoute(hasAirPlayOutput: Bool) {
+    private func applyAirPlayRoute(_ snapshot: AirPlayRouteSnapshot) {
         isExternalPlaybackActive = player.isExternalPlaybackActive
-        isAirPlaying = hasAirPlayOutput || isExternalPlaybackActive
+        isAirPlaying = snapshot.hasAirPlayOutput || isExternalPlaybackActive
+        airPlayDeviceName = snapshot.deviceName
         // 屏幕镜像会把系统音频一起送到 AirPlay 设备，路由命中即视为投屏中
         isCasting = isAirPlaying
     }
