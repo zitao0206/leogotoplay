@@ -51,10 +51,18 @@ struct MacPlayerView: View {
     @State var timeObserver: Any?
     @State var endObserver: NSObjectProtocol?
 
+    // V6.52：记住播放位置 —— 换片后等 item 就绪再 seek，否则会被起播冲掉（同 iOS 的坑）
+    @State var resumeObserver: NSKeyValueObservation?
+    @State var resumeToken = 0
+    @State var pendingResume: Double?
+    /// 每 5 秒打点一次，兜住「直接 ⌘Q / 崩溃」这种不走 stop() 的退出
+    @State var lastSavedSecond = -1
+
     init(item: VideoItem) {
         _current = State(initialValue: item)
         _duration = State(initialValue: item.duration)
         _player = State(initialValue: AVPlayer(url: item.fileURL))
+        _pendingResume = State(initialValue: MacPlaybackPrefs.savedPosition(for: item.id))
     }
 
     var body: some View {
