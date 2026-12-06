@@ -63,7 +63,7 @@ struct VideoPlayerView: View {
         var title: String { self == .brightness ? L("亮度") : L("音量") }
     }
 
-    init(item: VideoItem, queue: [VideoItem] = [], mode: PlaybackMode = .repeatOne, previewURL: URL? = nil) {
+    init(item: VideoItem, queue: [VideoItem] = [], mode: PlaybackMode = PlaybackPrefs.currentPlaybackMode, previewURL: URL? = nil) {
         _viewModel = StateObject(wrappedValue: PlayerViewModel(item: item, queue: queue, mode: mode, previewURL: previewURL))
         // 明确传了队列（如分割结果页）就不再拿整个文件夹覆盖
         hasExplicitQueue = !queue.isEmpty
