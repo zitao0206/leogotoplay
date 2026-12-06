@@ -1278,6 +1278,7 @@ final class EditorViewModel: ObservableObject {
     }
 
     /// 按面板参数导出成片到临时目录，返回文件 URL。
+    /// 「正在导出」整页至少展示 1 秒：短片几十毫秒就写完，不能让处理页一闪而过。
     func export(options: IOSExportOptions) async -> URL? {
         guard !clips.isEmpty else {
             errorMessage = L("当前没有可导出的内容")
@@ -1303,6 +1304,19 @@ final class EditorViewModel: ObservableObject {
             isCancellingExport = false
         }
 
+        // 导出主体与「处理页最短展示时长」解耦：无论成功/失败/取消，
+        // isExporting 都要等这段补足时间走完才由 defer 置回 false。
+        let started = Date()
+        let url = await performExport(options: options, composition: composition)
+        let elapsed = Date().timeIntervalSince(started)
+        if elapsed < 1 {
+            try? await Task.sleep(nanoseconds: UInt64((1 - elapsed) * 1_000_000_000))
+        }
+        return url
+    }
+
+    /// 真正的导出写盘逻辑；处理页展示时长与 isExporting 状态由 export(options:) 负责。
+    private func performExport(options: IOSExportOptions, composition: AVMutableComposition) async -> URL? {
         let plan = exportPlan(for: options.resolution,
                               frameRateChoice: options.frameRate,
                               bitrateChoice: options.bitrate,
