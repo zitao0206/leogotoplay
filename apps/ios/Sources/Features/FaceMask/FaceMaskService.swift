@@ -575,15 +575,15 @@ private struct FaceTracker {
 
         for (uuid, rect) in observations {
             // 1) uuid 能直接对上就用它
-            if let uuid, tracks[uuid] != nil, !claimed.contains(uuid) {
+            if let uuid, let tracked = tracks[uuid], !claimed.contains(uuid) {
                 claimed.insert(uuid)
-                tracks[uuid] = TrackedFace(rect: blend(tracks[uuid]!.rect, rect, keep: 0.7), lastFrame: frame)
+                tracks[uuid] = TrackedFace(rect: blend(tracked.rect, rect, keep: 0.7), lastFrame: frame)
                 continue
             }
             // 2) 否则按中心距离找最近的一条轨迹
-            if let match = nearest(to: rect, excluding: claimed) {
+            if let match = nearest(to: rect, excluding: claimed), let tracked = tracks[match] {
                 claimed.insert(match)
-                tracks[match] = TrackedFace(rect: blend(tracks[match]!.rect, rect, keep: 0.7), lastFrame: frame)
+                tracks[match] = TrackedFace(rect: blend(tracked.rect, rect, keep: 0.7), lastFrame: frame)
             } else {
                 let id = UUID()
                 tracks[id] = TrackedFace(rect: rect, lastFrame: frame)

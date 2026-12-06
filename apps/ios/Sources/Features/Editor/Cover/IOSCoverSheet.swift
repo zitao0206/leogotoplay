@@ -81,7 +81,8 @@ struct IOSCoverSheet: View {
             }
             // 调试参数 `-coverAutoSave YES`：直接按下「设为封面」，用来验证落盘 / 时间轴封面位
             if UserDefaults.standard.bool(forKey: "coverAutoSave") {
-                session.save(editor: model)
+                // 钩子只验证落盘与封面位，保存失败不该让截图流程中断
+                _ = session.save(editor: model)
                 onSaved()
             }
             #endif

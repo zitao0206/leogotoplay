@@ -695,7 +695,7 @@ struct VideoEditorView: View {
     private func runDebugHooks() async {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "openExportSheet"),
-           await EditorDebugHookOnce.consume("openExportSheet") {
+           EditorDebugHookOnce.consume("openExportSheet") {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             // 等源片参数读完再取默认档，否则分辨率会落在兜底档上
             var waited = 0
@@ -708,7 +708,7 @@ struct VideoEditorView: View {
         }
         // 封面页截图钩子：`-openCoverSheet YES` 直接弹封面设置页（同样只触发一次）
         if defaults.bool(forKey: "openCoverSheet"),
-           await EditorDebugHookOnce.consume("openCoverSheet") {
+           EditorDebugHookOnce.consume("openCoverSheet") {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             viewModel.pause()
             showCoverSheet = true
