@@ -754,6 +754,8 @@ enum IOSStrings {
     "启用视频库": "Enable Library",
     "启用剪辑": "Enable Cut",
     "记住播放位置": "Remember playback position",
+    "长按快进播放": "Long-press to fast-forward",
+    "播放时按住画面，会以这个速度快进；松手立刻回到你选的播放倍速。": "Hold the picture while playing to fast-forward at this speed; release to return to your playback speed.",
     "全局设置": "General",
     "Library设置": "Library",
     "Cut设置": "Cut",

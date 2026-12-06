@@ -23,6 +23,11 @@ struct VideoPlayerView: View {
     @State private var brightness: Double = Double(UIScreen.main.brightness)
     @State private var activeSide: Side?
     @State private var dragStartValue: Double?
+    /// V6.49：长按快进的计时任务。按住不动 0.35s 起速，一移动立刻取消。
+    @State private var longPressTask: Task<Void, Never>?
+    /// V6.49：一次触摸只起一次计时。取消后不能在同一次触摸里被后续事件重新arm，
+    /// 否则横向划屏时小手抖动会让计时反复重启，滑到一半突然加速。
+    @State private var didArmLongPressForTouch = false
     /// V6.23：MPVolumeView 只在「进场读系统音量」和「滑动调音量」期间挂在层级里。
     /// iOS 规则：只要它在 window 层级中就会抑制系统音量 HUD；平时移除，
     /// 用户按物理音量键时屏幕才会弹出系统音量条。
@@ -114,6 +119,9 @@ struct VideoPlayerView: View {
         }
         .onDisappear {
             autoHideTask?.cancel()
+            // V6.49：退出前结束长按快进，避免下次进来还带着临时倍速
+            cancelLongPressFastForward()
+            viewModel.endFastForward()
             pip.stop()
             // V6.46：退出播放器前把进度落盘（比 deinit 更可靠的时机）
             viewModel.savePlaybackPosition()
@@ -237,6 +245,9 @@ struct VideoPlayerView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             resetRotationForBackground()
             pip.applySettings()
+            // V6.49：来电 / 切 App 时手势会被系统打断，主动收尾
+            cancelLongPressFastForward()
+            viewModel.endFastForward()
             // V6.46：App 挂起前把进度落盘（主线程仍活跃，是最早且可靠的时机）
             viewModel.savePlaybackPosition()
             // V6.39：App 挂起前（主线程仍活跃）先稳住音频会话与播放速率，
@@ -379,6 +390,14 @@ struct VideoPlayerView: View {
                     .transition(.opacity)
             }
         }
+        // V6.49：长按快进的倍速提示 —— 顶部居中，不跟控件层一起自动隐藏
+        .overlay(alignment: .top) {
+            if let rate = viewModel.fastForwardRate {
+                fastForwardHUD(rate)
+                    .padding(.top, isLandscape ? 20 : 60)
+            }
+        }
+        .animation(.easeInOut(duration: 0.15), value: viewModel.fastForwardRate)
         .animation(.easeInOut(duration: 0.22), value: controlsVisible)
         .animation(.easeInOut(duration: 0.22), value: lockUIvisible)
     }
@@ -869,9 +888,20 @@ struct VideoPlayerView: View {
         DragGesture(minimumDistance: 0)
             .onChanged { drag in
                 guard !isLocked else { return }
+                // V6.49：快进中 —— 后续移动一律吞掉，不改亮度 / 音量
+                if viewModel.fastForwardRate != nil {
+                    bumpActivity()
+                    return
+                }
                 if dragStartValue == nil {
-                    // 只接竖直方向的滑动；横向划屏（想翻页 / 随便滑）不弹调节条
+                    // V6.49：按下即起 0.35s 长按计时；一旦移动就取消，让位给滑动 / 点按
+                    if !didArmLongPressForTouch {
+                        didArmLongPressForTouch = true
+                        scheduleLongPressFastForward()
+                    }
                     let t = drag.translation
+                    if abs(t.height) > 6 || abs(t.width) > 6 { cancelLongPressFastForward() }
+                    // 只接竖直方向的滑动；横向划屏（想翻页 / 随便滑）不弹调节条
                     guard abs(t.height) > abs(t.width), abs(t.height) > 4 else { return }
                     if side == .volume {
                         // V6.23：滑动调音量期间把 MPVolumeView 挂回层级，改系统音量才生效；
@@ -888,12 +918,17 @@ struct VideoPlayerView: View {
                 applySideValue(base + delta, to: side)
             }
             .onEnded { drag in
+                // V6.49：松手收尾 —— 先记下是否在快进，结束时恢复原倍速
+                let wasFastForwarding = viewModel.fastForwardRate != nil
+                cancelLongPressFastForward()
+                didArmLongPressForTouch = false
+                if wasFastForwarding { viewModel.endFastForward() }
                 let wasAdjusting = dragStartValue != nil
                 dragStartValue = nil
                 // V6.23：松开就移出层级，之后按物理音量键系统音量条能正常弹出
                 if side == .volume { volumeViewMounted = false }
                 // V6.23：半屏触控区盖住了下层的「点画面切换控件」，轻点在这里补回来
-                if !wasAdjusting,
+                if !wasAdjusting, !wasFastForwarding,
                    abs(drag.translation.height) < 6, abs(drag.translation.width) < 6,
                    !isLocked {
                     toggleControls()
@@ -903,6 +938,44 @@ struct VideoPlayerView: View {
                     if activeSide == finished { activeSide = nil }
                 }
             }
+    }
+
+    // MARK: - V6.49 长按快进
+
+    /// 按住不动 0.35s 进入快进。计时期间只要手指移动就会被 cancelLongPressFastForward 取消，
+    /// 所以竖向滑亮度 / 音量、轻点切控件都不受影响。
+    /// 只在播放中生效：暂停时长按不应该突然开始播。
+    private func scheduleLongPressFastForward() {
+        longPressTask?.cancel()
+        longPressTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled, !isLocked, viewModel.isPlaying else { return }
+            viewModel.beginFastForward()
+            // 快进期间不让 3 秒计时把控件藏掉，松手时状态还在
+            bumpActivity()
+        }
+    }
+
+    private func cancelLongPressFastForward() {
+        longPressTask?.cancel()
+        longPressTask = nil
+    }
+
+    /// 快进中的倍速提示（如「2x」），出现 / 消失都不走控件层的显隐逻辑。
+    private func fastForwardHUD(_ rate: Float) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "forward.fill")
+                .font(.system(size: 12, weight: .bold))
+            Text(PlaybackPrefs.longPressRateLabel(Double(rate)))
+                .font(.system(size: 15, weight: .semibold).monospacedDigit())
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.black.opacity(0.55), in: Capsule())
+        .overlay(Capsule().stroke(.white.opacity(0.16), lineWidth: 0.5))
+        .allowsHitTesting(false)
+        .transition(.opacity)
     }
 
     /// V2.4：音量滑杆下方的锁按钮。锁定时图标变成开锁，且它是屏幕上唯一可点的元素。

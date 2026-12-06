@@ -22,6 +22,8 @@ struct SettingsView: View {
     @AppStorage(PlaybackPrefs.pictureInPictureKey) private var pictureInPicture = false
     // V6.46：记住播放位置（装机默认关）
     @AppStorage(PlaybackPrefs.rememberPositionKey) private var rememberPosition = false
+    // V6.49：长按快进倍速（装机默认 2x），播放器每次长按现读，改完立刻生效
+    @AppStorage(PlaybackPrefs.longPressRateKey) private var longPressRate = PlaybackPrefs.defaultLongPressRate
     // V6.31：Cut 专属设置 —— 剪辑默认导出落点
     @AppStorage(PlaybackPrefs.exportDestinationKey) private var exportDestination = IOSExportDestination.album.rawValue
 
@@ -145,6 +147,18 @@ struct SettingsView: View {
             Toggle(L("后台"), isOn: $backgroundPlay)
             Toggle(L("小窗口播放"), isOn: $pictureInPicture)
             Toggle(L("记住播放位置"), isOn: $rememberPosition)
+            // V6.49：长按快进 —— 单独一页选倍速，行尾回显当前值
+            NavigationLink {
+                LongPressSpeedSettingsView()
+            } label: {
+                HStack {
+                    Text(L("长按快进播放"))
+                    Spacer()
+                    Text(PlaybackPrefs.longPressRateLabel(longPressRate))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
         } header: {
             Text(L("Library设置"))
         } footer: {
@@ -302,6 +316,44 @@ struct LanguageSettingsView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.canvas)
         .navigationTitle(L("界面语言"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// V6.49：长按快进倍速选择页。8 档固定倍速，点一行即时落盘（@AppStorage），
+/// 播放器长按时现读，改完不必重启播放页。
+struct LongPressSpeedSettingsView: View {
+    @AppStorage(PlaybackPrefs.longPressRateKey) private var longPressRate = PlaybackPrefs.defaultLongPressRate
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(PlaybackPrefs.longPressRates, id: \.self) { rate in
+                    Button {
+                        longPressRate = rate
+                    } label: {
+                        HStack {
+                            Text(PlaybackPrefs.longPressRateLabel(rate))
+                                .monospacedDigit()
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if abs(longPressRate - rate) < 0.001 {
+                                Image(systemName: "checkmark")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(Theme.accent)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            } footer: {
+                Text(L("播放时按住画面，会以这个速度快进；松手立刻回到你选的播放倍速。"))
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.canvas)
+        .navigationTitle(L("长按快进播放"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
