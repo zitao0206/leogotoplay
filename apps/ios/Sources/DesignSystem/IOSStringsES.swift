@@ -4,6 +4,10 @@ import Foundation
 
 extension IOSStrings {
     static let es: [String: String] = [
+    "正在电视上播放": "Reproduciendo en el televisor",
+    "画面已通过 AirPlay 送到电视，手机上的控件照常可用。": "La imagen se envía al televisor por AirPlay; los controles del teléfono siguen funcionando.",
+    "已连接电视，画面在电视上播放；手机可以当遥控器。": "Conectado al televisor: la imagen se reproduce allí y el teléfono sirve de mando.",
+    "已连接音箱，画面仍留在手机上。要在电视上看，请在列表里选择电视，或用控制中心的「屏幕镜像」。": "Conectado a un altavoz, la imagen sigue en el teléfono. Para verla en un televisor, elígelo en la lista o usa «Duplicar pantalla» en el Centro de control.",
     "还没有编辑记录": "Aún no hay ediciones",
     "在剪辑台剪过的视频会留在这里，方便接着上次的现场继续。": "Los videos que edites en Cut se quedan aquí para que sigas donde lo dejaste.",
     "找不到源视频": "No se encuentra el vídeo original",

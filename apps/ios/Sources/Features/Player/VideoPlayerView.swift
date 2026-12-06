@@ -301,6 +301,22 @@ struct VideoPlayerView: View {
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.7))
                 }
+            } else if viewModel.isExternalPlaybackActive {
+                // V6.50：AirPlay 视频直出时画面在电视上，本地 layer 是黑的。
+                // 不盖一层用户会以为「投了个黑屏」，也分不清到底连没连上。
+                VStack(spacing: 10) {
+                    Image(systemName: "airplayvideo")
+                        .font(.system(size: 40))
+                        .foregroundStyle(.white.opacity(0.7))
+                    Text(L("正在电视上播放"))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.85))
+                    Text(L("画面已通过 AirPlay 送到电视，手机上的控件照常可用。"))
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.55))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 40)
+                }
             }
 
             // V2.2：点画面切换控制层（显示时点一下隐藏，隐藏时点一下唤回）。
@@ -1143,10 +1159,16 @@ struct VideoPlayerView: View {
             }
             .frame(width: 56, height: 56)
 
-            // V6.16 / V6.32：本地 file:// 视频不走 AirPlay 视频直出，
-            // 音频仍经 AVAudioSession 路由到设备；要在电视上看画面请用屏幕镜像。
-            if viewModel.isAirPlaying {
-                Text(L("已连接，但本地视频无法通过 AirPlay 送出画面。请用控制中心的「屏幕镜像」投到电视。"))
+            // V6.50：投屏已改成真正的 AirPlay 视频直出，画面会到电视上；
+            // 只连了音箱时画面仍留手机，这里要说清楚，别让用户以为投屏坏了。
+            if viewModel.isExternalPlaybackActive {
+                Text(L("已连接电视，画面在电视上播放；手机可以当遥控器。"))
+                    .font(.caption)
+                    .foregroundStyle(Theme.accentSecondary.opacity(0.9))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+            } else if viewModel.isAirPlaying {
+                Text(L("已连接音箱，画面仍留在手机上。要在电视上看，请在列表里选择电视，或用控制中心的「屏幕镜像」。"))
                     .font(.caption)
                     .foregroundStyle(Theme.accentSecondary.opacity(0.9))
                     .multilineTextAlignment(.center)

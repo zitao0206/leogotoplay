@@ -4,6 +4,10 @@ import Foundation
 
 enum IOSStrings {
     static let en: [String: String] = [
+    "正在电视上播放": "Playing on TV",
+    "画面已通过 AirPlay 送到电视，手机上的控件照常可用。": "The picture is on your TV via AirPlay; the controls on your phone still work.",
+    "已连接电视，画面在电视上播放；手机可以当遥控器。": "Connected to the TV — the picture plays there and your phone works as a remote.",
+    "已连接音箱，画面仍留在手机上。要在电视上看，请在列表里选择电视，或用控制中心的「屏幕镜像」。": "Connected to an audio device, so the picture stays on your phone. To watch on a TV, pick the TV in the list or use Screen Mirroring in Control Center.",
     "还没有编辑记录": "No edits yet",
     "在剪辑台剪过的视频会留在这里，方便接着上次的现场继续。": "Videos you edit in Cut stay here, so you can pick up where you left off.",
     "找不到源视频": "Source video not found",
