@@ -139,9 +139,9 @@ enum PlaybackPrefs {
         UserDefaults.standard.set(value, forKey: longPressRateKey)
     }
 
-    /// 设置页文案：关闭档显示「关闭快进」，其余显示「2x」。
+    /// 设置页文案：关闭档显示「关闭」，其余显示「2x」。
     static func longPressMenuLabel(_ value: Double) -> String {
-        abs(value - longPressDisabledValue) < 0.001 ? L("关闭快进") : longPressRateLabel(value)
+        abs(value - longPressDisabledValue) < 0.001 ? L("关闭") : longPressRateLabel(value)
     }
 
     /// 1.5 → "1.5x"、2 → "2x"、2.5 → "2.5x"：整数不带小数点，与播放器倍速胶囊一致。
