@@ -688,9 +688,6 @@ struct VideoSplitView: View {
             showPermissionAlert = true
             return
         }
-        // 短片只有一个片段时写入几乎瞬间完成，遮罩会一闪而过。
-        // 记录起点，循环结束后补足到至少 1 秒再收起「正在导出」遮罩。
-        let started = Date()
         var saved = 0
         var failure: String?
         for part in result.parts {
@@ -704,9 +701,10 @@ struct VideoSplitView: View {
                 break
             }
         }
-        let elapsed = Date().timeIntervalSince(started)
-        if elapsed < 1 {
-            try? await Task.sleep(nanoseconds: UInt64((1 - elapsed) * 1_000_000_000))
+        // 只有全部片段存完（进度 100%）才额外停留 1 秒，再收起「正在导出」遮罩；
+        // 部分失败时进度未到 100%，不额外停留。
+        if failure == nil {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
         isExporting = false
         if let failure {
