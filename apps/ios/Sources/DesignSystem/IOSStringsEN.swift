@@ -761,5 +761,14 @@ enum IOSStrings {
     "全局设置": "General",
     "Library设置": "Library",
     "Cut设置": "Cut",
+    "删除所选择的文件？": "Delete the selected files?",
+    "去设置": "Go to Settings",
+    "封装容器，两者画质与体积基本一致，差别在「外壳」。MP4 通用性最好，微信、抖音、B 站、网页、Windows 播放器都直接认。MOV 在苹果生态里更顺，Final Cut / QuickTime 友好，但部分平台或网页不认。要上传或发给别人选 MP4；只留着自己继续剪，MOV 更顺手。": "The container. Video is H.264 either way, so quality and size are basically identical — only the wrapper differs. MP4 is the most compatible: WeChat, Douyin, Bilibili, browsers and Windows players all open it. MOV suits Apple workflows like Final Cut and QuickTime, but some platforms and web pages won't take it. Use MP4 to upload or share; MOV if it stays on your Apple devices.",
+    "正在连接 App Store…": "Connecting to App Store…",
+    "点上面的 AirPlay 按钮，选择同一 Wi-Fi 下的电视或音箱；手机与电视需在同一网络。": "Tap the AirPlay button above and pick a TV or speaker on the same Wi-Fi — your phone and TV must be on the same network.",
+    "点击更换封面": "Tap to change the cover",
+    "稍后": "Later",
+    "请到系统设置里打开「照片 · 添加照片」权限，分好的片段才能存进相册。": "Turn on Photos · Add Photos in System Settings so the split parts can be saved to Photos.",
+    "需要相册权限": "Photos permission needed",
 ]
 }

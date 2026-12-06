@@ -657,5 +657,17 @@ extension MacStrings {
     "素材的原文件不见了，播放和导出都停用": "Die Quelldatei fehlt – Wiedergabe und Export sind pausiert",
     "素材的原文件不见了，先恢复再导出": "Die Quelldatei fehlt – vor dem Export wiederherstellen",
     "有素材的原文件已被移动或删除，恢复后才能导出": "Eine Quelldatei wurde verschoben oder gelöscht – vor dem Export wiederherstellen",
+    "原始视频：": "Quellvideo:",
+    "只支持拖入视频文件": "Nur Videodateien",
+    "导出结果只有 {1}，时间轴是 {2}，已停止保存。多为源文件轨道数据不完整（容器时长与实际轨道不符），请重新导入或换一个源文件": "Der Export ergab nur {1}, die Timeline ist aber {2}; das Speichern wurde gestoppt. Meist sind die Spurdaten der Quelldatei unvollständig (Containerdauer entspricht nicht der tatsächlichen Spur). Importiere die Datei erneut oder verwende eine andere Quelldatei.",
+    "已设置封面：封面会作为成片第一帧写进去，所以本片需要重新编码（选「原始」也一样）": "Ein Cover ist gesetzt: Es wird als erstes Bild des Films geschrieben, daher muss dieser Export neu codiert werden (auch bei „Original“).",
+    "无法写入「{1}」：{2}": "„{1}“ kann nicht geschrieben werden: {2}",
+    "松手导入到素材": "Loslassen zum Importieren",
+    "源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本": "Die Tonspur der Quelldatei lässt sich nicht dekodieren ({1}), daher wird der Ton übersprungen und eine stumme Version erstellt.",
+    "点击或拖动选帧": "Klicken oder ziehen, um ein Bild auszuwählen",
+    "点击更换封面": "Klicken, um das Cover zu ändern",
+    "点右上角圆叉删除封面": "Klicke auf das X oben rechts, um das Cover zu entfernen",
+    "该文件容器标注 {1}，实际视频轨只有 {2}，已按实际时长导入": "Der Container dieser Datei gibt {1} an, die tatsächliche Videospur ist aber nur {2}; importiert mit der tatsächlichen Dauer.",
+    "选择保存位置": "Speicherort wählen",
     ]
 }
