@@ -1139,7 +1139,7 @@ struct VideoPlayerView: View {
                 .foregroundStyle(.white)
                 .padding(.bottom, 14)
 
-            Toggle(L("后台播放"), isOn: $backgroundPlay)
+            Toggle(L("后台"), isOn: $backgroundPlay)
                 .tint(Theme.accent)
                 .foregroundStyle(.white)
             Text(L("锁屏或切到后台后，声音继续播放"))
@@ -1152,7 +1152,7 @@ struct VideoPlayerView: View {
                 .frame(height: 0.5)
                 .padding(.vertical, 14)
 
-            Toggle(L("画中画-小窗口播放"), isOn: $pictureInPicture)
+            Toggle(L("小窗口播放"), isOn: $pictureInPicture)
                 .tint(Theme.accent)
                 .foregroundStyle(.white)
             Text(L("切到后台时用小窗口继续播放画面"))
@@ -1169,7 +1169,7 @@ struct VideoPlayerView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "rectangle.on.rectangle.angled")
-                        Text(L("启动画中画"))
+                        Text(L("启动小窗口播放"))
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.accentSecondary)
