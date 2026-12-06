@@ -531,5 +531,13 @@ enum MacStrings {
     "点右上角圆叉删除封面": "Click the X in the top-right corner to remove the cover",
     "该文件容器标注 {1}，实际视频轨只有 {2}，已按实际时长导入": "This file's container reports {1}, but the actual video track is only {2}; imported using the actual duration.",
     "选择保存位置": "Choose a save location",
+    "Library设置": "Library",
+    "Cut设置": "Cut",
+    "启用": "Enable",
+    "启用此 Tab": "Enable this tab",
+    "记住播放位置": "Remember playback position",
+    "调试": "Debug",
+    "关闭所有订阅": "Disable all subscriptions",
+    "仅 Debug 构建可见。打开后忽略订阅状态，高级工具全部可用。": "Debug builds only. When on, the subscription state is ignored and every Pro tool is available.",
     ]
 }

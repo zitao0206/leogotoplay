@@ -670,5 +670,13 @@ extension MacStrings {
     "点右上角圆叉删除封面": "Cliquez sur la croix en haut à droite pour supprimer la couverture",
     "该文件容器标注 {1}，实际视频轨只有 {2}，已按实际时长导入": "Le conteneur de ce fichier indique {1}, mais la piste vidéo réelle ne dure que {2} ; importé avec la durée réelle.",
     "选择保存位置": "Choisir un emplacement d’enregistrement",
+    "Library设置": "Library",
+    "Cut设置": "Cut",
+    "启用": "Activer",
+    "启用此 Tab": "Activer cet onglet",
+    "记住播放位置": "Mémoriser la position de lecture",
+    "调试": "Débogage",
+    "关闭所有订阅": "Désactiver tous les abonnements",
+    "仅 Debug 构建可见。打开后忽略订阅状态，高级工具全部可用。": "Uniquement en version Debug. Une fois activé, l’état d’abonnement est ignoré et tous les outils Pro restent accessibles.",
     ]
 }

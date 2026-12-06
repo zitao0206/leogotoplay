@@ -29,7 +29,7 @@ extension View {
 /// 判断一次需要订阅的动作要不要放行：未订阅就打开付费墙并返回 false。
 @MainActor
 func requireSubscription(_ showAlert: Binding<Bool>) -> Bool {
-    if SubscriptionStore.shared.isActive { return true }
+    if SubscriptionStore.shared.isUnlocked { return true }
     showAlert.wrappedValue = true
     return false
 }
