@@ -15,25 +15,25 @@ private func airPlayOutputPresent() -> Bool {
 
 /// V1.1.0：循环模式。
 /// V6.41：装机默认值与「记住上次选择」统一由 PlaybackPrefs 托管（默认 .stopAtEnd，
-/// 即菜单第一项「单曲停止」），枚举本身不再承担默认值语义。
+/// 即菜单第一项「单曲播放」），枚举本身不再承担默认值语义。
 enum PlaybackMode: String, CaseIterable, Identifiable {
-    /// 单曲循环
-    case repeatOne
-    /// 当前列表循环播放
-    case listLoop
-    /// 列表顺序播放，放完停止
-    case listOnce
     /// 单曲播放，放完停止
     case stopAtEnd
+    /// 单曲循环
+    case repeatOne
+    /// 列表顺序播放，放完停止
+    case listOnce
+    /// 列表循环播放
+    case listLoop
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .stopAtEnd: L("单曲播放")
         case .repeatOne: L("单曲循环")
-        case .listLoop: L("文件夹循环")
         case .listOnce: L("列表播放")
-        case .stopAtEnd: L("单曲停止")
+        case .listLoop: L("列表循环")
         }
     }
 
@@ -121,6 +121,9 @@ final class PlayerViewModel: ObservableObject {
     /// 两条路径共用一个闸门，避免列表循环在片尾被切两次。
     private var endHandled = false
     private var stallObserver: NSObjectProtocol?
+    /// V6.51：投屏直出期间本地 periodic time observer 会停摆 —— 时间线、片尾判定、
+    /// 进度落盘全靠它，所以投屏时用这个定时器按 player.currentTime() 自己喂 tick。
+    private var castWatchdog: Timer?
     private var resumeAfterScrub = false
     private static let seekGuardDuration: TimeInterval = 0.32
 
@@ -236,6 +239,7 @@ final class PlayerViewModel: ObservableObject {
         }
         // V6.48：注销 item.status KVO，避免反复进出播放器时泄漏观察
         itemStatusObservation?.invalidate()
+        castWatchdog?.invalidate()
         routeRefreshWorkItem?.cancel()
         // V6.33：退出播放页清空锁屏信息
         nowPlaying.clear()
@@ -395,6 +399,17 @@ final class PlayerViewModel: ObservableObject {
             isPlaying = true
             userWantsPlayback = true
             pushNowPlaying()
+        }
+
+        // V6.51：投屏直出时 replaceCurrentItem 之后接收端不一定立刻接手，
+        // 列表自动续播会停在新片的第一帧。1.2s 后仍在暂停就再推一次。
+        if isExternalPlaybackActive {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                guard let self, self.isExternalPlaybackActive,
+                      self.userWantsPlayback, self.player.rate <= 0 else { return }
+                self.player.playImmediately(atRate: self.rate)
+            }
         }
     }
 
@@ -828,6 +843,36 @@ final class PlayerViewModel: ObservableObject {
         isAirPlaying = hasAirPlayOutput || isExternalPlaybackActive
         // 屏幕镜像会把系统音频一起送到 AirPlay 设备，路由命中即视为投屏中
         isCasting = isAirPlaying
+        updateCastWatchdog()
+    }
+
+    /// V6.51：投屏直出时本地 AVPlayer 是 dormant，addPeriodicTimeObserver 不再回调，
+    /// 于是 tick 里的片尾判定、列表自动续播、进度落盘、锁屏进度全部停摆 ——
+    /// 表现就是「投屏后列表播放不会自己播下一条」。
+    /// 这里用 0.5s 的定时器读 player.currentTime() 自己喂 tick，本地播放时不停表。
+    private func updateCastWatchdog() {
+        if isExternalPlaybackActive {
+            guard castWatchdog == nil else { return }
+            let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.castTick() }
+            }
+            // .common：用户拖着面板 / 菜单展开（tracking mode）时也要继续走
+            RunLoop.main.add(timer, forMode: .common)
+            castWatchdog = timer
+        } else {
+            castWatchdog?.invalidate()
+            castWatchdog = nil
+        }
+    }
+
+    private func castTick() {
+        guard isExternalPlaybackActive else {
+            updateCastWatchdog()
+            return
+        }
+        let seconds = player.currentTime().seconds
+        guard seconds.isFinite else { return }
+        tick(seconds)
     }
 
     private func tick(_ seconds: Double) {
