@@ -946,6 +946,8 @@ struct VideoPlayerView: View {
     /// 所以竖向滑亮度 / 音量、轻点切控件都不受影响。
     /// 只在播放中生效：暂停时长按不应该突然开始播。
     private func scheduleLongPressFastForward() {
+        // V6.51：设置里选了「关闭」就不起计时，长按画面退化成普通按住
+        guard PlaybackPrefs.isLongPressFastForwardEnabled else { return }
         longPressTask?.cancel()
         longPressTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 350_000_000)

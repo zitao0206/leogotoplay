@@ -111,18 +111,37 @@ enum PlaybackPrefs {
 
     static let defaultLongPressRate: Double = 2.0
 
+    /// V6.51：0 表示「关闭」，对应倍速列表最上面那一项。跟倍速存在同一个 key 里，
+    /// 关闭 / 重新开启不必多一个开关，也不会丢掉用户上次选的倍速之外的任何状态。
+    static let longPressDisabledValue: Double = 0
+
     /// 当前长按快进倍速。播放器每次长按都现读一次，所以设置页改完立刻生效。
     static var currentLongPressRate: Double {
-        guard let stored = UserDefaults.standard.object(forKey: longPressRateKey) as? Double,
-              longPressRates.contains(where: { abs($0 - stored) < 0.001 }) else {
+        guard let stored = UserDefaults.standard.object(forKey: longPressRateKey) as? Double else {
+            return defaultLongPressRate
+        }
+        if abs(stored - longPressDisabledValue) < 0.001 { return longPressDisabledValue }
+        guard longPressRates.contains(where: { abs($0 - stored) < 0.001 }) else {
             return defaultLongPressRate
         }
         return stored
     }
 
+    /// 长按快进是否启用。关闭时播放器连 0.35s 计时都不起，长按画面就只是普通按住。
+    static var isLongPressFastForwardEnabled: Bool { currentLongPressRate > 0 }
+
     static func saveLongPressRate(_ value: Double) {
+        if abs(value - longPressDisabledValue) < 0.001 {
+            UserDefaults.standard.set(longPressDisabledValue, forKey: longPressRateKey)
+            return
+        }
         guard longPressRates.contains(where: { abs($0 - value) < 0.001 }) else { return }
         UserDefaults.standard.set(value, forKey: longPressRateKey)
+    }
+
+    /// 设置页文案：关闭档显示「关闭快进」，其余显示「2x」。
+    static func longPressMenuLabel(_ value: Double) -> String {
+        abs(value - longPressDisabledValue) < 0.001 ? L("关闭快进") : longPressRateLabel(value)
     }
 
     /// 1.5 → "1.5x"、2 → "2x"、2.5 → "2.5x"：整数不带小数点，与播放器倍速胶囊一致。
