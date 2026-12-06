@@ -8,8 +8,15 @@ struct VideoPlayerView: View {
     @Environment(\.dismiss) private var dismiss
 
     @StateObject private var viewModel: PlayerViewModel
+    /// V6.33：画中画控制器
+    @StateObject private var pip = PiPController()
     @State private var toastMessage: String?
     @State private var showRateSheet = false
+    /// V6.31：「更多 → 其他」配置面板（V6.33 菜单项改名，sheet 标题不变）
+    @State private var showPlaybackConfigSheet = false
+    /// V6.31：后台播放 / 画中画开关，与 Me 设置共用同一组 key，改一处两处同步
+    @AppStorage(PlaybackPrefs.backgroundPlayKey) private var backgroundPlay = false
+    @AppStorage(PlaybackPrefs.pictureInPictureKey) private var pictureInPicture = false
 
     // V1.1.0：左右侧亮度 / 音量手势
     @StateObject private var volume = SystemVolumeController()
@@ -88,8 +95,27 @@ struct VideoPlayerView: View {
         .onAppear {
             // V3.2.1：暂停态控制层常驻，只有播放中才 3 秒自动隐藏
             scheduleAutoHide()
+            // V6.36：进场按 UserDefaults 结算一次 PiP（唯一真源在 PiPController.applySettings）。
+            // 真正兜底的是下面 willResignActive / didEnterBackground 的强制结算，
+            // 不依赖 onAppear 是否触发。
+            pip.applySettings()
+            // 第二通道：把结算挂到 ViewModel 已验证会触发的 didEnterBackground observer，
+            // 即使 SwiftUI 的 onReceive 没派发，切后台也一定按开关结算一次。
+            let pipController = pip
+            viewModel.onEnterBackground = { [weak pipController] in pipController?.applySettings() }
+            pip.onRestoreUI = {
+                withAnimation(.easeInOut(duration: 0.22)) { controlsVisible = true }
+                scheduleAutoHide()
+            }
+            // V6.34：PiP 停止（含用户点小窗关闭）后，用 player 真实状态校正 UI 播放态
+            pip.onDidStop = { [weak viewModel] in
+                viewModel?.syncPlayingStateFromPlayer()
+            }
         }
-        .onDisappear { autoHideTask?.cancel() }
+        .onDisappear {
+            autoHideTask?.cancel()
+            pip.stop()
+        }
         .onChange(of: viewModel.isPlaying) { playing in
             // V3.2.1：暂停 → 计时取消并确保控件可见；继续播放 → 重新开始 3 秒计时
             if playing {
@@ -110,6 +136,35 @@ struct VideoPlayerView: View {
             } else {
                 scheduleAutoHide()
             }
+        }
+        .onChange(of: showPlaybackConfigSheet) { isShowing in
+            if isShowing {
+                autoHideTask?.cancel()
+            } else {
+                scheduleAutoHide()
+            }
+        }
+        // V6.33：PiP 激活时同步给 VM（切后台别暂停），并让控制层保持可见
+        .onChange(of: pip.isActive) { active in
+            viewModel.isPiPActive = active
+            if active {
+                autoHideTask?.cancel()
+                withAnimation(.easeInOut(duration: 0.22)) { controlsVisible = true }
+            } else {
+                // V6.34：PiP 退出（含关闭小窗）时同步 UI 播放态与 player 真实 rate，
+                // 避免「按钮显示播放、画面却是静帧」；与 onDidStop 双保险。
+                viewModel.syncPlayingStateFromPlayer()
+                scheduleAutoHide()
+            }
+        }
+        // V6.36：在播放器内改开关时即时结算（applySettings 内含停窗）。
+        // 注意：这只覆盖「视图在层级内」的路径；在 Me 设置页改开关的路径
+        // 由下面两个生命周期通知兜底，那里才是必然触发的时机。
+        .onChange(of: pictureInPicture) { _ in
+            pip.applySettings()
+        }
+        .onChange(of: backgroundPlay) { _ in
+            pip.applySettings()
         }
         .onChange(of: showCastSheet) { isShowing in
             // V6.16：投屏面板打开时别让底层控件自动隐藏；关闭后刷新一次路由状态
@@ -168,23 +223,42 @@ struct VideoPlayerView: View {
             if casting, rotationTurns % 4 != 0 {
                 rotationTurns = 0
             }
+            // V6.33：投屏与小窗互斥，投屏时退出 PiP
+            if casting { pip.stop() }
         }
         // V6.28：来源 2 最小修复 —— 失活 / 入后台就归正到 0°，早于镜像真正开始。
+        // V6.38：交互式上滑（Home 手势）时系统对自动 PiP 的判定比这里更早，
+        // 所以「上滑不进小窗」的真正保障是 onAppear / onChange 里 applySettings()
+        // 在开关关闭时直接销毁 controller —— 系统里没有 PiP 控制器就无从拉起小窗。
+        // 这两个通知里的结算作为兜底：保证任何路径下切后台前都按 UserDefaults
+        // 当前状态结算一次，不依赖 onAppear / onChange / @AppStorage 是否刷新。
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             resetRotationForBackground()
+            pip.applySettings()
+            // V6.39：App 挂起前（主线程仍活跃）先稳住音频会话与播放速率，
+            // 比 didEnterBackground 的后台队列派发更早、更可靠。
+            viewModel.ensureBackgroundAudio()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             resetRotationForBackground()
+            // 双保险：若系统已开始拉起小窗，这里再结算一次并显式停窗。
+            pip.applySettings()
         }
         .sheet(isPresented: $showCastSheet) {
             castSheet
-                .presentationDetents([.height(380)])
+                .presentationDetents([.height(260)])
                 .presentationDragIndicator(.visible)
                 .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $showRateSheet) {
             rateSheet
                 .presentationDetents([.height(210)])
+                .presentationDragIndicator(.visible)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $showPlaybackConfigSheet) {
+            playbackConfigSheet
+                .presentationDetents([.height(300)])
                 .presentationDragIndicator(.visible)
                 .preferredColorScheme(.dark)
         }
@@ -198,8 +272,21 @@ struct VideoPlayerView: View {
 
             VideoLayerView(
                 player: viewModel.player,
-                videoGravity: viewModel.isAspectFill ? .resizeAspectFill : .resizeAspect
+                videoGravity: viewModel.isAspectFill ? .resizeAspectFill : .resizeAspect,
+                onLayerReady: { layer in pip.attach(playerLayer: layer) }
             )
+
+            // V6.33：PiP 激活时系统停止向原 layer 供帧，主界面用占位图盖住黑屏
+            if pip.isActive {
+                VStack(spacing: 12) {
+                    Image(systemName: "rectangle.on.rectangle.angled")
+                        .font(.system(size: 38))
+                        .foregroundStyle(.white.opacity(0.6))
+                    Text(L("正在小窗播放"))
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+            }
 
             // V2.2：点画面切换控制层（显示时点一下隐藏，隐藏时点一下唤回）。
             // V2.4：锁定时屏幕触摸全部失效，只有解锁按钮可用。
@@ -310,6 +397,16 @@ struct VideoPlayerView: View {
                 showCastSheet = true
             } label: {
                 moreMenuItem(icon: "airplayvideo", title: L("投屏"))
+            }
+
+            Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5)
+
+            // V6.31 / V6.33：配置入口改叫「其他 / Others」，弹出「后台播放 / 画中画」两个开关
+            Button {
+                showMoreMenu = false
+                showPlaybackConfigSheet = true
+            } label: {
+                moreMenuItem(icon: "gearshape", title: L("其他"))
             }
         }
         .frame(width: 176)
@@ -1091,6 +1188,60 @@ struct VideoPlayerView: View {
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(.white.opacity(0.5))
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.black.opacity(0.92))
+    }
+
+    /// V6.31：播放与后台配置面板。两个开关都是纯设置持久化，不触发真实后台 / PiP。
+    private var playbackConfigSheet: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L("播放与后台"))
+                .font(.headline)
+                .foregroundStyle(.white)
+                .padding(.bottom, 14)
+
+            Toggle(L("后台播放"), isOn: $backgroundPlay)
+                .tint(Theme.accent)
+                .foregroundStyle(.white)
+            Text(L("锁屏或切到后台后，声音继续播放"))
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.5))
+                .padding(.leading, 2)
+
+            Rectangle()
+                .fill(Color.white.opacity(0.12))
+                .frame(height: 0.5)
+                .padding(.vertical, 14)
+
+            Toggle(L("画中画-小窗口播放"), isOn: $pictureInPicture)
+                .tint(Theme.accent)
+                .foregroundStyle(.white)
+            Text(L("切到后台时用小窗口继续播放画面"))
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.5))
+                .padding(.leading, 2)
+
+            // V6.36：手动入口也受开关约束 —— 关闭任一开关就不允许绕过设置进小窗。
+            if backgroundPlay, pictureInPicture,
+               PiPController.isSupported(), pip.isPossible, !pip.isActive {
+                Button {
+                    showPlaybackConfigSheet = false
+                    pip.start()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "rectangle.on.rectangle.angled")
+                        Text(L("启动画中画"))
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.accentSecondary)
+                }
+                .padding(.top, 14)
+            }
+
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 22)
         .padding(.top, 8)
