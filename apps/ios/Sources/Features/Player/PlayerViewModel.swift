@@ -74,7 +74,8 @@ final class PlayerViewModel: ObservableObject {
     // MARK: - V6.16 AirPlay 状态
     /// 当前音频输出是否走 AirPlay（选中 Apple TV / 音箱后为 true）。
     @Published private(set) var isAirPlaying = false
-    /// 画面是否真的切到了外部播放。V6.30 关掉直出后恒为 false，保留作状态兼容。
+    /// 画面是否真的切到了外部播放（AirPlay 视频直出，V6.50 起会为 true）。
+    /// 为 true 时本地 player 的画面层是黑的，UI 要换成「正在电视上播放」占位层。
     @Published private(set) var isExternalPlaybackActive = false
     /// V6.17：是否正在投屏（音频路由走 AirPlay；屏幕镜像也会把音频一起路由过去）。
     /// 播放页据此自动退出「整页旋转」的横屏布局，避免镜像画面跟着转。
@@ -116,6 +117,10 @@ final class PlayerViewModel: ObservableObject {
     ///「目标值 ↔ 旧值」之间来回跳 —— 就是点快进/后退时看到的「闪」。
     private var isSeekPending = false
     private var seekGuardUntil: TimeInterval = 0
+    /// 片尾是否已经处理过。投屏时系统不派发 DidPlayToEndTime，只能靠 tick 兜底；
+    /// 两条路径共用一个闸门，避免列表循环在片尾被切两次。
+    private var endHandled = false
+    private var stallObserver: NSObjectProtocol?
     private var resumeAfterScrub = false
     private static let seekGuardDuration: TimeInterval = 0.32
 
@@ -154,14 +159,16 @@ final class PlayerViewModel: ObservableObject {
         // V6.8：进播放页先确保音频会话是 playback，静音拨片不再静音
         AudioSessionConfigurator.activate()
         player = AVPlayer(url: previewURL ?? item.fileURL)
-        // V6.30：AirPlay 视频直出必须关掉。开启时 iOS 把媒体 URL 整个交给接收端，
-        // 由接收端接管播放时间线，本地 AVPlayer 进入 dormant：
-        // AVPlayerItemDidPlayToEndTime 不再派发 → handleEnd() 永不执行 →
-        // 列表播放 / 循环播放 / 单曲循环全部失效（真机反馈「播完一段就停」）。
-        // 关掉后音频仍经 AVAudioSession 路由到 AirPlay 设备，画面留在手机 layer，
-        // 本地 player 重新掌控时间线；也顺带消除接收端解释 preferredTransform
-        // 造成的 90° 旋转。要在电视上看画面，走控制中心「屏幕镜像」（castSheet 已引导）。
-        player.allowsExternalPlayback = false
+        // V6.50：投屏必须把「画面」送到电视，所以 AirPlay 视频直出（external playback）要打开。
+        // V6.30 曾经关掉它，原因是打开后本地 AVPlayer 会 dormant、系统不再派发
+        // AVPlayerItemDidPlayToEndTime，导致列表播放 / 循环卡在最后一帧；但关掉之后
+        // 电视只能当音箱用 —— 系统路由面板里电视只以音频端口出现，画面永远留在手机上，
+        // 这就是「选中电视了、电视上什么都没播」的根因。
+        // 现在两条回归点都单独修掉：
+        // 1) 片尾：不依赖那个通知，tick 里按时间线自己判片尾（见 tick 里的 endHandled）；
+        // 2) 锁屏 / 切后台：投屏直出期间不按「后台播放」开关暂停，交给系统会话（见 handleEnterBackground）。
+        // 屏幕镜像仍走镜像：镜像时不要把本地播放切成远端会话，否则电视上会出现两次画面。
+        player.allowsExternalPlayback = true
         player.usesExternalPlaybackWhileExternalScreenIsActive = false
         self.mode = mode
         // V6.40：把「后台播放」开关写进系统级后台策略，必须在首次播放前设好。
@@ -223,6 +230,9 @@ final class PlayerViewModel: ObservableObject {
         }
         if let prefsObserver {
             NotificationCenter.default.removeObserver(prefsObserver)
+        }
+        if let stallObserver {
+            NotificationCenter.default.removeObserver(stallObserver)
         }
         // V6.48：注销 item.status KVO，避免反复进出播放器时泄漏观察
         itemStatusObservation?.invalidate()
@@ -401,6 +411,7 @@ final class PlayerViewModel: ObservableObject {
         isSeekPending = false
         isScrubbing = false
         resumeAfterScrub = false
+        endHandled = false
         player.replaceCurrentItem(with: AVPlayerItem(url: previewURL ?? newItem.fileURL))
         // V6.16：换片后 external playback 状态可能变化（本地文件 vs 已连接的设备）
         refreshAirPlayRoute()
@@ -428,6 +439,7 @@ final class PlayerViewModel: ObservableObject {
     }
 
     func play() {
+        endHandled = false
         if currentTime >= duration - 0.05 {
             seek(to: 0)
         }
@@ -450,7 +462,9 @@ final class PlayerViewModel: ObservableObject {
     /// PiP 关闭后系统可能暂停 player，此处以 rate 为准校正 isPlaying，
     /// 保证「按钮图标」与「画面是否真的在动」一致；不主动 play/pause，只对齐显示。
     func syncPlayingStateFromPlayer() {
-        let reallyPlaying = player.rate > 0
+        // 投屏时 rate 可能停在 0（画面在电视上跑，本地时间线 dormant），
+        // 这时按 rate 校正会把 UI 误判成「已暂停」，用户一按就是重复起播。
+        let reallyPlaying = player.rate > 0 || (isExternalPlaybackActive && userWantsPlayback)
         if isPlaying != reallyPlaying {
             isPlaying = reallyPlaying
             pushNowPlaying()
@@ -475,7 +489,9 @@ final class PlayerViewModel: ObservableObject {
     /// ensureBackgroundAudio()（会话激活 + rate 恢复）形成完整闭环。
     func applyPlaybackPolicy() {
         if #available(iOS 15.0, *) {
+            // 投屏时必须 continuesIfPossible：.pauses 会在锁屏时把远端播放一起停掉
             let enabled = UserDefaults.standard.bool(forKey: PlaybackPrefs.backgroundPlayKey)
+                || isExternalPlaybackActive
             player.audiovisualBackgroundPlaybackPolicy = enabled ? .continuesIfPossible : .pauses
         }
     }
@@ -489,7 +505,8 @@ final class PlayerViewModel: ObservableObject {
         // V6.40：策略先于 guard 结算 —— 用户主动暂停（userWantsPlayback=false）时
         // 下面的 guard 会提前 return，但系统策略仍必须按开关保持正确。
         applyPlaybackPolicy()
-        guard UserDefaults.standard.bool(forKey: PlaybackPrefs.backgroundPlayKey),
+        let backgroundPlay = UserDefaults.standard.bool(forKey: PlaybackPrefs.backgroundPlayKey)
+        guard backgroundPlay || isExternalPlaybackActive,
               userWantsPlayback, !isScrubbing else { return }
         // 会话必须在后台保持 active；补一次激活是幂等的。
         AudioSessionConfigurator.activate()
@@ -502,6 +519,8 @@ final class PlayerViewModel: ObservableObject {
     func seek(to seconds: Double, completion: (() -> Void)? = nil) {
         let clamped = min(max(0, seconds), duration)
         currentTime = clamped
+        // 拖回中间 / 重播都要重新允许判片尾
+        if clamped < duration - 1 { endHandled = false }
         // V6.24：先抑制 tick，等 AVPlayer 真正跳到目标帧再恢复 —— 否则
         // periodic observer 在这期间回调的旧时间会把进度条拽回去，肉眼就是闪。
         isSeekPending = true
@@ -640,6 +659,16 @@ final class PlayerViewModel: ObservableObject {
             Task { @MainActor in self?.handleEnterBackground() }
         }
 
+        // V6.50：投屏时接收端缓冲耗尽，本地 player 会静静变成暂停态（rate = 0），
+        // 系统不会自己恢复，表现为「电视上画面定住」。这里按用户意图补一次起播。
+        stallObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemPlaybackStalled,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.recoverFromStall() }
+        }
+
         // V6.33：来电 / Siri 等音频中断，结束后按需要恢复播放
         interruptionObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,
@@ -719,7 +748,9 @@ final class PlayerViewModel: ObservableObject {
         // 先按当前开关结算系统级 PiP（关后台播放 / 关画中画就禁自动启动并停窗），
         // 再决定声音是否继续。两件事互不替代：pause() 拦不住小窗。
         onEnterBackground?()
-        guard UserDefaults.standard.bool(forKey: PlaybackPrefs.backgroundPlayKey) else {
+        let backgroundPlay = UserDefaults.standard.bool(forKey: PlaybackPrefs.backgroundPlayKey)
+        // V6.50：投屏直出时电视端由系统会话接管，锁屏 / 切后台不该把电视上的播放掐掉
+        guard backgroundPlay || isExternalPlaybackActive else {
             if isPlaying { pause() }
             return
         }
@@ -727,6 +758,20 @@ final class PlayerViewModel: ObservableObject {
         // App 挂起 / 音频中断时把 AVPlayer 暂停，一旦暂停就没人拉回来 → 声音断。
         // 重新激活会话并恢复 rate，才能真正「切后台继续播放声音」。
         ensureBackgroundAudio()
+    }
+
+    /// 播放卡顿（多见于投屏）：用户还期望在播、但本地 player 已经停住时补一次起播。
+    /// 延迟 0.6s 再补，避开系统自己正在做的恢复，防止两边抢 rate。
+    private func recoverFromStall() {
+        guard userWantsPlayback, isPlaying == false || player.rate <= 0, !isScrubbing else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard let self, self.userWantsPlayback, !self.isScrubbing else { return }
+            guard self.player.rate <= 0, self.player.currentItem != nil else { return }
+            self.player.playImmediately(atRate: self.fastForwardRate ?? self.rate)
+            self.isPlaying = true
+            self.pushNowPlaying()
+        }
     }
 
     /// 音频中断：记录中断前播放态；结束时按 shouldResume 恢复
@@ -752,9 +797,9 @@ final class PlayerViewModel: ObservableObject {
 
     /// V6.16：从音频路由 + player 状态刷新投屏信息。
     /// 选中 Apple TV 后 `currentRoute.outputs` 会出现 `.airPlay` 端口，并带出设备名；
-    /// V6.30 起 `allowsExternalPlayback = false`，画面留在手机 layer、
-    /// 音频经 AVAudioSession 路由到设备，`isExternalPlaybackActive` 恒为 false，
-    /// 面板据此引导用户用控制中心「屏幕镜像」在电视上看画面。
+    /// V6.50 起 `allowsExternalPlayback = true`：选中电视时画面由接收端接管，
+    /// `isExternalPlaybackActive` 为 true，面板提示「画面在电视上播放」；
+    /// 只连了音箱（纯音频端口）时为 false，面板会提示画面仍在手机上。
     ///
     /// V6.29 P0：一次投屏会连发多个 routeChange / interruption / didBecomeActive，
     /// 原先每次都在主线程同步读 `AVAudioSession.currentRoute`，既抢单例锁卡死
@@ -796,6 +841,18 @@ final class PlayerViewModel: ObservableObject {
             }
         }
         currentTime = seconds
+        // V6.50：投屏（AirPlay 视频直出）时接收端接管时间线，本地 AVPlayer 进入 dormant，
+        // AVPlayerItemDidPlayToEndTime 不再派发 —— 列表播放 / 单曲循环会卡在最后一帧。
+        // tick 是这条路径上唯一还会持续推进的时间线，所以在这里补一次片尾判定。
+        if isPlaying, duration > 0.5, !endHandled, seconds >= duration - 0.12 {
+            handleEnd()
+            return
+        }
+        // 单曲循环 / 无队列列表循环是「原地重播」，没有 load() 来重置闸门，
+        // 靠时间线回到开头来放开：否则第二次片尾就不处理了。
+        if endHandled, seconds < duration - 1 {
+            endHandled = false
+        }
         // V6.48：按整秒落盘（30fps 不写盘），杀 App 最多丢最后 1 秒。
         // 存储层有内存缓存 + 原子写 + UserDefaults 镜像，每秒一次开销可忽略。
         let bucket = Int(seconds)
@@ -815,6 +872,9 @@ final class PlayerViewModel: ObservableObject {
     private var lastNowPlayingSecond = -1
 
     private func handleEnd() {
+        // tick 与 DidPlayToEndTime 都可能走到这里，只放行第一次
+        guard !endHandled else { return }
+        endHandled = true
         // V6.49：播到片尾就结束快进，否则下一次起播会带着临时倍速
         fastForwardRate = nil
         switch mode {
