@@ -480,11 +480,7 @@ enum MacStrings {
     "切换后整个 App 立即生效，语言会记在本机。": "Applies to the whole app instantly; the choice is remembered on this device.",
     "我的": "Me",
     "订阅规则": "Subscription terms",
-    "· {1}/年（按年付费一次，无月付打扰）": "· {1}/year — one payment a year, no monthly nagging",
-    "· 订阅到期后自动续费，可随时在 App Store 账户设置中取消": "· Renews automatically; cancel anytime in your App Store account settings",
-    "· 付款由 Apple 处理，开发者不接触你的支付信息": "· Payment is handled by Apple — the developer never sees your payment details",
     "你的订阅是它前行的动力。": "Your subscription keeps it moving.",
-    "无广告 · 无追踪 · 无打扰 · 极简 · Mac & iOS": "No ads · No tracking · No interruptions · Minimal · Mac & iOS",
     "订阅": "Subscribe",
     "订阅 LeoCool Pro": "Subscribe to LeoCool Pro",
     "恢复购买": "Restore purchases",
@@ -538,5 +534,9 @@ enum MacStrings {
     "已导出到 Library {1} 段": "Exported {1} parts to Library",
     "导出到 Library": "Export to Library",
     "导出到文件夹": "Export to folder",
+    "极简 · 无广告 · 无追踪 · 无打扰 · Mac & iOS": "Minimal · No ads · No tracking · No interruptions · Mac & iOS",
+    "· {1}/年（年付）": "· {1}/year (annual)",
+    "· 订阅到期自动续费，可在 App Store 中取消": "· Renews automatically at the end of each term; cancel in the App Store",
+    "· 付款完全由 Apple 处理": "· Payment is handled entirely by Apple",
     ]
 }
