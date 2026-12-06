@@ -100,4 +100,96 @@ enum PlaybackPrefs {
     static func savePlaybackMode(_ mode: PlaybackMode) {
         UserDefaults.standard.set(mode.rawValue, forKey: playbackModeKey)
     }
+
+    // MARK: - V6.46 记住播放位置（V6.47 文件原子写 / V6.48 双写 + 缓存加固）
+
+    /// 是否记住每个视频上次看到的位置。装机默认关闭，不改变既有行为。
+    /// 该开关仍由 @AppStorage / UserDefaults 驱动；写位置时顺带 synchronize，保证它一起落盘。
+    static let rememberPositionKey = "playback.rememberPosition.enabled"
+
+    static var isRememberPositionEnabled: Bool {
+        UserDefaults.standard.bool(forKey: rememberPositionKey)
+    }
+
+    /// V6.47：主存独立 JSON 文件（.atomic 原子写，杀 App 不丢）。
+    /// V6.48：同时镜像一份到 UserDefaults 单 key，文件万一读失败/被系统清理时兜底；
+    /// 内存缓存避免「一次读失败返回空字典 → 下次 save 把其它视频的位置覆盖掉」。
+    private static let positionsBlobKey = "playback.positions.blob"
+    private static let legacyPositionPrefix = "playback.position."
+    private static let positionsFileURL: URL = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("playback-positions.json")
+    }()
+
+    private static var cachedPositions: [String: Double]?
+    private static var didMigrateLegacyPositions = false
+
+    private static func loadPositions() -> [String: Double] {
+        if let cachedPositions { return cachedPositions }
+
+        // 1) 主文件优先
+        if let data = try? Data(contentsOf: positionsFileURL),
+           let dict = try? JSONDecoder().decode([String: Double].self, from: data) {
+            cachedPositions = dict
+            return dict
+        }
+        // 2) UserDefaults 镜像兜底（顺手把主文件补回来）
+        if let dict = UserDefaults.standard.dictionary(forKey: positionsBlobKey) as? [String: Double] {
+            cachedPositions = dict
+            writePositions(dict)
+            return dict
+        }
+        // 3) 一次性迁移 V6.46 存在 UserDefaults 里的散 key，避免升级后旧进度凭空消失
+        var migrated: [String: Double] = [:]
+        if !didMigrateLegacyPositions {
+            didMigrateLegacyPositions = true
+            for (key, value) in UserDefaults.standard.dictionaryRepresentation() {
+                guard key.hasPrefix(legacyPositionPrefix),
+                      let seconds = value as? Double, seconds > 0 else { continue }
+                migrated[String(key.dropFirst(legacyPositionPrefix.count))] = seconds
+            }
+            if !migrated.isEmpty { writePositions(migrated) }
+        }
+        cachedPositions = migrated
+        return migrated
+    }
+
+    private static func writePositions(_ dict: [String: Double]) {
+        cachedPositions = dict
+        if let data = try? JSONEncoder().encode(dict) {
+            // .atomic：先写临时文件再 rename，杀 App 时要么旧文件要么新文件，不会写坏
+            try? data.write(to: positionsFileURL, options: .atomic)
+        }
+        // 镜像一份到 UserDefaults，主文件万一读不到还能兜底
+        UserDefaults.standard.set(dict, forKey: positionsBlobKey)
+        // 开关也在 UserDefaults 里，强制落盘避免杀 App 后开关自己回到 false
+        _ = UserDefaults.standard.synchronize()
+    }
+
+    /// 读取上次位置（秒）。开关关闭 / 无缓存 / 值为 0 都返回 nil。
+    /// V6.48：文件 → 镜像 → V6.46 散 key 三级兜底，避免任何一次升级/清理造成「全丢」。
+    static func savedPosition(for itemID: UUID) -> Double? {
+        guard isRememberPositionEnabled else { return nil }
+        let key = itemID.uuidString
+        let value = loadPositions()[key] ?? 0
+        if value > 0 { return value }
+        let legacy = UserDefaults.standard.double(forKey: legacyPositionPrefix + key)
+        return legacy > 0 ? legacy : nil
+    }
+
+    static func savePosition(_ seconds: Double, for itemID: UUID) {
+        guard isRememberPositionEnabled, seconds.isFinite, seconds > 0 else { return }
+        var dict = loadPositions()
+        dict[itemID.uuidString] = seconds
+        writePositions(dict)
+    }
+
+    /// 播完 / 回到片头时清掉，下次从头播。
+    static func clearPosition(for itemID: UUID) {
+        var dict = loadPositions()
+        guard dict.removeValue(forKey: itemID.uuidString) != nil else { return }
+        writePositions(dict)
+        UserDefaults.standard.removeObject(forKey: legacyPositionPrefix + itemID.uuidString)
+    }
 }

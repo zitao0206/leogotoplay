@@ -3,7 +3,7 @@ import SwiftUI
 import LeogotoPlayCore
 
 /// iOS「Settings」页（V5.0）：与 macOS 端保持一致。
-/// 语言 / 功能选择 / 本地缓存 / 导出与播放 / 隐私政策 / 用户协议 / 评分 / 版本 / 关于。
+/// 全局设置（界面语言 / 本地缓存）/ Library 设置 / Cut 设置 / 隐私政策 / 用户协议 / 评分 / 版本 / 关于。
 /// 登录注册、账号卡片、视频库统计卡片已全部移除。
 struct SettingsView: View {
     @EnvironmentObject private var library: LibraryStore
@@ -20,6 +20,8 @@ struct SettingsView: View {
     // V6.31：Library 专属设置（播放与后台），与播放器共用同一组 key
     @AppStorage(PlaybackPrefs.backgroundPlayKey) private var backgroundPlay = false
     @AppStorage(PlaybackPrefs.pictureInPictureKey) private var pictureInPicture = false
+    // V6.46：记住播放位置（装机默认关）
+    @AppStorage(PlaybackPrefs.rememberPositionKey) private var rememberPosition = false
     // V6.31：Cut 专属设置 —— 剪辑默认导出落点
     @AppStorage(PlaybackPrefs.exportDestinationKey) private var exportDestination = IOSExportDestination.album.rawValue
 
@@ -39,10 +41,9 @@ struct SettingsView: View {
     var body: some View {
         Form {
             subscriptionSection
-            languageSection
+            globalSection
             librarySection
             cutSection
-            storageSection
             aboutSection
         }
         .scrollContentBackground(.hidden)
@@ -90,9 +91,9 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - 语言
+    // MARK: - 全局设置（V6.43：界面语言 + 本地缓存合并为一个 Section）
 
-    private var languageSection: some View {
+    private var globalSection: some View {
         Section {
             // V6.0：改成单独的语言页 + 列表选择（英文在最上、中文在最下）
             NavigationLink {
@@ -105,10 +106,23 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            // V6.43：本地缓存（含清理按钮）紧跟在界面语言下面，同一 Section
+            HStack {
+                Text(L("本地缓存"))
+                Spacer()
+                Text(cacheBytes.fileSizeText)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                Button(L("清理")) {
+                    library.clearThumbnailCache()
+                    ImageCache.clear()
+                    cacheBytes = Self.thumbnailCacheSize()
+                    toastMessage = L("缩略图缓存已清理")
+                }
+                .buttonStyle(.borderless)
+            }
         } header: {
-            Text(L("语言"))
-        } footer: {
-            Text(L("默认 English，切换后整个 App 立即生效。"))
+            Text(L("全局设置"))
         }
     }
 
@@ -130,10 +144,11 @@ struct SettingsView: View {
             // Library 专属：播放与后台
             Toggle(L("后台"), isOn: $backgroundPlay)
             Toggle(L("小窗口播放"), isOn: $pictureInPicture)
+            Toggle(L("记住播放位置"), isOn: $rememberPosition)
         } header: {
-            Text("Library")
+            Text(L("Library设置"))
         } footer: {
-            Text(L("至少保留一个：关掉的那个不会出现在底部标签栏。后台与小窗口播放只影响 Library 里的视频。"))
+            Text(L("后台与小窗口播放只影响 Library 里的视频。"))
         }
     }
 
@@ -151,41 +166,24 @@ struct SettingsView: View {
                     showCut = newValue
                 }
             ))
-            // Cut 专属：默认导出落点（相册 / 视频库）
-            Picker(L("默认导出到"), selection: $exportDestination) {
+            // Cut 专属：默认导出落点。V6.45：Library 关闭时隐藏「视频库」选项，
+            // 并把选中值钳制到相册，避免 Picker 指向一个已隐藏的 tag（历史缓存也可能残留 library）。
+            Picker(L("默认导出到"), selection: Binding(
+                get: {
+                    showLibrary ? exportDestination : IOSExportDestination.album.rawValue
+                },
+                set: { exportDestination = $0 }
+            )) {
                 Text(IOSExportDestination.album.title).tag(IOSExportDestination.album.rawValue)
-                Text(IOSExportDestination.library.title).tag(IOSExportDestination.library.rawValue)
+                if showLibrary {
+                    Text(IOSExportDestination.library.title).tag(IOSExportDestination.library.rawValue)
+                }
             }
             .pickerStyle(.menu)
         } header: {
-            Text("Cut")
+            Text(L("Cut设置"))
         } footer: {
-            Text(L("剪辑导出时「保存位置」默认用这里选的落点，导出面板里仍可临时改。关闭 Library 时只能存相册。"))
-        }
-    }
-
-    // MARK: - 存储
-
-    private var storageSection: some View {
-        Section {
-            HStack {
-                Text(L("本地缓存"))
-                Spacer()
-                Text(cacheBytes.fileSizeText)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                Button(L("清理")) {
-                    library.clearThumbnailCache()
-                    ImageCache.clear()
-                    cacheBytes = Self.thumbnailCacheSize()
-                    toastMessage = L("缩略图缓存已清理")
-                }
-                .buttonStyle(.borderless)
-            }
-        } header: {
-            Text(L("存储"))
-        } footer: {
-            Text(L("只清理缩略图，不会删除任何视频。"))
+            Text(L("关闭Library只能保存到相册"))
         }
     }
 
