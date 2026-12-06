@@ -1,6 +1,6 @@
 import AVFoundation
 import LeogotoPlayCore
-import Speech
+@preconcurrency import Speech
 import Vision
 
 /// V3.5：一键提取文字。两条来源：
@@ -392,8 +392,14 @@ enum TextExtractor {
                 once.perform { continuation.resume(returning: segments) }
             }
 
-            let task = recognizer.recognitionTask(with: request) { result, _ in
-                guard let result, result.isFinal else { return }
+            let task = recognizer.recognitionTask(with: request) { result, error in
+                guard let result else {
+                    // 识别直接报错（没授权 / 引擎不可用 / 音频格式不被接受）时不能干等超时，
+                    // 否则整段识别要白等到 timeout 才结束。
+                    if error != nil { finish([]) }
+                    return
+                }
+                guard result.isFinal else { return }
                 let raw = result.bestTranscription.segments.map {
                     Segment(start: $0.timestamp, end: $0.timestamp + $0.duration, text: $0.substring)
                 }
@@ -403,11 +409,32 @@ enum TextExtractor {
             request.append(buffer)
             request.endAudio()
 
+            // 超时兜底：task 不能直接进 @Sendable 闭包（SFSpeechRecognitionTask 不是 Sendable），
+            // 用一个带锁的小盒子转一道，只暴露 cancel()。
+            let timeoutCancel = TaskCanceller(task)
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-                task.cancel()
+                timeoutCancel.cancel()
                 finish([])
             }
         }
+    }
+}
+
+/// 把非 Sendable 的 SFSpeechRecognitionTask 包一层，只在后台队列里取消。
+private final class TaskCanceller: @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: SFSpeechRecognitionTask?
+
+    init(_ task: SFSpeechRecognitionTask) {
+        self.task = task
+    }
+
+    func cancel() {
+        lock.lock()
+        let task = self.task
+        self.task = nil
+        lock.unlock()
+        task?.cancel()
     }
 }
 
