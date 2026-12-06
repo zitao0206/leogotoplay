@@ -205,7 +205,7 @@ struct MacMineView: View {
 
     /// V6.52：Library / Cut 拆成两张卡（对齐 iOS 的「Library设置 / Cut设置」两个 Section）
     private var libraryCard: some View {
-        settingCard(T("Library设置"), caption: T("至少保留一个功能；关掉的那个不会出现在左侧栏。")) {
+        settingCard(T("Library设置")) {
             settingRow(T("启用")) {
                 Toggle("", isOn: $showLibrary)
                     .labelsHidden()
@@ -225,10 +225,7 @@ struct MacMineView: View {
     }
 
     private var cutCard: some View {
-        settingCard(
-            T("Cut设置"),
-            footer: debugFooterText
-        ) {
+        settingCard(T("Cut设置")) {
             settingRow(T("启用此 Tab")) {
                 Toggle("", isOn: $showCut)
                     .labelsHidden()
@@ -252,21 +249,10 @@ struct MacMineView: View {
         }
     }
 
-    /// Cut 卡下面的小字：只有 Debug 构建有「关闭所有订阅」这一行
-    private var debugFooterText: String? {
-        #if DEBUG
-        return T("「关闭所有订阅」仅 Debug 构建可见：打开后忽略订阅状态，高级工具全部可用。")
-        #else
-        return nil
-        #endif
-    }
-
-    /// 统一的卡片外壳：标题（和说明）画在卡片外面、卡片正上方，卡里只放行内容
+    /// 统一的卡片外壳：标题画在卡片外面、卡片正上方，卡里只放行内容
     /// —— 和 iOS 的 Section header 一个意思，macOS 上卡内标题会让人以为标题也是一行设置。
     private func settingCard<Content: View>(
         _ title: String,
-        caption: String? = nil,
-        footer: String? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -274,14 +260,6 @@ struct MacMineView: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 4)
-            if let caption {
-                Text(caption)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 4)
-                    .padding(.bottom, 2)
-            }
             VStack(alignment: .leading, spacing: 0) {
                 content()
             }
@@ -292,14 +270,6 @@ struct MacMineView: View {
                     .fill(Color(nsColor: .controlBackgroundColor))
             )
             .padding(.top, 2)
-            if let footer {
-                Text(footer)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 4)
-                    .padding(.top, 2)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

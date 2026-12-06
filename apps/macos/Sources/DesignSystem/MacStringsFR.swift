@@ -69,7 +69,6 @@ extension MacStrings {
     "联系作者": "Contacter l’auteur",
     "默认 English，切换后整个 App 立即生效。": "Anglais par défaut ; le changement s’applique immédiatement à toute l’app.",
     "至少保留一个：关掉的那个不会出现在底部标签栏。": "Conservez au moins un onglet : celui que vous coupez disparaît de la barre.",
-    "至少保留一个功能；关掉的那个不会出现在左侧栏。": "Conservez au moins une fonction : celle que vous coupez disparaît de la barre latérale.",
     "设置": "Réglages",
     "用户协议": "Conditions d’utilisation",
     "本地视频管理与剪辑 · macOS": "Gérer et monter des vidéos · macOS",
@@ -678,6 +677,5 @@ extension MacStrings {
     "已导出到 Library {1} 段": "{1} parties exportées vers la bibliothèque",
     "导出到 Library": "Exporter vers la bibliothèque",
     "导出到文件夹": "Exporter vers un dossier",
-    "「关闭所有订阅」仅 Debug 构建可见：打开后忽略订阅状态，高级工具全部可用。": "« Désactiver tous les abonnements » n’existe qu’en version Debug : une fois activé, l’état d’abonnement est ignoré et tous les outils Pro restent accessibles.",
     ]
 }

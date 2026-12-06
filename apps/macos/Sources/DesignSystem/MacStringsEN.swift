@@ -401,7 +401,6 @@ enum MacStrings {
     "自定义": "Custom",
     "自定义…": "Custom…",
     "自定义（{1}）": "Custom ({1})",
-    "至少保留一个功能；关掉的那个不会出现在左侧栏。": "Keep at least one section; the one you turn off disappears from the sidebar.",
     "至少保留一项": "Keep at least one",
     "要重新编码整段视频，越长的片子越久。": "The whole video is re-encoded; longer videos take longer.",
     "视频": "Videos",
@@ -539,6 +538,5 @@ enum MacStrings {
     "已导出到 Library {1} 段": "Exported {1} parts to Library",
     "导出到 Library": "Export to Library",
     "导出到文件夹": "Export to folder",
-    "「关闭所有订阅」仅 Debug 构建可见：打开后忽略订阅状态，高级工具全部可用。": "「Disable all subscriptions」 is Debug-only: when on, the subscription state is ignored and every Pro tool is available.",
     ]
 }
