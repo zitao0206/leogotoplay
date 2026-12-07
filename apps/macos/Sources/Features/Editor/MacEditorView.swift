@@ -37,6 +37,8 @@ struct MacEditorView: View {
     @State var coverThumb: NSImage?
     /// 空编辑区是否正被拖拽悬停
     @State var isDropTargeted = false
+    /// 整个编辑区（不止中间那条虚线框）是否正被拖拽悬停
+    @State var isPanelDropTargeted = false
     /// 素材区是否正被 Finder 里的文件拖拽悬停
     @State var isMaterialDropTargeted = false
 
