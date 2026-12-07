@@ -22,9 +22,11 @@ struct MacEditorSource: Identifiable {
 /// 编辑页里的项目素材（V2.8.5）：只属于当前项目，独立于视频库
 struct MacProjectMaterial: Identifiable, Equatable {
     let id: UUID
-    let url: URL
+    var url: URL
     var title: String
     var duration: Double
+    /// 容器外素材的安全书签（随项目存档一起写回）
+    var bookmark: Data? = nil
 }
 
 /// 自动恢复也救不回来的导出失败：记录时间轴位置和对应片段，供「跳过该片段」重导

@@ -198,7 +198,24 @@ extension MacEditorView {
 
     /// V2.8.13：点 cell 只选这一个（一次只能选中一个视频）；点空白取消选中
     func handleMaterialTap(_ material: MacProjectMaterial) {
+        // 读不到源文件的素材：点一下就是「重新指定文件」，别再只是选中干瞪眼
+        if model.isSourceMissing(material.id) {
+            relink(material)
+            return
+        }
         selectedMaterialIDs = [material.id]
+    }
+
+    /// 原文件被移走 / 沙盒丢了访问权时，让用户重新指一次同一条素材
+    func relink(_ material: MacProjectMaterial) {
+        let panel = NSOpenPanel()
+        panel.title = T("重新指定素材文件")
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.movie, .video]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await model.relink(materialID: material.id, to: url) }
     }
 
     func confirmDeleteSelectedMaterials() {

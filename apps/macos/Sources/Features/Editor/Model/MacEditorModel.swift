@@ -120,9 +120,10 @@ final class MacEditorModel: ObservableObject {
         materials = project.materials.map { file in
             MacProjectMaterial(
                 id: file.id,
-                url: MacProjectStore.materialURL(for: file, projectID: project.id),
+                url: SecurityScopedMaterials.resolve(file, projectID: project.id),
                 title: file.title,
-                duration: file.duration
+                duration: file.duration,
+                bookmark: file.bookmark
             )
         }
         observePlayer()

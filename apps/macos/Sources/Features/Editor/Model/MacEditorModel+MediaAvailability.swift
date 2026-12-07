@@ -11,8 +11,14 @@ extension MacEditorModel {
     /// 每次载入、以及 App 重新回到前台时重算一遍，界面上的「媒体丢失」占位就跟着变。
     func refreshMissingMaterials() {
         var missing: Set<UUID> = []
-        for material in materials where !FileManager.default.fileExists(atPath: material.url.path) {
-            missing.insert(material.id)
+        for material in materials {
+            // 文件在、但读不出来（沙盒没拿到容器外文件的访问权）同样算「拿不到素材」，
+            // 不这么判的话界面上看着一切正常，拖到时间轴却毫无反应。
+            let path = material.url.path
+            if !FileManager.default.fileExists(atPath: path)
+                || !FileManager.default.isReadableFile(atPath: path) {
+                missing.insert(material.id)
+            }
         }
         if missing != missingMaterialIDs {
             missingMaterialIDs = missing
