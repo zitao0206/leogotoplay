@@ -10,6 +10,15 @@ extension MacLibraryView {
         MacPlayerWindowManager.shared.open(item: item, library: library)
     }
 
+    /// 长按 / 右键「编辑」：直接把这条视频送进剪辑页。
+    /// 同一个文件已经有项目就复用现场，没有就新建一个——关掉窗口后它就在「最近编辑」里。
+    func edit(_ item: VideoItem) {
+        MacEditorWindowManager.shared.open(
+            source: MacEditorSource(url: item.fileURL, title: item.title, libraryVideoID: item.id, duration: item.duration),
+            library: library
+        )
+    }
+
     func showFolderActionsPanel(for folder: VideoFolder) {
         actionFolder = folder
         showFolderActions = true
@@ -120,6 +129,10 @@ extension MacLibraryView {
                         dismissActions()
                         play(item)
                     }
+                    MacActionPanelRow(title: T("编辑"), systemImage: "scissors") {
+                        dismissActions()
+                        edit(item)
+                    }
                     MacActionPanelRow(title: T("重命名"), systemImage: "pencil") {
                         dismissActions()
                         renameVideoTarget = item
@@ -150,6 +163,7 @@ extension MacLibraryView {
     @ViewBuilder
     func videoMenuActions(for item: VideoItem) -> some View {
         Button(T("播放")) { play(item) }
+        Button(T("编辑")) { edit(item) }
         Button(T("重命名")) { renameVideoTarget = item }
         Button(T("删除"), role: .destructive) { confirmDelete(item) }
         Button(T("移动到文件夹")) { moveVideoTarget = item }

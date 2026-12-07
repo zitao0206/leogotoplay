@@ -282,6 +282,7 @@ enum MacStrings {
     "搜索视频标题": "Search video titles",
     "撤销": "Undo",
     "播放": "Play",
+    "编辑": "Edit",
     "播放 / 暂停（空格键）": "Play / pause (Space)",
     "播放列表": "Playlist",
     "播放设置": "Playback settings",
