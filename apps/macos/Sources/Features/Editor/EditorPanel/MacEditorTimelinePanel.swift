@@ -73,6 +73,11 @@ extension MacEditorView {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // 整块编辑区都接素材拖放：片段行、刻度尺、轨道上下的空白都能落
+        // （以前只有片段行那一条 118pt 高，用户在轨道下方大片空白松手就「拖不进去」）
+        .onDrop(of: ["public.text"], delegate: MacTimelineDropDelegate { payload, x in
+            handleTimelineDrop(payload: payload, x: x)
+        })
         // V2.7.8：点时间轴以外的空白处取消选中
         .background(
             MacTheme.canvas
