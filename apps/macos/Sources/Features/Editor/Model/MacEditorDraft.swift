@@ -375,8 +375,12 @@ enum MacProjectStore {
     }
 
     /// 视频库视频进剪辑：一条引用原文件的素材；旧单素材草稿迁移成片段表
-    static func newProject(libraryFile url: URL, title: String, videoID: UUID) -> MacProjectRecord {
-        let duration = MacEditorDraftStore.draft(for: videoID)?.clips.reduce(0) { $0 + $1.duration } ?? 0
+    /// `fallbackDuration`：视频库里已经有这条视频的时长，第一次进来没有草稿时用它，
+    /// 否则素材时长是 0，时间轴上会出现一段 0 长的片段（等于空时间轴）。
+    static func newProject(libraryFile url: URL, title: String, videoID: UUID,
+                           fallbackDuration: Double = 0) -> MacProjectRecord {
+        let draftDuration = MacEditorDraftStore.draft(for: videoID)?.clips.reduce(0) { $0 + $1.duration } ?? 0
+        let duration = draftDuration > 0.1 ? draftDuration : max(fallbackDuration, 0)
         let material = MacProjectMaterialFile(
             id: videoID,
             fileName: url.path,

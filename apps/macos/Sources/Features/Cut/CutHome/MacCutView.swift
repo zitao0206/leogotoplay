@@ -54,6 +54,8 @@ struct MacCutView: View {
             .padding(.bottom, 24)
         }
         .background(MacTheme.canvas)
+        // 从 Library 长按「编辑」进来的项目，回到首页时要立刻出现在「最近编辑」里
+        .onAppear { reloadProjects() }
         .overlay(alignment: .bottom) {
             if let toast {
                 Text(toast)
@@ -173,7 +175,7 @@ struct MacCutView: View {
                 MacEditorWindowManager.shared.open(projectID: project.id, library: library)
             } else if let item = library.recentVideos.first {
                 MacEditorWindowManager.shared.open(
-                    source: MacEditorSource(url: item.fileURL, title: item.title, libraryVideoID: item.id),
+                    source: MacEditorSource(url: item.fileURL, title: item.title, libraryVideoID: item.id, duration: item.duration),
                     library: library
                 )
             }
