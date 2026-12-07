@@ -34,8 +34,12 @@ final class MacEditorWindowManager: NSObject, NSWindowDelegate {
                 project = MacProjectStore.newProject(
                     libraryFile: source.url,
                     title: source.title,
-                    videoID: source.libraryVideoID ?? UUID()
+                    videoID: source.libraryVideoID ?? UUID(),
+                    fallbackDuration: source.duration ?? 0
                 )
+                // 新项目当场落盘：关掉窗口它就出现在「最近编辑」里，
+                // 不用等用户在时间轴上动一下（只有动过才会走 model.persist()）
+                MacProjectStore.save(project)
             }
         } else {
             project = MacProjectStore.newBlankProject()

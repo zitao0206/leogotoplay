@@ -7,12 +7,15 @@ struct MacEditorSource: Identifiable {
     let url: URL
     let title: String
     let libraryVideoID: UUID?
+    /// 视频库里记着的时长，第一次进剪辑（还没有草稿）时用它给时间轴垫上真实长度
+    let duration: Double?
 
-    init(id: UUID = UUID(), url: URL, title: String, libraryVideoID: UUID?) {
+    init(id: UUID = UUID(), url: URL, title: String, libraryVideoID: UUID?, duration: Double? = nil) {
         self.id = id
         self.url = url
         self.title = title
         self.libraryVideoID = libraryVideoID
+        self.duration = duration
     }
 }
 
