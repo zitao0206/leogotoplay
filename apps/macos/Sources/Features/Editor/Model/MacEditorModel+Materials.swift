@@ -14,9 +14,10 @@ extension MacEditorModel {
             let file = try await MacProjectStore.importMaterial(from: url, into: projectID)
             let material = MacProjectMaterial(
                 id: file.id,
-                url: MacProjectStore.materialURL(for: file, projectID: projectID),
+                url: SecurityScopedMaterials.resolve(file, projectID: projectID),
                 title: file.title,
-                duration: file.duration
+                duration: file.duration,
+                bookmark: file.bookmark
             )
             materials.append(material)
             if title == T("未命名项目") { title = file.title }
@@ -39,7 +40,11 @@ extension MacEditorModel {
         let valid = ids.filter { id in
             materials.contains { $0.id == id } && materialTracks[id]?.videoTrack != nil
         }
-        guard !valid.isEmpty else { return }
+        guard !valid.isEmpty else {
+            // 以前这里静默返回，用户只看到「拖不进去」，不知道是源文件读不到
+            errorMessage = T("这条素材读不到源文件，点一下素材格重新指定它")
+            return
+        }
         // 空时间轴没有「每秒像素」可言，拿来换算档位会算出天价放大，这里单独回默认档
         let wasEmpty = clips.isEmpty
         let oldInterval = thumbnailInterval
@@ -68,11 +73,27 @@ extension MacEditorModel {
         persist()
     }
 
+    /// 重新指定素材文件：换 URL + 新书签，重新读轨道、重算缺源、重建合成
+    func relink(materialID: UUID, to url: URL) async {
+        guard let index = materials.firstIndex(where: { $0.id == materialID }) else { return }
+        SecurityScopedMaterials.replace(materialID, with: url)
+        materials[index].url = url
+        materials[index].bookmark = MacProjectStore.bookmarkData(for: url)
+        materialTracks[materialID] = nil
+        materialThumbnails[materialID] = nil
+        await loadTracks(for: materials[index])
+        loadThumbnail(for: materials[index])
+        refreshMissingMaterials()
+        if hasClips { rebuildComposition(preserveTime: currentTime) }
+        persist()
+    }
+
     /// 删素材：连同引用它的片段一起删。素材只是链接，原文件不动；旧项目里复制进来的副本留给删项目时清。
     func removeMaterials(_ ids: Set<UUID>) {
         guard !ids.isEmpty else { return }
         materials.removeAll { ids.contains($0.id) }
         for id in ids {
+            SecurityScopedMaterials.stop(id)
             materialTracks[id] = nil
             materialThumbnails[id] = nil
         }

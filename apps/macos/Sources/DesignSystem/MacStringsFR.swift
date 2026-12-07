@@ -257,6 +257,8 @@ extension MacStrings {
     "提示": "Remarque",
     "搜索结果": "Résultats",
     "搜索视频名称": "Rechercher un nom",
+    "这条素材读不到源文件，点一下素材格重新指定它": "Fichier illisible. Cliquez sur la vignette pour le sélectionner à nouveau.",
+    "重新指定素材文件": "Relocaliser le fichier",
     "播放": "Lire",
     "播放速度": "Vitesse",
     "播放速度 {1}": "Vitesse {1}",

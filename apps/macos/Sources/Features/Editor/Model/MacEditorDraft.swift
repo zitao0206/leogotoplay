@@ -131,6 +131,44 @@ struct MacProjectMaterialFile: Codable, Equatable, Identifiable {
     var fileName: String
     var title: String
     var duration: Double
+    /// 沙盒里引用容器外的文件（桌面、外置盘）必须靠这条书签换临时访问权，
+    /// 只记绝对路径的话，App 重启 / 重新签名后就读不到了（表现为素材拖不进时间轴）。
+    var bookmark: Data? = nil
+}
+
+/// 容器外素材的临时访问权：沙盒里读桌面 / 外置盘的文件，必须先用安全书签
+/// `startAccessingSecurityScopedResource()`，否则 `AVURLAsset` 读不到轨道
+/// （表现就是素材永远处于「拖不进时间轴」的假死状态）。
+enum SecurityScopedMaterials {
+    private static var active: [UUID: URL] = [:]
+
+    /// 优先按书签解析（文件被移动过也能找回来），解析不出来就退回存档里的绝对路径
+    static func resolve(_ file: MacProjectMaterialFile, projectID: UUID) -> URL {
+        let fallback = MacProjectStore.materialURL(for: file, projectID: projectID)
+        guard let data = file.bookmark else { return fallback }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: data,
+                                 options: [.withSecurityScope],
+                                 relativeTo: nil,
+                                 bookmarkDataIsStale: &stale) else { return fallback }
+        if url.startAccessingSecurityScopedResource() {
+            active[file.id] = url
+        }
+        return url
+    }
+
+    /// 用户重新指定文件后换一条新书签，旧的要先放手
+    static func replace(_ id: UUID, with url: URL) {
+        stop(id)
+        if url.startAccessingSecurityScopedResource() {
+            active[id] = url
+        }
+    }
+
+    static func stop(_ id: UUID) {
+        active[id]?.stopAccessingSecurityScopedResource()
+        active[id] = nil
+    }
 }
 
 extension Notification.Name {
@@ -217,6 +255,14 @@ enum MacProjectStore {
             return URL(fileURLWithPath: file.fileName)
         }
         return directory(for: projectID).appendingPathComponent(file.fileName)
+    }
+
+    /// 给容器外的素材存一条安全书签：下次启动靠它换回临时读写权
+    static func bookmarkData(for url: URL) -> Data? {
+        guard url.path.hasPrefix("/") else { return nil }
+        return try? url.bookmarkData(options: [.withSecurityScope],
+                                     includingResourceValuesForKeys: nil,
+                                     relativeTo: nil)
     }
 
     static func thumbnailURL(for materialID: UUID) -> URL {
@@ -385,7 +431,8 @@ enum MacProjectStore {
             id: videoID,
             fileName: url.path,
             title: title,
-            duration: duration
+            duration: duration,
+            bookmark: bookmarkData(for: url)
         )
         var clips: [MacClip] = []
         if let draft = MacEditorDraftStore.draft(for: videoID), !draft.clips.isEmpty {
@@ -420,7 +467,8 @@ enum MacProjectStore {
         let title = linked.deletingPathExtension().lastPathComponent
         let duration = await VideoImporter.duration(of: linked)
         ensureThumbnail(for: id, url: linked)
-        return MacProjectMaterialFile(id: id, fileName: linked.path, title: title, duration: duration)
+        return MacProjectMaterialFile(id: id, fileName: linked.path, title: title,
+                                      duration: duration, bookmark: bookmarkData(for: linked))
     }
 
     // MARK: 缩略图（首帧）

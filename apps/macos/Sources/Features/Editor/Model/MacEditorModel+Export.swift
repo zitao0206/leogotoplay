@@ -26,7 +26,8 @@ extension MacEditorModel {
                     id: material.id,
                     fileName: storedFileName(for: material),
                     title: material.title,
-                    duration: material.duration
+                    duration: material.duration,
+                    bookmark: material.bookmark
                 )
             },
             clips: clips,
