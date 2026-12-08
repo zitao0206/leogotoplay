@@ -135,7 +135,7 @@ public struct VideoFileStore {
     #if os(macOS)
     /// 真实用户 home。沙盒里 `NSHomeDirectory()` 是容器 `Data`，往上四级才回到 `/Users/<user>`；
     /// 过渡版本把视频放过 `~/Movies`，收回时需要真实路径。
-    static func realHomeDirectory() -> URL {
+    public static func realHomeDirectory() -> URL {
         let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
         guard ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil else { return home }
         return home.deletingLastPathComponent().deletingLastPathComponent()
