@@ -777,5 +777,18 @@ enum IOSStrings {
     "音频 · {1}": "Audio · {1}",
     "M4A 只导出音轨，分辨率、帧率、码率与编码都不生效": "M4A exports the audio track only — resolution, frame rate, bitrate and codec don't apply.",
     "时间轴里没有可导出的音轨": "There's no audio track to export on the timeline",
+    "视频导出": "Video export",
+    "音频导出": "Audio export",
+    "音频格式": "Audio format",
+    "音频比特率": "Audio bitrate",
+    "音频采样率": "Audio sample rate",
+    "请至少勾选视频导出或音频导出": "Tick video export or audio export first",
+    "音频已存入视频库": "Audio saved to Video Library",
+    "-音频": "-audio",
+    "声音文件的封装格式，这里只提供 M4A。M4A 里装 AAC，体积小、兼容性好，剪映、Final Cut、相册和网页都能直接放。": "The container for the audio file; only M4A is offered. M4A holds AAC: small, widely compatible, and plays directly in CapCut, Final Cut, Photos and browsers.",
+    "每秒分给声音的数据量，直接决定音质和体积：128 kbps 人声、口播够用；192–256 kbps 音乐更饱满，适合默认；320 kbps 接近 CD，再高也很难听出差别。体积 = 比特率 × 时长 ÷ 8，128 kbps 一小时约 55 MB。源片码率很低时，选更高档也不会凭空变清晰。": "How much data per second goes to the sound, which sets quality and file size: 128 kbps is enough for speech and voice-over; 192–256 kbps suits music and is a good default; 320 kbps is close to CD and higher rates are hard to hear. Size = bitrate × duration ÷ 8, so 128 kbps is about 55 MB an hour. If the source bitrate is low, a higher setting won't add detail.",
+    "每秒对声音采样多少次，决定能保留多高的频率。44100 Hz 是音乐、CD 和大多数平台的标准；48000 Hz 常见于视频拍摄，和视频素材同档时不用重采样。采样率只能尽量保留、不能提，源片是 44.1k 时选 48k 只是插值补点，不会多出细节。": "How many times per second the sound is sampled, which caps how high the frequencies can go. 44100 Hz is the standard for music, CDs and most platforms; 48000 Hz is common in video shooting and avoids resampling when the footage uses it. Sample rate can only be preserved, not raised: choosing 48k for a 44.1k source just interpolates and adds no detail.",
+    "比特率": "Bitrate",
+    "采样率": "Sample rate",
 ]
 }

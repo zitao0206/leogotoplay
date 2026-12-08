@@ -1268,6 +1268,111 @@ public enum VideoExporter {
         return outputURL
     }
 
+    /// 只导音轨：按用户选的码率 / 采样率把整条时间轴重编码成 AAC，写进 m4a。
+    /// 不用 `AVAssetExportPresetAppleM4A`：那个预设的码率写死，用户在面板里选 192/256 都不生效。
+    public static func exportAudioOnly(
+        composition: AVMutableComposition,
+        bitrate: Int,
+        sampleRate: Int,
+        audioMix: AVAudioMix? = nil,
+        cancelToken: ExportCancelToken? = nil,
+        progressHandler: (@MainActor (Double) -> Void)? = nil
+    ) async throws -> URL {
+        let audioTracks = composition.tracks(withMediaType: .audio)
+        guard !audioTracks.isEmpty else {
+            throw ExportError.exportFailed("时间轴里没有可导出的音轨")
+        }
+        let duration = composition.duration.seconds
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LeogotoPlay-export-\(UUID().uuidString).m4a")
+        try? FileManager.default.removeItem(at: outputURL)
+
+        let cancelled: () -> Bool = {
+            if Task.isCancelled { return true }
+            return cancelToken?.isCancelled ?? false
+        }
+
+        let reader = try AVAssetReader(asset: composition)
+        let pcmSettings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 2
+        ]
+        // 音量 / 淡入淡出都在 audioMix 里，只读单轨时它不会生效，所以统一走 mix output
+        let output = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: pcmSettings)
+        output.audioMix = audioMix
+        output.alwaysCopiesSampleData = false
+        reader.add(output)
+        guard reader.startReading() else {
+            throw reader.error.map { ExportError.audioDecodeFailed($0.localizedDescription) }
+                ?? ExportError.exportFailed("音频读取失败")
+        }
+
+        let writer = try AVAssetWriter(outputURL: outputURL, fileType: .m4a)
+        let writerInput = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 2,
+            AVEncoderBitRateKey: bitrate
+        ])
+        writerInput.expectsMediaDataInRealTime = false
+        writer.add(writerInput)
+        guard writer.startWriting() else {
+            throw writer.error.map { ExportError.exportFailed($0.localizedDescription) }
+                ?? ExportError.exportFailed("音频写入失败")
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        while let buffer = output.copyNextSampleBuffer() {
+            if cancelled() {
+                reader.cancelReading()
+                writer.cancelWriting()
+                try? FileManager.default.removeItem(at: outputURL)
+                throw ExportError.cancelled
+            }
+            while !writerInput.isReadyForMoreMediaData {
+                if cancelled() {
+                    reader.cancelReading()
+                    writer.cancelWriting()
+                    try? FileManager.default.removeItem(at: outputURL)
+                    throw ExportError.cancelled
+                }
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            writerInput.append(buffer)
+            let seconds = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
+            if duration > 0 {
+                await progressHandler?(min(0.99, max(0, seconds / duration)))
+            }
+        }
+
+        if reader.status == .failed {
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: outputURL)
+            throw reader.error.map { ExportError.audioDecodeFailed($0.localizedDescription) }
+                ?? ExportError.exportFailed("音频读取失败")
+        }
+        writerInput.markAsFinished()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            writer.finishWriting { continuation.resume() }
+        }
+        if cancelled() {
+            try? FileManager.default.removeItem(at: outputURL)
+            throw ExportError.cancelled
+        }
+        guard writer.status == .completed else {
+            try? FileManager.default.removeItem(at: outputURL)
+            throw writer.error.map { ExportError.exportFailed($0.localizedDescription) }
+                ?? ExportError.exportFailed("音频导出失败")
+        }
+        await progressHandler?(1)
+        return outputURL
+    }
+
     /// 把导出结果另存到用户选择的目录（macOS 用 NSSavePanel 后调用）。
     public static func moveExport(_ sourceURL: URL, to destinationURL: URL) throws {
         let fm = FileManager.default

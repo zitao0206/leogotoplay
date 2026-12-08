@@ -492,5 +492,18 @@ extension IOSStrings {
     "音频 · {1}": "Audio · {1}",
     "M4A 只导出音轨，分辨率、帧率、码率与编码都不生效": "M4A exporte uniquement la piste audio — résolution, cadence, débit et codec ne s'appliquent pas.",
     "时间轴里没有可导出的音轨": "Aucune piste audio à exporter sur la timeline",
+    "视频导出": "Export vidéo",
+    "音频导出": "Export audio",
+    "音频格式": "Format audio",
+    "音频比特率": "Débit audio",
+    "音频采样率": "Fréquence d'échantillonnage audio",
+    "请至少勾选视频导出或音频导出": "Cochez l'export vidéo ou l'export audio",
+    "音频已存入视频库": "Audio enregistré dans la vidéothèque",
+    "-音频": "-audio",
+    "声音文件的封装格式，这里只提供 M4A。M4A 里装 AAC，体积小、兼容性好，剪映、Final Cut、相册和网页都能直接放。": "Le conteneur du fichier audio ; seul le M4A est proposé. Le M4A contient de l'AAC : léger, compatible et lisible directement dans CapCut, Final Cut, Photos et les navigateurs.",
+    "每秒分给声音的数据量，直接决定音质和体积：128 kbps 人声、口播够用；192–256 kbps 音乐更饱满，适合默认；320 kbps 接近 CD，再高也很难听出差别。体积 = 比特率 × 时长 ÷ 8，128 kbps 一小时约 55 MB。源片码率很低时，选更高档也不会凭空变清晰。": "La quantité de données par seconde allouée au son, qui fixe la qualité et le poids : 128 kbps suffit pour la parole et la voix off ; 192–256 kbps convient à la musique et sert de valeur par défaut ; 320 kbps approche le CD, au-delà la différence s'entend mal. Poids = débit × durée ÷ 8, 128 kbps ≈ 55 Mo par heure. Si le débit source est faible, monter le réglage n'ajoute aucun détail.",
+    "每秒对声音采样多少次，决定能保留多高的频率。44100 Hz 是音乐、CD 和大多数平台的标准；48000 Hz 常见于视频拍摄，和视频素材同档时不用重采样。采样率只能尽量保留、不能提，源片是 44.1k 时选 48k 只是插值补点，不会多出细节。": "Le nombre d'échantillons par seconde, qui plafonne les fréquences reproduites. 44100 Hz est la norme pour la musique, le CD et la plupart des plateformes ; 48000 Hz est courant en tournage et évite le rééchantillonnage. La fréquence ne peut qu'être préservée, pas augmentée : choisir 48k pour une source 44,1k ne fait qu'interpoler.",
+    "比特率": "Débit",
+    "采样率": "Fréquence d'échantillonnage",
 ]
 }
