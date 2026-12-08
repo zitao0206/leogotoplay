@@ -118,16 +118,18 @@ struct MacExportConfigSheet: View {
             Rectangle()
                 .fill(Color.white.opacity(0.08))
                 .frame(height: 1)
-                .padding(.bottom, 4)
+                .padding(.bottom, 8)
 
-            optionRow(T("分辨率"), topic: .resolution) {
+            sectionHeader(T("视频导出"), isOn: $options.exportsVideo, showsTitle: T("视频"))
+
+            if options.exportsVideo {
+                optionRow(T("分辨率"), topic: .resolution) {
                 menuField(resolutionTitle(options.quality)) {
                     ForEach(MacExportResolution.allCases) { resolution in
                         Button(resolutionTitle(resolution)) { options.quality = resolution }
                     }
                 }
-                .disabled(isAudioFormat)
-                .opacity(isAudioFormat ? 0.4 : 1)
+
             }
 
             optionRow(T("帧率"), topic: .frameRate) {
@@ -139,8 +141,8 @@ struct MacExportConfigSheet: View {
                         Button(MacExportFrameRate.label(value)) { options.frameRate = .fps(value) }
                     }
                 }
-                .disabled(isPassthrough || isAudioFormat)
-                .opacity((isPassthrough || isAudioFormat) ? 0.45 : 1)
+                .disabled(isPassthrough)
+                .opacity(isPassthrough ? 0.45 : 1)
             }
 
             optionRow(T("码率"), topic: .bitrate) {
@@ -159,11 +161,11 @@ struct MacExportConfigSheet: View {
                         }
                     }
                 }
-                .disabled(isPassthrough || isAudioFormat)
-                .opacity((isPassthrough || isAudioFormat) ? 0.45 : 1)
+                .disabled(isPassthrough)
+                .opacity(isPassthrough ? 0.45 : 1)
             }
 
-            if options.bitrate == .custom, !isAudioFormat {
+            if options.bitrate == .custom {
                 row(T("码率值")) {
                     HStack(spacing: 8) {
                         TextField("", value: $options.customMbps, format: .number.precision(.fractionLength(0...2)))
@@ -174,7 +176,7 @@ struct MacExportConfigSheet: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 8)
                             .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            .disabled(isPassthrough || isAudioFormat)
+                            .disabled(isPassthrough)
                         Text("Mbps")
                             .font(.system(size: 12))
                             .foregroundStyle(.white.opacity(0.45))
@@ -197,19 +199,11 @@ struct MacExportConfigSheet: View {
                         Button(codec.title) { options.codec = codec }
                     }
                 }
-                .disabled(isPassthrough || isAudioFormat)
-                .opacity((isPassthrough || isAudioFormat) ? 0.45 : 1)
+                .disabled(isPassthrough)
+                .opacity(isPassthrough ? 0.45 : 1)
             }
 
-            if isAudioFormat {
-                Text(T("M4A 只导出音轨，分辨率、帧率、码率与编码都不生效"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.4))
-                    .padding(.leading, 84)
-                    .padding(.bottom, 12)
-            }
-
-            if isPassthrough && !isAudioFormat {
+            if isPassthrough {
                 Text(T("「原始」档不重编码，帧率、码率与编码直接沿用源片，上面三项不生效"))
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.4))
@@ -221,6 +215,48 @@ struct MacExportConfigSheet: View {
                 Text(T("已设置封面：封面会作为成片第一帧写进去，所以本片需要重新编码（选「原始」也一样）"))
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.4))
+                    .padding(.leading, 84)
+                    .padding(.bottom, 12)
+            }
+            }
+
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 1)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
+
+            sectionHeader(T("音频导出"), isOn: $options.exportsAudio, showsTitle: T("音频"))
+
+            if options.exportsAudio {
+                optionRow(T("格式")) {
+                    menuField(options.audioFormat.title) {
+                        ForEach(MacAudioExportFormat.allCases) { format in
+                            Button(format.title) { options.audioFormat = format }
+                        }
+                    }
+                }
+
+                optionRow(T("比特率")) {
+                    menuField(options.audioBitrate.title) {
+                        ForEach(MacAudioExportBitrate.allCases) { rate in
+                            Button(rate.title) { options.audioBitrate = rate }
+                        }
+                    }
+                }
+
+                optionRow(T("采样率")) {
+                    menuField(options.audioSampleRate.title) {
+                        ForEach(MacAudioExportSampleRate.allCases) { rate in
+                            Button(rate.title) { options.audioSampleRate = rate }
+                        }
+                    }
+                }
+
+                Text(T("音频导出存成 M4A 文件，只包含时间轴上的声音；和视频同时勾选时会多出一个「-音频」文件"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.4))
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 84)
                     .padding(.bottom, 12)
             }
@@ -267,6 +303,17 @@ struct MacExportConfigSheet: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .disabled(!options.exportsVideo && !options.exportsAudio)
+                .opacity((options.exportsVideo || options.exportsAudio) ? 1 : 0.4)
+            }
+        }
+        .onAppear {
+            // 纯音频时间轴：视频段没有可导的东西，直接只留音频段
+            if model.isAudioOnlyTimeline {
+                options.exportsVideo = false
+                options.exportsAudio = true
+            } else if !options.exportsVideo && !options.exportsAudio {
+                options.exportsVideo = true
             }
         }
         .padding(24)
@@ -275,8 +322,7 @@ struct MacExportConfigSheet: View {
     }
 
     /// 真正的「不重编码」：选了「原始」并且没有封面首帧要烧进去。
-    /// 设过封面（含未设封面时退回的素材首帧）就一定重编码，这时帧率 / 码率 / 编码都算数，不能置灰。    /// 格式选了 M4A：只导音轨，分辨率 / 帧率 / 码率 / 编码都不生效
-    private var isAudioFormat: Bool { options.format.isAudioOnly }
+    /// 设过封面（含未设封面时退回的素材首帧）就一定重编码，这时帧率 / 码率 / 编码都算数，不能置灰。
 
     private var isPassthrough: Bool {
         options.quality == .original && model.effectiveCoverImage == nil
@@ -394,6 +440,36 @@ struct MacExportConfigSheet: View {
             if let topic {
                 ExportHelpButton(topic: topic)
             }
+            Spacer(minLength: 0)
+        }
+        .padding(.bottom, 12)
+    }
+
+    /// 段落标题：左侧勾选框 + 标题（点标题也能切换），照剪映的「视频导出 / 音频导出」
+    @ViewBuilder
+    private func sectionHeader(_ title: String, isOn: Binding<Bool>, showsTitle: String) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                isOn.wrappedValue.toggle()
+            } label: {
+                Image(systemName: isOn.wrappedValue ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(isOn.wrappedValue ? MacTheme.accent : Color.white.opacity(0.35))
+            }
+            .buttonStyle(.plain)
+
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white.opacity(isOn.wrappedValue ? 0.95 : 0.5))
+                .contentShape(Rectangle())
+                .onTapGesture { isOn.wrappedValue.toggle() }
+
+            if !isOn.wrappedValue {
+                Text(T("不导出{1}", showsTitle))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.35))
+            }
+
             Spacer(minLength: 0)
         }
         .padding(.bottom, 12)

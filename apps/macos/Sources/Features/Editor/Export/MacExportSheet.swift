@@ -85,6 +85,25 @@ struct MacExportSheet: View {
                 }
             }
 
+            if let companion = model.exportedCompanionURL, !model.isExporting {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white.opacity(0.45))
+                        Text(companion.lastPathComponent)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                    Text(companion.path)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                }
+            }
+
             if let notice = model.exportNotice, !model.isExporting {
                 Text(notice)
                     .font(.system(size: 12))
@@ -120,7 +139,7 @@ struct MacExportSheet: View {
 
                 if isDone, let url = model.exportedURL {
                     Button {
-                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                        NSWorkspace.shared.activateFileViewerSelecting([url, model.exportedCompanionURL].compactMap { $0 })
                     } label: {
                         Text(T("在访达中显示"))
                             .font(.system(size: 12, weight: .medium))

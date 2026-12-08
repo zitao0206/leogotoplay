@@ -693,5 +693,14 @@ extension MacStrings {
         "把视频拖到这里移回根目录": "Faites glisser les vidéos ici pour les remettre à la racine de la bibliothèque",
         "M4A 只导出音轨，分辨率、帧率、码率与编码都不生效": "M4A exporte uniquement la piste audio — résolution, cadence, débit et codec ne s'appliquent pas.",
     "时间轴里没有可导出的音轨": "Aucune piste audio à exporter sur la timeline",
+        "正在导出音频…": "Export de l'audio…",
+        "视频导出": "Export vidéo",
+        "音频导出": "Export audio",
+        "音频": "audio",
+        "不导出{1}": "{1} ne sera pas exporté",
+        "比特率": "Débit",
+        "采样率": "Fréquence d'échantillonnage",
+        "音频导出存成 M4A 文件，只包含时间轴上的声音；和视频同时勾选时会多出一个「-音频」文件": "L'export audio écrit un fichier M4A contenant seulement le son de la timeline ; coché avec la vidéo, il produit en plus un fichier « -audio ».",
+        "音频导出失败，请稍后再试": "Échec de l'export audio, réessayez plus tard",
 ]
 }

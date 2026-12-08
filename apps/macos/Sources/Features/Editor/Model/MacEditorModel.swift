@@ -40,6 +40,8 @@ final class MacEditorModel: ObservableObject {
     let exportCancelToken = ExportCancelToken()
     @Published var errorMessage: String?
     @Published var exportedURL: URL?
+    /// 视频 + 音频同时导出时，音频文件的落点（成功页里多显示一行）
+    @Published var exportedCompanionURL: URL?
     /// 导出成功但有降级（例如音轨解不出来、只导了画面），弹框里用黄字说明
     @Published var exportNotice: String?
     /// 视频坏到自动恢复也救不回来时，记下失败位置和片段，弹框里提供「跳过该片段并导出」
