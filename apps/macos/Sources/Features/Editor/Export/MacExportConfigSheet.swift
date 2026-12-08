@@ -231,7 +231,7 @@ struct MacExportConfigSheet: View {
             sectionHeader(T("音频导出"), isOn: $options.exportsAudio)
 
             Group {
-                optionRow(T("格式")) {
+                optionRow(T("格式"), topic: .audioFormat) {
                     menuField(options.audioFormat.title) {
                         ForEach(MacAudioExportFormat.allCases) { format in
                             Button(format.title) { options.audioFormat = format }
@@ -239,7 +239,7 @@ struct MacExportConfigSheet: View {
                     }
                 }
 
-                optionRow(T("比特率")) {
+                optionRow(T("比特率"), topic: .audioBitrate) {
                     menuField(options.audioBitrate.title) {
                         ForEach(MacAudioExportBitrate.allCases) { rate in
                             Button(rate.title) { options.audioBitrate = rate }
@@ -247,7 +247,7 @@ struct MacExportConfigSheet: View {
                     }
                 }
 
-                optionRow(T("采样率")) {
+                optionRow(T("采样率"), topic: .audioSampleRate) {
                     menuField(options.audioSampleRate.title) {
                         ForEach(MacAudioExportSampleRate.allCases) { rate in
                             Button(rate.title) { options.audioSampleRate = rate }

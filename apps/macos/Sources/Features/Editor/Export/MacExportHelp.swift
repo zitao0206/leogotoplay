@@ -12,6 +12,9 @@ enum ExportHelpTopic: String, Identifiable {
     case bitrate
     case codec
     case format
+    case audioFormat
+    case audioBitrate
+    case audioSampleRate
 
     var id: String { rawValue }
 
@@ -22,6 +25,9 @@ enum ExportHelpTopic: String, Identifiable {
         case .bitrate: return T("视频码率")
         case .codec: return T("视频编码")
         case .format: return T("视频格式")
+        case .audioFormat: return T("音频格式")
+        case .audioBitrate: return T("音频比特率")
+        case .audioSampleRate: return T("音频采样率")
         }
     }
 
@@ -32,6 +38,9 @@ enum ExportHelpTopic: String, Identifiable {
         case .bitrate: return T("每秒给多少数据，影响清晰度和文件大小")
         case .codec: return T("画面用什么算法压缩，决定通用性和体积")
         case .format: return T("封装容器，决定哪些平台和软件认它")
+        case .audioFormat: return T("声音存成什么文件，决定通用性和可编辑性")
+        case .audioBitrate: return T("每秒给声音多少数据，决定音质和文件大小")
+        case .audioSampleRate: return T("每秒采样多少次，决定能保留多高的声音")
         }
     }
 
@@ -64,6 +73,29 @@ enum ExportHelpTopic: String, Identifiable {
             · MP4：通用性最好，微信、抖音、B 站、网页、Windows 播放器都直接认，也能装 HEVC。
             · MOV：苹果生态顺手，Final Cut / QuickTime 更友好，但部分平台或网页不认。
             · 需要上传或发给别人，选 MP4；只在 Mac 上留着继续剪，MOV 更顺。
+            """)
+        case .audioFormat:
+            return T("""
+            声音文件的封装格式，这里只提供 M4A。
+            · M4A 里装 AAC，是苹果和各大平台都认的音频格式，体积小、兼容性好，剪映、Final Cut、手机和网页都能直接放。
+            · 和上面的「视频格式」是两件事：视频仍按 MP4/MOV 导出，音频单独存成一个 M4A。
+            · 只勾音频导出时，得到的就是这条时间轴的声音，不含画面。
+            """)
+        case .audioBitrate:
+            return T("""
+            一秒允许编码器为声音写多少数据，直接决定音质和文件大小。
+            · 体积 = 比特率 × 时长 ÷ 8，128 kbps 一小时大约 55 MB。
+            · 128 kbps：人声、口播、日常分享够用，最省空间。
+            · 192–256 kbps：音乐、环境声更饱满，推荐默认档。
+            · 320 kbps：接近 CD 的听感，但再往上提升已经很难听出差别。
+            · 源片本身码率很低时，选更高档也不会凭空变清晰。
+            """)
+        case .audioSampleRate:
+            return T("""
+            每秒对声音采样多少次，决定能保留多高的频率上限。
+            · 44100 Hz 是音乐、CD 和大多数平台的标准，通用性最好。
+            · 48000 Hz 常见于视频拍摄和影视制作，和视频素材同档时不用重采样。
+            · 采样率只能尽量保留，不能提：源片是 44.1k 时选 48k 只是插值补点，不会多出细节。
             """)
         case .bitrate:
             return T("""
