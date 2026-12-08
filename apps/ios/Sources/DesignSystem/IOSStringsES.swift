@@ -490,5 +490,7 @@ extension IOSStrings {
     "请到系统设置里打开「照片 · 添加照片」权限，分好的片段才能存进相册。": "Activa « Fotos · Añadir fotos » en Ajustes del sistema para que las partes recortadas se guarden en Fotos.",
     "需要相册权限": "Se necesita permiso de Fotos",
     "音频 · {1}": "Audio · {1}",
+    "M4A 只导出音轨，分辨率、帧率、码率与编码都不生效": "M4A exporta solo la pista de audio: resolución, fotogramas por segundo, tasa de bits y códec no se aplican.",
+    "时间轴里没有可导出的音轨": "No hay ninguna pista de audio que exportar en la línea de tiempo",
 ]
 }

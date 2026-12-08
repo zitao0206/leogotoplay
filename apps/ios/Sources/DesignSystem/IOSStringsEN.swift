@@ -775,5 +775,7 @@ enum IOSStrings {
     "请到系统设置里打开「照片 · 添加照片」权限，分好的片段才能存进相册。": "Turn on Photos · Add Photos in System Settings so the split parts can be saved to Photos.",
     "需要相册权限": "Photos permission needed",
     "音频 · {1}": "Audio · {1}",
+    "M4A 只导出音轨，分辨率、帧率、码率与编码都不生效": "M4A exports the audio track only — resolution, frame rate, bitrate and codec don't apply.",
+    "时间轴里没有可导出的音轨": "There's no audio track to export on the timeline",
 ]
 }

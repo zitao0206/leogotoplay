@@ -10,12 +10,27 @@ import LeogotoPlayCore
 enum MacExportFormat: String, CaseIterable, Identifiable {
     case mp4
     case mov
+    /// 只导音轨：没有画面，分辨率 / 帧率 / 码率 / 编码都不生效
+    case m4a
 
     var id: String { rawValue }
     /// 容器名里不再写死编码：编码是上面单独一项，选 HEVC 时「MP4（H.264）」会自相矛盾
-    var title: String { self == .mp4 ? "MP4" : "MOV" }
+    var title: String {
+        switch self {
+        case .mp4: return "MP4"
+        case .mov: return "MOV"
+        case .m4a: return "M4A"
+        }
+    }
     var shortTitle: String { rawValue.uppercased() }
-    var fileType: AVFileType { self == .mp4 ? .mp4 : .mov }
+    var fileType: AVFileType {
+        switch self {
+        case .mp4: return .mp4
+        case .mov: return .mov
+        case .m4a: return .m4a
+        }
+    }
+    var isAudioOnly: Bool { self == .m4a }
 }
 
 /// 导出编码：H.264 通用，HEVC 同画质更省空间

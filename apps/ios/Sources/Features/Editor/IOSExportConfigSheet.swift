@@ -21,6 +21,9 @@ struct IOSExportConfigSheet: View {
     /// 参数控件统一宽度
     private static let fieldWidth: CGFloat = 230
 
+    /// 格式选了 M4A：只导音轨，分辨率 / 帧率 / 码率 / 编码都不生效
+    private var isAudioFormat: Bool { options.format.isAudioOnly }
+
     /// 「原始」且编码没改，才是真的不重编码；改了编码照样要重编，帧率 / 码率仍然生效
     private var isPassthrough: Bool {
         options.resolution == .original
@@ -53,6 +56,8 @@ struct IOSExportConfigSheet: View {
                                 Button(model.resolutionTitle(resolution)) { options.resolution = resolution }
                             }
                         }
+                        .disabled(isAudioFormat)
+                        .opacity(isAudioFormat ? 0.4 : 1)
                     }
 
                     optionRow(L("帧率"), topic: .frameRate) {
@@ -64,8 +69,8 @@ struct IOSExportConfigSheet: View {
                                 Button(IOSExportFrameRate.label(value)) { options.frameRate = .fps(value) }
                             }
                         }
-                        .disabled(isPassthrough)
-                        .opacity(isPassthrough ? 0.45 : 1)
+                        .disabled(isPassthrough || isAudioFormat)
+                        .opacity((isPassthrough || isAudioFormat) ? 0.45 : 1)
                     }
 
                     optionRow(L("码率"), topic: .bitrate) {
@@ -87,11 +92,11 @@ struct IOSExportConfigSheet: View {
                                 }
                             }
                         }
-                        .disabled(isPassthrough)
-                        .opacity(isPassthrough ? 0.45 : 1)
+                        .disabled(isPassthrough || isAudioFormat)
+                        .opacity((isPassthrough || isAudioFormat) ? 0.45 : 1)
                     }
 
-                    if options.bitrate == .custom {
+                    if options.bitrate == .custom && !isAudioFormat {
                         HStack(spacing: 8) {
                             Spacer(minLength: 0)
                             TextField("", value: $options.customMbps, format: .number.precision(.fractionLength(0...2)))
@@ -102,6 +107,7 @@ struct IOSExportConfigSheet: View {
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 8)
                                 .background(fieldBackground)
+                                .disabled(isAudioFormat)
                             Text("Mbps")
                                 .font(.caption)
                                 .foregroundStyle(.white.opacity(0.45))
@@ -111,7 +117,7 @@ struct IOSExportConfigSheet: View {
                         .padding(.bottom, 10)
                     }
 
-                    if isPassthrough {
+                    if isPassthrough && !isAudioFormat {
                         Text(L("「原始」档不重编码，帧率与码率直接沿用源片，上面两项不生效"))
                             .font(.caption2)
                             .foregroundStyle(.white.opacity(0.4))
@@ -134,6 +140,17 @@ struct IOSExportConfigSheet: View {
                                 Button(codec.title) { options.codec = codec }
                             }
                         }
+                        .disabled(isAudioFormat)
+                        .opacity(isAudioFormat ? 0.45 : 1)
+                    }
+
+                    if isAudioFormat {
+                        Text(L("M4A 只导出音轨，分辨率、帧率、码率与编码都不生效"))
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.4))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, 94)
+                            .padding(.bottom, 10)
                     }
 
                     if model.hasCustomCover {

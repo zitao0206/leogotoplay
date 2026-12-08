@@ -862,8 +862,8 @@ struct VideoEditorView: View {
     /// 面板确认后才走这里：按参数导出，再按落点存到相册或视频库
     private func runExport(_ options: IOSExportOptions) async {
         viewModel.pause()
-        // 纯音频只有 m4a，只能进视频库（相册不收音频文件）
-        if viewModel.isAudioSource && options.destination != .library {
+        // 纯音频 / 选 M4A 时只有 m4a，只能进视频库（相册不收音频文件）
+        if (viewModel.isAudioSource || options.format.isAudioOnly) && options.destination != .library {
             var audioOptions = options
             audioOptions.destination = .library
             await runExport(audioOptions)
