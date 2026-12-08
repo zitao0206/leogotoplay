@@ -120,9 +120,9 @@ struct MacExportConfigSheet: View {
                 .frame(height: 1)
                 .padding(.bottom, 8)
 
-            sectionHeader(T("视频导出"), isOn: $options.exportsVideo, showsTitle: T("视频"))
+            sectionHeader(T("视频导出"), isOn: $options.exportsVideo)
 
-            if options.exportsVideo {
+            Group {
                 optionRow(T("分辨率"), topic: .resolution) {
                 menuField(resolutionTitle(options.quality)) {
                     ForEach(MacExportResolution.allCases) { resolution in
@@ -219,6 +219,8 @@ struct MacExportConfigSheet: View {
                     .padding(.bottom, 12)
             }
             }
+            .disabled(!options.exportsVideo)
+            .opacity(options.exportsVideo ? 1 : 0.4)
 
             Rectangle()
                 .fill(Color.white.opacity(0.08))
@@ -226,9 +228,9 @@ struct MacExportConfigSheet: View {
                 .padding(.top, 4)
                 .padding(.bottom, 8)
 
-            sectionHeader(T("音频导出"), isOn: $options.exportsAudio, showsTitle: T("音频"))
+            sectionHeader(T("音频导出"), isOn: $options.exportsAudio)
 
-            if options.exportsAudio {
+            Group {
                 optionRow(T("格式")) {
                     menuField(options.audioFormat.title) {
                         ForEach(MacAudioExportFormat.allCases) { format in
@@ -260,6 +262,8 @@ struct MacExportConfigSheet: View {
                     .padding(.leading, 84)
                     .padding(.bottom, 12)
             }
+            .disabled(!options.exportsAudio)
+            .opacity(options.exportsAudio ? 1 : 0.4)
 
             Rectangle()
                 .fill(Color.white.opacity(0.08))
@@ -447,7 +451,7 @@ struct MacExportConfigSheet: View {
 
     /// 段落标题：左侧勾选框 + 标题（点标题也能切换），照剪映的「视频导出 / 音频导出」
     @ViewBuilder
-    private func sectionHeader(_ title: String, isOn: Binding<Bool>, showsTitle: String) -> some View {
+    private func sectionHeader(_ title: String, isOn: Binding<Bool>) -> some View {
         HStack(spacing: 8) {
             Button {
                 isOn.wrappedValue.toggle()
@@ -463,12 +467,6 @@ struct MacExportConfigSheet: View {
                 .foregroundStyle(.white.opacity(isOn.wrappedValue ? 0.95 : 0.5))
                 .contentShape(Rectangle())
                 .onTapGesture { isOn.wrappedValue.toggle() }
-
-            if !isOn.wrappedValue {
-                Text(T("不导出{1}", showsTitle))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.35))
-            }
 
             Spacer(minLength: 0)
         }
