@@ -8,8 +8,6 @@ import LeogotoPlayCore
 enum IOSExportFormat: String, CaseIterable, Identifiable {
     case mp4
     case mov
-    /// 只导音轨：没有画面，分辨率 / 帧率 / 码率 / 编码都不生效
-    case m4a
 
     var id: String { rawValue }
 
@@ -18,7 +16,6 @@ enum IOSExportFormat: String, CaseIterable, Identifiable {
         switch self {
         case .mp4: return "MP4"
         case .mov: return "MOV"
-        case .m4a: return "M4A"
         }
     }
     var shortTitle: String { rawValue.uppercased() }
@@ -26,10 +23,8 @@ enum IOSExportFormat: String, CaseIterable, Identifiable {
         switch self {
         case .mp4: return .mp4
         case .mov: return .mov
-        case .m4a: return .m4a
         }
     }
-    var isAudioOnly: Bool { self == .m4a }
 }
 
 /// 导出编码：H.264 通用，HEVC 同画质更省空间（与 Mac 端同一套档位）
@@ -104,6 +99,34 @@ enum IOSExportBitrate: Equatable {
     case custom
 }
 
+/// 音频导出格式：和 Mac 端一样先只给 M4A（AAC 封装，安卓 / 网页 / 剪辑软件都认）
+enum IOSAudioExportFormat: String, CaseIterable, Identifiable {
+    case m4a
+
+    var id: String { rawValue }
+    var title: String { "M4A" }
+}
+
+/// 音频码率：128 省空间，192 默认，256 / 320 给音乐
+enum IOSAudioExportBitrate: Int, CaseIterable, Identifiable {
+    case k128 = 128
+    case k192 = 192
+    case k256 = 256
+    case k320 = 320
+
+    var id: Int { rawValue }
+    var title: String { "\(rawValue) kbps" }
+}
+
+/// 音频采样率：44.1k 是音乐标准，48k 常见于视频素材
+enum IOSAudioExportSampleRate: Int, CaseIterable, Identifiable {
+    case hz44100 = 44100
+    case hz48000 = 48000
+
+    var id: Int { rawValue }
+    var title: String { "\(rawValue) Hz" }
+}
+
 /// 导出落点：系统相册，或 App 的视频库（iOS 独有，Mac 端是选目录）
 enum IOSExportDestination: String, CaseIterable, Identifiable {
     case album
@@ -123,6 +146,9 @@ enum IOSExportDestination: String, CaseIterable, Identifiable {
 struct IOSExportOptions: Equatable {
     var title: String
     var destination: IOSExportDestination
+    /// 两个 section 的勾选状态：和 Mac 端一致，都勾时出一段视频 + 一个「-音频」m4a
+    var exportsVideo: Bool = true
+    var exportsAudio: Bool = false
     var resolution: IOSExportResolution
     var frameRate: IOSExportFrameRate = .followSource
     var bitrate: IOSExportBitrate = .recommended
@@ -131,6 +157,10 @@ struct IOSExportOptions: Equatable {
     var format: IOSExportFormat = .mp4
     /// 画面编码：H.264 / HEVC
     var codec: IOSExportCodec = .h264
+    /// 音频导出参数（只在勾了「音频导出」时生效）
+    var audioFormat: IOSAudioExportFormat = .m4a
+    var audioBitrate: IOSAudioExportBitrate = .k192
+    var audioSampleRate: IOSAudioExportSampleRate = .hz44100
 
     var fileName: String {
         let cleaned = title
@@ -148,6 +178,9 @@ enum IOSExportHelpTopic: String, Identifiable, CaseIterable {
     case bitrate
     case format
     case codec
+    case audioFormat
+    case audioBitrate
+    case audioSampleRate
 
     var id: String { rawValue }
 
@@ -158,6 +191,9 @@ enum IOSExportHelpTopic: String, Identifiable, CaseIterable {
         case .bitrate: return L("码率")
         case .format: return L("视频格式")
         case .codec: return L("编码")
+        case .audioFormat: return L("音频格式")
+        case .audioBitrate: return L("音频比特率")
+        case .audioSampleRate: return L("音频采样率")
         }
     }
 
@@ -171,6 +207,12 @@ enum IOSExportHelpTopic: String, Identifiable, CaseIterable {
             return L("每秒分给画面的数据量，直接决定清晰度和体积：1080p 一般 4–8 Mbps，720p 2–4 Mbps。「推荐」按源片码率和目标像素折算，且不会超过源码率；想文件更小选「更低」（×0.6），要留后期余量选「更高」（×1.6），也可以自己填 Mbps。选 HEVC 时推荐码率会按七折折算。")
         case .format:
             return L("封装容器，两者画质与体积基本一致，差别在「外壳」。MP4 通用性最好，微信、抖音、B 站、网页、Windows 播放器都直接认。MOV 在苹果生态里更顺，Final Cut / QuickTime 友好，但部分平台或网页不认。要上传或发给别人选 MP4；只留着自己继续剪，MOV 更顺手。")
+        case .audioFormat:
+            return L("声音文件的封装格式，这里只提供 M4A。M4A 里装 AAC，体积小、兼容性好，剪映、Final Cut、相册和网页都能直接放。")
+        case .audioBitrate:
+            return L("每秒分给声音的数据量，直接决定音质和体积：128 kbps 人声、口播够用；192–256 kbps 音乐更饱满，适合默认；320 kbps 接近 CD，再高也很难听出差别。体积 = 比特率 × 时长 ÷ 8，128 kbps 一小时约 55 MB。源片码率很低时，选更高档也不会凭空变清晰。")
+        case .audioSampleRate:
+            return L("每秒对声音采样多少次，决定能保留多高的频率。44100 Hz 是音乐、CD 和大多数平台的标准；48000 Hz 常见于视频拍摄，和视频素材同档时不用重采样。采样率只能尽量保留、不能提，源片是 44.1k 时选 48k 只是插值补点，不会多出细节。")
         case .codec:
             return L("画面用什么编码器压缩。H.264 兼容性最好，任何设备、任何平台都能播，体积相对大一些。HEVC（H.265）同画质大约只要七成码率，文件更小，iPhone / Mac / 主流平台都支持，但个别老设备、老网页播放器不认。要发给不确定的对象选 H.264；自己存着、想省空间选 HEVC。选「原始」分辨率且其它项都没改时不会重编码，编码按源片原样保留。")
         }

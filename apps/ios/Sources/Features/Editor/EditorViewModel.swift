@@ -1322,9 +1322,15 @@ final class EditorViewModel: ObservableObject {
         value >= 10 ? String(format: "%.1f Mbps", value) : String(format: "%.2f Mbps", value)
     }
 
+    /// 一次导出的产物：勾了视频就有 `videoURL`，勾了音频就多一个 `audioURL`（m4a）。
+    struct IOSExportResult {
+        let videoURL: URL?
+        let audioURL: URL?
+    }
+
     /// 按面板参数导出成片到临时目录，返回文件 URL。
     /// 导出进度到 100%（成功拿到成片）后，处理页再额外停留 1 秒。
-    func export(options: IOSExportOptions) async -> URL? {
+    func export(options: IOSExportOptions) async -> IOSExportResult? {
         guard !clips.isEmpty else {
             errorMessage = L("当前没有可导出的内容")
             return nil
@@ -1349,27 +1355,49 @@ final class EditorViewModel: ObservableObject {
             isCancellingExport = false
         }
 
-        // 导出主体与「进度 100% 后的停留时长」解耦：只有成功拿到成片
-        // （进度已到 100%）才额外停留 1 秒，失败/取消直接收起。
-        // 纯音频项目、或格式选了 M4A：参数面板的分辨率 / 编码全都不适用，直接走 m4a。
-        let wantsAudioOnly = isAudioSource || options.format.isAudioOnly
-        let url: URL?
-        if wantsAudioOnly {
+        // 两个 section 各管各的：视频段出 mp4/mov，音频段单独出 m4a；
+        // 都勾时先导视频（进度占前 90%），再导一条「-音频」文件。
+        let wantsVideo = options.exportsVideo
+            && !isAudioSource
+            && !composition.tracks(withMediaType: .video).isEmpty
+        let wantsAudio = options.exportsAudio || isAudioSource
+        guard wantsVideo || wantsAudio else {
+            errorMessage = L("请至少勾选视频导出或音频导出")
+            return nil
+        }
+
+        var videoURL: URL?
+        if wantsVideo {
+            videoURL = await performExport(options: options,
+                                           composition: composition,
+                                           progressScale: wantsAudio ? 0.9 : 1)
+            guard videoURL != nil else { return nil }
+        }
+
+        var audioURL: URL?
+        if wantsAudio {
             let audioComposition = isAudioSource
                 ? composition
                 : Self.audioOnlyComposition(from: composition)
-            if audioComposition.tracks(withMediaType: .audio).isEmpty {
+            guard !audioComposition.tracks(withMediaType: .audio).isEmpty else {
                 errorMessage = L("时间轴里没有可导出的音轨")
                 return nil
             }
-            url = await performAudioExport(composition: audioComposition)
-        } else {
-            url = await performExport(options: options, composition: composition)
+            audioURL = await performAudioExport(composition: audioComposition,
+                                                bitrate: options.audioBitrate.rawValue * 1000,
+                                                sampleRate: options.audioSampleRate.rawValue,
+                                                progressOffset: videoURL == nil ? 0 : 0.9)
+            guard audioURL != nil else {
+                // 视频已经导出来了，别让它留在临时目录
+                if let videoURL { try? FileManager.default.removeItem(at: videoURL) }
+                return nil
+            }
         }
-        if url != nil {
+
+        if videoURL != nil || audioURL != nil {
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
-        return url
+        return IOSExportResult(videoURL: videoURL, audioURL: audioURL)
     }
 
     /// 从整条合成里只抽音轨：用户在下拉里选 M4A 时，视频项目也只导声音
@@ -1386,51 +1414,37 @@ final class EditorViewModel: ObservableObject {
         return output
     }
 
-    /// 纯音频项目导出：只有音轨，用 AppleM4A 预设写成 m4a。
-    /// AVAssetExportSession 不看 Task.isCancelled，取消靠 exportCancelToken 轮询时显式 cancelExport。
-    private func performAudioExport(composition: AVMutableComposition) async -> URL? {
-        guard let session = AVAssetExportSession(
-            asset: composition,
-            presetName: AVAssetExportPresetAppleM4A
-        ) else {
-            errorMessage = L("当前没有可导出的内容")
-            return nil
-        }
-        let outputURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("LeogotoPlay-export-\(UUID().uuidString).m4a")
-        try? FileManager.default.removeItem(at: outputURL)
-        session.outputURL = outputURL
-        session.outputFileType = .m4a
-        session.audioMix = audioMix
-
-        let token = exportCancelToken
-        let monitor = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                if token.isCancelled { session.cancelExport(); break }
-                self?.exportProgress = Double(session.progress)
-                try? await Task.sleep(nanoseconds: 150_000_000)
+    /// 只导音频：按面板选的码率 / 采样率写成 m4a（纯音频项目和只勾音频段都走这里）。
+    private func performAudioExport(composition: AVMutableComposition,
+                                    bitrate: Int,
+                                    sampleRate: Int,
+                                    progressOffset: Double) async -> URL? {
+        do {
+            let url = try await VideoExporter.exportAudioOnly(
+                composition: composition,
+                bitrate: bitrate,
+                sampleRate: sampleRate,
+                audioMix: audioMix,
+                cancelToken: exportCancelToken,
+                progressHandler: { [weak self] value in
+                    self?.exportProgress = progressOffset + (1 - progressOffset) * value
+                }
+            )
+            exportProgress = 1
+            return url
+        } catch {
+            if isExportCancelled(error) {
+                return nil
             }
-        }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            session.exportAsynchronously { continuation.resume() }
-        }
-        monitor.cancel()
-
-        guard !token.isCancelled else {
-            try? FileManager.default.removeItem(at: outputURL)
+            errorMessage = error.localizedDescription
             return nil
         }
-        guard session.status == .completed else {
-            errorMessage = session.error?.localizedDescription ?? L("导出失败")
-            try? FileManager.default.removeItem(at: outputURL)
-            return nil
-        }
-        exportProgress = 1
-        return outputURL
     }
 
     /// 真正的导出写盘逻辑；处理页展示时长与 isExporting 状态由 export(options:) 负责。
-    private func performExport(options: IOSExportOptions, composition: AVMutableComposition) async -> URL? {
+    private func performExport(options: IOSExportOptions,
+                               composition: AVMutableComposition,
+                               progressScale: Double = 1) async -> URL? {
         let plan = exportPlan(for: options.resolution,
                               frameRateChoice: options.frameRate,
                               bitrateChoice: options.bitrate,
@@ -1439,7 +1453,7 @@ final class EditorViewModel: ObservableObject {
         // 没有任何倍速 / 音量改动、编码也没改时，「原始」可以直接换封装，不重编码
         let untouched = clips.allSatisfy { abs($0.speed - 1) < 0.001 && abs($0.volume - 1) < 0.001 }
         let progress: @MainActor (Double) -> Void = { [weak self] value in
-            self?.exportProgress = value
+            self?.exportProgress = value * progressScale
         }
 
         // 设过封面：把封面图写进成片开头（和 Mac 端一致），这种情况下不能走「直接换封装」
