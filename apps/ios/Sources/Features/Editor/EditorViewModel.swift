@@ -1161,7 +1161,7 @@ final class EditorViewModel: ObservableObject {
         if destination == .library && !TabPrefs.isVisible(.list) {
             destination = .album
         }
-        return IOSExportOptions(
+        var options = IOSExportOptions(
             title: L("{1} 剪辑版", source.title),
             destination: destination,
             resolution: sourceMatchingResolution,
@@ -1171,6 +1171,13 @@ final class EditorViewModel: ObservableObject {
             format: sourceInfo?.container ?? .mp4,
             codec: IOSExportCodec(sourceCodec: sourceInfo?.codec ?? "h264")
         )
+        // 上一次在面板里确认过的参数优先：分辨率 / 码率这些不再每次被源片覆盖
+        IOSExportSettingsStore.apply(to: &options)
+        if isAudioSource {
+            options.exportsVideo = false
+            options.exportsAudio = true
+        }
+        return options
     }
 
     /// 默认分辨率档：短边 1080 / 720 / 480 附近对应各档，其余（竖屏 / 方形 / 竖直 4K）→ 原始

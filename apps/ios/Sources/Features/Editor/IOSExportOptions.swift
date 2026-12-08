@@ -171,6 +171,86 @@ struct IOSExportOptions: Equatable {
     }
 }
 
+/// 导出参数缓存：和 Mac 端一样，下次打开面板沿用上一次确认过的这一套设置。
+/// 分辨率 / 帧率 / 码率这类跟着源片走的默认值只在第一次出现，之后以用户的选择为准。
+enum IOSExportSettingsStore {
+    private static let prefix = "leogotoplay.ios.export."
+    private static var defaults: UserDefaults { .standard }
+
+    static func apply(to options: inout IOSExportOptions) {
+        let d = defaults
+        if d.object(forKey: prefix + "exportsVideo") != nil {
+            options.exportsVideo = d.bool(forKey: prefix + "exportsVideo")
+        }
+        if d.object(forKey: prefix + "exportsAudio") != nil {
+            options.exportsAudio = d.bool(forKey: prefix + "exportsAudio")
+        }
+        if let raw = d.string(forKey: prefix + "resolution"),
+           let value = IOSExportResolution(rawValue: raw) {
+            options.resolution = value
+        }
+        if let raw = d.string(forKey: prefix + "frameRate") {
+            if raw == "source" {
+                options.frameRate = .followSource
+            } else if raw.hasPrefix("fps:"), let value = Double(raw.dropFirst(4)) {
+                options.frameRate = .fps(value)
+            }
+        }
+        if let raw = d.string(forKey: prefix + "bitrate") {
+            switch raw {
+            case "recommended": options.bitrate = .recommended
+            case "lower": options.bitrate = .lower
+            case "higher": options.bitrate = .higher
+            case "custom": options.bitrate = .custom
+            default: break
+            }
+        }
+        if d.object(forKey: prefix + "customMbps") != nil {
+            options.customMbps = d.double(forKey: prefix + "customMbps")
+        }
+        if let raw = d.string(forKey: prefix + "format"),
+           let value = IOSExportFormat(rawValue: raw) {
+            options.format = value
+        }
+        if let raw = d.string(forKey: prefix + "codec"),
+           let value = IOSExportCodec(rawValue: raw) {
+            options.codec = value
+        }
+        if let raw = d.string(forKey: prefix + "audioBitrate"),
+           let value = Int(raw).flatMap(IOSAudioExportBitrate.init(rawValue:)) {
+            options.audioBitrate = value
+        }
+        if let raw = d.string(forKey: prefix + "audioSampleRate"),
+           let value = Int(raw).flatMap(IOSAudioExportSampleRate.init(rawValue:)) {
+            options.audioSampleRate = value
+        }
+    }
+
+    static func save(_ options: IOSExportOptions) {
+        let d = defaults
+        d.set(options.exportsVideo, forKey: prefix + "exportsVideo")
+        d.set(options.exportsAudio, forKey: prefix + "exportsAudio")
+        d.set(options.resolution.rawValue, forKey: prefix + "resolution")
+        switch options.frameRate {
+        case .followSource:
+            d.set("source", forKey: prefix + "frameRate")
+        case .fps(let value):
+            d.set("fps:\(value)", forKey: prefix + "frameRate")
+        }
+        switch options.bitrate {
+        case .recommended: d.set("recommended", forKey: prefix + "bitrate")
+        case .lower: d.set("lower", forKey: prefix + "bitrate")
+        case .higher: d.set("higher", forKey: prefix + "bitrate")
+        case .custom: d.set("custom", forKey: prefix + "bitrate")
+        }
+        d.set(options.customMbps, forKey: prefix + "customMbps")
+        d.set(options.format.rawValue, forKey: prefix + "format")
+        d.set(options.codec.rawValue, forKey: prefix + "codec")
+        d.set(String(options.audioBitrate.rawValue), forKey: prefix + "audioBitrate")
+        d.set(String(options.audioSampleRate.rawValue), forKey: prefix + "audioSampleRate")
+    }
+}
+
 /// 「?」按钮对应的说明主题（分辨率 / 帧率 / 码率 / 格式 / 编码五行都有）
 enum IOSExportHelpTopic: String, Identifiable, CaseIterable {
     case resolution
