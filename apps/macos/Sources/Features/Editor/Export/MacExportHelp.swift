@@ -78,8 +78,6 @@ enum ExportHelpTopic: String, Identifiable {
             return T("""
             声音文件的封装格式，这里只提供 M4A。
             · M4A 里装 AAC，是苹果和各大平台都认的音频格式，体积小、兼容性好，剪映、Final Cut、手机和网页都能直接放。
-            · 和上面的「视频格式」是两件事：视频仍按 MP4/MOV 导出，音频单独存成一个 M4A。
-            · 只勾音频导出时，得到的就是这条时间轴的声音，不含画面。
             """)
         case .audioBitrate:
             return T("""
