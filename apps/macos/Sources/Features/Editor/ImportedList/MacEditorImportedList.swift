@@ -141,11 +141,22 @@ extension MacEditorView {
         .onTapGesture {
             handleMaterialTap(material)
         }
+        .contextMenu {
+            if model.isSourceMissing(material.id) {
+                Button(T("重新指定素材文件")) { relink(material) }
+                Divider()
+            }
+            Button(T("删除"), role: .destructive) {
+                delete([material.id])
+            }
+        }
         // V2.8.6：素材要靠拖进时间轴才会上轨道；⌘ 多选后可一次拖一组
         .onDrag {
             NSItemProvider(object: dragPayload(for: material) as NSString)
         }
-        .help(T("拖到时间轴添加；选中后按 Delete 键删除"))
+        .help(model.isSourceMissing(material.id)
+              ? T("这条素材读不到源文件；右键可重新指定，选中后可删除")
+              : T("拖到时间轴添加；选中后按 Delete 键删除"))
     }
 
     /// 正方形首帧缩略图（取不到就显示占位图标；原文件不在就整块换成「媒体丢失」）
@@ -198,9 +209,15 @@ extension MacEditorView {
 
     /// V2.8.13：点 cell 只选这一个（一次只能选中一个视频）；点空白取消选中
     func handleMaterialTap(_ material: MacProjectMaterial) {
-        // 读不到源文件的素材：点一下就是「重新指定文件」，别再只是选中干瞪眼
-        if model.isSourceMissing(material.id) {
-            relink(material)
+        // V6.x：缺源素材也必须能选中 —— 片源丢了不代表这条要留着，
+        // 用户得能选中它按 Delete 清掉；重新指定改走右键菜单。
+        let flags = NSApp.currentEvent?.modifierFlags ?? []
+        if flags.contains(.command) || flags.contains(.shift) {
+            if selectedMaterialIDs.contains(material.id) {
+                selectedMaterialIDs.remove(material.id)
+            } else {
+                selectedMaterialIDs.insert(material.id)
+            }
             return
         }
         selectedMaterialIDs = [material.id]
@@ -221,6 +238,13 @@ extension MacEditorView {
     func confirmDeleteSelectedMaterials() {
         guard !selectedMaterialIDs.isEmpty else { return }
         deleteSelectedMaterials()
+    }
+
+    /// 删掉指定素材（右键菜单用：不依赖当前选中态）
+    func delete(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        selectedMaterialIDs.subtract(ids)
+        model.removeMaterials(ids)
     }
 
     /// 删素材：从项目里移除，引用它的片段一起从时间轴消失
