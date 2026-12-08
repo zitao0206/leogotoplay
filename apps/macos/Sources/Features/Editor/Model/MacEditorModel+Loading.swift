@@ -106,6 +106,8 @@ extension MacEditorModel {
 
     /// 首帧缩略图：优先用项目目录里缓存的那张，没有就现取并写回
     func loadThumbnail(for material: MacProjectMaterial) {
+        // 音频没有画面可截：不生成、也不留占位首帧，时间轴那边按音符样式画
+        guard !VideoItem.isAudioFileName(material.url.lastPathComponent) else { return }
         if let image = MacProjectStore.thumbnail(for: material.id),
            let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
             materialThumbnails[material.id] = cg

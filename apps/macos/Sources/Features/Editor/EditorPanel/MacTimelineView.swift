@@ -15,6 +15,8 @@ struct MacTimelineView: View {
     let frames: [MacFilmKey: CGImage]
     /// 每条素材的首帧：某一段的胶片帧还没到时用它兜底，避免整段显示成灰格
     let posters: [UUID: CGImage]
+    /// 纯音频素材的 id：时间轴没有帧可取，画成音符条而不是一片灰格
+    var audioSourceIDs: Set<UUID> = []
     /// 原文件已经不在了的素材 id：这些片段的胶片位换成「媒体丢失」暗红条
     let missingSourceIDs: Set<UUID>
     /// 当前缩略图间隔（秒），由缩放档位决定的「全局尺度」，只用于每秒像素与刻度

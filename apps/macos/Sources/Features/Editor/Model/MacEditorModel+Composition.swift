@@ -12,18 +12,14 @@ extension MacEditorModel {
     func makeComposition(includeAudio: Bool = true,
                                  excludingClipID: UUID? = nil) -> (composition: AVMutableComposition, total: Double) {
         let composition = AVMutableComposition()
-        // total 只统计「真的插进 composition 的时长」：源文件视频轨不够长时，
+        // total 只统计「真的排进时间轴的时长」：源文件视频轨不够长时，
         // 时间轴数字和成片长度必须一致，不能各自算一套。
         var total: Double = 0
-        guard let compositionVideo = composition.addMutableTrack(
-            withMediaType: .video,
-            preferredTrackID: kCMPersistentTrackID_Invalid
-        ) else {
-            return (composition, total)
-        }
         // V2.9.0：音轨改成「有真实音频段才建」 —— 空音轨会让 AVAssetExportSession 直接
         // 以 AVFoundationErrorDomain -11838 收场（无声视频的时间轴以前根本导不出来）
         var compositionAudio: AVMutableCompositionTrack?
+        // 纯音频时间轴没有视频轨：视频轨同样按需创建，一条音频都插不进去时就不建
+        var compositionVideo: AVMutableCompositionTrack?
 
         var cursor = CMTime.zero
         var transformApplied = false
@@ -31,7 +27,49 @@ extension MacEditorModel {
         var mixedGeometry = false
         for clip in clips {
             if clip.id == excludingClipID { continue }
-            guard let tracks = tracks(for: clip), let videoTrack = tracks.videoTrack else { continue }
+            guard let tracks = tracks(for: clip) else { continue }
+
+            // 音频片段：只插音轨，画面留空（预览 / 成片里就是黑场）
+            if tracks.videoTrack == nil {
+                if includeAudio, let audioTrack = tracks.audioTrack {
+                    let length = CMTime(seconds: max(0.01, clip.duration), preferredTimescale: 600)
+                    let range = CMTimeRange(
+                        start: CMTime(seconds: max(0, clip.start), preferredTimescale: 600),
+                        duration: length
+                    )
+                    let start = CMTimeMaximum(range.start, tracks.audioRange.start)
+                    let end = CMTimeMinimum(range.end, tracks.audioRange.end)
+                    if end > start {
+                        if compositionAudio == nil {
+                            compositionAudio = composition.addMutableTrack(
+                                withMediaType: .audio,
+                                preferredTrackID: kCMPersistentTrackID_Invalid
+                            )
+                        }
+                        try? compositionAudio?.insertTimeRange(
+                            CMTimeRange(start: start, end: end),
+                            of: audioTrack,
+                            at: cursor + (start - range.start)
+                        )
+                    }
+                    // 时间轴按片段时长走：音频轨短一截就留静音，不能让后面的片段整体前移
+                    cursor = cursor + length
+                    total += clip.duration
+                } else {
+                    cursor = cursor + CMTime(seconds: max(0.01, clip.duration), preferredTimescale: 600)
+                    total += clip.duration
+                }
+                continue
+            }
+
+            guard let videoTrack = tracks.videoTrack else { continue }
+            if compositionVideo == nil {
+                compositionVideo = composition.addMutableTrack(
+                    withMediaType: .video,
+                    preferredTrackID: kCMPersistentTrackID_Invalid
+                )
+            }
+            guard let compositionVideo else { continue }
             // V2.10.0：多段尺寸 / 方向不一致时，轨道上的 transform 交给逐段 videoComposition 处理，
             // 这里必须留 identity，否则第一段会被「轨道 transform + 指令 transform」转两遍
             let geometry = (size: tracks.naturalSize, transform: tracks.transform)
@@ -71,7 +109,7 @@ extension MacEditorModel {
             }
             cursor = cursor + range.duration
         }
-        if mixedGeometry { compositionVideo.preferredTransform = .identity }
+        if mixedGeometry { compositionVideo?.preferredTransform = .identity }
 
         return (composition, total)
     }
@@ -96,7 +134,11 @@ extension MacEditorModel {
         var last: (index: Int, clip: MacClip)?
         for (index, clip) in clips.enumerated() {
             if clip.id == excludingClipID { continue }
-            guard let tracks = tracks(for: clip), tracks.videoTrack != nil else { continue }
+            guard let tracks = tracks(for: clip) else { continue }
+            guard tracks.videoTrack != nil else {
+                cursor += clip.duration
+                continue
+            }
             let length = CMTimeGetSeconds(effectiveVideoRange(for: clip, tracks: tracks).duration)
             guard length > 0 else { continue }
             if seconds <= cursor + length + 1e-6 { return (index, clip) }
@@ -122,7 +164,12 @@ extension MacEditorModel {
         var cursor = CMTime.zero
         for clip in clips {
             if clip.id == excludingClipID { continue }
-            guard let tracks = tracks(for: clip), tracks.videoTrack != nil else { continue }
+            guard let tracks = tracks(for: clip) else { continue }
+            // 音频片段没有画面，但时间轴上照样占位：后面视频段的起始时间必须跟着往后推
+            guard tracks.videoTrack != nil else {
+                cursor = cursor + CMTime(seconds: max(0.01, clip.duration), preferredTimescale: 600)
+                continue
+            }
             let range = effectiveVideoRange(for: clip, tracks: tracks)
             guard range.duration > .zero else { continue }
             let natural = tracks.naturalSize.width > 1 && tracks.naturalSize.height > 1
@@ -183,7 +230,10 @@ extension MacEditorModel {
         outputDuration = hasMissingFootage
             ? max(built.total, clips.reduce(0) { $0 + $1.duration })
             : built.total
-        guard !hasMissingFootage, built.composition.tracks(withMediaType: .video).first != nil else {
+        // 纯音频时间轴没有视频轨，但只要音轨在就照样能播（预览区黑场 + 声音）
+        let hasPlayableTrack = built.composition.tracks(withMediaType: .video).first != nil
+            || built.composition.tracks(withMediaType: .audio).first != nil
+        guard !hasMissingFootage, hasPlayableTrack else {
             // 缺源：不挂一条「少了半截」的合成去播（时间轴和播放时间会错位），
             // 预览区改用「媒体丢失」占位，等原文件回来了刷新一次就好
             player.replaceCurrentItem(with: nil)
