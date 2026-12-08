@@ -30,8 +30,8 @@ extension MacLibraryView {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
+                            .minimumScaleFactor(0.6)
+                            .layoutPriority(1)
                         Button {
                             copyStoragePath()
                         } label: {
