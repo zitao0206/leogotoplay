@@ -299,6 +299,29 @@ struct VideoPlayerView: View {
                 onLayerReady: { layer in pip.attach(playerLayer: layer) }
             )
 
+            // 音频素材没有画面：给唱片 + 音符占位，别让用户对着黑屏以为播放坏了
+            if viewModel.item.isAudio && !pip.isActive {
+                VStack(spacing: 14) {
+                    ZStack {
+                        Circle()
+                            .fill(.white.opacity(0.08))
+                            .frame(width: 120, height: 120)
+                        Image(systemName: "music.note")
+                            .font(.system(size: 46, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.78))
+                    }
+                    Text(viewModel.item.title)
+                        .font(.headline)
+                        .foregroundStyle(.white.opacity(0.88))
+                        .lineLimit(1)
+                        .padding(.horizontal, 40)
+                    Text(L("音频 · {1}", viewModel.item.duration.timecode))
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+                .allowsHitTesting(false)
+            }
+
             // V6.33：PiP 激活时系统停止向原 layer 供帧，主界面用占位图盖住黑屏
             if pip.isActive {
                 VStack(spacing: 12) {

@@ -36,6 +36,8 @@ enum ImageCache {
 struct ThumbnailView: View {
     let thumbnailName: String?
     var cornerRadius: CGFloat = 12
+    /// 没有缩略图时的占位图标：视频是播放胶片，音频换成音符（音频永远没有缩略图）
+    var placeholderSymbol: String = "video.fill"
 
     @State private var image: UIImage?
 
@@ -51,7 +53,7 @@ struct ThumbnailView: View {
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
-                Image(systemName: "video.fill")
+                Image(systemName: placeholderSymbol)
                     .font(.title3)
                     .foregroundStyle(.white.opacity(0.35))
             }
@@ -109,7 +111,11 @@ struct VideoCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .bottomTrailing) {
-                ThumbnailView(thumbnailName: item.thumbnailName, cornerRadius: 14)
+                ThumbnailView(
+                    thumbnailName: item.thumbnailName,
+                    cornerRadius: 14,
+                    placeholderSymbol: item.isAudio ? "music.note" : "video.fill"
+                )
                     .aspectRatio(16 / 10, contentMode: .fit)
 
                 Text(item.duration.timecode)
@@ -157,7 +163,11 @@ struct VideoListRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ThumbnailView(thumbnailName: item.thumbnailName, cornerRadius: 8)
+            ThumbnailView(
+                thumbnailName: item.thumbnailName,
+                cornerRadius: 8,
+                placeholderSymbol: item.isAudio ? "music.note" : "video.fill"
+            )
                 .frame(width: 52, height: 52)
                 .clipped()
 

@@ -489,5 +489,6 @@ extension IOSStrings {
     "稍后": "Plus tard",
     "请到系统设置里打开「照片 · 添加照片」权限，分好的片段才能存进相册。": "Activez « Photos · Ajouter des photos » dans les réglages système pour pouvoir enregistrer les parties découpées dans Photos.",
     "需要相册权限": "Autorisation Photos requise",
+    "音频 · {1}": "Audio · {1}",
 ]
 }

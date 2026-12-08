@@ -29,6 +29,8 @@ struct EditTimelineView: View {
     var onScrub: (Double) -> Void
     var onSelect: (UUID?) -> Void
     var onViewportWidth: (CGFloat) -> Void = { _ in }
+    /// 纯音频素材：胶片抽不出帧，整条轨道画黑底音符条
+    var isAudio: Bool = false
     /// 时间轴最左边那一格封面按钮上的图（没设过封面就是空的）
     var coverImage: UIImage? = nil
     var hasCustomCover: Bool = false
@@ -963,6 +965,32 @@ struct EditTimelineView: View {
                 CGFloat(range.count) * side,
                 max(side, block.drawWidth - CGFloat(range.lowerBound) * side)
             )
+            if isAudio {
+                HStack(spacing: 0) {
+                    ForEach(range, id: \.self) { index in
+                        ZStack {
+                            Color(white: 0.12)
+                            Image(systemName: "music.note")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.32))
+                        }
+                        .frame(width: side, height: side)
+                        .clipShape(
+                            UnevenRoundedRectangle(
+                                topLeadingRadius: index == range.lowerBound && range.lowerBound == 0 ? 6 : 0,
+                                bottomLeadingRadius: index == range.lowerBound && range.lowerBound == 0 ? 6 : 0,
+                                bottomTrailingRadius: index == range.upperBound
+                                    && CGFloat(range.upperBound + 1) * side <= block.drawWidth + 0.5 ? 6 : 0,
+                                topTrailingRadius: index == range.upperBound
+                                    && CGFloat(range.upperBound + 1) * side <= block.drawWidth + 0.5 ? 6 : 0,
+                                style: .continuous
+                            )
+                        )
+                    }
+                }
+                .frame(width: remaining, height: side, alignment: .leading)
+                .clipped()
+            } else {
             HStack(spacing: 0) {
                 ForEach(range, id: \.self) { index in
                     let time = snappedSampleTime(
@@ -981,6 +1009,7 @@ struct EditTimelineView: View {
             }
             .frame(width: remaining, height: side, alignment: .leading)
             .clipped()
+            }
         }
     }
 

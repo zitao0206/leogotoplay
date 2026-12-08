@@ -117,6 +117,8 @@ final class EditorViewModel: ObservableObject {
     private var persistedDraftFileName: String?
 
     @Published var duration: Double = 0
+    /// 源素材是否带视频轨。false 就是纯音频（mp3 / m4a）：时间轴黑底音符条、预览留黑、导出成 m4a。
+    @Published private(set) var hasVideoTrack = true
     @Published var clips: [Clip] = []
     @Published var selectedClipID: UUID?
     /// 播放头位置（源素材时间，用来画在时间轴上）
@@ -216,6 +218,9 @@ final class EditorViewModel: ObservableObject {
 
     // MARK: - 派生状态
 
+    /// 纯音频项目：导出走 m4a，界面上把画面区换成音频占位
+    var isAudioSource: Bool { !hasVideoTrack }
+
     var selectedClip: Clip? {
         guard let selectedClipID else { return nil }
         return clips.first { $0.id == selectedClipID }
@@ -253,6 +258,7 @@ final class EditorViewModel: ObservableObject {
         isLoading = true
         let measured = await VideoImporter.duration(of: source.url)
         duration = max(measured, 0.01)
+        hasVideoTrack = ((try? await AVURLAsset(url: source.url).loadTracks(withMediaType: .video))?.first) != nil
         let clip = Clip(start: 0, end: duration)
         clips = [clip]
         // 刚进页面不选中任何段，点时间轴或点功能键时才出现选中态
@@ -451,7 +457,7 @@ final class EditorViewModel: ObservableObject {
     /// 换代，晚到的这一代会误杀刚按新结构发出的取帧回调，且 .task 的 id 不含
     /// generation 不会再重启，那批帧就永久缺了。
     func refreshFilmstrip() async {
-        guard !clips.isEmpty, outputDuration > 0.01 else { return }
+        guard !clips.isEmpty, outputDuration > 0.01, !isAudioSource else { return }
         let firstSource = sourceTime(forCompositionTime: 0)
         let clampedFirst = min(max(firstSource, 0), max(duration - 0.01, 0))
         await ThumbnailService.generateFramesStreaming(
@@ -476,7 +482,7 @@ final class EditorViewModel: ObservableObject {
     /// - 一批只解到 48 张就交还给系统，期间不再插队取消，避免解一半被新批次打断反复重来；
     /// - 换档（缩放）才真正作废在途批次：旧档的时间点对新档已经没有意义（P0.5）。
     func requestFrames(atOutputTimes times: [Double], step: Double) {
-        guard !clips.isEmpty, outputDuration > 0.01 else { return }
+        guard !clips.isEmpty, outputDuration > 0.01, !isAudioSource else { return }
         let token = Self.stepToken(step)
         if currentStepToken != token {
             // 首次进页面只是登记档位：此刻没有「旧档」在途批次需要作废，
@@ -1040,22 +1046,32 @@ final class EditorViewModel: ObservableObject {
         let asset = AVURLAsset(url: source.url)
         let comp = AVMutableComposition()
 
-        guard let videoTrack = try? await asset.loadTracks(withMediaType: .video).first,
-              let compVideo = comp.addMutableTrack(
-                withMediaType: .video,
-                preferredTrackID: kCMPersistentTrackID_Invalid
-              ) else {
+        // 视频轨按需创建：mp3 这类纯音频素材只有音轨，时间轴照样能剪，
+        // 预览画面留黑（由界面上的音频占位层负责）。
+        let videoTrack = try? await asset.loadTracks(withMediaType: .video).first
+        let audioTrack = try? await asset.loadTracks(withMediaType: .audio).first
+        guard videoTrack != nil || audioTrack != nil else {
             errorMessage = L("该视频没有可用的视频轨道")
             return
         }
-        let audioTrack = try? await asset.loadTracks(withMediaType: .audio).first
+        var compVideo: AVMutableCompositionTrack?
+        if let videoTrack {
+            guard let track = comp.addMutableTrack(
+                withMediaType: .video,
+                preferredTrackID: kCMPersistentTrackID_Invalid
+            ) else {
+                errorMessage = L("该视频没有可用的视频轨道")
+                return
+            }
+            if let transform = try? await videoTrack.load(.preferredTransform) {
+                track.preferredTransform = transform
+            }
+            compVideo = track
+        }
         let compAudio = audioTrack == nil ? nil : comp.addMutableTrack(
             withMediaType: .audio,
             preferredTrackID: kCMPersistentTrackID_Invalid
         )
-        if let transform = try? await videoTrack.load(.preferredTransform) {
-            compVideo.preferredTransform = transform
-        }
 
         // 素材真实时长是插入的硬边界，区间越界会让导出直接失败（AVFoundationErrorDomain -11800）
         let loadedDuration = (try? await asset.load(.duration).seconds) ?? duration
@@ -1076,11 +1092,13 @@ final class EditorViewModel: ObservableObject {
                 start: CMTime(seconds: start, preferredTimescale: 600),
                 end: CMTime(seconds: end, preferredTimescale: 600)
             )
-            do {
-                try compVideo.insertTimeRange(range, of: videoTrack, at: cursor)
-            } catch {
-                errorMessage = L("组装视频轨失败：{1}", error.localizedDescription)
-                return
+            if let compVideo, let videoTrack {
+                do {
+                    try compVideo.insertTimeRange(range, of: videoTrack, at: cursor)
+                } catch {
+                    errorMessage = L("组装视频轨失败：{1}", error.localizedDescription)
+                    return
+                }
             }
 
             // 音轨可能比视频短，只插入它真正覆盖到的部分，并保留段内偏移
@@ -1333,11 +1351,57 @@ final class EditorViewModel: ObservableObject {
 
         // 导出主体与「进度 100% 后的停留时长」解耦：只有成功拿到成片
         // （进度已到 100%）才额外停留 1 秒，失败/取消直接收起。
-        let url = await performExport(options: options, composition: composition)
+        // 纯音频项目没有画面，参数面板的分辨率 / 编码全部不适用，直接走 m4a。
+        let url = isAudioSource
+            ? await performAudioExport(composition: composition)
+            : await performExport(options: options, composition: composition)
         if url != nil {
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
         return url
+    }
+
+    /// 纯音频项目导出：只有音轨，用 AppleM4A 预设写成 m4a。
+    /// AVAssetExportSession 不看 Task.isCancelled，取消靠 exportCancelToken 轮询时显式 cancelExport。
+    private func performAudioExport(composition: AVMutableComposition) async -> URL? {
+        guard let session = AVAssetExportSession(
+            asset: composition,
+            presetName: AVAssetExportPresetAppleM4A
+        ) else {
+            errorMessage = L("当前没有可导出的内容")
+            return nil
+        }
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LeogotoPlay-export-\(UUID().uuidString).m4a")
+        try? FileManager.default.removeItem(at: outputURL)
+        session.outputURL = outputURL
+        session.outputFileType = .m4a
+        session.audioMix = audioMix
+
+        let token = exportCancelToken
+        let monitor = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                if token.isCancelled { session.cancelExport(); break }
+                self?.exportProgress = Double(session.progress)
+                try? await Task.sleep(nanoseconds: 150_000_000)
+            }
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            session.exportAsynchronously { continuation.resume() }
+        }
+        monitor.cancel()
+
+        guard !token.isCancelled else {
+            try? FileManager.default.removeItem(at: outputURL)
+            return nil
+        }
+        guard session.status == .completed else {
+            errorMessage = session.error?.localizedDescription ?? L("导出失败")
+            try? FileManager.default.removeItem(at: outputURL)
+            return nil
+        }
+        exportProgress = 1
+        return outputURL
     }
 
     /// 真正的导出写盘逻辑；处理页展示时长与 isExporting 状态由 export(options:) 负责。
