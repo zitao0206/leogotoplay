@@ -1351,14 +1351,39 @@ final class EditorViewModel: ObservableObject {
 
         // 导出主体与「进度 100% 后的停留时长」解耦：只有成功拿到成片
         // （进度已到 100%）才额外停留 1 秒，失败/取消直接收起。
-        // 纯音频项目没有画面，参数面板的分辨率 / 编码全部不适用，直接走 m4a。
-        let url = isAudioSource
-            ? await performAudioExport(composition: composition)
-            : await performExport(options: options, composition: composition)
+        // 纯音频项目、或格式选了 M4A：参数面板的分辨率 / 编码全都不适用，直接走 m4a。
+        let wantsAudioOnly = isAudioSource || options.format.isAudioOnly
+        let url: URL?
+        if wantsAudioOnly {
+            let audioComposition = isAudioSource
+                ? composition
+                : Self.audioOnlyComposition(from: composition)
+            if audioComposition.tracks(withMediaType: .audio).isEmpty {
+                errorMessage = L("时间轴里没有可导出的音轨")
+                return nil
+            }
+            url = await performAudioExport(composition: audioComposition)
+        } else {
+            url = await performExport(options: options, composition: composition)
+        }
         if url != nil {
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
         return url
+    }
+
+    /// 从整条合成里只抽音轨：用户在下拉里选 M4A 时，视频项目也只导声音
+    private static func audioOnlyComposition(from composition: AVMutableComposition) -> AVMutableComposition {
+        let output = AVMutableComposition()
+        for track in composition.tracks(withMediaType: .audio) {
+            guard let copy = output.addMutableTrack(
+                withMediaType: .audio,
+                preferredTrackID: kCMPersistentTrackID_Invalid
+            ) else { continue }
+            let range = CMTimeRange(start: .zero, duration: track.timeRange.duration)
+            try? copy.insertTimeRange(range, of: track, at: .zero)
+        }
+        return output
     }
 
     /// 纯音频项目导出：只有音轨，用 AppleM4A 预设写成 m4a。

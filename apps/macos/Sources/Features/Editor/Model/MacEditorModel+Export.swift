@@ -317,6 +317,20 @@ extension MacEditorModel {
         return (url, notices.isEmpty ? nil : notices.joined(separator: "\n"))
     }
 
+    /// 从整条合成里只抽音轨：用户在下拉里选 M4A 时，视频项目也只导声音
+    static func audioOnlyComposition(from composition: AVMutableComposition) -> AVMutableComposition {
+        let output = AVMutableComposition()
+        for track in composition.tracks(withMediaType: .audio) {
+            guard let copy = output.addMutableTrack(
+                withMediaType: .audio,
+                preferredTrackID: kCMPersistentTrackID_Invalid
+            ) else { continue }
+            let range = CMTimeRange(start: .zero, duration: track.timeRange.duration)
+            try? copy.insertTimeRange(range, of: track, at: .zero)
+        }
+        return output
+    }
+
     /// 纯音频时间轴：逐段全是音频素材，成片直接出 .m4a
     var isAudioOnlyTimeline: Bool {
         let ids = clips.compactMap { $0.sourceID }
@@ -421,12 +435,20 @@ extension MacEditorModel {
             guard let self else { return }
             self.exportProgress = max(self.exportProgress, value)
         }
-        // 纯音频时间轴：没有视频轨，走「只导音频」的路径（.m4a），
+        // 纯音频时间轴，或格式下拉里选了 M4A：走「只导音频」的路径（.m4a），
         // 不去硬拼一段黑屏视频——那样既慢又白白占体积
-        if built.composition.tracks(withMediaType: .video).isEmpty {
+        let wantsAudioOnly = options?.format.isAudioOnly == true
+        if built.composition.tracks(withMediaType: .video).isEmpty || wantsAudioOnly {
             do {
+                let audioComposition = wantsAudioOnly
+                    ? Self.audioOnlyComposition(from: built.composition)
+                    : built.composition
+                guard !audioComposition.tracks(withMediaType: .audio).isEmpty else {
+                    errorMessage = T("时间轴里没有可导出的音轨")
+                    return nil
+                }
                 let url = try await exportAudioOnly(
-                    composition: built.composition,
+                    composition: audioComposition,
                     progress: progress
                 )
                 if exportCancelToken.isCancelled {

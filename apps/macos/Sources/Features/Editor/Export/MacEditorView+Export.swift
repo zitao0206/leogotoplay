@@ -106,8 +106,8 @@ extension MacEditorView {
         }
 
         var destination = options.destinationURL
-        // 纯音频项目导的是 .m4a，别把扩展名硬写回 .mp4
-        if model.isAudioOnlyTimeline {
+        // 纯音频项目、或格式选了 M4A 时导的是 .m4a，别把扩展名硬写回 .mp4
+        if model.isAudioOnlyTimeline || options.format.isAudioOnly {
             destination = destination.deletingPathExtension().appendingPathExtension("m4a")
         }
         do {

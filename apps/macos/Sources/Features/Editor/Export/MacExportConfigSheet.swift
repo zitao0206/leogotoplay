@@ -126,6 +126,8 @@ struct MacExportConfigSheet: View {
                         Button(resolutionTitle(resolution)) { options.quality = resolution }
                     }
                 }
+                .disabled(isAudioFormat)
+                .opacity(isAudioFormat ? 0.4 : 1)
             }
 
             optionRow(T("帧率"), topic: .frameRate) {
@@ -137,8 +139,8 @@ struct MacExportConfigSheet: View {
                         Button(MacExportFrameRate.label(value)) { options.frameRate = .fps(value) }
                     }
                 }
-                .disabled(isPassthrough)
-                .opacity(isPassthrough ? 0.45 : 1)
+                .disabled(isPassthrough || isAudioFormat)
+                .opacity((isPassthrough || isAudioFormat) ? 0.45 : 1)
             }
 
             optionRow(T("码率"), topic: .bitrate) {
@@ -157,11 +159,11 @@ struct MacExportConfigSheet: View {
                         }
                     }
                 }
-                .disabled(isPassthrough)
-                .opacity(isPassthrough ? 0.45 : 1)
+                .disabled(isPassthrough || isAudioFormat)
+                .opacity((isPassthrough || isAudioFormat) ? 0.45 : 1)
             }
 
-            if options.bitrate == .custom {
+            if options.bitrate == .custom, !isAudioFormat {
                 row(T("码率值")) {
                     HStack(spacing: 8) {
                         TextField("", value: $options.customMbps, format: .number.precision(.fractionLength(0...2)))
@@ -172,7 +174,7 @@ struct MacExportConfigSheet: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 8)
                             .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            .disabled(isPassthrough)
+                            .disabled(isPassthrough || isAudioFormat)
                         Text("Mbps")
                             .font(.system(size: 12))
                             .foregroundStyle(.white.opacity(0.45))
@@ -195,11 +197,19 @@ struct MacExportConfigSheet: View {
                         Button(codec.title) { options.codec = codec }
                     }
                 }
-                .disabled(isPassthrough)
-                .opacity(isPassthrough ? 0.45 : 1)
+                .disabled(isPassthrough || isAudioFormat)
+                .opacity((isPassthrough || isAudioFormat) ? 0.45 : 1)
             }
 
-            if isPassthrough {
+            if isAudioFormat {
+                Text(T("M4A 只导出音轨，分辨率、帧率、码率与编码都不生效"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.4))
+                    .padding(.leading, 84)
+                    .padding(.bottom, 12)
+            }
+
+            if isPassthrough && !isAudioFormat {
                 Text(T("「原始」档不重编码，帧率、码率与编码直接沿用源片，上面三项不生效"))
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.4))
@@ -265,7 +275,9 @@ struct MacExportConfigSheet: View {
     }
 
     /// 真正的「不重编码」：选了「原始」并且没有封面首帧要烧进去。
-    /// 设过封面（含未设封面时退回的素材首帧）就一定重编码，这时帧率 / 码率 / 编码都算数，不能置灰。
+    /// 设过封面（含未设封面时退回的素材首帧）就一定重编码，这时帧率 / 码率 / 编码都算数，不能置灰。    /// 格式选了 M4A：只导音轨，分辨率 / 帧率 / 码率 / 编码都不生效
+    private var isAudioFormat: Bool { options.format.isAudioOnly }
+
     private var isPassthrough: Bool {
         options.quality == .original && model.effectiveCoverImage == nil
     }

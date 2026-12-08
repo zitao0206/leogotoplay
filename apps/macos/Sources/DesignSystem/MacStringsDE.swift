@@ -691,5 +691,7 @@ extension MacStrings {
     "已把 {1} 个视频移到根目录": "{1} Videos in die Bibliothekswurzel verschoben",
     "这些文件不是视频，没能导入": "Diese Dateien sind keine Videos, es wurde nichts importiert",
         "把视频拖到这里移回根目录": "Videos hierher ziehen, um sie zurück in den Bibliotheksordner zu legen",
-    ]
+        "M4A 只导出音轨，分辨率、帧率、码率与编码都不生效": "M4A exportiert nur die Tonspur – Auflösung, Bildrate, Bitrate und Codec gelten nicht.",
+    "时间轴里没有可导出的音轨": "Auf der Timeline gibt es keine exportierbare Tonspur",
+]
 }

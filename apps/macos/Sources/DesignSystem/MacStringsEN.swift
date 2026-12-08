@@ -553,5 +553,7 @@ enum MacStrings {
     "这些文件不是视频，没能导入": "These files aren’t videos, so nothing was imported",
     "这些文件不是视频或音频，没能导入": "These files aren’t videos or audio, so nothing was imported",
         "把视频拖到这里移回根目录": "Drag videos here to move them back to the library root",
-    ]
+        "M4A 只导出音轨，分辨率、帧率、码率与编码都不生效": "M4A exports the audio track only — resolution, frame rate, bitrate and codec don't apply.",
+    "时间轴里没有可导出的音轨": "There's no audio track to export on the timeline",
+]
 }
