@@ -42,7 +42,7 @@ extension MacEditorModel {
         }
         guard !valid.isEmpty else {
             // 以前这里静默返回，用户只看到「拖不进去」，不知道是源文件读不到
-            errorMessage = T("这条素材读不到源文件，点一下素材格重新指定它")
+            errorMessage = T("这条素材读不到源文件；右键可重新指定，选中后可删除")
             return
         }
         // 空时间轴没有「每秒像素」可言，拿来换算档位会算出天价放大，这里单独回默认档

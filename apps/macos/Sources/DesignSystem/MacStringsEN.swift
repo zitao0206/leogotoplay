@@ -281,7 +281,7 @@ enum MacStrings {
     "搜索视频库里的视频": "Search videos in the library",
     "搜索视频标题": "Search video titles",
     "撤销": "Undo",
-    "这条素材读不到源文件，点一下素材格重新指定它": "Can't read this file. Click the media thumbnail to pick it again.",
+    "这条素材读不到源文件；右键可重新指定，选中后可删除": "Can't read the source file; right-click to relocate it, or select it to delete.",
     "重新指定素材文件": "Relocate media file",
     "播放": "Play",
     "编辑": "Edit",
