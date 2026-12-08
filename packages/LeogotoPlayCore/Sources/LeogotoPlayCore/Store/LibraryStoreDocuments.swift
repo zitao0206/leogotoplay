@@ -453,15 +453,25 @@ extension LibraryStore {
         suggestedTitle: String?
     ) async throws -> VideoItem {
         // 校验照旧在后台跑：读不出视频轨 / 时长的临时文件直接拒绝，别在 Documents 里留垃圾
-        let prepared: (duration: Double, size: Int64, thumbnail: String) =
+        let prepared: (duration: Double, size: Int64, thumbnail: String?) =
             try await Task.detached(priority: .userInitiated) {
-                () -> (duration: Double, size: Int64, thumbnail: String) in
-                let hasVideoTrack = ((try? await AVURLAsset(url: tempURL)
-                    .loadTracks(withMediaType: .video))?.isEmpty == false)
+                () -> (duration: Double, size: Int64, thumbnail: String?) in
                 let duration = await VideoImporter.duration(of: tempURL)
-                guard hasVideoTrack, duration.isFinite, duration > 0.01 else {
+                guard duration.isFinite, duration > 0.01 else {
                     throw VideoImportError.unsupported
                 }
+                // 音频（MP3 / M4A / WAV…）本来就没有画面：只要求读得出音频轨，不去抽封面，
+                // 否则在 Documents 库模式下所有音频都会被当成坏文件拒收
+                if VideoItem.isAudioFileName(tempURL.lastPathComponent) {
+                    let hasAudioTrack = ((try? await AVURLAsset(url: tempURL)
+                        .loadTracks(withMediaType: .audio))?.isEmpty == false)
+                    guard hasAudioTrack else { throw VideoImportError.unsupported }
+                    let size = (try? FileManager.default.attributesOfItem(atPath: tempURL.path)[.size] as? NSNumber)?.int64Value ?? 0
+                    return (duration, size, nil)
+                }
+                let hasVideoTrack = ((try? await AVURLAsset(url: tempURL)
+                    .loadTracks(withMediaType: .video))?.isEmpty == false)
+                guard hasVideoTrack else { throw VideoImportError.unsupported }
                 guard let thumbnail = await ThumbnailService.generateCover(forVideoAt: tempURL, at: 0) else {
                     throw VideoImportError.unsupported
                 }

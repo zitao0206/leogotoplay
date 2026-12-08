@@ -788,12 +788,27 @@ public enum VideoExporter {
         // 压缩直通必须带 sourceFormatHint，否则 AVAssetWriter 不接受 nil outputSettings 的音频输入
         // （canAdd 返回 false，音轨会被静默丢掉，成片就完全没有声音）。
         var audioFormatHint: CMFormatDescription?
+        var audioFormatCount = 0
         if let audioTrack {
-            audioFormatHint = (try? await audioTrack.load(.formatDescriptions))?.first
+            let formats = (try? await audioTrack.load(.formatDescriptions)) ?? []
+            audioFormatHint = formats.first
+            audioFormatCount = formats.count
         }
+        // 混合时间轴可能把 MP3/M4A 和视频自带音轨塞进同一条合成音轨：这条轨的若干段格式并不一致，
+        // 再拿它当 sourceFormatHint 直通，AVAssetWriter 会认为 hint 不可用而拒收音频输入
+        // （用户看到的就是「音频编码器无法初始化」）。格式不一致时改用 AAC 重编码。
+        let hasMixedAudioFormats = audioFormatCount > 1
+        // 关键：MP3 音轨不能原样塞进 MP4 容器，AVAssetWriter 会直接拒绝这条音频输入
+        // （表现出来就是「音频编码器无法初始化」+ 整片退化成无声）。
+        // 只有源音轨本身就是 AAC 时才能直通，其余（MP3 / WAV / FLAC…）一律解成 PCM 重编码。
+        let hintSubtype = audioFormatHint.map { CMFormatDescriptionGetMediaSubType($0) }
+        let isPassthroughCodec = hintSubtype == kAudioFormatMPEG4AAC
         // 没有分段音量时音轨走「压缩直通」：不解码、不重编码，坏包原样带过去，
         // 播放器怎么处理源文件，成片就怎么表现；有分段音量才必须解成 PCM 再混。
-        let audioPassthrough = audioMix?.value == nil && audioFormatHint != nil
+        let audioPassthrough = audioMix?.value == nil
+            && audioFormatHint != nil
+            && isPassthroughCodec
+            && !hasMixedAudioFormats
         var audioReadSession: AVAssetReader?
         var audioOutput: AVAssetReaderOutput?
         var audioWriterSettings: [String: Any]?
@@ -866,16 +881,70 @@ public enum VideoExporter {
             // 直通时 outputSettings 给 nil：writer 按输入 buffer 自带的格式写，不再解一遍
             // 只有压缩直通时 hint 才是真·源格式；解成 PCM 再编码必须传 nil，
             // 否则 writer 拿 AAC 的 hint 去校验 PCM buffer，收尾必失败（-11822 Invalid source media）。
-            let input = AVAssetWriterInput(mediaType: .audio,
-                                           outputSettings: audioWriterSettings,
-                                           sourceFormatHint: audioPassthrough ? audioFormatHint : nil)
-            input.expectsMediaDataInRealTime = false
-            // 不允许静默丢音轨：加不进去就报错，让上层降级成「无声 + 明确提示」
-            guard writer.canAdd(input) else {
+            // 直通被拒时不要直接判死：逐级退回 AAC 重编码，最后还有单声道，
+            // 总比整片退化成无声好（混剪 MP3 + 视频音轨时最容易踩这一脚）。
+            var accepted: AVAssetWriterInput?
+            if audioPassthrough {
+                // 直通时 reader 交出来的是压缩包，writer 只能按 hint 原样收；
+                // 这里没有第二条路，收不下就走上层的「无声 + 明确提示」
+                let passthrough = AVAssetWriterInput(mediaType: .audio,
+                                                     outputSettings: nil,
+                                                     sourceFormatHint: audioFormatHint)
+                passthrough.expectsMediaDataInRealTime = false
+                if writer.canAdd(passthrough) {
+                    writer.add(passthrough)
+                    accepted = passthrough
+                }
+            } else {
+                // 重编码按「hint 的采样率/声道 → 44.1 双声道 → 44.1 单声道」逐级退，
+                // 总比整片退化成无声好（混剪 MP3 + 视频音轨时最容易踩这一脚）
+                let hintASBD = audioFormatHint.flatMap {
+                    CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee
+                }
+                let hintRate = Double(hintASBD?.mSampleRate ?? 44_100)
+                let rate = (abs(hintRate - 48_000) < 100) ? 48_000.0 : 44_100.0
+                let channels = max(1, min(2, Int(hintASBD?.mChannelsPerFrame ?? 2)))
+                let candidates: [[String: Any]] = [
+                    audioWriterSettings ?? [
+                        AVFormatIDKey: kAudioFormatMPEG4AAC,
+                        AVSampleRateKey: rate,
+                        AVNumberOfChannelsKey: channels,
+                        AVEncoderBitRateKey: plan.audioBitrate
+                    ],
+                    [
+                        AVFormatIDKey: kAudioFormatMPEG4AAC,
+                        AVSampleRateKey: rate,
+                        AVNumberOfChannelsKey: channels,
+                        AVEncoderBitRateKey: plan.audioBitrate
+                    ],
+                    [
+                        AVFormatIDKey: kAudioFormatMPEG4AAC,
+                        AVSampleRateKey: 44_100,
+                        AVNumberOfChannelsKey: 2
+                    ],
+                    [
+                        AVFormatIDKey: kAudioFormatMPEG4AAC,
+                        AVSampleRateKey: 44_100,
+                        AVNumberOfChannelsKey: 1
+                    ]
+                ]
+                for settings in candidates {
+                    let candidate = AVAssetWriterInput(mediaType: .audio,
+                                                       outputSettings: settings,
+                                                       sourceFormatHint: nil)
+                    candidate.expectsMediaDataInRealTime = false
+                    if writer.canAdd(candidate) {
+                        writer.add(candidate)
+                        accepted = candidate
+                        break
+                    }
+                }
+            }
+            // 不允许静默丢音轨：所有档位都加不进去才报错，让上层降级成「无声 + 明确提示」
+            guard let input = accepted else {
                 try? FileManager.default.removeItem(at: outputURL)
                 throw ExportError.audioDecodeFailed("音频编码器无法初始化")
             }
-            writer.add(input)
             audioInput = input
         }
 
