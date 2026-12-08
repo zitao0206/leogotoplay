@@ -26,7 +26,7 @@ extension MacLibraryView {
                 // 文件位置只在首页（未进入子文件夹）显示
                 if openFolderID == nil {
                     HStack(spacing: 6) {
-                        Text(T("文件位置：{1}", VideoFileStore.shared.mediaDirectory.path))
+                        Text(T("文件位置：{1}", Self.storagePathDisplay))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
