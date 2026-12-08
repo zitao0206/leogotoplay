@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import LeogotoPlayCore
 
 enum MacAlerts {
@@ -64,8 +65,11 @@ enum MacAlerts {
         panel.title = T("选择要导入的视频或音频")
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.allowedContentTypes = [.movie, .mpeg4Movie, .quickTimeMovie, .audio, .mp3,
-                                     .wav, .mpeg4Audio, .aiff, .appleProtectedMPEG4Audio]
+        // m4a 有的系统版本不认 .mpeg4Audio 这个 UTType，按扩展名再兜一条，别在面板里灰掉
+        var types: [UTType] = [.movie, .mpeg4Movie, .quickTimeMovie, .audio, .mp3,
+                               .wav, .mpeg4Audio, .aiff, .appleProtectedMPEG4Audio]
+        if let m4a = UTType(filenameExtension: "m4a") { types.append(m4a) }
+        panel.allowedContentTypes = types
         return panel.runModal() == .OK ? panel.url : nil
     }
 
