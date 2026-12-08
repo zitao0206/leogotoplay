@@ -8,10 +8,11 @@ import Foundation
 /// 就是那条「外部文件 → 视频库」的通路：把外部视频找出来，交给 `LibraryStore`
 /// 收编进 Media，并按所在目录自动建出对应的文件夹层级。
 public struct ExternalLibraryScanner {
-    /// 只认 AVFoundation 能读的容器；真读不出来的一律在导入时被拒，这里只做初筛
-    public static let videoExtensions: Set<String> = [
+    /// 只认 AVFoundation 能读的容器；真读不出来的一律在导入时被拒，这里只做初筛。
+    /// 音频也走这条通路（mp3 / m4a 等：只有音轨、没有画面），入库后按音频条目编辑。
+    public static let videoExtensions: Set<String> = Set([
         "mp4", "mov", "m4v", "3gp", "avi", "mkv", "mpg", "mpeg", "ts", "webm", "flv", "wmv"
-    ]
+    ]).union(VideoItem.audioFileExtensions)
 
     /// 扫到的一个外部视频：文件位置 + 它相对扫描根的目录层级（用来建库里的文件夹）。
     public struct FoundVideo {

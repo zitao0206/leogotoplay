@@ -249,6 +249,8 @@ extension LibraryStore {
             guard let rel = item.relativePath else { return true }
             if attemptedMetadataPaths.contains(rel) { return false }
             if item.duration <= 0 { return true }
+            // 音频永远没有封面：不算缺封面，否则每轮扫描都会重新解码一遍整库音频
+            if item.isAudio { return false }
             guard let name = item.thumbnailName else { return true }
             return !FileManager.default.fileExists(atPath: files.thumbnailURL(named: name).path)
         }
@@ -263,7 +265,8 @@ extension LibraryStore {
                 guard let self else { return }
                 let url = documentURL(for: item)
                 let duration = await VideoImporter.duration(of: url)
-                let thumbnail = await ThumbnailService.generateCover(forVideoAt: url, at: 0)
+                // 音频没有画面，别去抽第 0 帧（抽不出来又白解码一次）
+                let thumbnail = item.isAudio ? nil : await ThumbnailService.generateCover(forVideoAt: url, at: 0)
                 guard let index = self.videos.firstIndex(where: { $0.id == item.id }) else { continue }
                 if duration.isFinite, duration > 0 { self.videos[index].duration = duration }
                 self.videos[index].fileSize = self.files.fileSize(relativePath: item.relativePath, fallback: item.fileName)

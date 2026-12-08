@@ -235,7 +235,14 @@ struct VideoEditorView: View {
             Button {
                 viewModel.pause()
                 exportOptions = viewModel.defaultExportOptions()
-                showExportSheet = true
+                if viewModel.isAudioSource {
+                    // 纯音频没有分辨率 / 编码可调，参数面板只会给出一堆不适用的项；直接导 m4a 进视频库
+                    var audioOptions = exportOptions
+                    audioOptions.destination = .library
+                    Task { await runExport(audioOptions) }
+                } else {
+                    showExportSheet = true
+                }
             } label: {
                 Text(L("导出"))
                     .font(.footnote.weight(.semibold))
@@ -252,14 +259,41 @@ struct VideoEditorView: View {
         .padding(.bottom, 8)
     }
 
+    /// 纯音频项目的预览画面：没有视频轨，与其留一块纯黑让人以为坏了，不如给个音符占位
+    private var audioCanvas: some View {
+        VStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(.white.opacity(0.08))
+                    .frame(width: 104, height: 104)
+                Image(systemName: "music.note")
+                    .font(.system(size: 40, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.75))
+            }
+            Text(viewModel.source.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.85))
+                .lineLimit(1)
+            Text(L("音频 · {1}", viewModel.duration.timecode))
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.5))
+        }
+        .padding(.horizontal, 20)
+        .allowsHitTesting(false)
+    }
+
     // MARK: - 预览
 
     private func preview(areaHeight: CGFloat, areaWidth: CGFloat) -> some View {
         ZStack {
-            VideoLayerView(
-                player: viewModel.player,
-                videoGravity: viewModel.isAspectFill ? .resizeAspectFill : .resizeAspect
-            )
+            if viewModel.isAudioSource {
+                audioCanvas
+            } else {
+                VideoLayerView(
+                    player: viewModel.player,
+                    videoGravity: viewModel.isAspectFill ? .resizeAspectFill : .resizeAspect
+                )
+            }
 
             if viewModel.isLoading {
                 ProgressView().tint(.white)
@@ -577,6 +611,7 @@ struct VideoEditorView: View {
                     }
                 },
                 onViewportWidth: { timelineViewportWidth = $0 },
+                isAudio: viewModel.isAudioSource,
                 coverImage: coverThumb,
                 hasCustomCover: hasCustomCover,
                 onOpenCover: {
@@ -827,6 +862,13 @@ struct VideoEditorView: View {
     /// 面板确认后才走这里：按参数导出，再按落点存到相册或视频库
     private func runExport(_ options: IOSExportOptions) async {
         viewModel.pause()
+        // 纯音频只有 m4a，只能进视频库（相册不收音频文件）
+        if viewModel.isAudioSource && options.destination != .library {
+            var audioOptions = options
+            audioOptions.destination = .library
+            await runExport(audioOptions)
+            return
+        }
         guard let url = await viewModel.export(options: options) else {
             // 没有错误文案 = 用户点了「取消导出」，轻提示一下，别当失败处理
             if viewModel.errorMessage == nil { toastMessage = L("已取消导出") }
