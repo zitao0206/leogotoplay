@@ -38,7 +38,9 @@ extension MacEditorModel {
     /// 把素材拖进时间轴：按拖入顺序整段追加（时间轴依次排开）
     func appendMaterials(_ ids: [UUID], groupID: UUID? = nil) {
         let valid = ids.filter { id in
-            materials.contains { $0.id == id } && materialTracks[id]?.videoTrack != nil
+            guard materials.contains(where: { $0.id == id }), let tracks = materialTracks[id] else { return false }
+            // 音频素材没有视频轨，但同样能排上时间轴（画面黑场）
+            return tracks.videoTrack != nil || tracks.audioTrack != nil
         }
         guard !valid.isEmpty else {
             // 以前这里静默返回，用户只看到「拖不进去」，不知道是源文件读不到
@@ -128,5 +130,12 @@ extension MacEditorModel {
         clips.insert(clip, at: min(max(target, 0), clips.count))
         rebuildComposition(preserveTime: currentTime)
         persist()
+    }
+}
+
+extension MacEditorModel {
+    /// 纯音频素材（没有视频轨）：时间轴画音符条、封面按黑场处理
+    var audioMaterialIDs: Set<UUID> {
+        Set(materialTracks.compactMap { id, tracks in tracks.videoTrack == nil ? id : nil })
     }
 }

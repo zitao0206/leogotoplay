@@ -20,6 +20,7 @@ extension MacEditorView {
                     clips: model.clips,
                     frames: model.filmstrip,
                     posters: model.materialThumbnails,
+                    audioSourceIDs: model.audioMaterialIDs,
                     missingSourceIDs: model.missingMaterialIDs,
                     thumbnailInterval: model.thumbnailInterval,
                     selectedIndex: model.currentClipIndex,

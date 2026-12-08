@@ -317,6 +317,41 @@ extension MacEditorModel {
         return (url, notices.isEmpty ? nil : notices.joined(separator: "\n"))
     }
 
+    /// 纯音频时间轴：逐段全是音频素材，成片直接出 .m4a
+    var isAudioOnlyTimeline: Bool {
+        let ids = clips.compactMap { $0.sourceID }
+        guard !ids.isEmpty else { return false }
+        return ids.allSatisfy { materialTracks[$0]?.videoTrack == nil }
+    }
+
+    /// 导出纯音频（.m4a）：AppleM4A 预设只搬音轨，几秒就能出片
+    func exportAudioOnly(composition: AVMutableComposition,
+                         progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
+        guard let session = AVAssetExportSession(asset: composition,
+                                                 presetName: AVAssetExportPresetAppleM4A) else {
+            throw ExportError.exportFailed("当前设备不支持音频导出")
+        }
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LeogotoPlay-export-\(UUID().uuidString).m4a")
+        try? FileManager.default.removeItem(at: outputURL)
+        session.outputURL = outputURL
+        session.outputFileType = .m4a
+
+        let monitor = Task { @MainActor in
+            while !Task.isCancelled {
+                progress(Double(session.progress))
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+        }
+        await session.export()
+        monitor.cancel()
+        progress(1)
+        guard session.status == .completed else {
+            throw session.error ?? ExportError.exportFailed("音频导出失败")
+        }
+        return outputURL
+    }
+
     /// 取消当前导出：置位令牌，Core 的循环下一帧就会抛 .cancelled
     func cancelExport() {
         guard isExporting else { return }
@@ -385,6 +420,28 @@ extension MacEditorModel {
         let progress: @MainActor (Double) -> Void = { [weak self] value in
             guard let self else { return }
             self.exportProgress = max(self.exportProgress, value)
+        }
+        // 纯音频时间轴：没有视频轨，走「只导音频」的路径（.m4a），
+        // 不去硬拼一段黑屏视频——那样既慢又白白占体积
+        if built.composition.tracks(withMediaType: .video).isEmpty {
+            do {
+                let url = try await exportAudioOnly(
+                    composition: built.composition,
+                    progress: progress
+                )
+                if exportCancelToken.isCancelled {
+                    try? FileManager.default.removeItem(at: url)
+                    throw ExportError.cancelled
+                }
+                exportedURL = url
+                return url
+            } catch ExportError.cancelled {
+                markExportCancelled()
+                return nil
+            } catch {
+                errorMessage = error.localizedDescription
+                return nil
+            }
         }
         do {
             let url: URL

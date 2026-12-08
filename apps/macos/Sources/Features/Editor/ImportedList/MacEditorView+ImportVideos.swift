@@ -7,8 +7,8 @@ import LeogotoPlayCore
 extension MacEditorView {
     /// 添加本地视频：一次可以选多条，全部进素材列表（上不上时间轴由用户拖决定）
     func addVideo() {
-        // V2.8.13：一次只能导入一个视频
-        guard let url = MacAlerts.chooseVideoFile() else { return }
+        // V6.x：视频和音频都能进素材列表（音频在时间轴上是黑场 + 音符条）
+        guard let url = MacAlerts.chooseLibraryMediaFile() else { return }
         importVideos(from: [url])
     }
 

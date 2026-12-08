@@ -105,7 +105,11 @@ extension MacEditorView {
             return
         }
 
-        let destination = options.destinationURL
+        var destination = options.destinationURL
+        // 纯音频项目导的是 .m4a，别把扩展名硬写回 .mp4
+        if model.isAudioOnlyTimeline {
+            destination = destination.deletingPathExtension().appendingPathExtension("m4a")
+        }
         do {
             try moveExportWithScope(exported, to: destination, directory: options.directory)
             model.exportedURL = destination

@@ -97,7 +97,9 @@ extension MacTimelineView {
 
         return ZStack(alignment: .topLeading) {
             // 缺源：胶片位没有帧可取，整条换成「媒体丢失」暗红条（剪映同款）
-            if let sourceID = clip.sourceID, missingSourceIDs.contains(sourceID) {
+            if let sourceID = clip.sourceID, audioSourceIDs.contains(sourceID) {
+                audioStrip(width: drawWidth)
+            } else if let sourceID = clip.sourceID, missingSourceIDs.contains(sourceID) {
                 MacMissingMedia(size: .compact)
                     .frame(width: drawWidth, height: trackHeight, alignment: .topLeading)
                     .clipped()
@@ -142,5 +144,27 @@ extension MacTimelineView {
                 }
         )
         .help(T("拖动可调整这段在时间轴上的顺序"))
+    }
+
+    /// 音频片段：没有画面可截，画一条黑底 + 音符，既不误导也不像加载失败
+    func audioStrip(width: CGFloat) -> some View {
+        ZStack(alignment: .leading) {
+            Rectangle()
+                .fill(Color(white: 0.12))
+            Canvas { context, size in
+                let spacing: CGFloat = 26
+                let point = CGPoint(x: 0, y: size.height / 2)
+                var x: CGFloat = 13
+                let symbol = context.resolve(Image(systemName: "music.note"))
+                while x < size.width - 6 {
+                    context.draw(symbol, at: CGPoint(x: x, y: point.y), anchor: .center)
+                    x += spacing
+                }
+            }
+            .foregroundStyle(Color.white.opacity(0.32))
+        }
+        .frame(width: width, height: trackHeight, alignment: .topLeading)
+        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }

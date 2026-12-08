@@ -230,7 +230,7 @@ extension MacEditorView {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = [.movie, .video]
+        panel.allowedContentTypes = [.movie, .video, .audio, .mp3, .wav]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task { await model.relink(materialID: material.id, to: url) }
     }
