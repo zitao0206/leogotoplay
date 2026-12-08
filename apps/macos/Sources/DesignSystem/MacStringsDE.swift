@@ -700,6 +700,12 @@ extension MacStrings {
         "不导出{1}": "{1} wird nicht exportiert",
         "比特率": "Bitrate",
         "采样率": "Abtastrate",
+        "音频格式": "Audioformat",
+        "音频比特率": "Audio-Bitrate",
+        "音频采样率": "Audio-Abtastrate",
+        "声音存成什么文件，决定通用性和可编辑性": "Welche Audiodatei entsteht – Kompatibilität und Bearbeitbarkeit",
+        "每秒给声音多少数据，决定音质和文件大小": "Daten pro Sekunde – Klangqualität und Dateigröße",
+        "每秒采样多少次，决定能保留多高的声音": "Abtastungen pro Sekunde – wie hohe Töne erhalten bleiben",
         "音频导出存成 M4A 文件，只包含时间轴上的声音；和视频同时勾选时会多出一个「-音频」文件": "Der Audioexport schreibt eine M4A-Datei nur mit dem Ton der Timeline; zusammen mit Video entsteht zusätzlich eine „-Audio“-Datei.",
         "音频导出失败，请稍后再试": "Audioexport fehlgeschlagen, bitte später erneut versuchen",
 ]

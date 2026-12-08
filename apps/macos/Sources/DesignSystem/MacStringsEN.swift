@@ -562,6 +562,12 @@ enum MacStrings {
         "不导出{1}": "{1} won't be exported",
         "比特率": "Bitrate",
         "采样率": "Sample rate",
+        "音频格式": "Audio format",
+        "音频比特率": "Audio bitrate",
+        "音频采样率": "Audio sample rate",
+        "声音存成什么文件，决定通用性和可编辑性": "What the audio is saved as — compatibility and editability",
+        "每秒给声音多少数据，决定音质和文件大小": "Data per second — audio quality and file size",
+        "每秒采样多少次，决定能保留多高的声音": "Samples per second — how high the sound can reach",
         "音频导出存成 M4A 文件，只包含时间轴上的声音；和视频同时勾选时会多出一个「-音频」文件": "Audio export writes an M4A file with only the timeline audio; ticking it together with video also produces a “-audio” file.",
         "音频导出失败，请稍后再试": "Audio export failed, please try again later",
 ]
