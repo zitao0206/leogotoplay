@@ -24,6 +24,15 @@ extension MacLibraryView {
         showFolderActions = true
     }
 
+    /// ⌘ / ⇧ 单击：加入或移出多选
+    func toggleSelection(_ item: VideoItem) {
+        if selectedVideoIDs.contains(item.id) {
+            selectedVideoIDs.remove(item.id)
+        } else {
+            selectedVideoIDs.insert(item.id)
+        }
+    }
+
     func dismissFolderActions() {
         showFolderActions = false
     }

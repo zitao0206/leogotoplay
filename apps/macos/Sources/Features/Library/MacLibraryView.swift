@@ -36,6 +36,16 @@ struct MacLibraryView: View {
     /// 正在删除的文件夹（弹二选一确认）
     @State var deleteFolderTarget: VideoFolder?
 
+    /// 多选：⌘ / ⇧ 单击，选中一组后拖去文件夹
+    @State var selectedVideoIDs: Set<UUID> = []
+    /// 正被拖放悬停的文件夹行（画强调色描边）
+    @State var dropTargetFolderID: UUID?
+    /// 页面空白区的拖放悬停态
+    @State var isPageDropTargeted = false
+    /// 标题（根目录落点）的悬停态
+    /// 文件夹行在页面坐标系里的位置，用来判定拖拽落点
+    @State var folderFrames: [UUID: CGRect] = [:]
+
     var currentFolder: VideoFolder? { library.folder(with: openFolderID) }
 
     var displayedSize: String {
@@ -158,6 +168,10 @@ struct MacLibraryView: View {
                 }
             }
             .onExitCommand { if showSearch { closeSearch() } }
+            .onChange(of: openFolderID) { _ in
+                selectedVideoIDs.removeAll()
+                dropTargetFolderID = nil
+            }
             .onChange(of: photoPickerItem) { newValue in
                 guard let newValue else { return }
                 Task { await importPhoto(newValue) }
@@ -201,6 +215,53 @@ struct MacLibraryView: View {
                 }
             }
             .padding(MacTheme.pagePadding)
+            .coordinateSpace(name: Self.pageSpace)
+            .onPreferenceChange(FolderFramePreferenceKey.self) { frames in
+                folderFrames = frames
+            }
+            // 整页只有一个拖放落点：落在文件夹行上就移进那个文件夹，落在空白处就用当前文件夹
+            .onDrop(of: [.text, .fileURL],
+                    delegate: MacLibraryDropDelegate(
+                        folderID: openFolderID,
+                        isTargeted: $isPageDropTargeted,
+                        hover: $dropTargetFolderID,
+                        resolve: { point in
+                            // DropInfo.location 相对的是 `.padding` 之前的内容区，要补回内边距
+                            let p = CGPoint(x: point.x + MacTheme.pagePadding,
+                                            y: point.y + MacTheme.pagePadding)
+                            // 命中判定给一点余量：落在行的上下边缘也算落在这行
+                            if let id = folderFrames.first(where: {
+                                $0.value.insetBy(dx: -2, dy: -3).contains(p)
+                            })?.key {
+                                return id
+                            }
+                            // 进到子文件夹后，拖到标题那一带（第一行文件夹之上）＝ 移回根目录
+                            if openFolderID != nil {
+                                let top = folderFrames.values.map(\.minY).min() ?? 120
+                                if p.y < top - 12 { return nil }
+                            }
+                            return openFolderID
+                        }
+                    ) { providers, folderID in
+                        acceptLibraryDrop(providers, into: folderID)
+                    })
+            .overlay(
+            RoundedRectangle(cornerRadius: MacTheme.cardRadius, style: .continuous)
+                .strokeBorder(isPageDropTargeted && dropTargetFolderID == nil ? MacTheme.accent : Color.clear,
+                              lineWidth: 1)
+                .allowsHitTesting(false)
+            )
         }
+    }
+
+    static let pageSpace = "libraryPage"
+}
+
+/// 文件夹行在页面里的 frame（相对 `libraryPage` 坐标系）
+struct FolderFramePreferenceKey: PreferenceKey {
+    static var defaultValue: [UUID: CGRect] = [:]
+
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
     }
 }

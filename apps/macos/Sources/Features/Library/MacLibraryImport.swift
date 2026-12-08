@@ -30,11 +30,12 @@ extension MacLibraryView {
         photoPickerItem = nil
     }
 
-    func importTemp(_ temp: URL, source: VideoSource, suggestedTitle: String?) async throws {
+    func importTemp(_ temp: URL, source: VideoSource, suggestedTitle: String?,
+                    folderID: UUID? = nil, overrideFolder: Bool = false) async throws {
         let item = try await library.importVideo(
             fromTempURL: temp,
             source: source,
-            folderID: openFolderID,
+            folderID: overrideFolder ? folderID : openFolderID,
             suggestedTitle: suggestedTitle
         )
         VideoImporter.cleanTemporaryFile(at: temp)

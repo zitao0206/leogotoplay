@@ -541,5 +541,12 @@ enum MacStrings {
     "· {1}/年（年付）": "· {1}/year (annual)",
     "· 订阅到期自动续费，可在 App Store 中取消": "· Renews automatically at the end of each term; cancel in the App Store",
     "· 付款完全由 Apple 处理": "· Payment is handled entirely by Apple",
+    "单击播放，右键更多操作；⌘ 单击多选后一起拖到文件夹": "Click to play, right-click for more; ⌘-click to select several and drag them to a folder",
+    "已导入 {1} 个视频": "Imported {1} videos",
+    "已导入 {1} 个视频，{2} 个失败": "Imported {1} videos, {2} failed",
+    "已把 {1} 个视频移到「{2}」": "Moved {1} videos to “{2}”",
+    "已把 {1} 个视频移到根目录": "Moved {1} videos to the library root",
+    "这些文件不是视频，没能导入": "These files aren’t videos, so nothing was imported",
+        "把视频拖到这里移回根目录": "Drag videos here to move them back to the library root",
     ]
 }

@@ -57,7 +57,17 @@ extension MacLibraryView {
                     videoCount: library.videoCount(in: folder.id),
                     subfolderCount: library.subfolderCount(in: folder.id),
                     onOpen: { openFolderID = folder.id },
-                    onLongPress: { showFolderActionsPanel(for: folder) }
+                    onLongPress: { showFolderActionsPanel(for: folder) },
+                    isDropTarget: dropTargetFolderID == folder.id
+                        && dropTargetFolderID != openFolderID
+                )
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear.preference(
+                            key: FolderFramePreferenceKey.self,
+                            value: [folder.id: proxy.frame(in: .named(MacLibraryView.pageSpace))]
+                        )
+                    }
                 )
                 .contextMenu {
                     Button(T("打开")) { openFolderID = folder.id }
@@ -133,7 +143,17 @@ extension MacLibraryView {
                             videoCount: library.videoCount(in: folder.id),
                             subfolderCount: library.subfolderCount(in: folder.id),
                             onOpen: { openFolderID = folder.id },
-                            onLongPress: { showFolderActionsPanel(for: folder) }
+                            onLongPress: { showFolderActionsPanel(for: folder) },
+                            isDropTarget: dropTargetFolderID == folder.id
+                                && dropTargetFolderID != openFolderID
+                        )
+                        .background(
+                            GeometryReader { proxy in
+                                Color.clear.preference(
+                                    key: FolderFramePreferenceKey.self,
+                                    value: [folder.id: proxy.frame(in: .named(MacLibraryView.pageSpace))]
+                                )
+                            }
                         )
                         .contextMenu {
                             Button(T("打开")) { openFolderID = folder.id }

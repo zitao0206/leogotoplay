@@ -7,6 +7,14 @@ struct MacVideoCard<MenuContent: View>: View {
     var onPlay: () -> Void
     var onEdit: (() -> Void)? = nil
     var onLongPress: (() -> Void)? = nil
+    /// 多选：被选中时画一圈强调色
+    var isSelected: Bool = false
+    /// ⌘ / ⇧ 单击：切换到选中状态（不播放）
+    var onToggleSelection: (() -> Void)? = nil
+    /// 拖拽载荷（`lib:uuid|uuid`）；为空表示不参与拖拽
+    var dragPayload: (() -> String?)? = nil
+    /// 拖着走的小徽标文案
+    var dragBadgeText: String? = nil
     @ViewBuilder var menuContent: MenuContent
 
     @State private var hovering = false
@@ -81,7 +89,8 @@ struct MacVideoCard<MenuContent: View>: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: MacTheme.cardRadius, style: .continuous)
-                .stroke(Color.white.opacity(hovering ? 0.16 : 0.06), lineWidth: 1)
+                .stroke(isSelected ? MacTheme.accent : Color.white.opacity(hovering ? 0.16 : 0.06),
+                        lineWidth: isSelected ? 2 : 1)
         )
         .contentShape(RoundedRectangle(cornerRadius: MacTheme.cardRadius, style: .continuous))
         .overlay {
@@ -89,11 +98,14 @@ struct MacVideoCard<MenuContent: View>: View {
                 onTap: onPlay,
                 onLongPress: { onLongPress?() },
                 onSecondary: { onLongPress?() },
-                onHoverChange: { hovering = $0 }
+                onHoverChange: { hovering = $0 },
+                dragPayload: dragPayload,
+                dragBadgeText: dragBadgeText,
+                onAdditiveTap: onToggleSelection
             )
             .clipShape(RoundedRectangle(cornerRadius: MacTheme.cardRadius, style: .continuous))
         }
-        .help(T("单击播放，右键更多操作"))
+        .help(T("单击播放，右键更多操作；⌘ 单击多选后一起拖到文件夹"))
     }
 }
 
@@ -195,6 +207,8 @@ struct MacFolderRow: View {
     let subfolderCount: Int
     var onOpen: () -> Void
     var onLongPress: (() -> Void)? = nil
+    /// 正有素材悬停在这一行上（拖放目标高亮）
+    var isDropTarget: Bool = false
 
     @State private var hovering = false
 
@@ -235,7 +249,8 @@ struct MacFolderRow: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: MacTheme.cardRadius, style: .continuous)
-                .stroke(Color.white.opacity(hovering ? 0.16 : 0.06), lineWidth: 1)
+                .stroke(isDropTarget ? MacTheme.accent : Color.white.opacity(hovering ? 0.16 : 0.06),
+                        lineWidth: isDropTarget ? 2 : 1)
         )
         .contentShape(Rectangle())
         .overlay {
@@ -256,6 +271,10 @@ struct MacVideoRow<MenuContent: View>: View {
     let item: VideoItem
     var onPlay: () -> Void
     var onLongPress: (() -> Void)? = nil
+    var isSelected: Bool = false
+    var onToggleSelection: (() -> Void)? = nil
+    var dragPayload: (() -> String?)? = nil
+    var dragBadgeText: String? = nil
     @ViewBuilder var menuContent: MenuContent
 
     @State private var hovering = false
@@ -302,7 +321,8 @@ struct MacVideoRow<MenuContent: View>: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: MacTheme.cardRadius, style: .continuous)
-                .stroke(Color.white.opacity(hovering ? 0.16 : 0.06), lineWidth: 1)
+                .stroke(isSelected ? MacTheme.accent : Color.white.opacity(hovering ? 0.16 : 0.06),
+                        lineWidth: isSelected ? 2 : 1)
         )
         .contentShape(Rectangle())
         .overlay {
@@ -310,7 +330,10 @@ struct MacVideoRow<MenuContent: View>: View {
                 onTap: onPlay,
                 onLongPress: { onLongPress?() },
                 onSecondary: { onLongPress?() },
-                onHoverChange: { hovering = $0 }
+                onHoverChange: { hovering = $0 },
+                dragPayload: dragPayload,
+                dragBadgeText: dragBadgeText,
+                onAdditiveTap: onToggleSelection
             )
         }
     }
