@@ -148,9 +148,12 @@ extension MacLibraryView {
                         dismissActions()
                         play(item)
                     }
-                    MacActionPanelRow(title: T("编辑"), systemImage: "scissors") {
-                        dismissActions()
-                        edit(item)
+                    // 音频没有画面可剪，不给「编辑」入口
+                    if !item.isAudio {
+                        MacActionPanelRow(title: T("编辑"), systemImage: "scissors") {
+                            dismissActions()
+                            edit(item)
+                        }
                     }
                     MacActionPanelRow(title: T("重命名"), systemImage: "pencil") {
                         dismissActions()
@@ -182,7 +185,9 @@ extension MacLibraryView {
     @ViewBuilder
     func videoMenuActions(for item: VideoItem) -> some View {
         Button(T("播放")) { play(item) }
-        Button(T("编辑")) { edit(item) }
+        if !item.isAudio {
+            Button(T("编辑")) { edit(item) }
+        }
         Button(T("重命名")) { renameVideoTarget = item }
         Button(T("删除"), role: .destructive) { confirmDelete(item) }
         Button(T("移动到文件夹")) { moveVideoTarget = item }

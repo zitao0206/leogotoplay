@@ -23,6 +23,8 @@ enum MacImageCache {
 struct MacThumbnailView: View {
     let thumbnailName: String?
     var cornerRadius: CGFloat = MacTheme.cardRadius
+    /// 没有封面时的占位图标：音频用音符，视频用胶片
+    var placeholderSymbol: String = "video.fill"
 
     @State private var image: NSImage?
 
@@ -38,7 +40,7 @@ struct MacThumbnailView: View {
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
-                Image(systemName: "video.fill")
+                Image(systemName: placeholderSymbol)
                     .font(.title3)
                     .foregroundStyle(.white.opacity(0.35))
             }

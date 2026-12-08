@@ -246,16 +246,27 @@ public final class LibraryStore: ObservableObject {
         // 之前这些活都在 @MainActor 上同步跑（尤其 copyItem 整份大文件），
         // 从相册「添加视频到文件夹」时界面会明显停一下，视频越大越明显。
         // 临时导入文件用 adoptVideo 直接 move 收编，少拷一遍。
-        let prepared: (duration: Double, size: Int64, thumbnail: String) =
+        let prepared: (duration: Double, size: Int64, thumbnail: String?) =
             try await Task.detached(priority: .userInitiated) {
-                () -> (duration: Double, size: Int64, thumbnail: String) in
+                () -> (duration: Double, size: Int64, thumbnail: String?) in
                 try storeFiles.adoptVideo(from: tempURL, to: fileName)
                 let storedURL = storeFiles.videoURL(for: fileName)
+                let duration = await VideoImporter.duration(of: storedURL)
+                // 音频（MP3 等）没有画面，不抽封面，只要求能读出音频轨 + 时长；
+                // 视频仍按「有视频轨 + 抽得出首帧」筛掉坏文件
+                if VideoItem.isAudioFileName(fileName) {
+                    let hasAudioTrack = ((try? await AVURLAsset(url: storedURL)
+                        .loadTracks(withMediaType: .audio))?.isEmpty == false)
+                    guard hasAudioTrack, duration.isFinite, duration > 0.01 else {
+                        storeFiles.deleteVideo(named: fileName)
+                        throw VideoImportError.unsupported
+                    }
+                    return (duration, storeFiles.fileSize(of: fileName), nil)
+                }
                 // 入库前先确认文件真能读：没有视频轨 / 时长读不出来的一律拒绝，
                 // 否则视频库里会出现一条点开黑屏、拖进剪辑页也导不出的坏记录。
                 let hasVideoTrack = ((try? await AVURLAsset(url: storedURL)
                     .loadTracks(withMediaType: .video))?.isEmpty == false)
-                let duration = await VideoImporter.duration(of: storedURL)
                 guard hasVideoTrack, duration.isFinite, duration > 0.01 else {
                     storeFiles.deleteVideo(named: fileName)
                     throw VideoImportError.unsupported
@@ -311,19 +322,25 @@ public final class LibraryStore: ObservableObject {
 
         let fileName = files.makeFileName(fileExtension: sourceURL.pathExtension)
         let storeFiles = files
-        let prepared: (duration: Double, size: Int64, thumbnail: String) =
+        let prepared: (duration: Double, size: Int64, thumbnail: String?) =
             try await Task.detached(priority: .userInitiated) {
-                () -> (duration: Double, size: Int64, thumbnail: String) in
+                () -> (duration: Double, size: Int64, thumbnail: String?) in
                 // 校验阶段只读源文件，不动它
-                let hasVideoTrack = ((try? await AVURLAsset(url: sourceURL)
-                    .loadTracks(withMediaType: .video))?.isEmpty == false)
                 let duration = await VideoImporter.duration(of: sourceURL)
-                guard hasVideoTrack, duration.isFinite, duration > 0.01 else {
+                let isAudio = VideoItem.isAudioFileName(fileName)
+                let hasTrack = isAudio
+                    ? ((try? await AVURLAsset(url: sourceURL)
+                        .loadTracks(withMediaType: .audio))?.isEmpty == false)
+                    : ((try? await AVURLAsset(url: sourceURL)
+                        .loadTracks(withMediaType: .video))?.isEmpty == false)
+                guard hasTrack, duration.isFinite, duration > 0.01 else {
                     throw VideoImportError.unsupported
                 }
-                guard let thumbnail = await ThumbnailService.generateCover(forVideoAt: sourceURL, at: 0) else {
-                    throw VideoImportError.unsupported
-                }
+                // 音频没有画面可抽，直接留空封面
+                let thumbnail: String? = isAudio
+                    ? nil
+                    : await ThumbnailService.generateCover(forVideoAt: sourceURL, at: 0)
+                if !isAudio, thumbnail == nil { throw VideoImportError.unsupported }
                 try storeFiles.moveVideo(from: sourceURL, to: fileName)
                 return (duration, storeFiles.fileSize(of: fileName), thumbnail)
             }.value

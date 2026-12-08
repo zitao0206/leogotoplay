@@ -69,6 +69,19 @@ public struct VideoItem: Identifiable, Codable, Hashable {
         self.isFavorite = isFavorite
     }
 
+    /// 音频文件（MP3 等）：能入库、能播放，但没有可剪辑的画面，库里不提供「编辑」
+    public var isAudio: Bool {
+        Self.isAudioFileName(fileName)
+    }
+
+    public static func isAudioFileName(_ fileName: String) -> Bool {
+        audioFileExtensions.contains((fileName as NSString).pathExtension.lowercased())
+    }
+
+    public static let audioFileExtensions: Set<String> = [
+        "mp3", "m4a", "aac", "wav", "aif", "aiff", "flac", "ogg", "opus", "caf",
+    ]
+
     public var fileURL: URL {
         let store = VideoFileStore.shared
         if let relativePath, !relativePath.isEmpty {

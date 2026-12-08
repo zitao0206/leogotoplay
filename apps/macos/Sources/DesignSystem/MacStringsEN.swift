@@ -187,6 +187,8 @@ enum MacStrings {
     "导入一条本地视频": "Import a local video",
     "导入失败：{1}": "Import failed: {1}",
     "导入视频": "Import video",
+    "导入视频 / 音频": "Import video / audio",
+    "选择要导入的视频或音频": "Choose video or audio to import",
     "导入视频…": "Import video…",
     "导出": "Export",
     "导出 txt…": "Export txt…",
@@ -549,6 +551,7 @@ enum MacStrings {
     "已把 {1} 个视频移到「{2}」": "Moved {1} videos to “{2}”",
     "已把 {1} 个视频移到根目录": "Moved {1} videos to the library root",
     "这些文件不是视频，没能导入": "These files aren’t videos, so nothing was imported",
+    "这些文件不是视频或音频，没能导入": "These files aren’t videos or audio, so nothing was imported",
         "把视频拖到这里移回根目录": "Drag videos here to move them back to the library root",
     ]
 }
