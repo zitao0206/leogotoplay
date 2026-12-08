@@ -254,13 +254,6 @@ struct MacExportConfigSheet: View {
                         }
                     }
                 }
-
-                Text(T("音频导出存成 M4A 文件，只包含时间轴上的声音；和视频同时勾选时会多出一个「-音频」文件"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.4))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 84)
-                    .padding(.bottom, 12)
             }
             .disabled(!options.exportsAudio)
             .opacity(options.exportsAudio ? 1 : 0.4)
