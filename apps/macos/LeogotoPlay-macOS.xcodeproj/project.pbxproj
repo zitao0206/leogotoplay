@@ -136,6 +136,13 @@
 		FB60F17F2CBD3F0C8D31F37D /* LeogotoPlayMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 280D7DB431F82160C2C26791 /* LeogotoPlayMacApp.swift */; };
 		FEE582999B658EAD5F7FC910 /* MacEditorGlyphs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081C299F2A0C731B8005B1C8 /* MacEditorGlyphs.swift */; };
 		FF5410A993265A579B073929 /* MacEditorView+DropTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32EE6F72643815805A65DCD2 /* MacEditorView+DropTimeline.swift */; };
+		1769E37FEB6AD3EAA66E248B /* MacBatchCompress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1903C212EB9DF28E10939986 /* MacBatchCompress.swift */; };
+		E70203990743EE426E9DF2BE /* MacBatchCompressView+Flow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6727A7C3A51C54999FC27C5B /* MacBatchCompressView+Flow.swift */; };
+		51D264BFFFFB16F72D9E2442 /* MacBatchCompressView+Progress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7068B1B71679218133B86ED3 /* MacBatchCompressView+Progress.swift */; };
+		C7BD19D2E65917AABF1AFF3F /* MacBatchCompressView+Setup.swift in Sources */ = {isa = PBXBuildFile; fileRef = D562169D5C5C5400957E7427 /* MacBatchCompressView+Setup.swift */; };
+		86A3BF57B39B0E3D63708A99 /* MacBatchCompressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96054CA871A3AEC7D1522EDE /* MacBatchCompressView.swift */; };
+		3679A1F801485015FC765E7E /* MacBatchCompressWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 596DA11C7D6E28CB7989BF27 /* MacBatchCompressWindow.swift */; };
+		95C8AD627F1ADE5968EE5742 /* MacBatchThumbView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61971F3090494E3A14393EC6 /* MacBatchThumbView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -269,6 +276,13 @@
 		F6880C8BAE27A0DF11EF4312 /* MacMissingMedia.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacMissingMedia.swift; sourceTree = "<group>"; };
 		FCFB8FF8D0D489ED7EBA1F99 /* MacEditorView+Export.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacEditorView+Export.swift"; sourceTree = "<group>"; };
 		FEBB1650E26C6F0B0EB5EBFB /* MacCutView+Recent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacCutView+Recent.swift"; sourceTree = "<group>"; };
+		1903C212EB9DF28E10939986 /* MacBatchCompress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacBatchCompress.swift; sourceTree = "<group>"; };
+		6727A7C3A51C54999FC27C5B /* MacBatchCompressView+Flow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacBatchCompressView+Flow.swift"; sourceTree = "<group>"; };
+		7068B1B71679218133B86ED3 /* MacBatchCompressView+Progress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacBatchCompressView+Progress.swift"; sourceTree = "<group>"; };
+		D562169D5C5C5400957E7427 /* MacBatchCompressView+Setup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacBatchCompressView+Setup.swift"; sourceTree = "<group>"; };
+		96054CA871A3AEC7D1522EDE /* MacBatchCompressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacBatchCompressView.swift; sourceTree = "<group>"; };
+		596DA11C7D6E28CB7989BF27 /* MacBatchCompressWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacBatchCompressWindow.swift; sourceTree = "<group>"; };
+		61971F3090494E3A14393EC6 /* MacBatchThumbView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacBatchThumbView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -506,6 +520,7 @@
 				20EEF4E9C0CCE87E1EAA83C1 /* Library */,
 				E3876EA4375358F9168FDDAE /* Mine */,
 				C594760519C85D723F02F765 /* Player */,
+				2C34524040B00970AC002D7E /* Compress */,
 				F28AD2392EEED8BE03A1CC64 /* Root */,
 			);
 			path = Features;
@@ -611,6 +626,20 @@
 			path = CutHome;
 			sourceTree = "<group>";
 		};
+		2C34524040B00970AC002D7E /* Compress */ = {
+			isa = PBXGroup;
+			children = (
+				1903C212EB9DF28E10939986 /* child */,
+				6727A7C3A51C54999FC27C5B /* child */,
+				7068B1B71679218133B86ED3 /* child */,
+				D562169D5C5C5400957E7427 /* child */,
+				96054CA871A3AEC7D1522EDE /* child */,
+				596DA11C7D6E28CB7989BF27 /* child */,
+				61971F3090494E3A14393EC6 /* child */,
+			);
+			path = Compress;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -687,6 +716,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1769E37FEB6AD3EAA66E248B /* MacBatchCompress.swift in Sources */,
+				E70203990743EE426E9DF2BE /* MacBatchCompressView+Flow.swift in Sources */,
+				51D264BFFFFB16F72D9E2442 /* MacBatchCompressView+Progress.swift in Sources */,
+				C7BD19D2E65917AABF1AFF3F /* MacBatchCompressView+Setup.swift in Sources */,
+				86A3BF57B39B0E3D63708A99 /* MacBatchCompressView.swift in Sources */,
+				3679A1F801485015FC765E7E /* MacBatchCompressWindow.swift in Sources */,
+				95C8AD627F1ADE5968EE5742 /* MacBatchThumbView.swift in Sources */,
 				FB60F17F2CBD3F0C8D31F37D /* LeogotoPlayMacApp.swift in Sources */,
 				0117929A6FCF64268547DE29 /* MacAlerts.swift in Sources */,
 				DC74967DB9F0B19A8F29AB21 /* MacCards.swift in Sources */,
