@@ -106,15 +106,16 @@ extension MacLibraryView {
     }
 
     /// 视频文件夹在界面上的写法：`~/Movies/LeoCool`，比完整 home 路径短一截
-    static var storagePathDisplay: String {
-        (VideoFileStore.shared.mediaDirectory.path as NSString).abbreviatingWithTildeInPath
-    }
+    /// 视频存在应用沙盒里，容器那条 `…/com.leogotocool.app/Data/Media/Library` 太长也太技术，
+    /// 界面上只说明「应用内存储」
+    static var storagePathDisplay: String { T("应用内存储") }
 
     /// 复制视频库视频文件夹路径到剪贴板
     func copyStoragePath() {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        pasteboard.setString(Self.storagePathDisplay, forType: .string)
+        let path = (VideoFileStore.shared.mediaDirectory.path as NSString).abbreviatingWithTildeInPath
+        pasteboard.setString(path, forType: .string)
         showToast(T("路径已复制"))
     }
 

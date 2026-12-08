@@ -108,32 +108,63 @@ public struct VideoFileStore {
     }
 
     /// 视频文件放在哪。
-    /// macOS：用户内容放 `~/Movies/LeoCool`（Movies 是沙盒标准可写位置），
-    /// 索引 / 缩略图 / 草稿留在 `Application Support/LeoCool`。这样用户在 Finder 里
-    /// 看到的是 `~/Movies/LeoCool/xxx.mp4`，既短、也没有 `com.leogotocool.app` 这种工程名。
+    /// macOS：视频放应用沙盒内的 `Data/Media/Library`
+    /// （`~/Library/Containers/com.leogotocool.app/Data/Media/Library`），
+    /// 索引 / 缩略图 / 草稿仍留在 `Application Support/LeoCool`。
+    /// 放在容器里就不需要任何目录授权，用户也碰不到、挪不走用户自己的资产；
+    /// 界面只显示「应用内存储」，不再把 bundle id 这条长路径糊到用户脸上。
     /// iOS：沿用 Documents / Media 布局，不在这里判断。
     static func resolveMediaDirectory(root: URL, layout: LibraryLayout, customRoot: Bool) -> URL {
         #if os(macOS)
         if layout == .flatMedia, !customRoot {
-            let movies = moviesDirectory().appendingPathComponent("LeoCool", isDirectory: true)
+            let storage = mediaStoreDirectory()
             let legacy = root.appendingPathComponent("Media", isDirectory: true)
             // 老目录还有东西没搬成功时返回老路径：宁可路径难看，也不能让视频库指到空目录
-            if let leftover = migrateLegacyMedia(from: legacy, to: movies) { return leftover }
-            return movies
+            if let leftover = migrateLegacyMedia(from: legacy, to: storage) { return leftover }
+            // 过渡版本曾把视频放到 `~/Movies/LeoCool`，这里一次性收回容器
+            let movies = realHomeDirectory()
+                .appendingPathComponent("Movies", isDirectory: true)
+                .appendingPathComponent("LeoCool", isDirectory: true)
+            if let leftover = migrateLegacyMedia(from: movies, to: storage) { return leftover }
+            return storage
         }
         #endif
         return root.appendingPathComponent("Media", isDirectory: true)
     }
 
     #if os(macOS)
-    static func moviesDirectory() -> URL {
-        FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0]
+    /// 真实用户 home。沙盒里 `NSHomeDirectory()` 是容器 `Data`，往上四级才回到 `/Users/<user>`；
+    /// 过渡版本把视频放过 `~/Movies`，收回时需要真实路径。
+    static func realHomeDirectory() -> URL {
+        let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        guard ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil else { return home }
+        return home.deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    /// 把容器里旧的 `Application Support/LeoCool/Media/*` 搬进 `~/Movies/LeoCool`。
+    /// 沙盒容器里的视频目录：`Data/Media/Library`。
+    /// 沙盒里 `NSHomeDirectory()` 就是容器的 `Data`；非沙盒调试构建没有容器，
+    /// 按 bundle id 拼到同一位置，保证开发与发布两条路径完全一致。
+    static func mediaStoreDirectory() -> URL {
+        let data: URL
+        if ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil {
+            data = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        } else {
+            let bundleID = Bundle.main.bundleIdentifier ?? "com.leogotocool.app"
+            data = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Containers", isDirectory: true)
+                .appendingPathComponent(bundleID, isDirectory: true)
+                .appendingPathComponent("Data", isDirectory: true)
+        }
+        return data
+            .appendingPathComponent("Media", isDirectory: true)
+            .appendingPathComponent("Library", isDirectory: true)
+    }
+
+    /// 把容器里旧的 `Application Support/LeoCool/Media/*` 搬进 `Data/Media/Library`。
     /// 同卷是 rename，瞬时完成；跨卷时退化成复制 + 删源。
     /// - Returns: 还有文件留在老目录（搬失败）时返回老目录，否则 nil。
-    static func migrateLegacyMedia(from legacy: URL, to movies: URL) -> URL? {
+    static func migrateLegacyMedia(from legacy: URL, to storage: URL) -> URL? {
         let fm = FileManager.default
         guard fm.fileExists(atPath: legacy.path),
               let names = try? fm.contentsOfDirectory(atPath: legacy.path)
@@ -143,11 +174,11 @@ public struct VideoFileStore {
             try? fm.removeItem(at: legacy)
             return nil
         }
-        try? fm.createDirectory(at: movies, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: storage, withIntermediateDirectories: true)
         var movedAll = true
         for name in files {
             let source = legacy.appendingPathComponent(name)
-            let target = movies.appendingPathComponent(name)
+            let target = storage.appendingPathComponent(name)
             guard !fm.fileExists(atPath: target.path) else { continue }
             do {
                 try fm.moveItem(at: source, to: target)
