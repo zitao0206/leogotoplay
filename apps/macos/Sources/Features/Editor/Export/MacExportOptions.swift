@@ -10,27 +10,39 @@ import LeogotoPlayCore
 enum MacExportFormat: String, CaseIterable, Identifiable {
     case mp4
     case mov
-    /// 只导音轨：没有画面，分辨率 / 帧率 / 码率 / 编码都不生效
+    var id: String { rawValue }
+    /// 容器名里不再写死编码：编码是上面单独一项，选 HEVC 时「MP4（H.264）」会自相矛盾
+    var title: String { self == .mp4 ? "MP4" : "MOV" }
+    var shortTitle: String { rawValue.uppercased() }
+    var fileType: AVFileType { self == .mp4 ? .mp4 : .mov }
+}
+
+/// 音频导出格式：系统只能编 AAC，所以只有 m4a 这一个容器（MP3 编码器苹果不提供）
+enum MacAudioExportFormat: String, CaseIterable, Identifiable {
     case m4a
 
     var id: String { rawValue }
-    /// 容器名里不再写死编码：编码是上面单独一项，选 HEVC 时「MP4（H.264）」会自相矛盾
-    var title: String {
-        switch self {
-        case .mp4: return "MP4"
-        case .mov: return "MOV"
-        case .m4a: return "M4A"
-        }
-    }
-    var shortTitle: String { rawValue.uppercased() }
-    var fileType: AVFileType {
-        switch self {
-        case .mp4: return .mp4
-        case .mov: return .mov
-        case .m4a: return .m4a
-        }
-    }
-    var isAudioOnly: Bool { self == .m4a }
+    var title: String { "M4A" }
+}
+
+/// 音频码率：下拉里直接写 kbps
+enum MacAudioExportBitrate: Int, CaseIterable, Identifiable {
+    case k128 = 128
+    case k192 = 192
+    case k256 = 256
+    case k320 = 320
+
+    var id: Int { rawValue }
+    var title: String { "\(rawValue) kbps" }
+}
+
+/// 音频采样率
+enum MacAudioExportSampleRate: Int, CaseIterable, Identifiable {
+    case hz44100 = 44100
+    case hz48000 = 48000
+
+    var id: Int { rawValue }
+    var title: String { "\(rawValue) Hz" }
 }
 
 /// 导出编码：H.264 通用，HEVC 同画质更省空间
@@ -147,6 +159,13 @@ struct MacExportOptions: Equatable {
     var format: MacExportFormat
     /// 画面编码：H.264 / HEVC
     var codec: MacExportCodec = .h264
+    /// 导出页「视频导出」段落是否勾选
+    var exportsVideo: Bool = true
+    /// 导出页「音频导出」段落是否勾选；和视频同时勾选时会另外产出一个音频文件
+    var exportsAudio: Bool = false
+    var audioFormat: MacAudioExportFormat = .m4a
+    var audioBitrate: MacAudioExportBitrate = .k192
+    var audioSampleRate: MacAudioExportSampleRate = .hz44100
 
     /// 上次用过的目录记在 UserDefaults 里，下次打开还停在那儿
     static let directoryKey = "leogotoplay.mac.exportDirectory"
@@ -156,6 +175,10 @@ struct MacExportOptions: Equatable {
     static let bitrateKey = "leogotoplay.mac.exportBitrate"
     static let customMbpsKey = "leogotoplay.mac.exportCustomMbps"
     static let formatKey = "leogotoplay.mac.exportFormat"
+    static let exportsVideoKey = "leogotoplay.mac.exportVideo"
+    static let exportsAudioKey = "leogotoplay.mac.exportAudio"
+    static let audioBitrateKey = "leogotoplay.mac.exportAudioBitrate"
+    static let audioSampleRateKey = "leogotoplay.mac.exportAudioSampleRate"
     /// 目录的 security-scoped bookmark：沙盒里只存路径，重启后就没有写权限了
     static let directoryBookmarkKey = "leogotoplay.mac.exportDirectoryBookmark"
 
@@ -202,6 +225,10 @@ struct MacExportOptions: Equatable {
         defaults.set(options.bitrate.storageKey, forKey: bitrateKey)
         defaults.set(options.customMbps, forKey: customMbpsKey)
         defaults.set(options.format.rawValue, forKey: formatKey)
+        defaults.set(options.exportsVideo, forKey: exportsVideoKey)
+        defaults.set(options.exportsAudio, forKey: exportsAudioKey)
+        defaults.set(options.audioBitrate.rawValue, forKey: audioBitrateKey)
+        defaults.set(options.audioSampleRate.rawValue, forKey: audioSampleRateKey)
         rememberDirectory(options.directory)
     }
 
@@ -213,6 +240,12 @@ struct MacExportOptions: Equatable {
         let fps = defaults.double(forKey: frameRateKey)
         let bitrate = defaults.string(forKey: bitrateKey).flatMap(MacExportBitrate.init(storageKey:)) ?? .recommended
         let format = defaults.string(forKey: formatKey).flatMap(MacExportFormat.init(rawValue:)) ?? .mp4
+        let exportsAudio = defaults.object(forKey: exportsAudioKey) as? Bool ?? false
+        let exportsVideo = defaults.object(forKey: exportsVideoKey) as? Bool ?? true
+        let audioBitrate = (defaults.object(forKey: audioBitrateKey) as? Int)
+            .flatMap(MacAudioExportBitrate.init(rawValue:)) ?? .k192
+        let audioSampleRate = (defaults.object(forKey: audioSampleRateKey) as? Int)
+            .flatMap(MacAudioExportSampleRate.init(rawValue:)) ?? .hz44100
         return MacExportOptions(
             title: title.isEmpty ? T("未命名项目") : title,
             directory: FileManager.default.fileExists(atPath: dir.path) ? dir : MacExportPaths.downloads,
@@ -222,7 +255,12 @@ struct MacExportOptions: Equatable {
             customMbps: defaults.double(forKey: customMbpsKey),
             format: format,
             // 编码不吃记忆值：默认按源片来，面板里改了只影响这一次
-            codec: .h264
+            codec: .h264,
+            exportsVideo: exportsVideo,
+            exportsAudio: exportsAudio,
+            audioFormat: .m4a,
+            audioBitrate: audioBitrate,
+            audioSampleRate: audioSampleRate
         )
     }
 
@@ -232,6 +270,18 @@ struct MacExportOptions: Equatable {
             .replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return cleaned.isEmpty ? T("未命名项目") : cleaned
+    }
+
+    /// 音频文件的落点：视频也导时加「-音频」后缀，避免和同名视频混淆
+    var audioDestinationURL: URL {
+        let fm = FileManager.default
+        var candidate = directory.appendingPathComponent("\(fileName)-音频.m4a")
+        var index = 2
+        while fm.fileExists(atPath: candidate.path) {
+            candidate = directory.appendingPathComponent("\(fileName)-音频-\(index).m4a")
+            index += 1
+        }
+        return candidate
     }
 
     /// 重名自动加 -2、-3 …，不覆盖已有文件

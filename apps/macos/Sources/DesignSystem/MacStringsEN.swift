@@ -555,5 +555,14 @@ enum MacStrings {
         "把视频拖到这里移回根目录": "Drag videos here to move them back to the library root",
         "M4A 只导出音轨，分辨率、帧率、码率与编码都不生效": "M4A exports the audio track only — resolution, frame rate, bitrate and codec don't apply.",
     "时间轴里没有可导出的音轨": "There's no audio track to export on the timeline",
+        "正在导出音频…": "Exporting audio…",
+        "视频导出": "Video export",
+        "音频导出": "Audio export",
+        "音频": "audio",
+        "不导出{1}": "{1} won't be exported",
+        "比特率": "Bitrate",
+        "采样率": "Sample rate",
+        "音频导出存成 M4A 文件，只包含时间轴上的声音；和视频同时勾选时会多出一个「-音频」文件": "Audio export writes an M4A file with only the timeline audio; ticking it together with video also produces a “-audio” file.",
+        "音频导出失败，请稍后再试": "Audio export failed, please try again later",
 ]
 }

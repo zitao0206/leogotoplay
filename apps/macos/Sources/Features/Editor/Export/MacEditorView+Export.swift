@@ -86,45 +86,97 @@ extension MacEditorView {
 
     @MainActor
     func runExport(options: MacExportOptions, excludingClipID: UUID? = nil) async {
-        guard let exported = await model.export(quality: options.quality,
-                                                fileType: options.format.fileType,
-                                                options: options,
-                                                excludingClipID: excludingClipID) else {
-            if model.exportCancelled {
-                // 用户自己取消的：不报错，把弹框和进度一起清掉，下次点导出还是从配置页开始
-                model.exportCancelled = false
-                exportErrorText = nil
-                model.exportProgress = 0
-                closeExportFlow()
+        model.exportedCompanionURL = nil
+
+        // 纯音频时间轴：勾不勾「音频导出」其实都只有声音，导一遍就够，别出两个同名文件
+        let audioOnlyTimeline = model.isAudioOnlyTimeline
+        let wantsVideo = options.exportsVideo && !audioOnlyTimeline
+        let wantsAudio = options.exportsAudio || audioOnlyTimeline
+
+        if wantsVideo {
+            guard let exported = await model.export(quality: options.quality,
+                                                    fileType: options.format.fileType,
+                                                    options: options,
+                                                    excludingClipID: excludingClipID) else {
+                handleExportFailure()
                 return
             }
-            // 失败信息放进弹框里，同时清掉全局 alert 的文案，避免两层弹窗叠一起
-            exportErrorText = model.errorMessage ?? T("导出失败，请稍后再试")
-            model.errorMessage = nil
-            model.exportedURL = nil
-            return
-        }
-
-        var destination = options.destinationURL
-        // 纯音频项目、或格式选了 M4A 时导的是 .m4a，别把扩展名硬写回 .mp4
-        if model.isAudioOnlyTimeline || options.format.isAudioOnly {
-            destination = destination.deletingPathExtension().appendingPathExtension("m4a")
-        }
-        do {
-            try moveExportWithScope(exported, to: destination, directory: options.directory)
-            model.exportedURL = destination
-            exportErrorText = nil
-        } catch {
-            // 写不进去就别谎报完成：清掉临时路径当成功结果，改成失败态
-            model.exportedURL = nil
-            exportErrorText = T("无法写入「{1}」：{2}", options.directory.lastPathComponent,
-                                error.localizedDescription)
-            // 兜底：文件已经渲染好了，让用户当场另存一个位置
-            if let saved = saveExportedFile(exported, suggestedName: destination.lastPathComponent) {
-                model.exportedURL = saved
+            var destination = options.destinationURL
+            do {
+                try moveExportWithScope(exported, to: destination, directory: options.directory)
+                model.exportedURL = destination
                 exportErrorText = nil
+            } catch {
+                model.exportedURL = nil
+                exportErrorText = T("无法写入「{1}」：{2}", options.directory.lastPathComponent,
+                                    error.localizedDescription)
+                if let saved = saveExportedFile(exported, suggestedName: destination.lastPathComponent) {
+                    model.exportedURL = saved
+                    destination = saved
+                    exportErrorText = nil
+                } else {
+                    return
+                }
             }
         }
+
+        if wantsAudio {
+            guard let audio = await model.exportAudio(bitrate: options.audioBitrate,
+                                                      sampleRate: options.audioSampleRate) else {
+                if model.exportCancelled {
+                    model.exportCancelled = false
+                    exportErrorText = nil
+                    model.exportProgress = 0
+                    closeExportFlow()
+                    return
+                }
+                if model.exportedURL == nil {
+                    exportErrorText = model.errorMessage ?? T("音频导出失败，请稍后再试")
+                    model.errorMessage = nil
+                }
+                return
+            }
+            let destination = audioOnlyTimeline && model.exportedURL == nil
+                ? options.destinationURL.deletingPathExtension().appendingPathExtension("m4a")
+                : options.audioDestinationURL
+            do {
+                try moveExportWithScope(audio, to: destination, directory: options.directory)
+                if model.exportedURL == nil {
+                    model.exportedURL = destination
+                } else {
+                    model.exportedCompanionURL = destination
+                }
+                exportErrorText = nil
+            } catch {
+                exportErrorText = T("无法写入「{1}」：{2}", options.directory.lastPathComponent,
+                                    error.localizedDescription)
+                if let saved = saveExportedFile(audio, suggestedName: destination.lastPathComponent) {
+                    if model.exportedURL == nil {
+                        model.exportedURL = saved
+                    } else {
+                        model.exportedCompanionURL = saved
+                    }
+                    exportErrorText = nil
+                }
+            }
+        }
+    }
+
+    /// 导出失败 / 取消的统一收尾（视频、音频两条路径共用）
+    @MainActor
+    func handleExportFailure() {
+        if model.exportCancelled {
+            // 用户自己取消的：不报错，把弹框和进度一起清掉，下次点导出还是从配置页开始
+            model.exportCancelled = false
+            exportErrorText = nil
+            model.exportProgress = 0
+            closeExportFlow()
+            return
+        }
+        // 失败信息放进弹框里，同时清掉全局 alert 的文案，避免两层弹窗叠一起
+        exportErrorText = model.errorMessage ?? T("导出失败，请稍后再试")
+        model.errorMessage = nil
+        model.exportedURL = nil
     }
 
     /// 沙盒里写「用户选过的目录」要显式开权限，否则会报「没有访问权限」

@@ -60,8 +60,8 @@ extension MacEditorModel {
                     bitrateChoice: MacExportBitrate = .recommended,
                     customMbps: Double = 0,
                     codecChoice: MacExportCodec? = nil) -> VideoExporter.ExportPlan {
-        let tracks = clips.first?.sourceID.flatMap { materialTracks[$0] }
-            ?? materialTracks.values.first
+        // 混着音频片段时，时间轴第一段可能是 MP3：尺寸 / 帧率 / 码率必须按第一段「视频」算
+        let tracks = firstVideoTracks
         let srcW = max(2, Int(tracks?.pixelSize.width ?? 1920))
         let srcH = max(2, Int(tracks?.pixelSize.height ?? 1080))
         let srcFps = max(24, min(60, tracks?.frameRate ?? 30))
@@ -118,15 +118,28 @@ extension MacEditorModel {
         )
     }
 
+    /// 第一段带视频轨的素材：混剪里前面几段可能是 MP3，导视频时不能拿它当尺寸基准
+    private var firstVideoMaterial: MacProjectMaterial? {
+        clips.compactMap { $0.sourceID }.first { materialTracks[$0]?.videoTrack != nil }
+            .flatMap { id in materials.first(where: { $0.id == id }) }
+    }
+
+    var firstVideoTracks: MaterialTracks? {
+        guard let id = clips.compactMap({ $0.sourceID }).first(where: { materialTracks[$0]?.videoTrack != nil }) else {
+            return nil
+        }
+        return materialTracks[id]
+    }
+
     /// 源帧率（给帧率菜单列选项用）
     var sourceFrameRate: Double {
-        let tracks = clips.first?.sourceID.flatMap { materialTracks[$0] } ?? materialTracks.values.first
+        let tracks = firstVideoTracks
         return max(24, min(120, tracks?.frameRate ?? 30))
     }
 
     /// 源片的像素尺寸（「导入视频参数」那一行用）
     var sourcePixelSize: CGSize {
-        let tracks = clips.first?.sourceID.flatMap { materialTracks[$0] } ?? materialTracks.values.first
+        let tracks = firstVideoTracks
         return tracks?.pixelSize ?? CGSize(width: 1920, height: 1080)
     }
 
@@ -137,7 +150,7 @@ extension MacEditorModel {
 
     /// 源片编码（h264 / hevc）
     var sourceCodec: String {
-        let tracks = clips.first?.sourceID.flatMap { materialTracks[$0] } ?? materialTracks.values.first
+        let tracks = firstVideoTracks
         return tracks?.codec ?? "h264"
     }
 
@@ -148,7 +161,7 @@ extension MacEditorModel {
 
     /// 源片码率（Mbps）
     var sourceBitrateMbps: Double {
-        let tracks = clips.first?.sourceID.flatMap { materialTracks[$0] } ?? materialTracks.values.first
+        let tracks = firstVideoTracks
         return (tracks?.bitrateKbps ?? 0) / 1000
     }
 
@@ -168,8 +181,7 @@ extension MacEditorModel {
 
     /// 源片容器：.mov 就默认 MOV，其余默认 MP4
     var sourceFormat: MacExportFormat {
-        let path = clips.first?.sourceID
-            .flatMap { id in materials.first(where: { $0.id == id }) }?
+        let path = firstVideoMaterial?
             .url.path.lowercased() ?? ""
         return path.hasSuffix(".mov") ? .mov : .mp4
     }
@@ -338,32 +350,117 @@ extension MacEditorModel {
         return ids.allSatisfy { materialTracks[$0]?.videoTrack == nil }
     }
 
-    /// 导出纯音频（.m4a）：AppleM4A 预设只搬音轨，几秒就能出片
+    /// 导出纯音频（.m4a）：AppleM4A 预设锁死码率/采样率，做不到用户在下拉里选的那一档，
+    /// 这里走 AVAssetReader + AVAssetWriter 用 AAC 重编码，码率和采样率才真的生效
     func exportAudioOnly(composition: AVMutableComposition,
+                         bitrate: MacAudioExportBitrate = .k192,
+                         sampleRate: MacAudioExportSampleRate = .hz44100,
                          progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
-        guard let session = AVAssetExportSession(asset: composition,
-                                                 presetName: AVAssetExportPresetAppleM4A) else {
-            throw ExportError.exportFailed("当前设备不支持音频导出")
+        guard let track = composition.tracks(withMediaType: .audio).first else {
+            throw ExportError.exportFailed(T("时间轴里没有可导出的音轨"))
         }
+        let duration = composition.duration.seconds
         let outputURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("LeogotoPlay-export-\(UUID().uuidString).m4a")
         try? FileManager.default.removeItem(at: outputURL)
-        session.outputURL = outputURL
-        session.outputFileType = .m4a
 
-        let monitor = Task { @MainActor in
-            while !Task.isCancelled {
-                progress(Double(session.progress))
-                try? await Task.sleep(nanoseconds: 200_000_000)
+        let reader = try AVAssetReader(asset: composition)
+        let readerSettings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false,
+            AVSampleRateKey: sampleRate.rawValue,
+            AVNumberOfChannelsKey: 2
+        ]
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: readerSettings)
+        output.alwaysCopiesSampleData = false
+        reader.add(output)
+        guard reader.startReading() else {
+            throw reader.error ?? ExportError.exportFailed("音频读取失败")
+        }
+
+        let writer = try AVAssetWriter(outputURL: outputURL, fileType: .m4a)
+        let writerInput = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: sampleRate.rawValue,
+            AVNumberOfChannelsKey: 2,
+            AVEncoderBitRateKey: bitrate.rawValue * 1000
+        ])
+        writerInput.expectsMediaDataInRealTime = false
+        writer.add(writerInput)
+        guard writer.startWriting() else {
+            throw writer.error ?? ExportError.exportFailed("音频写入失败")
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        // 老工程用 continuation + 后台 dispatch 队列回填，Swift 结构化并发下用轮询更省心：
+        // 读一帧塞一帧，主线程只负责更新进度，不阻塞 UI
+        while let buffer = output.copyNextSampleBuffer() {
+            if Task.isCancelled {
+                reader.cancelReading()
+                writer.cancelWriting()
+                throw ExportError.exportFailed("已取消")
+            }
+            while !writerInput.isReadyForMoreMediaData {
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            writerInput.append(buffer)
+            let secs = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
+            if duration > 0 {
+                progress(min(0.99, max(0, secs / duration)))
             }
         }
-        await session.export()
-        monitor.cancel()
-        progress(1)
-        guard session.status == .completed else {
-            throw session.error ?? ExportError.exportFailed("音频导出失败")
+
+        if reader.status == .failed {
+            writer.cancelWriting()
+            throw reader.error ?? ExportError.exportFailed("音频读取失败")
         }
+        writerInput.markAsFinished()
+        await writer.finishWriting()
+        guard writer.status == .completed else {
+            throw writer.error ?? ExportError.exportFailed("音频导出失败")
+        }
+        progress(1)
         return outputURL
+    }
+
+    /// 只导音频（导出页「音频导出」单独勾选时走这里）：按用户选的码率 / 采样率重编码
+    func exportAudio(bitrate: MacAudioExportBitrate,
+                     sampleRate: MacAudioExportSampleRate) async -> URL? {
+        guard !clips.isEmpty else { return nil }
+        isExporting = true
+        exportCancelled = false
+        exportProgress = 0
+        exportStatusText = T("正在导出音频…")
+        errorMessage = nil
+        defer {
+            isExporting = false
+            exportStatusText = nil
+        }
+        do {
+            let built = makeComposition()
+            guard !built.composition.tracks(withMediaType: .audio).isEmpty else {
+                errorMessage = T("时间轴里没有可导出的音轨")
+                return nil
+            }
+            let url = try await exportAudioOnly(
+                composition: built.composition,
+                bitrate: bitrate,
+                sampleRate: sampleRate,
+                progress: { [weak self] value in self?.exportProgress = value }
+            )
+            exportProgress = 1
+            return url
+        } catch {
+            if Task.isCancelled {
+                exportCancelled = true
+                return nil
+            }
+            errorMessage = error.localizedDescription
+            return nil
+        }
     }
 
     /// 取消当前导出：置位令牌，Core 的循环下一帧就会抛 .cancelled
@@ -435,20 +532,16 @@ extension MacEditorModel {
             guard let self else { return }
             self.exportProgress = max(self.exportProgress, value)
         }
-        // 纯音频时间轴，或格式下拉里选了 M4A：走「只导音频」的路径（.m4a），
+        // 纯音频时间轴：没有视频轨，走「只导音频」的路径（.m4a），
         // 不去硬拼一段黑屏视频——那样既慢又白白占体积
-        let wantsAudioOnly = options?.format.isAudioOnly == true
-        if built.composition.tracks(withMediaType: .video).isEmpty || wantsAudioOnly {
+        if built.composition.tracks(withMediaType: .video).isEmpty {
             do {
-                let audioComposition = wantsAudioOnly
-                    ? Self.audioOnlyComposition(from: built.composition)
-                    : built.composition
-                guard !audioComposition.tracks(withMediaType: .audio).isEmpty else {
+                guard !built.composition.tracks(withMediaType: .audio).isEmpty else {
                     errorMessage = T("时间轴里没有可导出的音轨")
                     return nil
                 }
                 let url = try await exportAudioOnly(
-                    composition: audioComposition,
+                    composition: built.composition,
                     progress: progress
                 )
                 if exportCancelToken.isCancelled {
