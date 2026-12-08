@@ -49,6 +49,49 @@ enum MacAlerts {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
+    /// 批量压缩用：一次选多个本地视频。带和单选同样的防重入锁。
+    @MainActor
+    static func chooseVideoFiles() -> [URL] {
+        if isPanelOpen { return [] }
+        if let closedAt = lastPanelClosedAt, Date().timeIntervalSince(closedAt) < 1.2 { return [] }
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.keyWindow?.makeKeyAndOrderFront(nil)
+        isPanelOpen = true
+        defer {
+            isPanelOpen = false
+            lastPanelClosedAt = Date()
+        }
+        let panel = NSOpenPanel()
+        panel.title = T("选择要压缩的视频（可多选）")
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = [.movie, .mpeg4Movie, .quickTimeMovie]
+        return panel.runModal() == .OK ? panel.urls : []
+    }
+
+    /// 批量压缩用：选一个目标文件夹（可新建）。
+    @MainActor
+    static func chooseOutputDirectory() -> URL? {
+        if isPanelOpen { return nil }
+        if let closedAt = lastPanelClosedAt, Date().timeIntervalSince(closedAt) < 1.2 { return nil }
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.keyWindow?.makeKeyAndOrderFront(nil)
+        isPanelOpen = true
+        defer {
+            isPanelOpen = false
+            lastPanelClosedAt = Date()
+        }
+        let panel = NSOpenPanel()
+        panel.title = T("选择保存文件夹")
+        panel.prompt = T("选这里")
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     /// 视频库导入：视频 + 音频（MP3 等只读，不进剪辑页）。同样带防重入的锁。
     @MainActor
     static func chooseLibraryMediaFile() -> URL? {

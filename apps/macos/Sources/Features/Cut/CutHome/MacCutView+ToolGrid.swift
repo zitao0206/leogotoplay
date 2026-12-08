@@ -54,6 +54,19 @@ extension MacCutView {
                             MacTextExtractWindowManager.shared.open()
                         case .split:
                             MacVideoSplitWindowManager.shared.open(library: library)
+                        case .batchCompress:
+                            MacBatchCompressWindowManager.shared.open()
+                        }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if tool.kind == .batchCompress {
+                            Text(T("NEW"))
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(MacTheme.accent, in: Capsule())
+                                .offset(x: -6, y: 6)
                         }
                     }
                 }

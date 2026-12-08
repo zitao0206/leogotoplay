@@ -20,10 +20,11 @@ struct MacCutView: View {
 
     /// 高级工具：macOS 端先把入口摆齐，能力后续逐个接（点只提示）。
     enum ToolKind: String {
-        case split, faceExtract, faceMask, textExtract
+        case split, faceExtract, faceMask, textExtract, batchCompress
     }
 
     let tools: [(icon: String, title: String, kind: ToolKind)] = [
+        ("rectangle.stack.badge.minus", T("一键批量压缩"), .batchCompress),
         ("scissors", T("一键分割视频"), .split),
         ("person.crop.rectangle", T("一键提取人脸"), .faceExtract),
         ("face.dashed", T("一键人脸打码"), .faceMask),
@@ -160,6 +161,7 @@ struct MacCutView: View {
             case "faceExtract": MacFaceExtractWindowManager.shared.open()
             case "split": MacVideoSplitWindowManager.shared.open(library: library)
             case "textExtract": MacTextExtractWindowManager.shared.open()
+            case "batchCompress": MacBatchCompressWindowManager.shared.open()
             default: break
             }
         }
