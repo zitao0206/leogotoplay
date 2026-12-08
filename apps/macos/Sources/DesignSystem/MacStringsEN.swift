@@ -430,6 +430,7 @@ enum MacStrings {
     "谢谢支持！如果没弹出评分框，说明当前是开发版，上架 App Store 后才会出现。": "Thanks for the support! If no rating prompt appeared, this is a development build — it shows up once the app is on the App Store.",
     "跟随源（{1}）": "Match source ({1})",
     "路径已复制": "Path copied",
+    "应用内存储": "In-app storage",
     "输入片名关键词即可，文件夹里的视频也能搜到。": "Type a title keyword — videos inside folders are searched too.",
     "输出画面的像素尺寸（宽×高），是清晰度的天花板。\n· 只能缩不能提：放大会靠插值补像素，画面只会更软，不会更清晰；选比源大的档位没有意义。\n· 体积大致随像素数线性涨：1080p 的面积是 720p 的 2.25 倍。\n· 取舍：要存档或留剪辑余量选「原始」或 1080p；只发社交平台，720p 也够。": "Pixel dimensions of the output (width×height) — the ceiling on sharpness.\n· Down only: upscaling interpolates pixels, so the picture gets softer, never sharper; picking anything above the source is pointless.\n· Size scales roughly with pixel count: 1080p covers 2.25× the area of 720p.\n· Trade-off: choose Original or 1080p for archiving and more editing; 720p is enough for social platforms.",
     "返回视频库": "Back to library",

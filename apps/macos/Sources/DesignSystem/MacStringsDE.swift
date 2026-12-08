@@ -610,6 +610,7 @@ extension MacStrings {
     "语音 {1}": "Stimme {1}",
     "跟随源（{1}）": "Wie Quelle ({1})",
     "路径已复制": "Pfad kopiert",
+    "应用内存储": "App-Speicher",
     "输入片名关键词即可，文件夹里的视频也能搜到。": "Titelbegriff eingeben – auch Videos in Ordnern werden gefunden.",
     "返回视频库": "Zur Bibliothek",
     "还没有编辑过的项目": "Noch keine bearbeiteten Projekte",
