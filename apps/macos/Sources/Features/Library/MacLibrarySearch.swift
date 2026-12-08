@@ -112,7 +112,8 @@ extension MacLibraryView {
             play(item)
         } label: {
             HStack(spacing: 12) {
-                MacThumbnailView(thumbnailName: item.thumbnailName, cornerRadius: 8)
+                MacThumbnailView(thumbnailName: item.thumbnailName, cornerRadius: 8,
+                                 placeholderSymbol: item.isAudio ? "music.note" : "video.fill")
                     .frame(width: 44, height: 44)
                     .clipped()
                 VStack(alignment: .leading, spacing: 3) {

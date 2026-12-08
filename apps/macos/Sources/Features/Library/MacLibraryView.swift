@@ -149,11 +149,11 @@ struct MacLibraryView: View {
                     }
                     .buttonStyle(MacAccentToolbarButtonStyle())
                     Button {
-                        if let url = MacAlerts.chooseVideoFile() {
+                        if let url = MacAlerts.chooseLibraryMediaFile() {
                             Task { await importFile(url) }
                         }
                     } label: {
-                        Label(T("导入视频"), systemImage: "plus")
+                        Label(T("导入视频 / 音频"), systemImage: "plus")
                     }
                     .buttonStyle(MacAccentToolbarButtonStyle())
                     Button {
@@ -177,7 +177,7 @@ struct MacLibraryView: View {
                 Task { await importPhoto(newValue) }
             }
             .onReceive(NotificationCenter.default.publisher(for: .macImportVideo)) { _ in
-                if let url = MacAlerts.chooseVideoFile() {
+                if let url = MacAlerts.chooseLibraryMediaFile() {
                     Task { await importFile(url) }
                 }
             }

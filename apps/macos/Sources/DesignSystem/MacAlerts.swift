@@ -48,6 +48,27 @@ enum MacAlerts {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
+    /// 视频库导入：视频 + 音频（MP3 等只读，不进剪辑页）。同样带防重入的锁。
+    @MainActor
+    static func chooseLibraryMediaFile() -> URL? {
+        if isPanelOpen { return nil }
+        if let closedAt = lastPanelClosedAt, Date().timeIntervalSince(closedAt) < 1.2 { return nil }
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.keyWindow?.makeKeyAndOrderFront(nil)
+        isPanelOpen = true
+        defer {
+            isPanelOpen = false
+            lastPanelClosedAt = Date()
+        }
+        let panel = NSOpenPanel()
+        panel.title = T("选择要导入的视频或音频")
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.movie, .mpeg4Movie, .quickTimeMovie, .audio, .mp3,
+                                     .wav, .mpeg4Audio, .aiff, .appleProtectedMPEG4Audio]
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     /// V6.10：纯提示（例如「找不到源视频」）
     @MainActor
     static func info(title: String, message: String) {

@@ -113,11 +113,11 @@ extension MacLibraryView {
         }
     }
 
-    /// Finder 拖进来的视频：逐个导入到落点文件夹（沙盒里要先拿临时访问权）
+    /// Finder 拖进来的视频 / 音频：逐个导入到落点文件夹（沙盒里要先拿临时访问权）
     func importDroppedFiles(_ urls: [URL], into folderID: UUID?) async {
-        let videoURLs = urls.filter { Self.isVideoFile($0) }
+        let videoURLs = urls.filter { Self.isSupportedMediaFile($0) }
         guard !videoURLs.isEmpty else {
-            toast = T("这些文件不是视频，没能导入")
+            toast = T("这些文件不是视频或音频，没能导入")
             return
         }
         isImporting = true
@@ -158,9 +158,11 @@ extension MacLibraryView {
         }
     }
 
-    static func isVideoFile(_ url: URL) -> Bool {
+    /// 库能收的文件：视频 + 音频（MP3 等只能播放，不能进剪辑页）
+    static func isSupportedMediaFile(_ url: URL) -> Bool {
+        if VideoItem.isAudioFileName(url.lastPathComponent) { return true }
         guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
-        return type.conforms(to: .movie) || type.conforms(to: .video)
+        return type.conforms(to: .movie) || type.conforms(to: .video) || type.conforms(to: .audio)
     }
 }
 

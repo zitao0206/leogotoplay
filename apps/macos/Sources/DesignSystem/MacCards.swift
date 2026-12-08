@@ -29,7 +29,9 @@ struct MacVideoCard<MenuContent: View>: View {
                     .overlay {
                         // GeometryReader 一定按父级给的尺寸布局，素材再怎么长宽比都撑不大
                         GeometryReader { geo in
-                            MacThumbnailView(thumbnailName: item.thumbnailName, cornerRadius: 8)
+                            MacThumbnailView(thumbnailName: item.thumbnailName,
+                                             cornerRadius: 8,
+                                             placeholderSymbol: item.isAudio ? "music.note" : "video.fill")
                                 .frame(width: geo.size.width, height: geo.size.height)
                                 .clipped()
                         }
@@ -285,7 +287,8 @@ struct MacVideoRow<MenuContent: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            MacThumbnailView(thumbnailName: item.thumbnailName, cornerRadius: 8)
+            MacThumbnailView(thumbnailName: item.thumbnailName, cornerRadius: 8,
+                             placeholderSymbol: item.isAudio ? "music.note" : "video.fill")
                 .frame(width: 44, height: 44)
                 .clipped()
 

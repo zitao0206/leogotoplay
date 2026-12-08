@@ -70,7 +70,11 @@ struct MacPlayerView: View {
             ZStack {
                 Color.black.ignoresSafeArea()
 
-                videoCanvas
+                if current.isAudio {
+                    audioCanvas
+                } else {
+                    videoCanvas
+                }
 
                 // 单击播放/暂停，双击进入或退出全屏（面板、侧边栏盖在上层，不会被误触）
                 MacPlayerClickCatcher(
@@ -160,6 +164,44 @@ struct MacPlayerView: View {
     }
 
     // MARK: - 画面
+
+    /// 音频没有画面：给一块「唱片 + 标题 + 时长」的占位，而不是一片黑
+    var audioCanvas: some View {
+        VStack(spacing: 16) {
+            ZStack {
+                Circle()
+                    .fill(Color.white.opacity(0.07))
+                    .frame(width: 176, height: 176)
+                Circle()
+                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                    .frame(width: 176, height: 176)
+                Image(systemName: "music.note")
+                    .font(.system(size: 76, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            Text(current.title)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+            Text("\(current.isAudio ? "音频" : "视频") · \(audioDurationText)")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.5))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 40)
+        .allowsHitTesting(false)
+    }
+
+    var audioDurationText: String {
+        let total = Int((duration > 0 ? duration : current.duration).rounded())
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let seconds = total % 60
+        return hours > 0
+            ? String(format: "%d:%02d:%02d", hours, minutes, seconds)
+            : String(format: "%02d:%02d", minutes, seconds)
+    }
 
     /// 画面按素材原始比例缩放；旋转 90°/270° 时按旋转后的宽高来算，避免被裁掉
     var videoCanvas: some View {
