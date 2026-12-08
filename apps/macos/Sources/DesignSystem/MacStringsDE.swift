@@ -679,5 +679,12 @@ extension MacStrings {
     "· {1}/年（年付）": "· {1}/Jahr (jährlich)",
     "· 订阅到期自动续费，可在 App Store 中取消": "· Verlängert sich automatisch; Kündigung im App Store",
     "· 付款完全由 Apple 处理": "· Die Zahlung erfolgt vollständig über Apple",
+    "单击播放，右键更多操作；⌘ 单击多选后一起拖到文件夹": "Klicken zum Abspielen, Rechtsklick für mehr; ⌘-Klick wählt mehrere aus, die zusammen in einen Ordner gezogen werden",
+    "已导入 {1} 个视频": "{1} Videos importiert",
+    "已导入 {1} 个视频，{2} 个失败": "{1} Videos importiert, {2} fehlgeschlagen",
+    "已把 {1} 个视频移到「{2}」": "{1} Videos nach „{2}“ verschoben",
+    "已把 {1} 个视频移到根目录": "{1} Videos in die Bibliothekswurzel verschoben",
+    "这些文件不是视频，没能导入": "Diese Dateien sind keine Videos, es wurde nichts importiert",
+        "把视频拖到这里移回根目录": "Videos hierher ziehen, um sie zurück in den Bibliotheksordner zu legen",
     ]
 }

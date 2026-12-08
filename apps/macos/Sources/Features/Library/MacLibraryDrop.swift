@@ -1,0 +1,165 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import LeogotoPlayCore
+
+
+/// 页面空白区的拖放：Finder 文件拖进来 → 导入到当前文件夹；
+/// 库内视频拖到空白处 → 移进当前文件夹（在根目录时等于没变化）。
+/// 文件夹行和标题区不各自挂 onDrop——嵌套落点会互相抢，所以整页只有一个落点，
+/// 由 `resolve` 按落点坐标判断落在哪一行。
+struct MacLibraryDropDelegate: DropDelegate {
+    let folderID: UUID?
+    var isTargeted: Binding<Bool>?
+    var hover: Binding<UUID?>?
+    let resolve: (CGPoint) -> UUID?
+    let perform: ([NSItemProvider], UUID?) -> Bool
+
+    func validateDrop(info: DropInfo) -> Bool {
+        return info.hasItemsConforming(to: [.text, .fileURL])
+    }
+
+    func dropEntered(info: DropInfo) {
+        isTargeted?.wrappedValue = true
+        hover?.wrappedValue = resolve(info.location)
+    }
+
+    func dropExited(info: DropInfo) {
+        isTargeted?.wrappedValue = false
+        hover?.wrappedValue = nil
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        let target = resolve(info.location)
+        if hover?.wrappedValue != target { hover?.wrappedValue = target }
+        return DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        isTargeted?.wrappedValue = false
+        hover?.wrappedValue = nil
+        let providers = info.itemProviders(for: [.text, .fileURL])
+        guard !providers.isEmpty else { return false }
+        return perform(providers, resolve(info.location))
+    }
+}
+
+/// 库内拖拽的载荷：`lib:<uuid>|<uuid>|…`
+enum LibraryDragPayload {
+    static let prefix = "lib:"
+
+    static func make(_ ids: [UUID]) -> String {
+        prefix + ids.map(\.uuidString).joined(separator: "|")
+    }
+
+    static func parse(_ raw: String) -> [UUID] {
+        guard raw.hasPrefix(prefix) else { return [] }
+        return raw.dropFirst(prefix.count)
+            .split(separator: "|")
+            .compactMap { UUID(uuidString: String($0)) }
+    }
+}
+
+extension MacLibraryView {
+    // MARK: - 接收拖放
+
+    /// SwiftUI 侧（页面空白区 / 标题）交过来的拖拽内容
+    func acceptLibraryDrop(_ providers: [NSItemProvider], into folderID: UUID?) -> Bool {
+        guard !providers.isEmpty else { return false }
+        for provider in providers {
+            if provider.hasFileURLType {
+                provider.loadObject(ofClass: NSURL.self) { object, _ in
+                    guard let url = object as? URL else { return }
+                    Task { @MainActor in await importDroppedFiles([url], into: folderID) }
+                }
+            } else if provider.hasPlainTextType {
+                provider.loadObject(ofClass: NSString.self) { object, _ in
+                    guard let text = object as? NSString else { return }
+                    Task { @MainActor in
+                        moveDroppedVideos(LibraryDragPayload.parse(text as String), into: folderID)
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    /// 库内视频拖到文件夹：只改 folderID（macOS 是平铺存储，不搬文件本体）
+    func moveDroppedVideos(_ ids: [UUID], into folderID: UUID?) {
+        let moved = ids.filter { id in
+            guard let item = library.videos.first(where: { $0.id == id }) else { return false }
+            return item.folderID != folderID
+        }
+        guard !moved.isEmpty else {
+            selectedVideoIDs.removeAll()
+            return
+        }
+        for id in moved { library.moveVideo(id, to: folderID) }
+        selectedVideoIDs.removeAll()
+        if let folderID, let folder = library.folder(with: folderID) {
+            showToast(T("已把 {1} 个视频移到「{2}」", moved.count, folder.name))
+        } else {
+            showToast(T("已把 {1} 个视频移到根目录", moved.count))
+        }
+    }
+
+    /// Finder 拖进来的视频：逐个导入到落点文件夹（沙盒里要先拿临时访问权）
+    func importDroppedFiles(_ urls: [URL], into folderID: UUID?) async {
+        let videoURLs = urls.filter { Self.isVideoFile($0) }
+        guard !videoURLs.isEmpty else {
+            toast = T("这些文件不是视频，没能导入")
+            return
+        }
+        isImporting = true
+        defer { isImporting = false }
+        var imported: [String] = []
+        var failed: [String] = []
+        for url in videoURLs {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let temp = try VideoImporter.prepare(from: url)
+                let item = try await library.importVideo(
+                    fromTempURL: temp,
+                    source: .files,
+                    folderID: folderID,
+                    suggestedTitle: url.deletingPathExtension().lastPathComponent
+                )
+                VideoImporter.cleanTemporaryFile(at: temp)
+                imported.append(item.title)
+            } catch {
+                failed.append(url.lastPathComponent)
+            }
+        }
+        selectedVideoIDs.removeAll()
+        if failed.isEmpty {
+            showToast(imported.count == 1 ? T("已导入「{1}」", imported[0])
+                                          : T("已导入 {1} 个视频", imported.count))
+        } else if imported.isEmpty {
+            toast = T("导入失败：{1}", failed.joined(separator: "、"))
+        } else {
+            showToast(T("已导入 {1} 个视频，{2} 个失败", imported.count, failed.count))
+        }
+    }
+
+    static func isVideoFile(_ url: URL) -> Bool {
+        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        return type.conforms(to: .movie) || type.conforms(to: .video)
+    }
+}
+
+private extension NSItemProvider {
+    var hasFileURLType: Bool {
+        registeredTypeIdentifiers.contains { identifier in
+            guard let type = UTType(identifier) else { return false }
+            return type.conforms(to: .fileURL)
+        }
+    }
+
+    var hasPlainTextType: Bool {
+        registeredTypeIdentifiers.contains { identifier in
+            guard let type = UTType(identifier) else { return false }
+            return type.conforms(to: .text)
+        }
+    }
+}

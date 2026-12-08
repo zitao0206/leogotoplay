@@ -20,6 +20,9 @@ extension MacLibraryView {
             VStack(alignment: .leading, spacing: 3) {
                 Text(currentFolder?.name ?? "Library")
                     .font(.title2.weight(.semibold))
+                    // 标题本身就是「根目录」落点：在子文件夹里把视频拖到标题上即可移回根目录
+                    // （拖放统一由页面接收，这里只负责坐标命中与提示，见 MacLibraryView）
+                    .help(openFolderID == nil ? "" : T("把视频拖到这里移回根目录"))
                 // 文件位置只在首页（未进入子文件夹）显示
                 if openFolderID == nil {
                     HStack(spacing: 6) {

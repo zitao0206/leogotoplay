@@ -7,13 +7,18 @@ struct MacPressHoldOverlay: NSViewRepresentable {
     var onLongPress: () -> Void
     var onSecondary: () -> Void
     var onHoverChange: ((Bool) -> Void)? = nil
+    /// 拖拽载荷（纯文本）：非空时，按住后拖出 4pt 就进入拖拽
+    var dragPayload: (() -> String?)? = nil
+    /// 跟着鼠标走的小徽标文案
+    var dragBadgeText: String? = nil
+    /// 带修饰键的单击：⌘ / ⇧ 用来做多选
+    var onAdditiveTap: (() -> Void)? = nil
+    /// 这一层兼作文件夹落点（落点 id）
+    /// 有东西落在这一层：拿到拖拽载荷文本
 
     func makeNSView(context: Context) -> MacPressHoldView {
         let view = MacPressHoldView()
-        view.onTap = onTap
-        view.onLongPress = onLongPress
-        view.onSecondary = onSecondary
-        view.onHoverChange = onHoverChange
+        apply(to: view)
         return view
     }
 
@@ -22,10 +27,17 @@ struct MacPressHoldOverlay: NSViewRepresentable {
     }
 
     func updateNSView(_ view: MacPressHoldView, context: Context) {
+        apply(to: view)
+    }
+
+    private func apply(to view: MacPressHoldView) {
         view.onTap = onTap
         view.onLongPress = onLongPress
         view.onSecondary = onSecondary
         view.onHoverChange = onHoverChange
+        view.dragPayload = dragPayload
+        view.dragBadgeText = dragBadgeText
+        view.onAdditiveTap = onAdditiveTap
     }
 }
 
@@ -34,13 +46,29 @@ final class MacPressHoldView: NSView {
     var onLongPress: (() -> Void)?
     var onSecondary: (() -> Void)?
     var onHoverChange: ((Bool) -> Void)?
+    var dragPayload: (() -> String?)?
+    var dragBadgeText: String?
+    var onAdditiveTap: (() -> Void)?
 
     private var pending: DispatchWorkItem?
     private var didLongPress = false
     private var downPoint = NSPoint.zero
+    private var dragThreshold: CGFloat = 4
+
+    /// 拖拽中
+    private var isRegisteredAsTarget = false
+
+    private var hovering = false
 
     override var isFlipped: Bool { true }
-    private var hovering = false
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+    }
+
+    /// 登记/注销「这一层可以作为文件夹落点」
+
+    // MARK: - 鼠标
 
     override func mouseDown(with event: NSEvent) {
         didLongPress = false
@@ -56,7 +84,14 @@ final class MacPressHoldView: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        if hypot(point.x - downPoint.x, point.y - downPoint.y) > 8 {
+        let distance = hypot(point.x - downPoint.x, point.y - downPoint.y)
+        if distance > dragThreshold, let payload = dragPayload?(), !payload.isEmpty {
+            pending?.cancel()
+            pending = nil
+            beginDrag(payload: payload)
+            return
+        }
+        if distance > 8 {
             pending?.cancel()
             pending = nil
         }
@@ -65,11 +100,55 @@ final class MacPressHoldView: NSView {
     override func mouseUp(with event: NSEvent) {
         pending?.cancel()
         pending = nil
-        if !didLongPress { onTap?() }
+        guard !didLongPress else { return }
+        if event.modifierFlags.contains(.command) || event.modifierFlags.contains(.shift),
+           let onAdditiveTap {
+            onAdditiveTap()
+        } else {
+            onTap?()
+        }
     }
 
     override func rightMouseDown(with event: NSEvent) {
         onSecondary?()
+    }
+
+    // MARK: - 拖拽
+
+    private func beginDrag(payload: String) {
+        guard let window else { return }
+        let image = badgeImage()
+        let item = NSDraggingItem(pasteboardWriter: payload as NSString)
+        let origin = convert(downPoint, to: nil)
+        let frame = NSRect(x: origin.x + 8, y: origin.y - image.size.height / 2,
+                           width: image.size.width, height: image.size.height)
+        item.setDraggingFrame(convert(frame, from: nil), contents: image)
+        let session = beginDraggingSession(with: [item], event: NSApp.currentEvent ?? NSEvent(),
+                                           source: self)
+        session.animatesToStartingPositionsOnCancelOrFail = true
+        session.draggingFormation = .pile
+    }
+
+    private func badgeImage() -> NSImage {
+        let text = (dragBadgeText?.isEmpty == false ? dragBadgeText! : "1")
+        let height: CGFloat = 34
+        let font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        let textWidth = (text as NSString).size(withAttributes: [.font: font]).width
+        let width = min(max(textWidth + 26, 60), 220)
+        let image = NSImage(size: CGSize(width: width, height: height))
+        image.lockFocus()
+        let rect = CGRect(x: 0, y: 0, width: width, height: height)
+        NSColor(calibratedWhite: 0.12, alpha: 0.94).setFill()
+        NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8).fill()
+        NSColor(calibratedWhite: 1, alpha: 0.14).setStroke()
+        NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8).stroke()
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]
+        let textSize = (text as NSString).size(withAttributes: attrs)
+        (text as NSString).draw(at: CGPoint(x: (width - textSize.width) / 2,
+                                            y: (height - textSize.height) / 2),
+                                withAttributes: attrs)
+        image.unlockFocus()
+        return image
     }
 
     override func updateTrackingAreas() {
@@ -95,5 +174,12 @@ final class MacPressHoldView: NSView {
 
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .pointingHand)
+    }
+}
+
+extension MacPressHoldView: NSDraggingSource {
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        // 只在本 App 内搬：拖到 Finder 不生效，免得用户以为能把库里的视频搬出去
+        context == .withinApplication ? .move : []
     }
 }
