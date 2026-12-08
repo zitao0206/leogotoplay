@@ -46,7 +46,8 @@ public struct VideoFileStore {
         let resolvedLayout = layout ?? ((customRoot || !testRoot.isEmpty) ? .flatMedia : Self.defaultLayout())
         self.root = resolvedRoot
         self.layout = resolvedLayout
-        mediaDirectory = resolvedRoot.appendingPathComponent("Media", isDirectory: true)
+        mediaDirectory = Self.resolveMediaDirectory(root: resolvedRoot, layout: resolvedLayout,
+                                                    customRoot: customRoot || !testRoot.isEmpty)
         thumbnailDirectory = resolvedRoot.appendingPathComponent("Thumbnails", isDirectory: true)
         draftDirectory = resolvedRoot.appendingPathComponent("Drafts", isDirectory: true)
         libraryFileURL = resolvedRoot.appendingPathComponent("library.json")
@@ -58,7 +59,7 @@ public struct VideoFileStore {
         } else if resolvedLayout == .documentMirror {
             libraryRoot = Self.documentsDirectory()
         } else {
-            libraryRoot = resolvedRoot.appendingPathComponent("Media", isDirectory: true)
+            libraryRoot = mediaDirectory
         }
         if !customRoot {
             // V6.18：内部数据（索引 / 封面 / 草稿 / 缩略图）搬出 Documents，
@@ -105,6 +106,65 @@ public struct VideoFileStore {
         }
         return target
     }
+
+    /// 视频文件放在哪。
+    /// macOS：用户内容放 `~/Movies/LeoCool`（Movies 是沙盒标准可写位置），
+    /// 索引 / 缩略图 / 草稿留在 `Application Support/LeoCool`。这样用户在 Finder 里
+    /// 看到的是 `~/Movies/LeoCool/xxx.mp4`，既短、也没有 `com.leogotocool.app` 这种工程名。
+    /// iOS：沿用 Documents / Media 布局，不在这里判断。
+    static func resolveMediaDirectory(root: URL, layout: LibraryLayout, customRoot: Bool) -> URL {
+        #if os(macOS)
+        if layout == .flatMedia, !customRoot {
+            let movies = moviesDirectory().appendingPathComponent("LeoCool", isDirectory: true)
+            let legacy = root.appendingPathComponent("Media", isDirectory: true)
+            // 老目录还有东西没搬成功时返回老路径：宁可路径难看，也不能让视频库指到空目录
+            if let leftover = migrateLegacyMedia(from: legacy, to: movies) { return leftover }
+            return movies
+        }
+        #endif
+        return root.appendingPathComponent("Media", isDirectory: true)
+    }
+
+    #if os(macOS)
+    static func moviesDirectory() -> URL {
+        FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0]
+    }
+
+    /// 把容器里旧的 `Application Support/LeoCool/Media/*` 搬进 `~/Movies/LeoCool`。
+    /// 同卷是 rename，瞬时完成；跨卷时退化成复制 + 删源。
+    /// - Returns: 还有文件留在老目录（搬失败）时返回老目录，否则 nil。
+    static func migrateLegacyMedia(from legacy: URL, to movies: URL) -> URL? {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: legacy.path),
+              let names = try? fm.contentsOfDirectory(atPath: legacy.path)
+        else { return nil }
+        let files = names.filter { !$0.hasPrefix(".") }
+        guard !files.isEmpty else {
+            try? fm.removeItem(at: legacy)
+            return nil
+        }
+        try? fm.createDirectory(at: movies, withIntermediateDirectories: true)
+        var movedAll = true
+        for name in files {
+            let source = legacy.appendingPathComponent(name)
+            let target = movies.appendingPathComponent(name)
+            guard !fm.fileExists(atPath: target.path) else { continue }
+            do {
+                try fm.moveItem(at: source, to: target)
+            } catch {
+                do {
+                    try fm.copyItem(at: source, to: target)
+                    try fm.removeItem(at: source)
+                } catch {
+                    movedAll = false
+                }
+            }
+        }
+        guard movedAll else { return legacy }
+        try? fm.removeItem(at: legacy)
+        return nil
+    }
+    #endif
 
     public func ensureDirectories() {
         let fm = FileManager.default
@@ -153,7 +213,13 @@ public struct VideoFileStore {
             let target = destination.appendingPathComponent(child.lastPathComponent)
             let childIsDir = (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
             if !fm.fileExists(atPath: target.path) {
-                try? fm.moveItem(at: child, to: target)
+                do {
+                    try fm.moveItem(at: child, to: target)
+                } catch {
+                    // 跨卷（例如容器在别的 APFS 卷上）时 move 会失败，退化成复制
+                    try? fm.copyItem(at: child, to: target)
+                    try? fm.removeItem(at: child)
+                }
             } else if childIsDir,
                       (try? target.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
                 // 两边都有同名目录（比如 Media）：把里面的文件补进去，同名的以新目录为准
