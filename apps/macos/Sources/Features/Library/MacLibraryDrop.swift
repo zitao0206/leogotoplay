@@ -9,9 +9,11 @@ import LeogotoPlayCore
 /// 文件夹行和标题区不各自挂 onDrop——嵌套落点会互相抢，所以整页只有一个落点，
 /// 由 `resolve` 按落点坐标判断落在哪一行。
 struct MacLibraryDropDelegate: DropDelegate {
+    /// 当前打开的文件夹（页面空白处的默认落点）
     let folderID: UUID?
     var isTargeted: Binding<Bool>?
     var hover: Binding<UUID?>?
+    /// 按落点坐标判断落在哪一行文件夹；映射不到行返回 nil（根目录）
     let resolve: (CGPoint) -> UUID?
     let perform: ([NSItemProvider], UUID?) -> Bool
 
@@ -32,7 +34,10 @@ struct MacLibraryDropDelegate: DropDelegate {
     func dropUpdated(info: DropInfo) -> DropProposal? {
         let target = resolve(info.location)
         if hover?.wrappedValue != target { hover?.wrappedValue = target }
-        return DropProposal(operation: .move)
+        // 库外文件是「导入」，要 copy；库内视频是「移动」。报成 move 会让 Finder
+        // 把原文件从它自己的目录里搬走，等于用剪贴板换了一次导入，很吓人。
+        let external = info.itemProviders(for: [.fileURL]).contains { $0.hasFileURLType }
+        return DropProposal(operation: external ? .copy : .move)
     }
 
     func performDrop(info: DropInfo) -> Bool {
@@ -40,7 +45,12 @@ struct MacLibraryDropDelegate: DropDelegate {
         hover?.wrappedValue = nil
         let providers = info.itemProviders(for: [.text, .fileURL])
         guard !providers.isEmpty else { return false }
-        return perform(providers, resolve(info.location))
+        let landed = resolve(info.location)
+        // 外部文件落在标题 / 空白处 = 导入到当前打开的文件夹；
+        // 只有库内视频拖到标题那一带才是「移回根目录」。
+        let external = providers.contains { $0.hasFileURLType }
+        let target: UUID? = external ? (landed ?? folderID) : landed
+        return perform(providers, target)
     }
 }
 
@@ -133,8 +143,14 @@ extension MacLibraryView {
         }
         selectedVideoIDs.removeAll()
         if failed.isEmpty {
-            showToast(imported.count == 1 ? T("已导入「{1}」", imported[0])
-                                          : T("已导入 {1} 个视频", imported.count))
+            if let folderID, let folder = library.folder(with: folderID) {
+                showToast(imported.count == 1
+                          ? T("已导入「{1}」到「{2}」", imported[0], folder.name)
+                          : T("已导入 {1} 个视频到「{2}」", imported.count, folder.name))
+            } else {
+                showToast(imported.count == 1 ? T("已导入「{1}」", imported[0])
+                                              : T("已导入 {1} 个视频", imported.count))
+            }
         } else if imported.isEmpty {
             toast = T("导入失败：{1}", failed.joined(separator: "、"))
         } else {

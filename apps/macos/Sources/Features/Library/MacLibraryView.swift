@@ -194,6 +194,9 @@ struct MacLibraryView: View {
     }
 
     var libraryPage: some View {
+        // 内容不满一屏时也要把「整页」撑满视口：onDrop 只覆盖被修饰视图的实际尺寸，
+        // 以前视频少、内容只有半屏高，屏幕下半部分落下去根本没有落点。
+        GeometryReader { outer in
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
@@ -214,6 +217,9 @@ struct MacLibraryView: View {
                     videoSection
                 }
             }
+            .frame(maxWidth: .infinity,
+                   minHeight: max(0, outer.size.height - MacTheme.pagePadding * 2),
+                   alignment: .topLeading)
             .padding(MacTheme.pagePadding)
             .coordinateSpace(name: Self.pageSpace)
             .onPreferenceChange(FolderFramePreferenceKey.self) { frames in
@@ -251,6 +257,7 @@ struct MacLibraryView: View {
                               lineWidth: 1)
                 .allowsHitTesting(false)
             )
+        }
         }
     }
 
