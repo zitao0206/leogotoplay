@@ -66,7 +66,7 @@ struct LibraryImportConfirmationSheet: View {
                     confirmationList
                 }
             }
-            .navigationTitle(progress == nil ? L("添加文件") : L("正在导入…"))
+            .navigationTitle(progress == nil ? L("添加视频") : L("正在导入…"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if progress == nil {
@@ -98,7 +98,7 @@ struct LibraryImportConfirmationSheet: View {
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L("共 {1}", batch.totalSize.fileSizeText))
-                        Text(L("支持 MP4、MOV、M4V 及常见音频格式"))
+                        Text(L("支持 MP4、MOV、M4V 视频"))
                         Text(L("导入后将复制到 App 内，不依赖原文件"))
                     }
                 }
@@ -196,6 +196,6 @@ struct LibraryImportProgressCard: View {
         }
         .padding(22)
         .frame(maxWidth: 280)
-        .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

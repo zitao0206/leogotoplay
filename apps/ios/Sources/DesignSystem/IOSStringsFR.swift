@@ -389,6 +389,7 @@ extension IOSStrings {
     "共 {1}": "Total {1}",
     "支持 MP4、MOV、M4V": "MP4, MOV et M4V pris en charge",
     "支持 MP4、MOV、M4V 及常见音频格式": "Prend en charge MP4, MOV, M4V et les formats audio courants",
+    "支持 MP4、MOV、M4V 视频": "Vidéos MP4, MOV et M4V prises en charge",
     "支持从相册导入 MP4、MOV、M4V 视频": "Importer des vidéos MP4, MOV et M4V depuis Photos",
     "支持导入 MP4、MOV、M4V 视频及常见音频格式": "Importer des vidéos MP4, MOV, M4V et des fichiers audio courants",
     "没有可导入的新文件": "Aucun nouveau fichier à importer",
