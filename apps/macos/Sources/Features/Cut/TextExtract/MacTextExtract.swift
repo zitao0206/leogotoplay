@@ -379,6 +379,10 @@ enum MacTextExtractor {
     private static func exportAudio(from asset: AVURLAsset) async throws -> URL {
         let outputURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("mac-text-extract-audio-\(UUID().uuidString).m4a")
+        var completed = false
+        defer {
+            if !completed { try? FileManager.default.removeItem(at: outputURL) }
+        }
         guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else {
             throw MacTextExtractError.noAudioTrack
         }
@@ -388,6 +392,7 @@ enum MacTextExtractor {
         guard session.status == .completed else {
             throw MacTextExtractError.speechUnavailable(session.error?.localizedDescription ?? T("音轨导出失败"))
         }
+        completed = true
         return outputURL
     }
 

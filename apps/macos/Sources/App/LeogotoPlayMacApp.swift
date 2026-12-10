@@ -36,6 +36,7 @@ struct LeogotoPlayMacApp: App {
         name.hasPrefix("mac-split-")
             || name.hasPrefix("mac-face-mask")
             || name.hasPrefix("LeogotoPlay-export-")
+            || name.hasPrefix("mac-text-extract-audio-")
             || name.hasPrefix("import-")
     }
 
