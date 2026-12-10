@@ -252,8 +252,9 @@ struct FolderDetailView: View {
                 Button {
                     textEdit = TextEditRequest(kind: .newFolder, parentID: folderID)
                 } label: {
-                    Image(systemName: "folder.badge.plus")
+                    Image(systemName: "plus")
                         .font(.system(size: 17.6, weight: .semibold))
+                        .frame(width: 22, height: 22)
                 }
                 .accessibilityLabel(L("在当前文件夹新建子文件夹"))
 
@@ -261,7 +262,8 @@ struct FolderDetailView: View {
                     Button {
                         showPhotoPicker = true
                     } label: {
-                        LibraryToolbarAddIcon(systemName: "photo.artframe", verticalOffset: 2)
+                        Image(systemName: "photo.badge.plus")
+                            .font(.system(size: 17.6, weight: .semibold))
                     }
                     .accessibilityLabel(L("从相册添加视频"))
                 }
