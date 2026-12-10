@@ -22,6 +22,7 @@ struct FolderDetailView: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showPhotoPicker = false
     @State private var showAddMenu = false
+    @State private var pushedSubfolder: VideoFolder?
     @State private var pendingImportBatch: LibraryImportBatch?
     @State private var importProgress: Double?
 
@@ -40,9 +41,8 @@ struct FolderDetailView: View {
         List {
             if !subfolders.isEmpty {
                 ForEach(subfolders) { sub in
-                    NavigationLink {
-                        FolderDetailView(folder: sub)
-                            .environmentObject(library)
+                    Button {
+                        pushedSubfolder = sub
                     } label: {
                         FolderListRow(
                             folder: sub,
@@ -132,6 +132,17 @@ struct FolderDetailView: View {
         .background(Theme.canvas)
         .navigationTitle(folder?.name ?? initialName)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(
+            isPresented: Binding(
+                get: { pushedSubfolder != nil },
+                set: { if !$0 { pushedSubfolder = nil } }
+            )
+        ) {
+            if let sub = pushedSubfolder {
+                FolderDetailView(folder: sub)
+                    .environmentObject(library)
+            }
+        }
         .toolbar {
             // V6.9：与视频库首页一致——iOS 26 默认给按钮组套玻璃胶囊底，这里去掉。
             if #available(iOS 26.0, *) {
