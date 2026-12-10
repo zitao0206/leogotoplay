@@ -42,7 +42,7 @@ extension MacLibraryView {
 
     func dragBadge(for item: VideoItem) -> String {
         let count = selectedVideoIDs.contains(item.id) ? selectedVideoIDs.count : 1
-        return count > 1 ? T("{1} 个视频", count) : item.title
+        return count > 1 ? T("{1} 个视频", count) : displayName(for: item)
     }
 
     /// 拖到 Finder 时带出去的文件：多选时整组，否则只带当前这条。

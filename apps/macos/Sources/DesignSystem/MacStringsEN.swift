@@ -536,6 +536,7 @@ enum MacStrings {
     "启用": "Enable",
     "启用此 Tab": "Enable this tab",
     "记住播放位置": "Remember playback position",
+    "显示文件扩展名": "Show file extensions",
     "关闭所有订阅": "Disable all subscriptions",
     "已导出到 Library": "Exported to Library",
     "正在导出到 Library {1} / {2}": "Exporting part {1} of {2} to Library",
