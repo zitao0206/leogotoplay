@@ -100,6 +100,18 @@ public enum VideoImporter {
             .appendingPathComponent("ImportStaging", isDirectory: true)
     }
 
+    /// 启动时清掉上一次异常退出遗留的暂存视频，避免未确认的导入长期占空间。
+    public static func purgeStagingDirectory() {
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(
+            at: stagingDirectory,
+            includingPropertiesForKeys: nil
+        ) else { return }
+        for file in files {
+            try? fm.removeItem(at: file)
+        }
+    }
+
     /// 清理临时导入文件（含 App 自己的导入暂存目录）。
     public static func cleanTemporaryFile(at url: URL) {
         let path = url.standardizedFileURL.path
