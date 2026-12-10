@@ -157,13 +157,14 @@ struct AllVideosView: View {
         } label: {
             Label(L("播放"), systemImage: "play.fill")
         }
-        if showCut {
+        if showCut && !item.isAudio {
             Button {
                 route = .editor(.library(item))
             } label: {
                 Label(L("剪辑"), systemImage: "scissors")
             }
         }
+        MediaSaveMenu(item: item) { toastMessage = $0 }
         Button {
             moveTarget = item
         } label: {

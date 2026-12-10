@@ -790,5 +790,8 @@ enum IOSStrings {
     "每秒对声音采样多少次，决定能保留多高的频率。44100 Hz 是音乐、CD 和大多数平台的标准；48000 Hz 常见于视频拍摄，和视频素材同档时不用重采样。采样率只能尽量保留、不能提，源片是 44.1k 时选 48k 只是插值补点，不会多出细节。": "How many times per second the sound is sampled, which caps how high the frequencies can go. 44100 Hz is the standard for music, CDs and most platforms; 48000 Hz is common in video shooting and avoids resampling when the footage uses it. Sample rate can only be preserved, not raised: choosing 48k for a 44.1k source just interpolates and adds no detail.",
     "比特率": "Bitrate",
     "采样率": "Sample rate",
+    "保存到本地": "Save to Files",
+    "已保存到本地": "Saved to Files",
+    "当前内容没有可导出的画面": "This timeline has no video to export",
 ]
 }

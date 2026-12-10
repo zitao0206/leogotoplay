@@ -17,9 +17,6 @@ struct IOSExportConfigSheet: View {
     let onSubmit: (IOSExportOptions) -> Void
 
     @State private var helpTopic: IOSExportHelpTopic?
-    /// 两个 section 各自折叠：默认展开视频段；音频段没勾时先收起，勾上自动展开
-    @State private var videoExpanded = true
-    @State private var audioExpanded = false
 
     /// 参数控件统一宽度
     private static let fieldWidth: CGFloat = 230
@@ -50,8 +47,6 @@ struct IOSExportConfigSheet: View {
                     divider
                         .padding(.bottom, 8)
 
-                    sectionHeader(L("视频导出"), isOn: $options.exportsVideo, isExpanded: $videoExpanded)
-                    if videoExpanded {
                     Group {
                         optionRow(L("分辨率"), topic: .resolution) {
                             menuField(model.resolutionTitle(options.resolution)) {
@@ -151,43 +146,6 @@ struct IOSExportConfigSheet: View {
                                 .padding(.bottom, 10)
                         }
                     }
-                    .disabled(!options.exportsVideo || model.isAudioSource)
-                    .opacity(options.exportsVideo && !model.isAudioSource ? 1 : 0.4)
-                    }
-
-                    divider
-                        .padding(.top, 4)
-
-                    sectionHeader(L("音频导出"), isOn: $options.exportsAudio, isExpanded: $audioExpanded)
-                    if audioExpanded {
-                    Group {
-                        optionRow(L("格式"), topic: .audioFormat) {
-                            menuField(options.audioFormat.title) {
-                                ForEach(IOSAudioExportFormat.allCases) { format in
-                                    Button(format.title) { options.audioFormat = format }
-                                }
-                            }
-                        }
-
-                        optionRow(L("比特率"), topic: .audioBitrate) {
-                            menuField(options.audioBitrate.title) {
-                                ForEach(IOSAudioExportBitrate.allCases) { rate in
-                                    Button(rate.title) { options.audioBitrate = rate }
-                                }
-                            }
-                        }
-
-                        optionRow(L("采样率"), topic: .audioSampleRate) {
-                            menuField(options.audioSampleRate.title) {
-                                ForEach(IOSAudioExportSampleRate.allCases) { rate in
-                                    Button(rate.title) { options.audioSampleRate = rate }
-                                }
-                            }
-                        }
-                    }
-                    .disabled(!options.exportsAudio)
-                    .opacity(options.exportsAudio ? 1 : 0.4)
-                    }
 
                     divider
 
@@ -200,17 +158,6 @@ struct IOSExportConfigSheet: View {
             actionBar
         }
         .background(Color(hex: 0x0B0B0D))
-        .onAppear {
-            // 纯音频时间轴没有画面可导，视频段强制置灰，音频段默认勾上
-            if model.isAudioSource {
-                options.exportsVideo = false
-                options.exportsAudio = true
-            } else if !options.exportsVideo && !options.exportsAudio {
-                options.exportsVideo = true
-            }
-            videoExpanded = options.exportsVideo
-            audioExpanded = options.exportsAudio
-        }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         #if DEBUG
@@ -301,45 +248,6 @@ struct IOSExportConfigSheet: View {
     }
 
     // MARK: - 四项参数
-
-    /// 段落标题：勾选框负责启用，标题和右侧箭头负责折叠，照剪映的「视频导出 / 音频导出」
-    @ViewBuilder
-    private func sectionHeader(_ title: String, isOn: Binding<Bool>, isExpanded: Binding<Bool>) -> some View {
-        HStack(spacing: 10) {
-            Button {
-                isOn.wrappedValue.toggle()
-                if isOn.wrappedValue { isExpanded.wrappedValue = true }
-            } label: {
-                Image(systemName: isOn.wrappedValue ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(isOn.wrappedValue ? Theme.accent : Color.white.opacity(0.35))
-                    .frame(width: 26, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Text(title)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white.opacity(isOn.wrappedValue ? 0.95 : 0.5))
-
-            Spacer(minLength: 0)
-
-            Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    isExpanded.wrappedValue.toggle()
-                }
-            } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.45))
-                    .rotationEffect(.degrees(isExpanded.wrappedValue ? 0 : -90))
-                    .frame(width: 30, height: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.bottom, 12)
-    }
 
     @ViewBuilder
     private func optionRow<Content: View>(_ label: String, topic: IOSExportHelpTopic?,
@@ -441,8 +349,6 @@ struct IOSExportConfigSheet: View {
                     .background(Theme.accentGradient, in: Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(!options.exportsVideo && !options.exportsAudio)
-            .opacity((options.exportsVideo || options.exportsAudio) ? 1 : 0.4)
         }
         .padding(.horizontal, 18)
         .padding(.top, 10)

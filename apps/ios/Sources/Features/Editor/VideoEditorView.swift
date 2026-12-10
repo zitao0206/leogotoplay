@@ -155,6 +155,12 @@ struct VideoEditorView: View {
             refreshCoverThumb()
         }
         // V4.0：离开剪辑页把现场存成草稿，下次从「最近编辑」点回来可以还原
+        // 音频文件只能播放，不能进剪辑页；老草稿 / 异常路由落到这里时直接退回
+        .onChange(of: viewModel.isAudioSource) { isAudio in
+            guard isAudio else { return }
+            viewModel.pause()
+            dismiss()
+        }
         .onDisappear { viewModel.saveDraft() }
         .onChange(of: scenePhase) { phase in
             if phase != .active { viewModel.saveDraft() }
@@ -179,6 +185,9 @@ struct VideoEditorView: View {
                     Task { await runExport(options) }
                 }
             )
+            // 只剩视频参数后内容变短，别再整屏铺开留一大片空白；内容更高时可上拉到全屏
+            .presentationDetents([.fraction(0.82), .large])
+            .presentationDragIndicator(.visible)
         }
         .fullScreenCover(isPresented: $showCoverSheet) {
             IOSCoverSheet(
@@ -235,14 +244,7 @@ struct VideoEditorView: View {
             Button {
                 viewModel.pause()
                 exportOptions = viewModel.defaultExportOptions()
-                if viewModel.isAudioSource {
-                    // 纯音频没有分辨率 / 编码可调，参数面板只会给出一堆不适用的项；直接导 m4a 进视频库
-                    var audioOptions = exportOptions
-                    audioOptions.destination = .library
-                    Task { await runExport(audioOptions) }
-                } else {
-                    showExportSheet = true
-                }
+                showExportSheet = true
             } label: {
                 Text(L("导出"))
                     .font(.footnote.weight(.semibold))
@@ -810,37 +812,19 @@ struct VideoEditorView: View {
             case "h264": exportOptions.codec = .h264
             case "mov": exportOptions.format = .mov
             case "mp4": exportOptions.format = .mp4
-            case "audio": exportOptions.exportsVideo = false; exportOptions.exportsAudio = true
-            case "both": exportOptions.exportsVideo = true; exportOptions.exportsAudio = true
-            case "audio48": exportOptions.audioSampleRate = .hz48000; exportOptions.audioBitrate = .k320
             default: break
             }
         }
         var report = "sheet-default-name=\(exportOptions.fileName)\n"
         report += "source=\(viewModel.sourceConfigSummary)\n"
         report += "resolution=\(viewModel.resolutionTitle(exportOptions.resolution)) codec=\(exportOptions.codec.title) format=\(exportOptions.format.title)\n"
-        guard let result = await viewModel.export(options: exportOptions) else {
+        guard let videoURL = await viewModel.export(options: exportOptions) else {
             report += "export=FAIL error=\(viewModel.errorMessage ?? "-")\n"
             writeDebugReport(report)
             return
         }
-        report += "video=\(result.videoURL?.lastPathComponent ?? "-") audio=\(result.audioURL?.lastPathComponent ?? "-")\n"
-        if let audioURL = result.audioURL {
-            let audioAsset = AVURLAsset(url: audioURL)
-            let audioDuration = (try? await audioAsset.load(.duration).seconds) ?? 0
-            let tracks = (try? await audioAsset.loadTracks(withMediaType: .audio)) ?? []
-            if let track = tracks.first, let formats = try? await track.load(.formatDescriptions) {
-                let desc = formats.first.map { format -> String in
-                    let sub = CMFormatDescriptionGetMediaSubType(format)
-                    let rate = format.audioStreamBasicDescription?.mSampleRate ?? 0
-                    let channels = format.audioStreamBasicDescription?.mChannelsPerFrame ?? 0
-                    return String(format: "%c%c%c%c \(Int(rate))Hz \(channels)ch",
-                                  (sub >> 24) & 0xFF, (sub >> 16) & 0xFF, (sub >> 8) & 0xFF, sub & 0xFF)
-                } ?? "-"
-                report += "audio-export=duration=\(String(format: "%.2f", audioDuration)) format=\(desc) bytes=\((try? FileManager.default.attributesOfItem(atPath: audioURL.path)[.size] as? Int) ?? nil ?? 0)\n"
-            }
-        }
-        let url = result.videoURL ?? result.audioURL!
+        report += "video=\(videoURL.lastPathComponent)\n"
+        let url = videoURL
         let asset = AVURLAsset(url: url)
         let duration = (try? await asset.load(.duration).seconds) ?? 0
         let videoTrack = (try? await asset.loadTracks(withMediaType: .video))?.first
@@ -882,46 +866,29 @@ struct VideoEditorView: View {
     /// 面板确认后才走这里：按参数导出，再按落点存到相册或视频库
     private func runExport(_ options: IOSExportOptions) async {
         viewModel.pause()
-        // 只有音频段时落点必然在视频库（相册不收音频文件）；视频段仍按用户选的落点存
-        var effective = options
-        if !effective.exportsVideo || viewModel.isAudioSource {
-            effective.destination = .library
-        }
-        guard let result = await viewModel.export(options: effective) else {
+        guard let videoURL = await viewModel.export(options: options) else {
             // 没有错误文案 = 用户点了「取消导出」，轻提示一下，别当失败处理
             if viewModel.errorMessage == nil { toastMessage = L("已取消导出") }
             return
         }
         var saved: [String] = []
-        if let videoURL = result.videoURL {
-            switch options.destination {
-            case .album:
-                do {
-                    try await VideoExporter.saveToAlbum(videoURL)
-                    saved.append(L("已保存到相册"))
-                } catch {
-                    viewModel.errorMessage = error.localizedDescription
-                }
-            case .library:
-                do {
-                    try await library.importExport(fileURL: videoURL, title: options.fileName)
-                    saved.append(L("已存入视频库"))
-                } catch {
-                    viewModel.errorMessage = error.localizedDescription
-                }
-            }
-            try? FileManager.default.removeItem(at: videoURL)
-        }
-        if let audioURL = result.audioURL {
-            // 音频落库：相册放不了音频，统一进视频库，名字后面带「-音频」
+        switch options.destination {
+        case .album:
             do {
-                try await library.importExport(fileURL: audioURL, title: options.fileName + L("-音频"))
-                saved.append(L("音频已存入视频库"))
+                try await VideoExporter.saveToAlbum(videoURL)
+                saved.append(L("已保存到相册"))
             } catch {
                 viewModel.errorMessage = error.localizedDescription
             }
-            try? FileManager.default.removeItem(at: audioURL)
+        case .library:
+            do {
+                try await library.importExport(fileURL: videoURL, title: options.fileName)
+                saved.append(L("已存入视频库"))
+            } catch {
+                viewModel.errorMessage = error.localizedDescription
+            }
         }
+        try? FileManager.default.removeItem(at: videoURL)
         if !saved.isEmpty {
             toastMessage = saved.joined(separator: "，")
         }

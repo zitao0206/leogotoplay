@@ -350,6 +350,8 @@ final class EditorViewModel: ObservableObject {
     }
 
     func saveDraft() {
+        // 音频文件不参与剪辑，也不该留下一条「最近编辑」记录
+        guard !isAudioSource else { return }
         guard let draftID = source.draftID else { return }
         // V6.15（1）：退出前再确认一次项目还有没有可用源片，没有就把自定义封面一起清掉
         dropCoverIfSourceGone()
@@ -1173,10 +1175,6 @@ final class EditorViewModel: ObservableObject {
         )
         // 上一次在面板里确认过的参数优先：分辨率 / 码率这些不再每次被源片覆盖
         IOSExportSettingsStore.apply(to: &options)
-        if isAudioSource {
-            options.exportsVideo = false
-            options.exportsAudio = true
-        }
         return options
     }
 
@@ -1329,15 +1327,9 @@ final class EditorViewModel: ObservableObject {
         value >= 10 ? String(format: "%.1f Mbps", value) : String(format: "%.2f Mbps", value)
     }
 
-    /// 一次导出的产物：勾了视频就有 `videoURL`，勾了音频就多一个 `audioURL`（m4a）。
-    struct IOSExportResult {
-        let videoURL: URL?
-        let audioURL: URL?
-    }
-
-    /// 按面板参数导出成片到临时目录，返回文件 URL。
+    /// 按面板参数导出成片到临时目录，返回视频文件 URL。
     /// 导出进度到 100%（成功拿到成片）后，处理页再额外停留 1 秒。
-    func export(options: IOSExportOptions) async -> IOSExportResult? {
+    func export(options: IOSExportOptions) async -> URL? {
         guard !clips.isEmpty else {
             errorMessage = L("当前没有可导出的内容")
             return nil
@@ -1348,6 +1340,10 @@ final class EditorViewModel: ObservableObject {
         }
         guard !isExporting, let composition else {
             errorMessage = L("时间轴还没准备好，请稍后再试")
+            return nil
+        }
+        guard !isAudioSource, !composition.tracks(withMediaType: .video).isEmpty else {
+            errorMessage = L("当前内容没有可导出的画面")
             return nil
         }
 
@@ -1362,90 +1358,11 @@ final class EditorViewModel: ObservableObject {
             isCancellingExport = false
         }
 
-        // 两个 section 各管各的：视频段出 mp4/mov，音频段单独出 m4a；
-        // 都勾时先导视频（进度占前 90%），再导一条「-音频」文件。
-        let wantsVideo = options.exportsVideo
-            && !isAudioSource
-            && !composition.tracks(withMediaType: .video).isEmpty
-        let wantsAudio = options.exportsAudio || isAudioSource
-        guard wantsVideo || wantsAudio else {
-            errorMessage = L("请至少勾选视频导出或音频导出")
+        guard let videoURL = await performExport(options: options, composition: composition) else {
             return nil
         }
-
-        var videoURL: URL?
-        if wantsVideo {
-            videoURL = await performExport(options: options,
-                                           composition: composition,
-                                           progressScale: wantsAudio ? 0.9 : 1)
-            guard videoURL != nil else { return nil }
-        }
-
-        var audioURL: URL?
-        if wantsAudio {
-            let audioComposition = isAudioSource
-                ? composition
-                : Self.audioOnlyComposition(from: composition)
-            guard !audioComposition.tracks(withMediaType: .audio).isEmpty else {
-                errorMessage = L("时间轴里没有可导出的音轨")
-                return nil
-            }
-            audioURL = await performAudioExport(composition: audioComposition,
-                                                bitrate: options.audioBitrate.rawValue * 1000,
-                                                sampleRate: options.audioSampleRate.rawValue,
-                                                progressOffset: videoURL == nil ? 0 : 0.9)
-            guard audioURL != nil else {
-                // 视频已经导出来了，别让它留在临时目录
-                if let videoURL { try? FileManager.default.removeItem(at: videoURL) }
-                return nil
-            }
-        }
-
-        if videoURL != nil || audioURL != nil {
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
-        }
-        return IOSExportResult(videoURL: videoURL, audioURL: audioURL)
-    }
-
-    /// 从整条合成里只抽音轨：用户在下拉里选 M4A 时，视频项目也只导声音
-    private static func audioOnlyComposition(from composition: AVMutableComposition) -> AVMutableComposition {
-        let output = AVMutableComposition()
-        for track in composition.tracks(withMediaType: .audio) {
-            guard let copy = output.addMutableTrack(
-                withMediaType: .audio,
-                preferredTrackID: kCMPersistentTrackID_Invalid
-            ) else { continue }
-            let range = CMTimeRange(start: .zero, duration: track.timeRange.duration)
-            try? copy.insertTimeRange(range, of: track, at: .zero)
-        }
-        return output
-    }
-
-    /// 只导音频：按面板选的码率 / 采样率写成 m4a（纯音频项目和只勾音频段都走这里）。
-    private func performAudioExport(composition: AVMutableComposition,
-                                    bitrate: Int,
-                                    sampleRate: Int,
-                                    progressOffset: Double) async -> URL? {
-        do {
-            let url = try await VideoExporter.exportAudioOnly(
-                composition: composition,
-                bitrate: bitrate,
-                sampleRate: sampleRate,
-                audioMix: audioMix,
-                cancelToken: exportCancelToken,
-                progressHandler: { [weak self] value in
-                    self?.exportProgress = progressOffset + (1 - progressOffset) * value
-                }
-            )
-            exportProgress = 1
-            return url
-        } catch {
-            if isExportCancelled(error) {
-                return nil
-            }
-            errorMessage = error.localizedDescription
-            return nil
-        }
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        return videoURL
     }
 
     /// 真正的导出写盘逻辑；处理页展示时长与 isExporting 状态由 export(options:) 负责。
