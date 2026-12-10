@@ -187,7 +187,7 @@ enum MacStrings {
     "导入一条本地视频": "Import a local video",
     "导入失败：{1}": "Import failed: {1}",
     "导入视频": "Import video",
-    "导入视频 / 音频": "Import video / audio",
+    "导入视频 / 音频": "Import from local",
     "选择要导入的视频或音频": "Choose video or audio to import",
     "选择要导入的视频或音频（可多选）": "Choose videos or audio to import (multiple allowed)",
     "导入视频…": "Import video…",
