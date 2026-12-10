@@ -377,7 +377,7 @@ struct LibraryView: View {
     private var rootVideoRows: some View {
         ForEach(Array(rootVideos.enumerated()), id: \.element.id) { index, item in
             videoRow(item, folderPath: nil, isFirst: index == 0,
-                     topInset: library.rootFolders.isEmpty ? 4 : 12)
+                     topInset: 4)
         }
     }
 
