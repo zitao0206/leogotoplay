@@ -261,8 +261,7 @@ struct FolderDetailView: View {
                     Button {
                         showPhotoPicker = true
                     } label: {
-                        Image(systemName: "photo.badge.plus")
-                            .font(.system(size: 17.6, weight: .semibold))
+                        LibraryToolbarAddIcon(systemName: "photo.artframe", verticalOffset: 2)
                     }
                     .accessibilityLabel(L("从相册添加视频"))
                 }
