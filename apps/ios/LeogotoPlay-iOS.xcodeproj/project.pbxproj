@@ -56,6 +56,7 @@
 		6D8E4C21F0A75B93E4D62C8F /* PiPController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C7D91E4A8F3056D7E13B24 /* PiPController.swift */; };
 		BD4571F05F8C159D53D849B0 /* LeogotoPlayCore in Frameworks */ = {isa = PBXBuildFile; productRef = 3F5482F80C19C9FB50A2978D /* LeogotoPlayCore */; };
 		E6537B0AFC0E0C70C3DEF1BE /* MediaSave.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CDC48699F583D01CFC86651 /* MediaSave.swift */; };
+		C0A1B2C3D4E5F60718293A4B /* SwipeDeleteRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A1B2C3D4E5F60718293A4C /* SwipeDeleteRow.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -109,6 +110,7 @@
 		456C6728C1730902596DECE8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		281A836633285E5C491D227F /* LeogotoPlay.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LeogotoPlay.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1CDC48699F583D01CFC86651 /* MediaSave.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaSave.swift; sourceTree = "<group>"; };
+		D0A1B2C3D4E5F60718293A4C /* SwipeDeleteRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/Features/Library/SwipeDeleteRow.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -393,6 +395,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				E6537B0AFC0E0C70C3DEF1BE /* MediaSave.swift in Sources */,
+				C0A1B2C3D4E5F60718293A4B /* SwipeDeleteRow.swift in Sources */,
 				6F6CECC4BA4ECB85991542BB /* AppConfig.swift in Sources */,
 				7954330BA5C78BB7A79266D1 /* LeogotoPlayApp.swift in Sources */,
 				127CA8C3E0A40ADAD3A4E65D /* OrientationSupport.swift in Sources */,

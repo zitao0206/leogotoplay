@@ -20,8 +20,10 @@ struct LibraryView: View {
     @State private var route: LibraryRoute?
     @State private var pendingDelete: DeleteRequest?
     @State private var showDeleteDialog = false
+    /// 当前滑开的视频行；同一时间只允许一行露出删除按钮
+    @State private var openSwipeRow: UUID?
     @State private var toastMessage: String?
-    // V6.13.6：列表改用 List（为了视频行的左滑删除），文件夹 / 全部视频改成手动 push。
+    // V6.13.6：列表改用 List，文件夹 / 全部视频改成手动 push。
     @State private var push: LibraryPush?
 
     /// 页内被推入的页面：文件夹详情 / 全部视频
@@ -31,9 +33,9 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        // V6.13.6：视频 cell 需要系统原生的左滑删除（swipeActions 只在 List 里有效），
-        // 所以整页从 ScrollView + LazyVStack 换成 List；行本身还是原来那张卡片，
+        // V6.13.6：整页从 ScrollView + LazyVStack 换成 List；行本身还是原来那张卡片，
         // 靠 listRowInsets 还原 20pt 页边距和卡片之间 8pt 的间距。
+        // 左滑删除用自定义 SwipeDeleteRow：点删除按钮时列表不能有任何收回动画。
         List {
             if searchText.isEmpty {
                 statsRow
@@ -195,16 +197,6 @@ struct LibraryView: View {
             Button(L("取消"), role: .cancel) { pendingDelete = nil }
         } message: {
             Text(pendingDelete?.message ?? "")
-        }
-    }
-
-    /// 左滑的删除按钮先让 List 把滑开的那一行收回去，再弹确认框：
-    /// 两个动画挤在一起时，列表会在遮罩后面重排，看起来闪一下。
-    private func presentDeleteAfterSwipe(_ request: DeleteRequest) {
-        // 不立刻改 @State：先让 List 把滑开的行收回、布局稳定，再一起弹确认框。
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            pendingDelete = request
-            showDeleteDialog = true
         }
     }
 
@@ -392,21 +384,19 @@ struct LibraryView: View {
 
     /// 视频行：点开播放 + 长按菜单 + 左滑删除（文件夹行没有这一项）
     private func videoRow(_ item: VideoItem, folderPath: String?, isFirst: Bool, topInset: CGFloat) -> some View {
-        Button {
-            route = .player(item)
-        } label: {
+        SwipeDeleteRow(
+            id: item.id,
+            openRow: $openSwipeRow,
+            onDelete: {
+                pendingDelete = DeleteRequest(kind: .video(item))
+                showDeleteDialog = true
+            },
+            onTap: { route = .player(item) }
+        ) {
             VideoListRow(item: item, folderPath: folderPath)
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            videoContextMenu(for: item)
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(role: .destructive) {
-                presentDeleteAfterSwipe(DeleteRequest(kind: .video(item)))
-            } label: {
-                Image(systemName: "trash")
-            }
+                .contextMenu {
+                    videoContextMenu(for: item)
+                }
         }
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
