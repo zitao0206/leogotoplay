@@ -8,6 +8,8 @@ struct MacPlayerView: View {
     @AppStorage(ExportSettings.autoLoopKey) var autoLoop = false
 
     @State var current: VideoItem
+    /// 外部文件（Finder「打开方式」）直接用这个 URL 播放；普通库内视频为 nil
+    let playbackURL: URL?
     @State var player: AVPlayer
     @State var isPlaying = false
     @State var progress: Double = 0
@@ -58,11 +60,13 @@ struct MacPlayerView: View {
     /// 每 5 秒打点一次，兜住「直接 ⌘Q / 崩溃」这种不走 stop() 的退出
     @State var lastSavedSecond = -1
 
-    init(item: VideoItem) {
+    init(item: VideoItem, playbackURL: URL? = nil) {
+        self.playbackURL = playbackURL
         _current = State(initialValue: item)
         _duration = State(initialValue: item.duration)
-        _player = State(initialValue: AVPlayer(url: item.fileURL))
-        _pendingResume = State(initialValue: MacPlaybackPrefs.savedPosition(for: item.id))
+        _player = State(initialValue: AVPlayer(url: playbackURL ?? item.fileURL))
+        _pendingResume = State(initialValue: playbackURL == nil
+            ? MacPlaybackPrefs.savedPosition(for: item.id) : nil)
     }
 
     var body: some View {

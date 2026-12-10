@@ -154,9 +154,22 @@ struct MacRootView: View {
         // V4.3.7：窗口标题跟着当前分区走（Library / Cut / Settings），不再固定 LeogotoPlay
         .navigationTitle(selection.title)
         .task { await subscription.start() }
-        .onAppear { reconcileSelection() }
+        .onAppear {
+            reconcileSelection()
+            openPendingMediaFiles()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .macOpenMediaURLs)) { _ in
+            openPendingMediaFiles()
+        }
         .onChange(of: showList) { _ in reconcileSelection() }
         .onChange(of: showCut) { _ in reconcileSelection() }
+    }
+
+    /// Finder「打开方式」选 LeoCool：每个文件开一个播放器窗口，直接播外部文件，不入库。
+    private func openPendingMediaFiles() {
+        for url in MacOpenFileRouter.shared.takePending() {
+            MacPlayerWindowManager.shared.openExternal(url: url, library: library)
+        }
     }
 
     /// 当前分区被用户在「功能选择」里关掉时，自动跳到还留着的那一个

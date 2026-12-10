@@ -17,13 +17,37 @@ final class MacPlayerWindowManager: NSObject, NSWindowDelegate {
 
     private struct Entry {
         let window: NSWindow
-        let videoID: UUID
+        let key: String
+        /// 外部文件通过 LaunchServices 打开时拿到的安全作用域，关窗时归还
+        let scopedURL: URL?
     }
 
     private var entries: [Entry] = []
 
     func open(item: VideoItem, library: LibraryStore) {
-        if let existing = entries.first(where: { $0.videoID == item.id }) {
+        present(item: item, key: "lib:\(item.id.uuidString)",
+                playbackURL: nil, scopedURL: nil, library: library)
+    }
+
+    /// Finder「打开方式」：直接播放外部文件，不复制进 Library。
+    /// 不持有文件副本，播放期间靠 sandbox 的安全作用域读取。
+    func openExternal(url: URL, library: LibraryStore) {
+        let fileSize = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+        let item = VideoItem(
+            title: url.deletingPathExtension().lastPathComponent,
+            fileName: url.lastPathComponent,
+            fileSize: fileSize,
+            source: .files
+        )
+        let scoped = url.startAccessingSecurityScopedResource() ? url : nil
+        present(item: item, key: "file:\(url.standardizedFileURL.path)",
+                playbackURL: url, scopedURL: scoped, library: library)
+    }
+
+    private func present(item: VideoItem, key: String, playbackURL: URL?,
+                         scopedURL: URL?, library: LibraryStore) {
+        if let existing = entries.first(where: { $0.key == key }) {
+            scopedURL?.stopAccessingSecurityScopedResource()
             existing.window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
@@ -49,20 +73,23 @@ final class MacPlayerWindowManager: NSObject, NSWindowDelegate {
         window.center()
         window.delegate = self
 
-        let root = MacPlayerView(item: item)
+        let root = MacPlayerView(item: item, playbackURL: playbackURL)
             .environmentObject(library)
 
         window.contentView = NSHostingView(rootView: root)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
-        entries.append(Entry(window: window, videoID: item.id))
+        entries.append(Entry(window: window, key: key, scopedURL: scopedURL))
     }
 
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
         // 关窗必须停播：窗口只是 orderOut，AVPlayer 还活着会在后台继续出声
         NotificationCenter.default.post(name: .macPlayerWindowWillClose, object: window)
+        if let entry = entries.first(where: { $0.window === window }) {
+            entry.scopedURL?.stopAccessingSecurityScopedResource()
+        }
         entries.removeAll { $0.window === window }
     }
 }
