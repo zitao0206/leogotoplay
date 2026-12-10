@@ -8,6 +8,7 @@ import LeogotoPlayCore
 struct LibraryView: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Cut 被关掉就没有剪辑页，长按菜单不再给「剪辑」
     @AppStorage(TabPrefs.showCutKey) private var showCut = true
     private let config = AppConfig.current
@@ -312,12 +313,25 @@ struct LibraryView: View {
         Button {
             push = .allVideos
         } label: {
-            HStack(spacing: 0) {
-                StatItem(value: "\(library.videos.count)", title: L("视频"))
-                Divider().frame(height: 26)
-                StatItem(value: library.totalSize.fileSizeText, title: L("占用空间"))
-                Divider().frame(height: 26)
-                StatItem(value: library.totalDuration.listTimecode, title: L("总时长"))
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    // 大字号下三列会挤到折行，改成纵向三项，数值与标题都留足宽度。
+                    VStack(spacing: 10) {
+                        StatItem(value: "\(library.videos.count)", title: L("视频"))
+                        Divider()
+                        StatItem(value: library.totalSize.fileSizeText, title: L("占用空间"))
+                        Divider()
+                        StatItem(value: library.totalDuration.listTimecode, title: L("总时长"))
+                    }
+                } else {
+                    HStack(spacing: 0) {
+                        StatItem(value: "\(library.videos.count)", title: L("视频"))
+                        Divider().frame(height: 26)
+                        StatItem(value: library.totalSize.fileSizeText, title: L("占用空间"))
+                        Divider().frame(height: 26)
+                        StatItem(value: library.totalDuration.listTimecode, title: L("总时长"))
+                    }
+                }
             }
             .padding(.vertical, 12)
             .background(
