@@ -123,7 +123,7 @@ extension IOSStrings {
     "仅删除文件夹（视频留在未分类）": "Supprimer le dossier seul (vidéos vers « Non classé »)",
     "从相册中选片": "Choisir dans Photos",
     "从相册导入": "Importer depuis Photos",
-    "从相册添加视频": "Ajouter une vidéo depuis Photos",
+    "从相册添加视频": "Ajouter des vidéos",
     "从相册添加视频到当前文件夹": "Ajouter une vidéo de Photos au dossier actuel",
     "从相册选片": "Choisir dans Photos",
     "会连同视频库里的文件、缩略图和草稿一起删掉，相册里的原片不受影响。": "Le fichier, les vignettes et les brouillons seront supprimés ; l’original dans Photos reste intact.",
