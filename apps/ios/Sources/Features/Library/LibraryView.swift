@@ -105,13 +105,8 @@ struct LibraryView: View {
                 if let folder = library.rootFolders.first { push = .folder(folder) }
             }
             if UserDefaults.standard.bool(forKey: "openEmptyFolder") {
-                let emptyRoot = library.rootFolders.first {
+                if let folder = library.rootFolders.first(where: {
                     library.videos(in: $0.id).isEmpty && library.subfolders(in: $0.id).isEmpty
-                }
-                if let folder = emptyRoot ?? library.rootFolders.first.flatMap({
-                    library.subfolders(in: $0.id).first {
-                        library.videos(in: $0.id).isEmpty && library.subfolders(in: $0.id).isEmpty
-                    }
                 }) {
                     push = .folder(folder)
                 }
