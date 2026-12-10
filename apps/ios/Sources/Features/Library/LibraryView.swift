@@ -18,7 +18,9 @@ struct LibraryView: View {
     @State private var showPhotoPicker = false
     @State private var showFilePicker = false
     @State private var pendingImportBatch: LibraryImportBatch?
-    @State private var confirmedImportBatch: LibraryImportBatch?
+    @State private var presentedImportBatch: LibraryImportBatch?
+    @State private var stagedImportBatch: LibraryImportBatch?
+    @State private var importPresentationTask: Task<Void, Never>?
     @State private var isPreparingImports = false
     @State private var importProgress: LibraryImportProgress?
     @State private var textEdit: TextEditRequest?
@@ -100,6 +102,7 @@ struct LibraryView: View {
         ) { result in
             switch result {
             case .success(let urls):
+                showFilePicker = false
                 prepareFileImport(urls)
             case .failure(let error):
                 toastMessage = error.localizedDescription
@@ -145,10 +148,9 @@ struct LibraryView: View {
             scanExternalFiles()
         }
         .toast($toastMessage)
+        .onDisappear { cancelImportPresentation() }
         .overlay {
-            if let importProgress {
-                importProgressOverlay(importProgress)
-            } else if isPreparingImports {
+            if isPreparingImports {
                 preparingImportOverlay
             } else if library.isImporting {
                 importOverlay
@@ -156,16 +158,19 @@ struct LibraryView: View {
         }
         .onChange(of: photoItems) { items in
             guard !items.isEmpty else { return }
+            showPhotoPicker = false
             preparePhotoImport(items)
         }
         .sheet(item: $pendingImportBatch, onDismiss: {
-            guard let batch = confirmedImportBatch else { return }
-            confirmedImportBatch = nil
-            // 确认页完全收起后再开始导入，进度框不会在 sheet 底下被压住。
-            startImport(batch)
+            // 取消 / 下滑关闭时清理暂存文件；已确认的批次由 startImport 负责清理。
+            if let batch = presentedImportBatch, !batch.isConsumed {
+                batch.cleanup()
+            }
+            presentedImportBatch = nil
+            importProgress = nil
         }) { batch in
-            LibraryImportConfirmationSheet(batch: batch) { confirmedBatch in
-                confirmedImportBatch = confirmedBatch
+            LibraryImportConfirmationSheet(batch: batch, progress: $importProgress) { confirmedBatch in
+                startImport(confirmedBatch)
             }
         }
         .sheet(item: $textEdit) { request in
@@ -532,41 +537,6 @@ struct LibraryView: View {
         }
     }
 
-    private func importProgressOverlay(_ progress: LibraryImportProgress) -> some View {
-        importMask {
-            VStack(spacing: 12) {
-                Text(progress.isFinished ? L("导入完成") : L("正在导入 {1} / {2}", progress.processed, progress.total))
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white)
-
-                if !progress.isFinished && !progress.currentTitle.isEmpty {
-                    Text(progress.currentTitle)
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.6))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-
-                ProgressView(value: progress.fraction)
-                    .tint(Theme.accent)
-
-                Text("\(Int(progress.fraction * 100))%")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.55))
-
-                if progress.failed > 0 {
-                    Text(L("已导入 {1} 个，{2} 个失败", progress.succeeded, progress.failed))
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.7))
-                        .multilineTextAlignment(.center)
-                }
-            }
-            .padding(22)
-            .frame(maxWidth: 280)
-            .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-    }
-
     private func importMask<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         ZStack {
             Color.black.opacity(0.32)
@@ -611,7 +581,9 @@ struct LibraryView: View {
             var candidates: [LibraryImportCandidate] = []
             for (index, item) in items.enumerated() {
                 do {
-                    let url = try await VideoImporter.prepare(from: item)
+                    let pickedURL = try await VideoImporter.prepare(from: item)
+                    let url = try VideoImporter.stageForImport(from: pickedURL)
+                    VideoImporter.cleanTemporaryFile(at: pickedURL)
                     let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
                     candidates.append(
                         LibraryImportCandidate(
@@ -627,7 +599,7 @@ struct LibraryView: View {
             }
 
             guard !candidates.isEmpty else {
-                isPreparingImports = false
+                cancelImportPresentation()
                 toastMessage = L("没有可导入的视频")
                 return
             }
@@ -660,9 +632,23 @@ struct LibraryView: View {
             let didStartScope = url.startAccessingSecurityScopedResource()
             if didStartScope { scopedURLs.append(url) }
 
-            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-                  values.isRegularFile == true,
-                  let fileSize = values.fileSize else {
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey, .fileSizeKey])
+            if values?.isDirectory == true || values?.isRegularFile == false {
+                if didStartScope {
+                    url.stopAccessingSecurityScopedResource()
+                    scopedURLs.removeLast()
+                }
+                continue
+            }
+            // iCloud / 第三方文件 Provider 偶尔拿不到 resourceValues，回退到 POSIX 属性，
+            // 不因为元数据读取失败就把用户选中的文件丢掉。
+            var fileSize = values?.fileSize
+            if fileSize == nil,
+               let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+               let size = attributes[.size] as? NSNumber {
+                fileSize = size.intValue
+            }
+            guard let fileSize, fileSize > 0 else {
                 if didStartScope {
                     url.stopAccessingSecurityScopedResource()
                     scopedURLs.removeLast()
@@ -698,18 +684,23 @@ struct LibraryView: View {
                 continue
             }
 
-            candidates.append(
-                LibraryImportCandidate(
-                    url: url,
-                    title: title,
-                    fileSize: Int64(fileSize),
-                    source: .files
+            do {
+                let stagedURL = try VideoImporter.stageForImport(from: url)
+                candidates.append(
+                    LibraryImportCandidate(
+                        url: stagedURL,
+                        title: title,
+                        fileSize: Int64(fileSize),
+                        source: .files
+                    )
                 )
-            )
+            } catch {
+                continue
+            }
         }
 
         guard !candidates.isEmpty else {
-            isPreparingImports = false
+            cancelImportPresentation()
             for url in scopedURLs { url.stopAccessingSecurityScopedResource() }
             if shouldRescanLibrary {
                 scanExternalFiles()
@@ -721,18 +712,42 @@ struct LibraryView: View {
 
         if shouldRescanLibrary { scanExternalFiles() }
         presentImportBatch(
-            LibraryImportBatch(candidates: candidates, scopedURLs: scopedURLs)
+            LibraryImportBatch(
+                candidates: candidates,
+                scopedURLs: scopedURLs,
+                temporaryURLs: candidates.map(\.url)
+            )
         )
     }
 
-    /// 选择器（相册 / 文件）收起需要一点时间。立刻给 sheet 赋值会被系统丢弃，
-    /// 表现就是选完文件什么都没发生；等 0.45s 再弹确认页。
+    /// 选择器收起需要可变的时间。固定延迟在不同设备上会偶发“sheet 被系统丢弃”，
+    /// 这里先暂存批次，等相册 / 文件选择器确实收起后再弹确认页。
     private func presentImportBatch(_ batch: LibraryImportBatch) {
-        confirmedImportBatch = nil
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+        stagedImportBatch?.cleanup()
+        stagedImportBatch = batch
+        isPreparingImports = true
+        importPresentationTask?.cancel()
+        importPresentationTask = Task { @MainActor in
+            while showPhotoPicker || showFilePicker {
+                if Task.isCancelled { return }
+                try? await Task.sleep(nanoseconds: 60_000_000)
+            }
+            // 选择器收起后 SwiftUI 还要完成一轮转场，留一点余量。
+            try? await Task.sleep(nanoseconds: 260_000_000)
+            guard !Task.isCancelled, let staged = stagedImportBatch else { return }
+            stagedImportBatch = nil
             isPreparingImports = false
-            pendingImportBatch = batch
+            presentedImportBatch = staged
+            pendingImportBatch = staged
         }
+    }
+
+    private func cancelImportPresentation() {
+        importPresentationTask?.cancel()
+        importPresentationTask = nil
+        stagedImportBatch?.cleanup()
+        stagedImportBatch = nil
+        isPreparingImports = false
     }
 
     private func startImport(_ batch: LibraryImportBatch) {
@@ -747,36 +762,22 @@ struct LibraryView: View {
         importProgress = progress
 
         Task { @MainActor in
-            defer {
-                batch.cleanup(force: true)
-                importProgress = nil
-            }
-
             for candidate in batch.candidates {
                 progress.currentTitle = candidate.title
                 importProgress = progress
 
                 do {
-                    let importURL: URL
-                    if candidate.source == .photos {
-                        importURL = candidate.url
-                    } else {
-                        importURL = try VideoImporter.prepare(from: candidate.url)
-                    }
-                    defer {
-                        if candidate.source != .photos {
-                            VideoImporter.cleanTemporaryFile(at: importURL)
-                        }
-                    }
-
+                    // 候选在选择完成时就复制进了 App 暂存目录，这里直接用，
+                    // 不再二次拷贝，也不会因为选择器 / 安全作用域失效而读不到文件。
                     try await library.importVideo(
-                        fromTempURL: importURL,
+                        fromTempURL: candidate.url,
                         source: candidate.source,
                         suggestedTitle: candidate.title
                     )
                     progress.succeeded += 1
                 } catch {
                     progress.failed += 1
+                    progress.failureMessage = error.localizedDescription
                 }
 
                 progress.processed += 1
@@ -793,6 +794,12 @@ struct LibraryView: View {
             } else {
                 toastMessage = L("已导入 {1} 个，{2} 个失败", progress.succeeded, progress.failed)
             }
+
+            // 进度展示在确认页内部，不再依赖页面遮罩的层级与时序。
+            pendingImportBatch = nil
+            batch.cleanup(force: true)
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            importProgress = nil
         }
     }
 

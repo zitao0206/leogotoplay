@@ -47,12 +47,47 @@ final class LibraryImportBatch: Identifiable {
 /// 多选后的导入确认页：先让用户核对文件与体积，再开始逐条复制入库。
 struct LibraryImportConfirmationSheet: View {
     let batch: LibraryImportBatch
+    @Binding var progress: LibraryImportProgress?
     let onConfirm: (LibraryImportBatch) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
+            Group {
+                if let progress {
+                    VStack {
+                        Spacer(minLength: 0)
+                        LibraryImportProgressCard(progress: progress)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    confirmationList
+                }
+            }
+            .navigationTitle(progress == nil ? L("添加文件") : L("正在导入…"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if progress == nil {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L("取消")) { dismiss() }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(L("导入 {1} 个文件", batch.candidates.count)) {
+                            batch.consume()
+                            onConfirm(batch)
+                        }
+                    }
+                }
+            }
+        }
+        .tint(Theme.accent)
+        .presentationDetents([.medium, .large])
+        .interactiveDismissDisabled(progress != nil)
+    }
+
+    private var confirmationList: some View {
             List {
                 Section {
                     ForEach(batch.candidates) { candidate in
@@ -72,26 +107,6 @@ struct LibraryImportConfirmationSheet: View {
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(Theme.canvas)
-            .navigationTitle(L("添加文件"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L("取消")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L("导入 {1} 个文件", batch.candidates.count)) {
-                        batch.consume()
-                        onConfirm(batch)
-                        dismiss()
-                    }
-                }
-            }
-        }
-        .tint(Theme.accent)
-        .presentationDetents([.medium, .large])
-        .onDisappear {
-            if !batch.isConsumed { batch.cleanup() }
-        }
     }
 
     private func row(_ candidate: LibraryImportCandidate) -> some View {
@@ -131,6 +146,7 @@ struct LibraryImportProgress {
     var succeeded: Int
     var failed: Int
     var currentTitle: String
+    var failureMessage: String?
 
     var fraction: Double {
         guard total > 0 else { return 0 }
@@ -138,4 +154,48 @@ struct LibraryImportProgress {
     }
 
     var isFinished: Bool { processed >= total }
+}
+
+/// 导入进度卡片：确认页内与页面遮罩共用同一套排版。
+struct LibraryImportProgressCard: View {
+    let progress: LibraryImportProgress
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(progress.isFinished ? L("导入完成") : L("正在导入 {1} / {2}", progress.processed, progress.total))
+                .font(.subheadline.weight(.medium))
+
+            if !progress.isFinished && !progress.currentTitle.isEmpty {
+                Text(progress.currentTitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            ProgressView(value: progress.fraction)
+                .tint(Theme.accent)
+
+            Text("\(Int(progress.fraction * 100))%")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+
+            if progress.failed > 0 {
+                Text(L("已导入 {1} 个，{2} 个失败", progress.succeeded, progress.failed))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                if let failure = progress.failureMessage, !failure.isEmpty {
+                    Text(failure)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                }
+            }
+        }
+        .padding(22)
+        .frame(maxWidth: 280)
+        .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
 }
