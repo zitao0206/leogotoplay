@@ -198,6 +198,16 @@ struct LibraryView: View {
         }
     }
 
+    /// 左滑的删除按钮先让 List 把滑开的那一行收回去，再弹确认框：
+    /// 两个动画挤在一起时，列表会在遮罩后面重排，看起来闪一下。
+    private func presentDeleteAfterSwipe(_ request: DeleteRequest) {
+        // 不立刻改 @State：先让 List 把滑开的行收回、布局稳定，再一起弹确认框。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            pendingDelete = request
+            showDeleteDialog = true
+        }
+    }
+
     /// 等确认框收完再改数据。删除同时更新 List 行和顶部统计，
     /// 早于弹框转场会让列表在遮罩后面重排，收起时看起来闪一下。
     private func afterDeleteAlert(_ action: @escaping () -> Void) {
@@ -393,8 +403,7 @@ struct LibraryView: View {
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive) {
-                pendingDelete = DeleteRequest(kind: .video(item))
-                showDeleteDialog = true
+                presentDeleteAfterSwipe(DeleteRequest(kind: .video(item)))
             } label: {
                 Image(systemName: "trash")
             }
