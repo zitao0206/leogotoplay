@@ -22,10 +22,7 @@ struct FolderDetailView: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showPhotoPicker = false
     @State private var pendingImportBatch: LibraryImportBatch?
-    @State private var presentedImportBatch: LibraryImportBatch?
-    @State private var stagedImportBatch: LibraryImportBatch?
-    @State private var importPresentationTask: Task<Void, Never>?
-    @State private var importProgress: LibraryImportProgress?
+    @State private var importProgress: Double?
 
     init(folder: VideoFolder) {
         folderID = folder.id
@@ -149,7 +146,14 @@ struct FolderDetailView: View {
             photoLibrary: .shared()
         )
         .overlay {
-            if library.isImporting {
+            if let batch = pendingImportBatch {
+                PhotoImportDialog(
+                    count: batch.candidates.count,
+                    progress: importProgress,
+                    onCancel: cancelPhotoImport,
+                    onAdd: { startRawImport(batch) }
+                )
+            } else if library.isImporting {
                 importOverlay
             }
         }
@@ -158,20 +162,12 @@ struct FolderDetailView: View {
             showPhotoPicker = false
             preparePhotoImport(items)
         }
-        .sheet(item: $pendingImportBatch, onDismiss: {
-            // 取消 / 下滑关闭时清理暂存文件；已确认的批次由 startImport 负责清理。
-            if let batch = presentedImportBatch, !batch.isConsumed {
-                batch.cleanup()
-            }
-            presentedImportBatch = nil
-            importProgress = nil
-        }) { batch in
-            LibraryImportConfirmationSheet(batch: batch, progress: $importProgress) { confirmedBatch in
-                startImport(confirmedBatch)
-            }
-        }
         .toast($toastMessage)
-        .onDisappear { cancelImportPresentation() }
+        .onDisappear {
+            pendingImportBatch?.cleanup()
+            pendingImportBatch = nil
+            importProgress = nil
+        }
         .sheet(item: $textEdit) { request in
             TextInputSheet(
                 title: request.title,
@@ -320,7 +316,7 @@ struct FolderDetailView: View {
         .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    /// 与首页一致：选完相册立刻展示列表，读取推迟到点击“导入”之后。
+    /// 与首页一致：先弹确认框，点“添加”后才导出、移动文件。
     private func preparePhotoImport(_ items: [PhotosPickerItem]) {
         photoItems = []
         let candidates = items.enumerated().map { index, item in
@@ -330,101 +326,60 @@ struct FolderDetailView: View {
             toastMessage = L("没有可导入的视频")
             return
         }
-        presentImportBatch(LibraryImportBatch(candidates: candidates))
+        pendingImportBatch = LibraryImportBatch(candidates: candidates)
+        importProgress = nil
     }
 
-    /// 选择器收起需要可变的时间。固定延迟在不同设备上会偶发“sheet 被系统丢弃”，
-    /// 这里先暂存批次，等相册 / 文件选择器确实收起后再弹确认页。
-    private func presentImportBatch(_ batch: LibraryImportBatch) {
-        stagedImportBatch?.cleanup()
-        stagedImportBatch = batch
-        importPresentationTask?.cancel()
-        importPresentationTask = Task { @MainActor in
-            while showPhotoPicker {
-                if Task.isCancelled { return }
-                try? await Task.sleep(nanoseconds: 60_000_000)
-            }
-            // 选择器收起后 SwiftUI 还要完成一轮转场，留一点余量。
-            try? await Task.sleep(nanoseconds: 260_000_000)
-            guard !Task.isCancelled, let staged = stagedImportBatch else { return }
-            stagedImportBatch = nil
-            presentedImportBatch = staged
-            pendingImportBatch = staged
-        }
+    private func cancelPhotoImport() {
+        pendingImportBatch?.cleanup()
+        pendingImportBatch = nil
+        importProgress = nil
     }
 
-    private func cancelImportPresentation() {
-        importPresentationTask?.cancel()
-        importPresentationTask = nil
-        stagedImportBatch?.cleanup()
-        stagedImportBatch = nil
-    }
-
-    private func startImport(_ batch: LibraryImportBatch) {
-        batch.consume()
-        var progress = LibraryImportProgress(
-            processed: 0,
-            total: batch.candidates.count,
-            succeeded: 0,
-            failed: 0,
-            currentTitle: batch.candidates.first?.title ?? "",
-            stage: .reading,
-            currentFraction: 0
-        )
-        importProgress = progress
+    private func startRawImport(_ batch: LibraryImportBatch) {
+        importProgress = 0
 
         Task { @MainActor in
+            let ticker = Task { @MainActor in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 30_000_000)
+                    guard importProgress != nil else { return }
+                    importProgress = min(0.9, (importProgress ?? 0) + 0.02)
+                }
+            }
+
+            var succeeded = 0
+            var failed = 0
             for candidate in batch.candidates {
-                progress.currentTitle = candidate.title
-                progress.stage = .reading
-                progress.currentFraction = 0
-                importProgress = progress
-
                 do {
-                    let pickedURL = try await VideoImporter.prepare(from: candidate.photoItem)
-                    let stagedURL = try await Task.detached(priority: .userInitiated) {
-                        try VideoImporter.stageForImport(from: pickedURL)
-                    }.value
-                    batch.registerStaged(stagedURL)
-                    VideoImporter.cleanTemporaryFile(at: pickedURL)
-
-                    progress.stage = .importing
-                    progress.currentFraction = 0.5
-                    importProgress = progress
-
-                    try await library.importVideo(
-                        fromTempURL: stagedURL,
+                    let tempURL = try await VideoImporter.prepare(from: candidate.photoItem)
+                    batch.registerTemporary(tempURL)
+                    try library.importVideoWithoutMetadata(
+                        fromTempURL: tempURL,
                         source: .photos,
                         folderID: folderID,
                         suggestedTitle: candidate.title
                     )
-                    progress.succeeded += 1
+                    succeeded += 1
                 } catch {
-                    progress.failed += 1
-                    progress.failureMessage = error.localizedDescription
+                    failed += 1
                 }
-
-                progress.processed += 1
-                progress.currentFraction = 0
-                progress.stage = progress.processed >= progress.total ? .finished : .reading
-                importProgress = progress
             }
 
-            // 与首页一致：进度 100% 后额外完整展示 1 秒。
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            ticker.cancel()
+            importProgress = 1
+            try? await Task.sleep(nanoseconds: 350_000_000)
 
-            // 成功导入不再弹 toast：进度卡已经展示完成状态，列表会立即出现新视频。
-            if progress.failed > 0 {
-                if progress.succeeded == 0 {
+            if failed > 0 {
+                if succeeded == 0 {
                     toastMessage = L("文件导入失败")
                 } else {
-                    toastMessage = L("已导入 {1} 个，{2} 个失败", progress.succeeded, progress.failed)
+                    toastMessage = L("已导入 {1} 个，{2} 个失败", succeeded, failed)
                 }
             }
 
+            batch.cleanup()
             pendingImportBatch = nil
-            batch.cleanup(force: true)
-            try? await Task.sleep(nanoseconds: 250_000_000)
             importProgress = nil
         }
     }

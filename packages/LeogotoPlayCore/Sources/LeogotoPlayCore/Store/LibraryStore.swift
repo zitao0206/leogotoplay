@@ -296,6 +296,41 @@ public final class LibraryStore: ObservableObject {
         return item
     }
 
+    /// 相册导入的快速路径：只把文件移进库，不读时长、不抽封面。
+    /// 元数据留给下次启动的 backfill 在后台补。
+    @discardableResult
+    public func importVideoWithoutMetadata(
+        fromTempURL tempURL: URL,
+        source: VideoSource,
+        folderID: UUID? = nil,
+        suggestedTitle: String? = nil
+    ) throws -> VideoItem {
+        if files.usesDocumentLibrary {
+            return try documentImportRawVideo(
+                fromTempURL: tempURL,
+                source: source,
+                folderID: folderID,
+                suggestedTitle: suggestedTitle
+            )
+        }
+
+        let fileName = files.makeFileName(fileExtension: tempURL.pathExtension)
+        try files.adoptVideo(from: tempURL, to: fileName)
+        let item = VideoItem(
+            title: suggestedTitle ?? Self.defaultTitle(),
+            fileName: fileName,
+            folderID: folderID,
+            duration: 0,
+            fileSize: files.fileSize(of: fileName),
+            source: source,
+            thumbnailName: nil
+        )
+        videos.insert(item, at: 0)
+        touchFolder(folderID)
+        persist()
+        return item
+    }
+
     /// 编辑器导出后「存入视频库」。
     @discardableResult
     public func importExport(fileURL: URL, title: String? = nil, folderID: UUID? = nil) async throws -> VideoItem {

@@ -75,24 +75,6 @@ public enum VideoImporter {
         return seconds.isFinite ? seconds : 0
     }
 
-    /// 把相册 / 文件选择器给的短生命周期文件移入 App 自己的导入暂存目录。
-    /// 选择器关闭或系统清理 tmp 时原文件可能立刻消失，确认页和导入过程必须读自己的副本。
-    public static func stageForImport(from sourceURL: URL) throws -> URL {
-        let ext = sourceURL.pathExtension.isEmpty ? "mp4" : sourceURL.pathExtension
-        let directory = stagingDirectory
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let staged = directory.appendingPathComponent("staged-\(UUID().uuidString).\(ext)")
-        try? FileManager.default.removeItem(at: staged)
-        // 相册导出的临时文件和暂存目录在同一个 App 容器里，直接 move 即可，
-        // 避免为了“先暂存”把整份视频再复制一遍（大视频会多等好几秒）。
-        do {
-            try FileManager.default.moveItem(at: sourceURL, to: staged)
-        } catch {
-            try FileManager.default.copyItem(at: sourceURL, to: staged)
-        }
-        return staged
-    }
-
     public static var stagingDirectory: URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return support

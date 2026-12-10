@@ -446,6 +446,51 @@ extension LibraryStore {
 
     // MARK: - 视频
 
+    /// 快速导入：只校验路径并把文件移进 Documents，不读轨道 / 时长，也不抽封面。
+    func documentImportRawVideo(
+        fromTempURL tempURL: URL,
+        source: VideoSource,
+        folderID: UUID?,
+        suggestedTitle: String?
+    ) throws -> VideoItem {
+        let folderRel = folderRelativePath(for: folderID.flatMap { folder(with: $0)?.id })
+        let ext = tempURL.pathExtension.isEmpty ? "mp4" : tempURL.pathExtension.lowercased()
+        let base = Self.safeComponent(suggestedTitle ?? Self.defaultTitle())
+        let destination = uniqueDestination(base: base, ext: ext, folderRelative: folderRel)
+        let fm = FileManager.default
+        try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+        let tmpRoot = fm.temporaryDirectory.standardizedFileURL.path
+        let path = tempURL.standardizedFileURL.path
+        let isOwnTemp = path.hasPrefix(tmpRoot + "/") && tempURL.lastPathComponent.hasPrefix("import-")
+        do {
+            if isOwnTemp {
+                try fm.moveItem(at: tempURL, to: destination)
+            } else {
+                try fm.copyItem(at: tempURL, to: destination)
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+            throw error
+        }
+
+        let rel = folderRel.isEmpty
+            ? destination.lastPathComponent
+            : folderRel + "/" + destination.lastPathComponent
+        rebuildDocumentLibrary()
+        guard var item = videos.first(where: { $0.relativePath == rel }) else {
+            throw VideoImportError.missingFile
+        }
+        item.source = source
+        item.duration = 0
+        item.thumbnailName = nil
+        item.fileSize = (try? fm.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value
+            ?? item.fileSize
+        if let index = videos.firstIndex(where: { $0.id == item.id }) { videos[index] = item }
+        persist()
+        return item
+    }
+
     func documentImportVideo(
         fromTempURL tempURL: URL,
         source: VideoSource,
