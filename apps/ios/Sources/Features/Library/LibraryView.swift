@@ -19,7 +19,6 @@ struct LibraryView: View {
     @State private var presentedImportBatch: LibraryImportBatch?
     @State private var stagedImportBatch: LibraryImportBatch?
     @State private var importPresentationTask: Task<Void, Never>?
-    @State private var isPreparingImports = false
     @State private var importProgress: LibraryImportProgress?
     @State private var textEdit: TextEditRequest?
     @State private var moveTarget: VideoItem?
@@ -135,9 +134,7 @@ struct LibraryView: View {
         .toast($toastMessage)
         .onDisappear { cancelImportPresentation() }
         .overlay {
-            if isPreparingImports {
-                preparingImportOverlay
-            } else if library.isImporting {
+            if library.isImporting {
                 importOverlay
             }
         }
@@ -486,30 +483,6 @@ struct LibraryView: View {
         .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private var preparingImportOverlay: some View {
-        importMask {
-            VStack(spacing: 10) {
-                ProgressView()
-                    .tint(Theme.accent)
-                Text(L("正在读取…"))
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white)
-            }
-            .padding(22)
-            .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-    }
-
-    private func importMask<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        ZStack {
-            Color.black.opacity(0.32)
-                .ignoresSafeArea()
-            content()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .transition(.opacity)
-    }
-
     // MARK: - 外部文件（爱思助手 / 文件 App 写进沙盒的）
 
     /// 扫描根目录：正常就是沙盒 Documents；自动化测试可用 `LEOGOTO_SCAN_ROOT` 指到临时目录。
@@ -536,43 +509,17 @@ struct LibraryView: View {
         }
     }
 
+    /// 选完相册立刻展示列表。这里只记录选择结果，导出、读取、校验全部推迟到点“导入”之后。
     private func preparePhotoImport(_ items: [PhotosPickerItem]) {
         photoItems = []
-        isPreparingImports = true
-
-        Task { @MainActor in
-            var candidates: [LibraryImportCandidate] = []
-            for (index, item) in items.enumerated() {
-                do {
-                    let pickedURL = try await VideoImporter.prepare(from: item)
-                    let url = try VideoImporter.stageForImport(from: pickedURL)
-                    VideoImporter.cleanTemporaryFile(at: pickedURL)
-                    let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
-                    candidates.append(
-                        LibraryImportCandidate(
-                            url: url,
-                            title: L("相册视频 {1}", index + 1),
-                            fileSize: size,
-                            source: .photos
-                        )
-                    )
-                } catch {
-                    continue
-                }
-            }
-
-            guard !candidates.isEmpty else {
-                cancelImportPresentation()
-                toastMessage = L("没有可导入的视频")
-                return
-            }
-            presentImportBatch(
-                LibraryImportBatch(
-                    candidates: candidates,
-                    temporaryURLs: candidates.map(\.url)
-                )
-            )
+        let candidates = items.enumerated().map { index, item in
+            LibraryImportCandidate(title: L("相册视频 {1}", index + 1), photoItem: item)
         }
+        guard !candidates.isEmpty else {
+            toastMessage = L("没有可导入的视频")
+            return
+        }
+        presentImportBatch(LibraryImportBatch(candidates: candidates))
     }
 
     /// 选择器收起需要可变的时间。固定延迟在不同设备上会偶发“sheet 被系统丢弃”，
@@ -580,7 +527,6 @@ struct LibraryView: View {
     private func presentImportBatch(_ batch: LibraryImportBatch) {
         stagedImportBatch?.cleanup()
         stagedImportBatch = batch
-        isPreparingImports = true
         importPresentationTask?.cancel()
         importPresentationTask = Task { @MainActor in
             while showPhotoPicker {
@@ -591,7 +537,6 @@ struct LibraryView: View {
             try? await Task.sleep(nanoseconds: 260_000_000)
             guard !Task.isCancelled, let staged = stagedImportBatch else { return }
             stagedImportBatch = nil
-            isPreparingImports = false
             presentedImportBatch = staged
             pendingImportBatch = staged
         }
@@ -602,7 +547,6 @@ struct LibraryView: View {
         importPresentationTask = nil
         stagedImportBatch?.cleanup()
         stagedImportBatch = nil
-        isPreparingImports = false
     }
 
     private func startImport(_ batch: LibraryImportBatch) {
@@ -612,21 +556,36 @@ struct LibraryView: View {
             total: batch.candidates.count,
             succeeded: 0,
             failed: 0,
-            currentTitle: batch.candidates.first?.title ?? ""
+            currentTitle: batch.candidates.first?.title ?? "",
+            stage: .reading,
+            currentFraction: 0
         )
         importProgress = progress
 
         Task { @MainActor in
             for candidate in batch.candidates {
                 progress.currentTitle = candidate.title
+                progress.stage = .reading
+                progress.currentFraction = 0
                 importProgress = progress
 
                 do {
-                    // 候选在选择完成时就复制进了 App 暂存目录，这里直接用，
-                    // 不再二次拷贝，也不会因为选择器 / 安全作用域失效而读不到文件。
+                    // 选完相册时还没有读文件。系统导出、暂存、校验、抽封面全部发生在
+                    // 用户点下“导入”之后，进度卡负责展示这一整段过程。
+                    let pickedURL = try await VideoImporter.prepare(from: candidate.photoItem)
+                    let stagedURL = try await Task.detached(priority: .userInitiated) {
+                        try VideoImporter.stageForImport(from: pickedURL)
+                    }.value
+                    batch.registerStaged(stagedURL)
+                    VideoImporter.cleanTemporaryFile(at: pickedURL)
+
+                    progress.stage = .importing
+                    progress.currentFraction = 0.5
+                    importProgress = progress
+
                     try await library.importVideo(
-                        fromTempURL: candidate.url,
-                        source: candidate.source,
+                        fromTempURL: stagedURL,
+                        source: .photos,
                         suggestedTitle: candidate.title
                     )
                     progress.succeeded += 1
@@ -636,6 +595,8 @@ struct LibraryView: View {
                 }
 
                 progress.processed += 1
+                progress.currentFraction = 0
+                progress.stage = progress.processed >= progress.total ? .finished : .reading
                 importProgress = progress
             }
 
