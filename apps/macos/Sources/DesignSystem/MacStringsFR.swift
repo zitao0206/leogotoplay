@@ -754,5 +754,8 @@ extension MacStrings {
     "选这里": "Choisir ici",
     "逐条压缩中，失败项会自动跳过，不影响其他视频。": "Un par un. Les échecs sont ignorés sans affecter les autres.",
     "高质量": "Haute qualité",
+    "当前版本尚未在 Mac App Store 上架，暂时无法检查更新。": "Cette version n’est pas encore disponible sur le Mac App Store ; la recherche de mises à jour est impossible pour le moment.",
+    "发现新版本 {1}，正在打开 App Store。": "Nouvelle version {1} disponible. Ouverture de l’App Store.",
+    "检查更新失败，请稍后再试。": "Impossible de vérifier les mises à jour. Réessayez plus tard.",
 ]
 }

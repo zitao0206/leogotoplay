@@ -616,5 +616,8 @@ enum MacStrings {
     "NEW": "NEW",
     "MP4 · MOV · M4V": "MP4 · MOV · M4V",
     "{1} / {2}": "{1} / {2}",
+    "当前版本尚未在 Mac App Store 上架，暂时无法检查更新。": "This version is not yet available on the Mac App Store, so updates cannot be checked yet.",
+    "发现新版本 {1}，正在打开 App Store。": "A new version {1} is available. Opening the App Store.",
+    "检查更新失败，请稍后再试。": "Could not check for updates. Please try again later.",
 ]
 }
