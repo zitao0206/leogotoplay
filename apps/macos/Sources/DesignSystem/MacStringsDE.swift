@@ -486,6 +486,7 @@ extension MacStrings {
     "导入视频": "Video importieren",
     "导入视频 / 音频": "Video / Audio importieren",
     "选择要导入的视频或音频": "Video oder Audio zum Importieren wählen",
+    "选择要导入的视频或音频（可多选）": "Videos oder Audio zum Importieren wählen (Mehrfachauswahl)",
     "这些文件不是视频或音频，没能导入": "Diese Dateien sind weder Video noch Audio, es wurde nichts importiert",
     "导入视频…": "Video importieren…",
     "导出 txt…": "TXT exportieren…",

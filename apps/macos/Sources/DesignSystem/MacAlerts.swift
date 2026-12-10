@@ -92,6 +92,37 @@ enum MacAlerts {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
+    /// 视频库支持导入的类型：视频 + 音频（MP3 等只读，不进剪辑页）。
+    @MainActor
+    private static var libraryMediaTypes: [UTType] {
+        // m4a 有的系统版本不认 .mpeg4Audio 这个 UTType，按扩展名再兜一条，别在面板里灰掉
+        var types: [UTType] = [.movie, .mpeg4Movie, .quickTimeMovie, .audio, .mp3,
+                               .wav, .mpeg4Audio, .aiff, .appleProtectedMPEG4Audio]
+        if let m4a = UTType(filenameExtension: "m4a") { types.append(m4a) }
+        return types
+    }
+
+    /// 视频库批量导入：一次选多个视频 / 音频。带和单选同样的防重入锁。
+    @MainActor
+    static func chooseLibraryMediaFiles() -> [URL] {
+        if isPanelOpen { return [] }
+        if let closedAt = lastPanelClosedAt, Date().timeIntervalSince(closedAt) < 1.2 { return [] }
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.keyWindow?.makeKeyAndOrderFront(nil)
+        isPanelOpen = true
+        defer {
+            isPanelOpen = false
+            lastPanelClosedAt = Date()
+        }
+        let panel = NSOpenPanel()
+        panel.title = T("选择要导入的视频或音频（可多选）")
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = libraryMediaTypes
+        return panel.runModal() == .OK ? panel.urls : []
+    }
+
     /// 视频库导入：视频 + 音频（MP3 等只读，不进剪辑页）。同样带防重入的锁。
     @MainActor
     static func chooseLibraryMediaFile() -> URL? {
@@ -108,11 +139,7 @@ enum MacAlerts {
         panel.title = T("选择要导入的视频或音频")
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        // m4a 有的系统版本不认 .mpeg4Audio 这个 UTType，按扩展名再兜一条，别在面板里灰掉
-        var types: [UTType] = [.movie, .mpeg4Movie, .quickTimeMovie, .audio, .mp3,
-                               .wav, .mpeg4Audio, .aiff, .appleProtectedMPEG4Audio]
-        if let m4a = UTType(filenameExtension: "m4a") { types.append(m4a) }
-        panel.allowedContentTypes = types
+        panel.allowedContentTypes = libraryMediaTypes
         return panel.runModal() == .OK ? panel.url : nil
     }
 
