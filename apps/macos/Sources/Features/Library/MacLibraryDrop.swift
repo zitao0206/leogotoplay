@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 import LeogotoPlayCore
 
 
-/// 页面空白区的拖放：Finder 文件拖进来 → 导入到当前文件夹；
-/// 库内视频拖到空白处 → 移进当前文件夹（在根目录时等于没变化）。
+/// 页面拖放只接收应用外拖进来的文件：Finder 文件拖到页面 / 文件夹行 → 导入到对应文件夹。
+/// 应用内视频卡片不参与拖拽，避免被误拖出去或误移动。
 /// 文件夹行和标题区不各自挂 onDrop——嵌套落点会互相抢，所以整页只有一个落点，
 /// 由 `resolve` 按落点坐标判断落在哪一行。
 struct MacLibraryDropDelegate: DropDelegate {
@@ -18,14 +18,7 @@ struct MacLibraryDropDelegate: DropDelegate {
     let perform: ([NSItemProvider], UUID?) -> Bool
 
     func validateDrop(info: DropInfo) -> Bool {
-        return info.hasItemsConforming(to: [.text, .fileURL])
-    }
-
-    /// 拖拽源是库内卡片时带的私有类型：有它就知道这是 App 内移动，不是 Finder 导入。
-    func isInternalLibraryDrag(_ providers: [NSItemProvider]) -> Bool {
-        providers.contains {
-            $0.registeredTypeIdentifiers.contains(LibraryDragPayload.pasteboardType.rawValue)
-        }
+        info.hasItemsConforming(to: [.fileURL])
     }
 
     func dropEntered(info: DropInfo) {
@@ -41,95 +34,33 @@ struct MacLibraryDropDelegate: DropDelegate {
     func dropUpdated(info: DropInfo) -> DropProposal? {
         let target = resolve(info.location)
         if hover?.wrappedValue != target { hover?.wrappedValue = target }
-        // 库外文件是「导入」，要 copy；库内视频是「移动」。报成 move 会让 Finder
-        // 把原文件从它自己的目录里搬走，等于用剪贴板换了一次导入，很吓人。
-        let external = !isInternalLibraryDrag(info.itemProviders(for: [.fileURL, .text]))
-        return DropProposal(operation: external ? .copy : .move)
+        // 从 Finder 拖进来是导入，永远报 copy，绝不让系统把原文件搬走。
+        return DropProposal(operation: .copy)
     }
 
     func performDrop(info: DropInfo) -> Bool {
         isTargeted?.wrappedValue = false
         hover?.wrappedValue = nil
-        let providers = info.itemProviders(for: [.text, .fileURL])
+        let providers = info.itemProviders(for: [.fileURL])
         guard !providers.isEmpty else { return false }
-        let landed = resolve(info.location)
-        // 外部文件落在标题 / 空白处 = 导入到当前打开的文件夹；
-        // 只有库内视频拖到标题那一带才是「移回根目录」。
-        let external = !isInternalLibraryDrag(providers)
-        let target: UUID? = external ? (landed ?? folderID) : landed
-        return perform(providers, target)
-    }
-}
-
-/// 库内拖拽的载荷：`lib:<uuid>|<uuid>|…`
-enum LibraryDragPayload {
-    static let prefix = "lib:"
-    /// 只有 App 自己发出的库内拖拽才带这个类型，用来把「内部移动」和「Finder 导入」分开。
-    static let pasteboardType = NSPasteboard.PasteboardType("com.leogotocool.librarydrag")
-
-    static func make(_ ids: [UUID]) -> String {
-        prefix + ids.map(\.uuidString).joined(separator: "|")
-    }
-
-    static func parse(_ raw: String) -> [UUID] {
-        guard raw.hasPrefix(prefix) else { return [] }
-        return raw.dropFirst(prefix.count)
-            .split(separator: "|")
-            .compactMap { UUID(uuidString: String($0)) }
+        // 落在文件夹行 = 导入那一行；落在空白 / 标题处 = 导入当前打开的文件夹。
+        return perform(providers, resolve(info.location) ?? folderID)
     }
 }
 
 extension MacLibraryView {
     // MARK: - 接收拖放
 
-    /// SwiftUI 侧（页面空白区 / 标题）交过来的拖拽内容
+    /// SwiftUI 侧（页面空白区 / 标题）交过来的拖拽内容：只处理应用外的文件 URL。
     func acceptLibraryDrop(_ providers: [NSItemProvider], into folderID: UUID?) -> Bool {
         guard !providers.isEmpty else { return false }
-        for provider in providers {
-            if provider.registeredTypeIdentifiers.contains(LibraryDragPayload.pasteboardType.rawValue) {
-                // 库内卡片：文件 URL 只是给 Finder 复制用的，页面只处理文本载荷的移动。
-                if provider.hasPlainTextType {
-                    provider.loadObject(ofClass: NSString.self) { object, _ in
-                        guard let text = object as? NSString else { return }
-                        Task { @MainActor in
-                            moveDroppedVideos(LibraryDragPayload.parse(text as String), into: folderID)
-                        }
-                    }
-                }
-            } else if provider.hasFileURLType {
-                provider.loadObject(ofClass: NSURL.self) { object, _ in
-                    guard let url = object as? URL else { return }
-                    Task { @MainActor in await importDroppedFiles([url], into: folderID) }
-                }
-            } else if provider.hasPlainTextType {
-                provider.loadObject(ofClass: NSString.self) { object, _ in
-                    guard let text = object as? NSString else { return }
-                    Task { @MainActor in
-                        moveDroppedVideos(LibraryDragPayload.parse(text as String), into: folderID)
-                    }
-                }
+        for provider in providers where provider.hasFileURLType {
+            provider.loadObject(ofClass: NSURL.self) { object, _ in
+                guard let url = object as? URL else { return }
+                Task { @MainActor in await importDroppedFiles([url], into: folderID) }
             }
         }
         return true
-    }
-
-    /// 库内视频拖到文件夹：只改 folderID（macOS 是平铺存储，不搬文件本体）
-    func moveDroppedVideos(_ ids: [UUID], into folderID: UUID?) {
-        let moved = ids.filter { id in
-            guard let item = library.videos.first(where: { $0.id == id }) else { return false }
-            return item.folderID != folderID
-        }
-        guard !moved.isEmpty else {
-            selectedVideoIDs.removeAll()
-            return
-        }
-        for id in moved { library.moveVideo(id, to: folderID) }
-        selectedVideoIDs.removeAll()
-        if let folderID, let folder = library.folder(with: folderID) {
-            showToast(T("已把 {1} 个视频移到「{2}」", moved.count, folder.name))
-        } else {
-            showToast(T("已把 {1} 个视频移到根目录", moved.count))
-        }
     }
 
     /// Finder 拖进来的视频 / 音频：逐个导入到落点文件夹（沙盒里要先拿临时访问权）

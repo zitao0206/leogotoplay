@@ -11,12 +11,6 @@ struct MacVideoCard<MenuContent: View>: View {
     var isSelected: Bool = false
     /// ⌘ / ⇧ 单击：切换到选中状态（不播放）
     var onToggleSelection: (() -> Void)? = nil
-    /// 拖拽载荷（`lib:uuid|uuid`）；为空表示不参与拖拽
-    var dragPayload: (() -> String?)? = nil
-    /// 拖到 Finder 时要复制的文件 URL（多选时是整组）
-    var dragFileURLs: (() -> [URL])? = nil
-    /// 拖着走的小徽标文案
-    var dragBadgeText: String? = nil
     @ViewBuilder var menuContent: MenuContent
 
     @State private var hovering = false
@@ -108,14 +102,11 @@ struct MacVideoCard<MenuContent: View>: View {
                 onLongPress: { onLongPress?() },
                 onSecondary: { onLongPress?() },
                 onHoverChange: { hovering = $0 },
-                dragPayload: dragPayload,
-                dragFileURLs: dragFileURLs,
-                dragBadgeText: dragBadgeText,
                 onAdditiveTap: onToggleSelection
             )
             .clipShape(RoundedRectangle(cornerRadius: MacTheme.cardRadius, style: .continuous))
         }
-        .help(T("单击播放，右键更多操作；⌘ 单击多选后一起拖到文件夹"))
+        .help(T("单击播放，右键更多操作；⌘ 单击可多选"))
     }
 }
 
@@ -283,9 +274,6 @@ struct MacVideoRow<MenuContent: View>: View {
     var onLongPress: (() -> Void)? = nil
     var isSelected: Bool = false
     var onToggleSelection: (() -> Void)? = nil
-    var dragPayload: (() -> String?)? = nil
-    var dragFileURLs: (() -> [URL])? = nil
-    var dragBadgeText: String? = nil
     @ViewBuilder var menuContent: MenuContent
 
     @State private var hovering = false
@@ -348,9 +336,6 @@ struct MacVideoRow<MenuContent: View>: View {
                 onLongPress: { onLongPress?() },
                 onSecondary: { onLongPress?() },
                 onHoverChange: { hovering = $0 },
-                dragPayload: dragPayload,
-                dragFileURLs: dragFileURLs,
-                dragBadgeText: dragBadgeText,
                 onAdditiveTap: onToggleSelection
             )
         }
