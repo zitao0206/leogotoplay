@@ -32,30 +32,6 @@ final class LibraryImportBatch: Identifiable {
 }
 
 /// 相册导入弹框：确认状态显示数量与取消/添加，开始后原地变成进度条。
-/// 右上角的“添加”图标：同一套顶层加号徽标，避免系统 badge 落点不一致。
-struct LibraryToolbarAddIcon: View {
-    let systemName: String
-    var verticalOffset: CGFloat = 0
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Image(systemName: systemName)
-                .font(.system(size: 17.6, weight: .semibold))
-                .frame(width: 22, height: 22)
-
-            ZStack {
-                Circle()
-                    .fill(Theme.canvas)
-                    .frame(width: 12.5, height: 12.5)
-                Image(systemName: "plus.circle.fill")
-                    .font(.system(size: 9.5, weight: .bold))
-            }
-            .offset(x: 5, y: -5)
-        }
-        .offset(y: verticalOffset)
-    }
-}
-
 struct PhotoImportDialog: View {
     let count: Int
     let progress: Double?
