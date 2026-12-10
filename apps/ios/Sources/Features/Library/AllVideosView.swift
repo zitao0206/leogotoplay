@@ -56,8 +56,7 @@ struct AllVideosView: View {
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(role: .destructive) {
-                            pendingDelete = DeleteRequest(kind: .video(item))
-                            showDeleteDialog = true
+                            presentDeleteAfterSwipe(DeleteRequest(kind: .video(item)))
                         } label: {
                             Image(systemName: "trash")
                         }
@@ -147,6 +146,15 @@ struct AllVideosView: View {
             Button(L("取消"), role: .cancel) { pendingDelete = nil }
         } message: {
             Text(pendingDelete?.message ?? "")
+        }
+    }
+
+    /// 左滑删除先等 List 收回那一行，再弹确认框，避免两个动画叠在一起闪一下。
+    private func presentDeleteAfterSwipe(_ request: DeleteRequest) {
+        // 不立刻改 @State：先让 List 把滑开的行收回、布局稳定，再一起弹确认框。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            pendingDelete = request
+            showDeleteDialog = true
         }
     }
 
