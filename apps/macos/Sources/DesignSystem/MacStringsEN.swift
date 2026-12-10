@@ -156,6 +156,7 @@ enum MacStrings {
     "拖动裁剪框选择要保留的画面": "Drag the crop box to choose what to keep",
     "取消最前": "Unpin",
     "另存为…": "Save as…",
+    "已另存为「{1}」": "Saved as “{1}”",
     "只做识别，不改动原视频，也不会上传": "Recognition only — the original isn't modified or uploaded",
     "只删文件夹，视频移到根目录": "Delete the folder only; videos move to the root",
     "只取画面文字": "On-screen text only",
