@@ -239,6 +239,7 @@ struct FolderListRow: View {
         }
         .frame(height: 52)
         .padding(12)
+        .frame(minHeight: 76)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Theme.surface)
