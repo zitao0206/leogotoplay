@@ -189,6 +189,7 @@ enum MacStrings {
     "导入视频": "Import video",
     "导入视频 / 音频": "Import video / audio",
     "选择要导入的视频或音频": "Choose video or audio to import",
+    "选择要导入的视频或音频（可多选）": "Choose videos or audio to import (multiple allowed)",
     "导入视频…": "Import video…",
     "导出": "Export",
     "导出 txt…": "Export txt…",

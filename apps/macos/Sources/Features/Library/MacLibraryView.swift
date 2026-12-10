@@ -18,7 +18,7 @@ struct MacLibraryView: View {
     @State var moveVideoTarget: VideoItem?
     @State var showNewFolder = false
 
-    @State var photoPickerItem: PhotosPickerItem?
+    @State var photoPickerItems: [PhotosPickerItem] = []
     @State var isImporting = false
     @State var toast: String?
     @State var toastToken = 0
@@ -144,14 +144,13 @@ struct MacLibraryView: View {
                         Label(T("搜索"), systemImage: "magnifyingglass")
                     }
                     .help(T("搜索视频库视频"))
-                    PhotosPicker(selection: $photoPickerItem, matching: .videos) {
+                    PhotosPicker(selection: $photoPickerItems, matching: .videos) {
                         Label(T("从相册导入"), systemImage: "photo.on.rectangle")
                     }
                     .buttonStyle(MacAccentToolbarButtonStyle())
                     Button {
-                        if let url = MacAlerts.chooseLibraryMediaFile() {
-                            Task { await importFile(url) }
-                        }
+                        let urls = MacAlerts.chooseLibraryMediaFiles()
+                        Task { await importFiles(urls) }
                     } label: {
                         Label(T("导入视频 / 音频"), systemImage: "plus")
                     }
@@ -172,14 +171,13 @@ struct MacLibraryView: View {
                 selectedVideoIDs.removeAll()
                 dropTargetFolderID = nil
             }
-            .onChange(of: photoPickerItem) { newValue in
-                guard let newValue else { return }
-                Task { await importPhoto(newValue) }
+            .onChange(of: photoPickerItems) { newValue in
+                guard !newValue.isEmpty else { return }
+                Task { await importPhotos(newValue) }
             }
             .onReceive(NotificationCenter.default.publisher(for: .macImportVideo)) { _ in
-                if let url = MacAlerts.chooseLibraryMediaFile() {
-                    Task { await importFile(url) }
-                }
+                let urls = MacAlerts.chooseLibraryMediaFiles()
+                Task { await importFiles(urls) }
             }
     }
 
