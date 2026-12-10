@@ -668,21 +668,7 @@ struct LibraryView: View {
             }
 
             let title = url.deletingPathExtension().lastPathComponent
-            let ext = url.pathExtension.lowercased()
-            let alreadyImported = library.videos.contains { item in
-                item.folderID == nil
-                    && item.title == title
-                    && item.fileSize == Int64(fileSize)
-                    && item.fileURL.pathExtension.lowercased() == ext
-            }
-            if alreadyImported {
-                // 同一个外部文件重复选择时也跳过，避免每次导入都多出一份。
-                if didStartScope {
-                    url.stopAccessingSecurityScopedResource()
-                    scopedURLs.removeLast()
-                }
-                continue
-            }
+            // 不做内容去重：同一个文件允许再次导入，落盘时由 uniqueDestination 生成不重复的名称。
 
             do {
                 let stagedURL = try VideoImporter.stageForImport(from: url)
