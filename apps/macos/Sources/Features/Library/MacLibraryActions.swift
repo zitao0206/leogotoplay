@@ -183,11 +183,9 @@ extension MacLibraryView {
                         dismissActions()
                         moveVideoTarget = item
                     }
-                    if item.isAudio {
-                        MacActionPanelRow(title: T("另存为…"), systemImage: "square.and.arrow.down") {
-                            dismissActions()
-                            saveAs(item)
-                        }
+                    MacActionPanelRow(title: T("另存为…"), systemImage: "square.and.arrow.down") {
+                        dismissActions()
+                        saveAs(item)
                     }
                     MacActionPanelRow(title: T("删除"), systemImage: "trash", isDestructive: true) {
                         dismissActions()
@@ -215,9 +213,7 @@ extension MacLibraryView {
         Button(T("重命名")) { renameVideoTarget = item }
         Button(T("删除"), role: .destructive) { confirmDelete(item) }
         Button(T("移动到文件夹")) { moveVideoTarget = item }
-        if item.isAudio {
-            Button(T("另存为…")) { saveAs(item) }
-        }
+        Button(T("另存为…")) { saveAs(item) }
     }
 
     func confirmDelete(_ item: VideoItem) {
