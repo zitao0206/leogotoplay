@@ -1,9 +1,8 @@
 import PhotosUI
 import SwiftUI
-import UniformTypeIdentifiers
 import LeogotoPlayCore
 
-/// Library 页：视频库。文件夹管理 + 导入（相册 / 文件）+ 搜索。
+/// Library 页：视频库。文件夹管理 + 相册导入 + 搜索。
 /// V1.0.4：固定为列表展示（去掉布局切换键与 All 按钮），统计卡改为
 /// 视频总数 / 占用空间 / 总时长，点击进入全部视频页。
 struct LibraryView: View {
@@ -16,7 +15,6 @@ struct LibraryView: View {
     @State private var searchText = ""
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showPhotoPicker = false
-    @State private var showFilePicker = false
     @State private var pendingImportBatch: LibraryImportBatch?
     @State private var presentedImportBatch: LibraryImportBatch?
     @State private var stagedImportBatch: LibraryImportBatch?
@@ -95,19 +93,6 @@ struct LibraryView: View {
             matching: .videos,
             photoLibrary: .shared()
         )
-        .fileImporter(
-            isPresented: $showFilePicker,
-            allowedContentTypes: [.movie, .video, .audio],
-            allowsMultipleSelection: true
-        ) { result in
-            switch result {
-            case .success(let urls):
-                showFilePicker = false
-                prepareFileImport(urls)
-            case .failure(let error):
-                toastMessage = error.localizedDescription
-            }
-        }
         .onAppear {
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "openFirstFolder"), push == nil {
@@ -245,8 +230,7 @@ struct LibraryView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: action)
     }
 
-    /// 右上角两个入口：新建文件夹 + 添加视频菜单。
-    /// 相册与文件统一收进「＋」菜单，避免第三个图标挤压导航栏，也方便后续扩展导入来源。
+    /// 右上角两个入口：新建文件夹 + 从相册添加视频。
     @ToolbarContentBuilder
     private var libraryToolbarItems: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
@@ -259,26 +243,15 @@ struct LibraryView: View {
                 }
                 .accessibilityLabel(L("在视频库根目录新建文件夹"))
 
-                Menu {
-                    if config.allowsPhotoImport {
-                        Button {
-                            showPhotoPicker = true
-                        } label: {
-                            Label(L("从相册添加"), systemImage: "photo.on.rectangle")
-                        }
+                if config.allowsPhotoImport {
+                    Button {
+                        showPhotoPicker = true
+                    } label: {
+                        Image(systemName: "photo.badge.plus")
+                            .font(.system(size: 17.6, weight: .semibold))
                     }
-                    if config.allowsFileImport {
-                        Button {
-                            showFilePicker = true
-                        } label: {
-                            Label(L("从文件添加"), systemImage: "folder.fill.badge.plus")
-                        }
-                    }
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 17.6, weight: .semibold))
+                    .accessibilityLabel(L("从相册添加视频"))
                 }
-                .accessibilityLabel(L("添加文件"))
             }
         }
     }
@@ -302,30 +275,20 @@ struct LibraryView: View {
             Text(L("还没有视频"))
                 .font(.headline)
 
-            Text(L("支持导入 MP4、MOV、M4V 视频及常见音频格式"))
+            Text(L("支持从相册导入 MP4、MOV、M4V 视频"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
 
-            HStack(spacing: 10) {
-                if config.allowsPhotoImport {
-                    Button {
-                        showPhotoPicker = true
-                    } label: {
-                        Label(L("从相册添加"), systemImage: "photo.on.rectangle")
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
+            if config.allowsPhotoImport {
+                Button {
+                    showPhotoPicker = true
+                } label: {
+                    Label(L("从相册添加"), systemImage: "photo.on.rectangle")
                 }
-                if config.allowsFileImport {
-                    Button {
-                        showFilePicker = true
-                    } label: {
-                        Label(L("从文件添加"), systemImage: "folder.fill.badge.plus")
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
-                }
+                .buttonStyle(PrimaryButtonStyle())
+                .padding(.top, 4)
             }
-            .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 28)
@@ -612,77 +575,6 @@ struct LibraryView: View {
         }
     }
 
-    private func prepareFileImport(_ urls: [URL]) {
-        // 文件选择器完成回调仍处在 dismiss 过程中，先亮读取遮罩，
-        // 再把确认页推迟到选择器真正收起之后。
-        isPreparingImports = true
-        var candidates: [LibraryImportCandidate] = []
-        var scopedURLs: [URL] = []
-        var seenPaths = Set<String>()
-        var firstStageError: Error?
-
-        for url in urls {
-            let pathKey = url.standardizedFileURL.path
-            guard seenPaths.insert(pathKey).inserted else { continue }
-
-            let didStartScope = url.startAccessingSecurityScopedResource()
-            if didStartScope { scopedURLs.append(url) }
-
-            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey, .fileSizeKey])
-            if values?.isDirectory == true || values?.isRegularFile == false {
-                if didStartScope {
-                    url.stopAccessingSecurityScopedResource()
-                    scopedURLs.removeLast()
-                }
-                continue
-            }
-            // iCloud / 第三方文件 Provider 偶尔拿不到 resourceValues，回退到 POSIX 属性，
-            // 不因为元数据读取失败就把用户选中的文件丢掉。
-            var fileSize = values?.fileSize
-            if fileSize == nil,
-               let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-               let size = attributes[.size] as? NSNumber {
-                fileSize = size.intValue
-            }
-            // 真机文件 Provider 偶尔返回 0 或读不到大小，不能因此拒绝用户明确选中的文件；
-            // 真正的可用性由入库时的时长 / 轨道 / 封面校验决定。
-            let resolvedSize = Int64(fileSize ?? 0)
-
-            let title = url.deletingPathExtension().lastPathComponent
-            // 不做内容去重：同一个文件允许再次导入，落盘时由 uniqueDestination 生成不重复的名称。
-
-            do {
-                let stagedURL = try VideoImporter.stageForImport(from: url)
-                candidates.append(
-                    LibraryImportCandidate(
-                        url: stagedURL,
-                        title: title,
-                        fileSize: resolvedSize,
-                        source: .files
-                    )
-                )
-            } catch {
-                if firstStageError == nil { firstStageError = error }
-                continue
-            }
-        }
-
-        guard !candidates.isEmpty else {
-            cancelImportPresentation()
-            for url in scopedURLs { url.stopAccessingSecurityScopedResource() }
-            toastMessage = firstStageError?.localizedDescription ?? L("没有可导入的新文件")
-            return
-        }
-
-        presentImportBatch(
-            LibraryImportBatch(
-                candidates: candidates,
-                scopedURLs: scopedURLs,
-                temporaryURLs: candidates.map(\.url)
-            )
-        )
-    }
-
     /// 选择器收起需要可变的时间。固定延迟在不同设备上会偶发“sheet 被系统丢弃”，
     /// 这里先暂存批次，等相册 / 文件选择器确实收起后再弹确认页。
     private func presentImportBatch(_ batch: LibraryImportBatch) {
@@ -691,7 +583,7 @@ struct LibraryView: View {
         isPreparingImports = true
         importPresentationTask?.cancel()
         importPresentationTask = Task { @MainActor in
-            while showPhotoPicker || showFilePicker {
+            while showPhotoPicker {
                 if Task.isCancelled { return }
                 try? await Task.sleep(nanoseconds: 60_000_000)
             }
