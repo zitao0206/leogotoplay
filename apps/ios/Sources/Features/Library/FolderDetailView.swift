@@ -429,10 +429,7 @@ struct FolderDetailView: View {
         var candidates: [LibraryImportCandidate] = []
         var scopedURLs: [URL] = []
         var seenPaths = Set<String>()
-        let libraryRoot = VideoFileStore.shared.libraryRoot
-            .standardizedFileURL
-            .resolvingSymlinksInPath()
-            .path
+        var firstStageError: Error?
 
         for url in urls {
             let pathKey = url.standardizedFileURL.path
@@ -457,23 +454,9 @@ struct FolderDetailView: View {
                let size = attributes[.size] as? NSNumber {
                 fileSize = size.intValue
             }
-            guard let fileSize, fileSize > 0 else {
-                if didStartScope {
-                    url.stopAccessingSecurityScopedResource()
-                    scopedURLs.removeLast()
-                }
-                continue
-            }
-
-            let sourcePath = url.standardizedFileURL.resolvingSymlinksInPath().path
-            if sourcePath == libraryRoot || sourcePath.hasPrefix(libraryRoot + "/") {
-                // 已位于 App 视频库目录的文件不重复复制；首页负责补扫未索引文件。
-                if didStartScope {
-                    url.stopAccessingSecurityScopedResource()
-                    scopedURLs.removeLast()
-                }
-                continue
-            }
+            // 真机文件 Provider 偶尔返回 0 或读不到大小，不能因此拒绝用户明确选中的文件；
+            // 真正的可用性由入库时的时长 / 轨道 / 封面校验决定。
+            let resolvedSize = Int64(fileSize ?? 0)
 
             let title = url.deletingPathExtension().lastPathComponent
             // 不做内容去重：同一个文件允许再次导入，落盘时由 uniqueDestination 生成不重复的名称。
@@ -484,11 +467,12 @@ struct FolderDetailView: View {
                     LibraryImportCandidate(
                         url: stagedURL,
                         title: title,
-                        fileSize: Int64(fileSize),
+                        fileSize: resolvedSize,
                         source: .files
                     )
                 )
             } catch {
+                if firstStageError == nil { firstStageError = error }
                 continue
             }
         }
@@ -496,7 +480,7 @@ struct FolderDetailView: View {
         guard !candidates.isEmpty else {
             cancelImportPresentation()
             for url in scopedURLs { url.stopAccessingSecurityScopedResource() }
-            toastMessage = L("没有可导入的新文件")
+            toastMessage = firstStageError?.localizedDescription ?? L("没有可导入的新文件")
             return
         }
 
