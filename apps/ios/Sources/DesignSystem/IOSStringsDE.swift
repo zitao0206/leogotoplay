@@ -505,5 +505,8 @@ extension IOSStrings {
     "每秒对声音采样多少次，决定能保留多高的频率。44100 Hz 是音乐、CD 和大多数平台的标准；48000 Hz 常见于视频拍摄，和视频素材同档时不用重采样。采样率只能尽量保留、不能提，源片是 44.1k 时选 48k 只是插值补点，不会多出细节。": "Wie oft pro Sekunde abgetastet wird – das begrenzt die höchsten Frequenzen. 44100 Hz ist der Standard für Musik, CDs und die meisten Plattformen; 48000 Hz ist bei Videoaufnahmen üblich und vermeidet Resampling. Die Abtastrate lässt sich nur erhalten, nicht erhöhen: 48k bei einer 44,1k-Quelle interpoliert nur und bringt keine Details.",
     "比特率": "Bitrate",
     "采样率": "Abtastrate",
+    "保存到本地": "In Dateien sichern",
+    "已保存到本地": "In Dateien gesichert",
+    "当前内容没有可导出的画面": "Diese Timeline enthält kein Video zum Exportieren",
 ]
 }

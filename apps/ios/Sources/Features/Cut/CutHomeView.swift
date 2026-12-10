@@ -693,7 +693,7 @@ private struct LibraryPickerSheet: View {
                 } else {
                     ScrollView {
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 16) {
-                            ForEach(library.videos) { item in
+                            ForEach(library.videos.filter { !$0.isAudio }) { item in
                                 Button {
                                     onSelect(item)
                                 } label: {
