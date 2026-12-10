@@ -194,8 +194,8 @@ struct FolderDetailView: View {
                 switch request.kind {
                 case .renameVideo(let item):
                     library.renameVideo(item.id, to: text)
-                case .renameFolder:
-                    library.renameFolder(folderID, to: text)
+                case .renameFolder(let folder):
+                    library.renameFolder(folder.id, to: text)
                 case .newFolder:
                     library.createFolder(named: text, parentID: request.parentID ?? folderID)
                 }
@@ -226,17 +226,19 @@ struct FolderDetailView: View {
             pendingDelete?.title ?? L("确认删除"),
             isPresented: $showDeleteDialog
         ) {
-            if case .folder = pendingDelete?.kind {
+            if case .folder(let target) = pendingDelete?.kind {
                 Button(L("删除文件夹和其中的视频"), role: .destructive) {
                     afterDeleteAlert {
-                        library.deleteFolder(folderID, deleteVideos: true)
-                        dismiss()
+                        library.deleteFolder(target.id, deleteVideos: true)
+                        if target.id == folderID { dismiss() }
+                        toastMessage = L("已删除文件夹及其视频")
                     }
                 }
                 Button(L("仅删除文件夹（视频留在未分类）"), role: .destructive) {
                     afterDeleteAlert {
-                        library.deleteFolder(folderID, deleteVideos: false)
-                        dismiss()
+                        library.deleteFolder(target.id, deleteVideos: false)
+                        if target.id == folderID { dismiss() }
+                        toastMessage = L("文件夹已删除，视频已归入未分类")
                     }
                 }
             } else {

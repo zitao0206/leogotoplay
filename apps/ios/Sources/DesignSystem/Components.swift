@@ -177,10 +177,22 @@ struct VideoListRow: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
 
-                HStack(spacing: 10) {
-                    Text(item.fileSize.fileSizeText)
-                    Text(item.createdAt.dateText)
-                    Text(item.duration.listTimecode)
+                // 大字号下单行放不下三项，自动换成两行，避免大小/日期/时长全被省略号吃掉。
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        Text(item.fileSize.fileSizeText)
+                        Text(item.createdAt.dateText)
+                        Text(item.duration.listTimecode)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 10) {
+                            Text(item.fileSize.fileSizeText)
+                            Text(item.createdAt.dateText)
+                        }
+                        Text(item.duration.listTimecode)
+                    }
                 }
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -237,7 +249,7 @@ struct FolderListRow: View {
 
             Spacer(minLength: 0)
         }
-        .frame(height: 52)
+        .frame(minHeight: 52)
         .padding(12)
         .frame(minHeight: 76)
         .background(
