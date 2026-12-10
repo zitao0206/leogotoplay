@@ -99,7 +99,7 @@ enum IOSStrings {
     "从本地导入": "Import from Mac",
     "从相册中选片": "Pick from Photos",
     "从相册导入": "Import from Photos",
-    "从相册添加视频": "Add a video from Photos",
+    "从相册添加视频": "Add videos",
     "从相册添加视频到当前文件夹": "Add a video from Photos to this folder",
     "从相册选片": "Pick from Photos",
     "从视频库选片": "Pick from library",
