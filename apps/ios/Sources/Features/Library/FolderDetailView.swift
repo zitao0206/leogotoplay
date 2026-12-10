@@ -454,12 +454,13 @@ struct FolderDetailView: View {
             // 与首页一致：进度 100% 后额外完整展示 1 秒。
             try? await Task.sleep(nanoseconds: 1_000_000_000)
 
-            if progress.failed == 0 {
-                toastMessage = L("已导入 {1} 个文件", progress.succeeded)
-            } else if progress.succeeded == 0 {
-                toastMessage = L("文件导入失败")
-            } else {
-                toastMessage = L("已导入 {1} 个，{2} 个失败", progress.succeeded, progress.failed)
+            // 成功导入不再弹 toast：进度卡已经展示完成状态，列表会立即出现新视频。
+            if progress.failed > 0 {
+                if progress.succeeded == 0 {
+                    toastMessage = L("文件导入失败")
+                } else {
+                    toastMessage = L("已导入 {1} 个，{2} 个失败", progress.succeeded, progress.failed)
+                }
             }
 
             pendingImportBatch = nil

@@ -642,12 +642,13 @@ struct LibraryView: View {
             // 进度到 100% 后至少完整展示 1 秒，避免极短视频导入时一闪而过。
             try? await Task.sleep(nanoseconds: 1_000_000_000)
 
-            if progress.failed == 0 {
-                toastMessage = L("已导入 {1} 个文件", progress.succeeded)
-            } else if progress.succeeded == 0 {
-                toastMessage = L("文件导入失败")
-            } else {
-                toastMessage = L("已导入 {1} 个，{2} 个失败", progress.succeeded, progress.failed)
+            // 成功导入不再弹 toast：进度卡已经展示完成状态，列表会立即出现新视频。
+            if progress.failed > 0 {
+                if progress.succeeded == 0 {
+                    toastMessage = L("文件导入失败")
+                } else {
+                    toastMessage = L("已导入 {1} 个，{2} 个失败", progress.succeeded, progress.failed)
+                }
             }
 
             // 进度展示在确认页内部，不再依赖页面遮罩的层级与时序。
