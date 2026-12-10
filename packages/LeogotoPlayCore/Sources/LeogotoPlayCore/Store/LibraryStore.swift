@@ -495,6 +495,47 @@ public final class LibraryStore: ObservableObject {
         persist()
     }
 
+    /// 库内复制：拖到文件夹时保留原条目，在新文件夹里生成一份独立副本。
+    /// 文件本体真的复制一份（不是两条记录指向同一个文件），之后删任一份都不会影响另一份。
+    @discardableResult
+    public func duplicateVideo(_ videoID: UUID, to folderID: UUID?) async throws -> VideoItem {
+        guard !files.usesDocumentLibrary,
+              let source = videos.first(where: { $0.id == videoID }) else {
+            throw VideoImportError.missingFile
+        }
+        let newFileName = files.makeFileName(fileExtension: (source.fileName as NSString).pathExtension)
+        let newThumbnailName = source.thumbnailName == nil ? nil : "\(UUID().uuidString).jpg"
+        let storeFiles = files
+        let sourceFileName = source.fileName
+        let sourceThumbnail = source.thumbnailName
+        let newThumb = newThumbnailName
+        try await Task.detached(priority: .userInitiated) {
+            let sourceURL = storeFiles.videoURL(for: sourceFileName)
+            guard FileManager.default.fileExists(atPath: sourceURL.path) else {
+                throw VideoImportError.missingFile
+            }
+            try storeFiles.copyVideo(from: sourceURL, to: newFileName)
+            if let newThumb {
+                try? storeFiles.copyThumbnail(from: sourceThumbnail, to: newThumb)
+            }
+        }.value
+
+        let item = VideoItem(
+            title: source.title,
+            fileName: newFileName,
+            folderID: folderID,
+            duration: source.duration,
+            fileSize: source.fileSize,
+            source: source.source,
+            thumbnailName: newThumbnailName,
+            isFavorite: source.isFavorite
+        )
+        videos.insert(item, at: 0)
+        touchFolder(folderID)
+        persist()
+        return item
+    }
+
     public func renameVideo(_ videoID: UUID, to title: String) {
         if files.usesDocumentLibrary {
             documentRenameVideo(videoID, to: title)
