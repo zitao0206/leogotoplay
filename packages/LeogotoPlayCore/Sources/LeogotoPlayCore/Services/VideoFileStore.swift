@@ -330,6 +330,19 @@ public struct VideoFileStore {
         try? FileManager.default.removeItem(at: thumbnailURL(named: name))
     }
 
+    /// 复制一份封面：库内复制视频时不能让两条记录共用同一个文件，
+    /// 否则删掉其中一条会把另一条的封面也带走。
+    public func copyThumbnail(from name: String?, to newName: String) throws {
+        guard let name else { return }
+        let source = thumbnailURL(named: name)
+        guard FileManager.default.fileExists(atPath: source.path) else { return }
+        let destination = thumbnailURL(named: newName)
+        if FileManager.default.fileExists(atPath: destination.path) {
+            try FileManager.default.removeItem(at: destination)
+        }
+        try FileManager.default.copyItem(at: source, to: destination)
+    }
+
     // MARK: - 草稿媒体（相册来源的剪辑草稿，独立于视频库）
 
     public func draftVideoURL(for fileName: String) -> URL {
