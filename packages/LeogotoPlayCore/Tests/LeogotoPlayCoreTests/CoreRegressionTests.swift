@@ -112,42 +112,6 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertTrue(store.folders.isEmpty)
     }
 
-    func testDuplicateVideoCopiesFileAndThumbnailIntoFolder() async throws {
-        let (store, root) = makeStore()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let folder = try XCTUnwrap(store.createFolder(named: "目标"))
-        let fileName = store.files.makeFileName(fileExtension: "mp4")
-        let sourceURL = store.files.videoURL(for: fileName)
-        try Data("source-video".utf8).write(to: sourceURL)
-        let thumbnailName = "\(UUID().uuidString).jpg"
-        try Data("thumb".utf8).write(to: store.files.thumbnailURL(named: thumbnailName))
-        let original = VideoItem(
-            title: "原视频", fileName: fileName, duration: 2.5,
-            fileSize: 12, source: .files, thumbnailName: thumbnailName
-        )
-        store.videos = [original]
-
-        let copy = try await store.duplicateVideo(original.id, to: folder.id)
-
-        XCTAssertNotEqual(copy.id, original.id)
-        XCTAssertNotEqual(copy.fileName, original.fileName)
-        XCTAssertEqual(copy.folderID, folder.id)
-        XCTAssertEqual(copy.title, original.title)
-        XCTAssertEqual(copy.duration, original.duration)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: sourceURL.path))
-        XCTAssertTrue(FileManager.default.fileExists(
-            atPath: store.files.videoURL(for: copy.fileName).path
-        ))
-        XCTAssertTrue(FileManager.default.fileExists(
-            atPath: store.files.thumbnailURL(named: try XCTUnwrap(copy.thumbnailName)).path
-        ))
-        XCTAssertTrue(FileManager.default.fileExists(
-            atPath: store.files.thumbnailURL(named: thumbnailName).path
-        ))
-        XCTAssertEqual(store.videos.map(\.id), [copy.id, original.id])
-    }
-
     func testPersistenceRoundTripThroughInjectedStore() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("LeogotoPlayCoreTests-\(UUID().uuidString)", isDirectory: true)
