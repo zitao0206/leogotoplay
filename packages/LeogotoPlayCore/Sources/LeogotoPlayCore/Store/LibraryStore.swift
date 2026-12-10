@@ -331,6 +331,12 @@ public final class LibraryStore: ObservableObject {
         return item
     }
 
+    /// 快速导入没有解析元数据，导入结束后在后台补时长与封面。
+    public func fillMissingVideoMetadata() {
+        guard files.usesDocumentLibrary else { return }
+        backfillDocumentMetadata()
+    }
+
     /// 编辑器导出后「存入视频库」。
     @discardableResult
     public func importExport(fileURL: URL, title: String? = nil, folderID: UUID? = nil) async throws -> VideoItem {
