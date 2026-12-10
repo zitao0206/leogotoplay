@@ -44,9 +44,6 @@ struct AppConfig {
     /// 是否允许从系统相册导入视频进行剪辑。
     var allowsPhotoImport = true
 
-    /// 是否允许从「文件」App 导入视频。
-    var allowsFileImport = true
-
     /// 是否允许未登录用户使用剪辑功能。
     var allowsAnonymousEditing = true
 
