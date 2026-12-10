@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 import LeogotoPlayCore
 
 /// Library 页：视频库。文件夹管理 + 导入（相册 / 文件）+ 搜索。
@@ -13,8 +14,13 @@ struct LibraryView: View {
     private let config = AppConfig.current
 
     @State private var searchText = ""
-    @State private var photoItem: PhotosPickerItem?
+    @State private var photoItems: [PhotosPickerItem] = []
     @State private var showPhotoPicker = false
+    @State private var showFilePicker = false
+    @State private var pendingImportBatch: LibraryImportBatch?
+    @State private var confirmedImportBatch: LibraryImportBatch?
+    @State private var isPreparingImports = false
+    @State private var importProgress: LibraryImportProgress?
     @State private var textEdit: TextEditRequest?
     @State private var moveTarget: VideoItem?
     @State private var route: LibraryRoute?
@@ -83,10 +89,22 @@ struct LibraryView: View {
         }
         .photosPicker(
             isPresented: $showPhotoPicker,
-            selection: $photoItem,
+            selection: $photoItems,
             matching: .videos,
             photoLibrary: .shared()
         )
+        .fileImporter(
+            isPresented: $showFilePicker,
+            allowedContentTypes: [.movie, .video, .audio],
+            allowsMultipleSelection: true
+        ) { result in
+            switch result {
+            case .success(let urls):
+                prepareFileImport(urls)
+            case .failure(let error):
+                toastMessage = error.localizedDescription
+            }
+        }
         .onAppear {
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "openFirstFolder"), push == nil {
@@ -128,13 +146,27 @@ struct LibraryView: View {
         }
         .toast($toastMessage)
         .overlay {
-            if library.isImporting {
+            if let importProgress {
+                importProgressOverlay(importProgress)
+            } else if isPreparingImports {
+                preparingImportOverlay
+            } else if library.isImporting {
                 importOverlay
             }
         }
-        .onChange(of: photoItem) { item in
-            guard let item else { return }
-            Task { await importFromPhotos(item) }
+        .onChange(of: photoItems) { items in
+            guard !items.isEmpty else { return }
+            preparePhotoImport(items)
+        }
+        .sheet(item: $pendingImportBatch, onDismiss: {
+            guard let batch = confirmedImportBatch else { return }
+            confirmedImportBatch = nil
+            // 确认页完全收起后再开始导入，进度框不会在 sheet 底下被压住。
+            startImport(batch)
+        }) { batch in
+            LibraryImportConfirmationSheet(batch: batch) { confirmedBatch in
+                confirmedImportBatch = confirmedBatch
+            }
         }
         .sheet(item: $textEdit) { request in
             TextInputSheet(
@@ -208,11 +240,8 @@ struct LibraryView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: action)
     }
 
-    /// 右上角两个入口：新建文件夹 + 从相册导入。
-    /// V3.5：用 ToolbarItemGroup 让系统自己排布（曾经用 HStack + offset 硬挪，
-    /// PhotosPicker 的固有尺寸不参与布局，真机上两个图标会互相挤压、错位）。
-    /// 1.0.1：去掉图标上的加号角标，只保留纯文件夹 / 相册图标；
-    /// 尺寸缩到原来的 80%（22 → 17.6），图标间距缩到原来的 60%（≈5pt）。
+    /// 右上角两个入口：新建文件夹 + 添加视频菜单。
+    /// 相册与文件统一收进「＋」菜单，避免第三个图标挤压导航栏，也方便后续扩展导入来源。
     @ToolbarContentBuilder
     private var libraryToolbarItems: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
@@ -225,15 +254,26 @@ struct LibraryView: View {
                 }
                 .accessibilityLabel(L("在视频库根目录新建文件夹"))
 
-                if config.allowsPhotoImport {
-                    Button {
-                        showPhotoPicker = true
-                    } label: {
-                        Image(systemName: "photo")
-                            .font(.system(size: 17.6, weight: .semibold))
+                Menu {
+                    if config.allowsPhotoImport {
+                        Button {
+                            showPhotoPicker = true
+                        } label: {
+                            Label(L("从相册添加"), systemImage: "photo.on.rectangle")
+                        }
                     }
-                    .accessibilityLabel(L("从相册导入"))
+                    if config.allowsFileImport {
+                        Button {
+                            showFilePicker = true
+                        } label: {
+                            Label(L("从文件添加"), systemImage: "folder.fill.badge.plus")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 17.6, weight: .semibold))
                 }
+                .accessibilityLabel(L("添加文件"))
             }
         }
     }
@@ -253,6 +293,34 @@ struct LibraryView: View {
             Image(systemName: "folder")
                 .font(.system(size: 40, weight: .semibold))
                 .foregroundStyle(Theme.accent.opacity(0.85))
+
+            Text(L("还没有视频"))
+                .font(.headline)
+
+            Text(L("支持导入 MP4、MOV、M4V 视频及常见音频格式"))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            HStack(spacing: 10) {
+                if config.allowsPhotoImport {
+                    Button {
+                        showPhotoPicker = true
+                    } label: {
+                        Label(L("从相册添加"), systemImage: "photo.on.rectangle")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
+                if config.allowsFileImport {
+                    Button {
+                        showFilePicker = true
+                    } label: {
+                        Label(L("从文件添加"), systemImage: "folder.fill.badge.plus")
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                }
+            }
+            .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 28)
@@ -441,12 +509,72 @@ struct LibraryView: View {
     private var importOverlay: some View {
         VStack(spacing: 10) {
             ProgressView()
+                .tint(Theme.accent)
             Text(L("正在导入…"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
         .padding(22)
         .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var preparingImportOverlay: some View {
+        importMask {
+            VStack(spacing: 10) {
+                ProgressView()
+                    .tint(Theme.accent)
+                Text(L("正在读取…"))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white)
+            }
+            .padding(22)
+            .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    private func importProgressOverlay(_ progress: LibraryImportProgress) -> some View {
+        importMask {
+            VStack(spacing: 12) {
+                Text(progress.isFinished ? L("导入完成") : L("正在导入 {1} / {2}", progress.processed, progress.total))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white)
+
+                if !progress.isFinished && !progress.currentTitle.isEmpty {
+                    Text(progress.currentTitle)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.6))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+
+                ProgressView(value: progress.fraction)
+                    .tint(Theme.accent)
+
+                Text("\(Int(progress.fraction * 100))%")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.55))
+
+                if progress.failed > 0 {
+                    Text(L("已导入 {1} 个，{2} 个失败", progress.succeeded, progress.failed))
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.7))
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(22)
+            .frame(maxWidth: 280)
+            .background(Theme.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    private func importMask<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        ZStack {
+            Color.black.opacity(0.32)
+                .ignoresSafeArea()
+            content()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .transition(.opacity)
     }
 
     // MARK: - 外部文件（爱思助手 / 文件 App 写进沙盒的）
@@ -475,15 +603,196 @@ struct LibraryView: View {
         }
     }
 
-    private func importFromPhotos(_ item: PhotosPickerItem) async {
-        defer { photoItem = nil }
-        do {
-            let url = try await VideoImporter.prepare(from: item)
-            try await library.importVideo(fromTempURL: url, source: .photos)
-            VideoImporter.cleanTemporaryFile(at: url)
-            toastMessage = L("已导入视频库")
-        } catch {
-            toastMessage = error.localizedDescription
+    private func preparePhotoImport(_ items: [PhotosPickerItem]) {
+        photoItems = []
+        isPreparingImports = true
+
+        Task { @MainActor in
+            var candidates: [LibraryImportCandidate] = []
+            for (index, item) in items.enumerated() {
+                do {
+                    let url = try await VideoImporter.prepare(from: item)
+                    let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+                    candidates.append(
+                        LibraryImportCandidate(
+                            url: url,
+                            title: L("相册视频 {1}", index + 1),
+                            fileSize: size,
+                            source: .photos
+                        )
+                    )
+                } catch {
+                    continue
+                }
+            }
+
+            guard !candidates.isEmpty else {
+                isPreparingImports = false
+                toastMessage = L("没有可导入的视频")
+                return
+            }
+            presentImportBatch(
+                LibraryImportBatch(
+                    candidates: candidates,
+                    temporaryURLs: candidates.map(\.url)
+                )
+            )
+        }
+    }
+
+    private func prepareFileImport(_ urls: [URL]) {
+        // 文件选择器完成回调仍处在 dismiss 过程中，先亮读取遮罩，
+        // 再把确认页推迟到选择器真正收起之后。
+        isPreparingImports = true
+        var candidates: [LibraryImportCandidate] = []
+        var scopedURLs: [URL] = []
+        var seenPaths = Set<String>()
+        var shouldRescanLibrary = false
+        let libraryRoot = VideoFileStore.shared.libraryRoot
+            .standardizedFileURL
+            .resolvingSymlinksInPath()
+            .path
+
+        for url in urls {
+            let pathKey = url.standardizedFileURL.path
+            guard seenPaths.insert(pathKey).inserted else { continue }
+
+            let didStartScope = url.startAccessingSecurityScopedResource()
+            if didStartScope { scopedURLs.append(url) }
+
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true,
+                  let fileSize = values.fileSize else {
+                if didStartScope {
+                    url.stopAccessingSecurityScopedResource()
+                    scopedURLs.removeLast()
+                }
+                continue
+            }
+
+            let sourcePath = url.standardizedFileURL.resolvingSymlinksInPath().path
+            if sourcePath == libraryRoot || sourcePath.hasPrefix(libraryRoot + "/") {
+                // 文件已经位于 App 的视频库目录：只补扫索引，绝不复制成第二份。
+                shouldRescanLibrary = true
+                if didStartScope {
+                    url.stopAccessingSecurityScopedResource()
+                    scopedURLs.removeLast()
+                }
+                continue
+            }
+
+            let title = url.deletingPathExtension().lastPathComponent
+            let ext = url.pathExtension.lowercased()
+            let alreadyImported = library.videos.contains { item in
+                item.folderID == nil
+                    && item.title == title
+                    && item.fileSize == Int64(fileSize)
+                    && item.fileURL.pathExtension.lowercased() == ext
+            }
+            if alreadyImported {
+                // 同一个外部文件重复选择时也跳过，避免每次导入都多出一份。
+                if didStartScope {
+                    url.stopAccessingSecurityScopedResource()
+                    scopedURLs.removeLast()
+                }
+                continue
+            }
+
+            candidates.append(
+                LibraryImportCandidate(
+                    url: url,
+                    title: title,
+                    fileSize: Int64(fileSize),
+                    source: .files
+                )
+            )
+        }
+
+        guard !candidates.isEmpty else {
+            isPreparingImports = false
+            for url in scopedURLs { url.stopAccessingSecurityScopedResource() }
+            if shouldRescanLibrary {
+                scanExternalFiles()
+            } else {
+                toastMessage = L("没有可导入的新文件")
+            }
+            return
+        }
+
+        if shouldRescanLibrary { scanExternalFiles() }
+        presentImportBatch(
+            LibraryImportBatch(candidates: candidates, scopedURLs: scopedURLs)
+        )
+    }
+
+    /// 选择器（相册 / 文件）收起需要一点时间。立刻给 sheet 赋值会被系统丢弃，
+    /// 表现就是选完文件什么都没发生；等 0.45s 再弹确认页。
+    private func presentImportBatch(_ batch: LibraryImportBatch) {
+        confirmedImportBatch = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            isPreparingImports = false
+            pendingImportBatch = batch
+        }
+    }
+
+    private func startImport(_ batch: LibraryImportBatch) {
+        batch.consume()
+        var progress = LibraryImportProgress(
+            processed: 0,
+            total: batch.candidates.count,
+            succeeded: 0,
+            failed: 0,
+            currentTitle: batch.candidates.first?.title ?? ""
+        )
+        importProgress = progress
+
+        Task { @MainActor in
+            defer {
+                batch.cleanup(force: true)
+                importProgress = nil
+            }
+
+            for candidate in batch.candidates {
+                progress.currentTitle = candidate.title
+                importProgress = progress
+
+                do {
+                    let importURL: URL
+                    if candidate.source == .photos {
+                        importURL = candidate.url
+                    } else {
+                        importURL = try VideoImporter.prepare(from: candidate.url)
+                    }
+                    defer {
+                        if candidate.source != .photos {
+                            VideoImporter.cleanTemporaryFile(at: importURL)
+                        }
+                    }
+
+                    try await library.importVideo(
+                        fromTempURL: importURL,
+                        source: candidate.source,
+                        suggestedTitle: candidate.title
+                    )
+                    progress.succeeded += 1
+                } catch {
+                    progress.failed += 1
+                }
+
+                progress.processed += 1
+                importProgress = progress
+            }
+
+            // 进度到 100% 后至少完整展示 1 秒，避免极短视频导入时一闪而过。
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+
+            if progress.failed == 0 {
+                toastMessage = L("已导入 {1} 个文件", progress.succeeded)
+            } else if progress.succeeded == 0 {
+                toastMessage = L("文件导入失败")
+            } else {
+                toastMessage = L("已导入 {1} 个，{2} 个失败", progress.succeeded, progress.failed)
+            }
         }
     }
 
