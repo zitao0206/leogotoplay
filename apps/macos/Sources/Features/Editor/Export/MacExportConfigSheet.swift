@@ -23,6 +23,7 @@ struct MacExportConfigSheet: View {
     let onSubmit: (MacExportOptions) -> Void
 
     @State private var hoveringFolder = false
+    @State private var audioExpanded = false
 
     private var durationText: String {
         let total = Int(model.outputDuration.rounded())
@@ -215,48 +216,7 @@ struct MacExportConfigSheet: View {
             .disabled(!options.exportsVideo)
             .opacity(options.exportsVideo ? 1 : 0.4)
 
-            Rectangle()
-                .fill(Color.white.opacity(0.08))
-                .frame(height: 1)
-                .padding(.top, 4)
-                .padding(.bottom, 8)
-
-            sectionHeader(T("音频导出"), isOn: $options.exportsAudio)
-
-            Group {
-                optionRow(T("格式"), topic: .audioFormat) {
-                    menuField(options.audioFormat.title) {
-                        ForEach(MacAudioExportFormat.allCases) { format in
-                            Button(format.title) { options.audioFormat = format }
-                        }
-                    }
-                }
-
-                optionRow(T("比特率"), topic: .audioBitrate) {
-                    menuField(options.audioBitrate.title) {
-                        ForEach(MacAudioExportBitrate.allCases) { rate in
-                            Button(rate.title) { options.audioBitrate = rate }
-                        }
-                    }
-                }
-
-                optionRow(T("采样率"), topic: .audioSampleRate) {
-                    menuField(options.audioSampleRate.title) {
-                        ForEach(MacAudioExportSampleRate.allCases) { rate in
-                            Button(rate.title) { options.audioSampleRate = rate }
-                        }
-                    }
-                }
-            }
-            .disabled(!options.exportsAudio)
-            .opacity(options.exportsAudio ? 1 : 0.4)
-
-            Rectangle()
-                .fill(Color.white.opacity(0.08))
-                .frame(height: 1)
-                .padding(.vertical, 16)
-
-            HStack(spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "film")
                     .font(.system(size: 12))
                     .foregroundStyle(.white.opacity(0.45))
@@ -267,6 +227,60 @@ struct MacExportConfigSheet: View {
                     .foregroundStyle(.white.opacity(0.62))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 4)
+            .padding(.bottom, 16)
+
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 1)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
+
+            collapsibleSectionHeader(
+                T("音频导出"),
+                isOn: $options.exportsAudio,
+                isExpanded: $audioExpanded,
+                summary: audioSummaryText
+            )
+
+            if audioExpanded {
+                Group {
+                    optionRow(T("格式"), topic: .audioFormat) {
+                        menuField(options.audioFormat.title) {
+                            ForEach(MacAudioExportFormat.allCases) { format in
+                                Button(format.title) { options.audioFormat = format }
+                            }
+                        }
+                    }
+
+                    optionRow(T("比特率"), topic: .audioBitrate) {
+                        menuField(options.audioBitrate.title) {
+                            ForEach(MacAudioExportBitrate.allCases) { rate in
+                                Button(rate.title) { options.audioBitrate = rate }
+                            }
+                        }
+                    }
+
+                    optionRow(T("采样率"), topic: .audioSampleRate) {
+                        menuField(options.audioSampleRate.title) {
+                            ForEach(MacAudioExportSampleRate.allCases) { rate in
+                                Button(rate.title) { options.audioSampleRate = rate }
+                            }
+                        }
+                    }
+                }
+                .disabled(!options.exportsAudio)
+                .opacity(options.exportsAudio ? 1 : 0.4)
+            }
+
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 1)
+                .padding(.vertical, 16)
+
+            HStack(spacing: 10) {
                 Spacer(minLength: 12)
                 Button {
                     onCancel()
@@ -298,6 +312,7 @@ struct MacExportConfigSheet: View {
             }
         }
         .onAppear {
+            audioExpanded = options.exportsAudio
             // 纯音频时间轴：视频段没有可导的东西，直接只留音频段
             if model.isAudioOnlyTimeline {
                 options.exportsVideo = false
@@ -305,6 +320,9 @@ struct MacExportConfigSheet: View {
             } else if !options.exportsVideo && !options.exportsAudio {
                 options.exportsVideo = true
             }
+        }
+        .onChange(of: options.exportsAudio) { isOn in
+            if isOn { audioExpanded = true }
         }
         .padding(24)
         .frame(width: 660)
@@ -316,6 +334,11 @@ struct MacExportConfigSheet: View {
 
     private var isPassthrough: Bool {
         options.quality == .original && model.effectiveCoverImage == nil
+    }
+
+    /// 收起音频段时仍能一眼看到当前音频设置
+    private var audioSummaryText: String {
+        "\(options.audioFormat.title) · \(options.audioBitrate.title) · \(options.audioSampleRate.title)"
     }
 
     /// 原始视频参数，描述导入的源片本身，不随后面四项变
@@ -455,6 +478,53 @@ struct MacExportConfigSheet: View {
                 .onTapGesture { isOn.wrappedValue.toggle() }
 
             Spacer(minLength: 0)
+        }
+        .padding(.bottom, 12)
+    }
+
+    /// 音频段标题：可勾选，也可用右侧箭头收起参数，收起时仍显示当前格式摘要
+    @ViewBuilder
+    private func collapsibleSectionHeader(_ title: String, isOn: Binding<Bool>,
+                                          isExpanded: Binding<Bool>, summary: String) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                isOn.wrappedValue.toggle()
+                if isOn.wrappedValue { isExpanded.wrappedValue = true }
+            } label: {
+                Image(systemName: isOn.wrappedValue ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(isOn.wrappedValue ? MacTheme.accent : Color.white.opacity(0.35))
+            }
+            .buttonStyle(.plain)
+
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white.opacity(isOn.wrappedValue ? 0.95 : 0.5))
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    isOn.wrappedValue.toggle()
+                    if isOn.wrappedValue { isExpanded.wrappedValue = true }
+                }
+
+            Spacer(minLength: 8)
+
+            if !isExpanded.wrappedValue {
+                Text(summary)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.38))
+                    .lineLimit(1)
+            }
+
+            Button {
+                isExpanded.wrappedValue.toggle()
+            } label: {
+                Image(systemName: isExpanded.wrappedValue ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
         .padding(.bottom, 12)
     }
