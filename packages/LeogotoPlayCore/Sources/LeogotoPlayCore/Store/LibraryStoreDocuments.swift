@@ -487,8 +487,10 @@ extension LibraryStore {
         try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         // 自己生成的临时文件直接 move 收编，用户的原文件（文件 App / 导出）只能复制
         let tmpRoot = fm.temporaryDirectory.standardizedFileURL.path
-        let isOwnTemp = tempURL.standardizedFileURL.path.hasPrefix(tmpRoot + "/")
-            && tempURL.lastPathComponent.hasPrefix("import-")
+        let stagingRoot = VideoImporter.stagingDirectory.standardizedFileURL.path
+        let path = tempURL.standardizedFileURL.path
+        let isOwnTemp = (path.hasPrefix(tmpRoot + "/") && tempURL.lastPathComponent.hasPrefix("import-"))
+            || (path.hasPrefix(stagingRoot + "/") && tempURL.lastPathComponent.hasPrefix("staged-"))
         do {
             if isOwnTemp {
                 try fm.moveItem(at: tempURL, to: destination)
