@@ -117,7 +117,7 @@ extension MacLibraryView {
                     .frame(width: 44, height: 44)
                     .clipped()
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(item.title)
+                    Text(displayName(for: item))
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(.white)
                         .lineLimit(1)

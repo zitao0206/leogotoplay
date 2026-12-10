@@ -1,4 +1,15 @@
 import Foundation
+import LeogotoPlayCore
+
+/// Library 列表展示偏好：是否在标题后显示真实扩展名（mp4 / mp3 …）。
+/// 装机默认开，用户可在 Me → Library 里关掉。
+enum MacLibraryDisplayPrefs {
+    static let showsExtensionsKey = "library.showFileExtensions"
+
+    static func displayName(for item: VideoItem, showsExtensions: Bool) -> String {
+        showsExtensions ? item.displayNameWithExtension : item.title
+    }
+}
 
 /// V6.52 macOS：记住播放位置。
 ///

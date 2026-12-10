@@ -11,6 +11,8 @@ struct MacMineView: View {
     @AppStorage(MacTabPrefs.showCutKey) private var showCut = true
     // V6.52：Library 专属 —— 记住每个视频上次看到的位置
     @AppStorage(MacPlaybackPrefs.rememberPositionKey) private var rememberPosition = false
+    // 标题后是否显示真实文件扩展名，默认开
+    @AppStorage(MacLibraryDisplayPrefs.showsExtensionsKey) private var showsFileExtensions = true
 
     /// 本地缓存（缩略图目录）当前占用，进来后每 2 秒刷新一次
     @State private var cacheBytes: Int64 = 0
@@ -218,6 +220,14 @@ struct MacMineView: View {
 
             settingRow(T("记住播放位置")) {
                 Toggle("", isOn: $rememberPosition)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+            }
+
+            Divider()
+
+            settingRow(T("显示文件扩展名")) {
+                Toggle("", isOn: $showsFileExtensions)
                     .labelsHidden()
                     .toggleStyle(.switch)
             }

@@ -25,6 +25,8 @@ struct MacLibraryView: View {
 
     /// 视频区布局：宫格 / 列表（V3.1.15）
     @AppStorage("libraryVideoLayout") var videoLayout = "grid"
+    /// 标题后是否显示真实文件扩展名（默认开）
+    @AppStorage(MacLibraryDisplayPrefs.showsExtensionsKey) var showsFileExtensions = true
     /// 长按视频弹出的操作面板
     @State var actionVideo: VideoItem?
     @State var showVideoActions = false
@@ -48,6 +50,11 @@ struct MacLibraryView: View {
 
     var currentFolder: VideoFolder? { library.folder(with: openFolderID) }
 
+    /// Library 里展示的名字：默认带真实扩展名，关掉开关后回到纯标题。
+    func displayName(for item: VideoItem) -> String {
+        MacLibraryDisplayPrefs.displayName(for: item, showsExtensions: showsFileExtensions)
+    }
+
     var displayedSize: String {
         displayedVideos.reduce(into: Int64(0)) { $0 += $1.fileSize }.fileSizeText
     }
@@ -61,7 +68,7 @@ struct MacLibraryView: View {
         let keyword = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !keyword.isEmpty else { return [] }
         return library.videos
-            .filter { $0.title.localizedCaseInsensitiveContains(keyword) }
+            .filter { displayName(for: $0).localizedCaseInsensitiveContains(keyword) }
             .sorted { $0.createdAt > $1.createdAt }
     }
 

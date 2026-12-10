@@ -156,7 +156,7 @@ extension MacLibraryView {
                     .onTapGesture { dismissActions() }
 
                 VStack(spacing: 0) {
-                    Text(item.title)
+                    Text(displayName(for: item))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.55))
                         .lineLimit(1)
@@ -218,7 +218,7 @@ extension MacLibraryView {
 
     func confirmDelete(_ item: VideoItem) {
         guard MacAlerts.confirmDelete(
-            title: T("删除「{1}」？", item.title),
+            title: T("删除「{1}」？", displayName(for: item)),
             message: T("视频文件会从视频库中移除，且不可恢复。")
         ) else { return }
         library.deleteVideo(item.id)

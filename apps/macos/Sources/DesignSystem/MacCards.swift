@@ -20,6 +20,11 @@ struct MacVideoCard<MenuContent: View>: View {
     @ViewBuilder var menuContent: MenuContent
 
     @State private var hovering = false
+    @AppStorage(MacLibraryDisplayPrefs.showsExtensionsKey) private var showsExtensions = true
+
+    private var displayName: String {
+        MacLibraryDisplayPrefs.displayName(for: item, showsExtensions: showsExtensions)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -71,7 +76,7 @@ struct MacVideoCard<MenuContent: View>: View {
                 }
             }
 
-            Text(item.title)
+            Text(displayName)
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(.white)
                 .lineLimit(1)
@@ -284,6 +289,11 @@ struct MacVideoRow<MenuContent: View>: View {
     @ViewBuilder var menuContent: MenuContent
 
     @State private var hovering = false
+    @AppStorage(MacLibraryDisplayPrefs.showsExtensionsKey) private var showsExtensions = true
+
+    private var displayName: String {
+        MacLibraryDisplayPrefs.displayName(for: item, showsExtensions: showsExtensions)
+    }
 
     private var meta: String {
         "\(item.fileSize.fileSizeText) · \(DateText.ymd(item.createdAt)) · \(item.duration.timecode)"
@@ -298,7 +308,7 @@ struct MacVideoRow<MenuContent: View>: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
-                    Text(item.title)
+                    Text(displayName)
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(.white)
                         .lineLimit(1)
