@@ -30,8 +30,6 @@ extension MacLibraryView {
                 .frame(width: 88)
                 .help(T("切换宫格 / 列表"))
             }
-            Button(T("新建")) { showNewFolder = true }
-                .buttonStyle(.link)
         }
     }
 
@@ -113,8 +111,6 @@ extension MacLibraryView {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button(T("新建")) { showNewFolder = true }
-                    .buttonStyle(.link)
             }
 
             if children.isEmpty {
