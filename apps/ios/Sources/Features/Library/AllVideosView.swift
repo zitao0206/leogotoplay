@@ -138,16 +138,23 @@ struct AllVideosView: View {
             isPresented: $showDeleteDialog
         ) {
             Button(L("删除"), role: .destructive) {
-                if case .video(let item) = pendingDelete?.kind {
+                guard case .video(let item) = pendingDelete?.kind else { return }
+                afterDeleteAlert {
                     library.deleteVideo(item.id)
                     toastMessage = L("视频已删除")
                 }
-                pendingDelete = nil
             }
             Button(L("取消"), role: .cancel) { pendingDelete = nil }
         } message: {
             Text(pendingDelete?.message ?? "")
         }
+    }
+
+    /// 等确认框收完再删，避免行和统计在弹框后面重排导致闪一下。
+    private func afterDeleteAlert(_ action: @escaping () -> Void) {
+        pendingDelete = nil
+        showDeleteDialog = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: action)
     }
 
     @ViewBuilder

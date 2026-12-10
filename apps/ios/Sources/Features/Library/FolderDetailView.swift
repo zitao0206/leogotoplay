@@ -211,27 +211,36 @@ struct FolderDetailView: View {
         ) {
             if case .folder = pendingDelete?.kind {
                 Button(L("删除文件夹和其中的视频"), role: .destructive) {
-                    library.deleteFolder(folderID, deleteVideos: true)
-                    pendingDelete = nil
-                    dismiss()
+                    afterDeleteAlert {
+                        library.deleteFolder(folderID, deleteVideos: true)
+                        dismiss()
+                    }
                 }
                 Button(L("仅删除文件夹（视频留在未分类）"), role: .destructive) {
-                    library.deleteFolder(folderID, deleteVideos: false)
-                    pendingDelete = nil
-                    dismiss()
+                    afterDeleteAlert {
+                        library.deleteFolder(folderID, deleteVideos: false)
+                        dismiss()
+                    }
                 }
             } else {
                 Button(L("删除"), role: .destructive) {
-                    if case .video(let item) = pendingDelete?.kind {
+                    guard case .video(let item) = pendingDelete?.kind else { return }
+                    afterDeleteAlert {
                         library.deleteVideo(item.id)
                     }
-                    pendingDelete = nil
                 }
             }
             Button(L("取消"), role: .cancel) { pendingDelete = nil }
         } message: {
             Text(pendingDelete?.message ?? "")
         }
+    }
+
+    /// 等确认框收完再改数据，避免文件夹里的列表在弹框后面重排闪一下。
+    private func afterDeleteAlert(_ action: @escaping () -> Void) {
+        pendingDelete = nil
+        showDeleteDialog = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: action)
     }
 
     /// 文件夹内的右上角入口；V3.5 起与视频库首页同款排布，1.0.1 起去掉加号角标、统一尺寸与间距。

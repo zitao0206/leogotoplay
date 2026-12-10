@@ -170,32 +170,40 @@ struct LibraryView: View {
         ) {
             if case .folder = pendingDelete?.kind {
                 Button(L("删除文件夹和其中的视频"), role: .destructive) {
-                    if case .folder(let folder) = pendingDelete?.kind {
+                    guard case .folder(let folder) = pendingDelete?.kind else { return }
+                    afterDeleteAlert {
                         library.deleteFolder(folder.id, deleteVideos: true)
                         toastMessage = L("已删除文件夹及其视频")
                     }
-                    pendingDelete = nil
                 }
                 Button(L("仅删除文件夹（视频留在未分类）"), role: .destructive) {
-                    if case .folder(let folder) = pendingDelete?.kind {
+                    guard case .folder(let folder) = pendingDelete?.kind else { return }
+                    afterDeleteAlert {
                         library.deleteFolder(folder.id, deleteVideos: false)
                         toastMessage = L("文件夹已删除，视频已归入未分类")
                     }
-                    pendingDelete = nil
                 }
             } else {
                 Button(L("删除"), role: .destructive) {
-                    if case .video(let item) = pendingDelete?.kind {
+                    guard case .video(let item) = pendingDelete?.kind else { return }
+                    afterDeleteAlert {
                         library.deleteVideo(item.id)
                         toastMessage = L("视频已删除")
                     }
-                    pendingDelete = nil
                 }
             }
             Button(L("取消"), role: .cancel) { pendingDelete = nil }
         } message: {
             Text(pendingDelete?.message ?? "")
         }
+    }
+
+    /// 等确认框收完再改数据。删除同时更新 List 行和顶部统计，
+    /// 早于弹框转场会让列表在遮罩后面重排，收起时看起来闪一下。
+    private func afterDeleteAlert(_ action: @escaping () -> Void) {
+        pendingDelete = nil
+        showDeleteDialog = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: action)
     }
 
     /// 右上角两个入口：新建文件夹 + 从相册导入。
