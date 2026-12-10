@@ -12,6 +12,7 @@ struct AllVideosView: View {
     @State private var moveTarget: VideoItem?
     @State private var pendingDelete: DeleteRequest?
     @State private var showDeleteDialog = false
+    @State private var openSwipeRow: UUID?
     @State private var toastMessage: String?
 
     private var videos: [VideoItem] {
@@ -42,23 +43,21 @@ struct AllVideosView: View {
                 .listRowInsets(EdgeInsets(top: 12, leading: Theme.pagePadding, bottom: 12, trailing: Theme.pagePadding))
             } else {
                 ForEach(videos) { item in
-                    Button {
-                        route = .player(item)
-                    } label: {
+                    SwipeDeleteRow(
+                        id: item.id,
+                        openRow: $openSwipeRow,
+                        onDelete: {
+                            pendingDelete = DeleteRequest(kind: .video(item))
+                            showDeleteDialog = true
+                        },
+                        onTap: { route = .player(item) }
+                    ) {
                         VideoListRow(
                             item: item,
                             folderPath: item.folderID.map { library.folderPath(for: $0) }
                         )
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        videoContextMenu(for: item)
-                    }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) {
-                            presentDeleteAfterSwipe(DeleteRequest(kind: .video(item)))
-                        } label: {
-                            Image(systemName: "trash")
+                        .contextMenu {
+                            videoContextMenu(for: item)
                         }
                     }
                     .listRowSeparator(.hidden)
@@ -146,15 +145,6 @@ struct AllVideosView: View {
             Button(L("取消"), role: .cancel) { pendingDelete = nil }
         } message: {
             Text(pendingDelete?.message ?? "")
-        }
-    }
-
-    /// 左滑删除先等 List 收回那一行，再弹确认框，避免两个动画叠在一起闪一下。
-    private func presentDeleteAfterSwipe(_ request: DeleteRequest) {
-        // 不立刻改 @State：先让 List 把滑开的行收回、布局稳定，再一起弹确认框。
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            pendingDelete = request
-            showDeleteDialog = true
         }
     }
 

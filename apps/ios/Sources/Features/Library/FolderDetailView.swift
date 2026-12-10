@@ -16,6 +16,7 @@ struct FolderDetailView: View {
     @State private var route: LibraryRoute?
     @State private var pendingDelete: DeleteRequest?
     @State private var showDeleteDialog = false
+    @State private var openSwipeRow: UUID?
     @State private var toastMessage: String?
     @State private var photoItem: PhotosPickerItem?
     @State private var showPhotoPicker = false
@@ -80,48 +81,47 @@ struct FolderDetailView: View {
             } else {
                 // V1.0.3：视频统一用列表 cell（缩略图 + 名称.mp4 + 大小 / 日期 / 时长）。
                 ForEach(videos) { item in
-                    VideoListRow(item: item)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            route = .player(item)
-                        }
-                        .contextMenu {
-                        Button {
-                            route = .player(item)
-                        } label: {
-                            Label(L("播放"), systemImage: "play.fill")
-                        }
-                        if showCut && !item.isAudio {
-                            Button {
-                                route = .editor(.library(item))
-                            } label: {
-                                Label(L("剪辑"), systemImage: "scissors")
-                            }
-                        }
-                        MediaSaveMenu(item: item) { toastMessage = $0 }
-                        Button {
-                            moveTarget = item
-                        } label: {
-                            Label(L("移动 / 移出文件夹"), systemImage: "folder")
-                        }
-                        Button {
-                            textEdit = TextEditRequest(kind: .renameVideo(item))
-                        } label: {
-                            Label(L("重命名"), systemImage: "pencil")
-                        }
-                        Button(role: .destructive) {
+                    SwipeDeleteRow(
+                        id: item.id,
+                        openRow: $openSwipeRow,
+                        onDelete: {
                             pendingDelete = DeleteRequest(kind: .video(item))
                             showDeleteDialog = true
-                        } label: {
-                            Label(L("删除"), systemImage: "trash")
-                        }
-                    }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) {
-                            presentDeleteAfterSwipe(DeleteRequest(kind: .video(item)))
-                        } label: {
-                            Image(systemName: "trash")
-                        }
+                        },
+                        onTap: { route = .player(item) }
+                    ) {
+                        VideoListRow(item: item)
+                            .contextMenu {
+                                Button {
+                                    route = .player(item)
+                                } label: {
+                                    Label(L("播放"), systemImage: "play.fill")
+                                }
+                                if showCut && !item.isAudio {
+                                    Button {
+                                        route = .editor(.library(item))
+                                    } label: {
+                                        Label(L("剪辑"), systemImage: "scissors")
+                                    }
+                                }
+                                MediaSaveMenu(item: item) { toastMessage = $0 }
+                                Button {
+                                    moveTarget = item
+                                } label: {
+                                    Label(L("移动 / 移出文件夹"), systemImage: "folder")
+                                }
+                                Button {
+                                    textEdit = TextEditRequest(kind: .renameVideo(item))
+                                } label: {
+                                    Label(L("重命名"), systemImage: "pencil")
+                                }
+                                Button(role: .destructive) {
+                                    pendingDelete = DeleteRequest(kind: .video(item))
+                                    showDeleteDialog = true
+                                } label: {
+                                    Label(L("删除"), systemImage: "trash")
+                                }
+                            }
                     }
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 4, leading: Theme.pagePadding, bottom: 4, trailing: Theme.pagePadding))
@@ -232,15 +232,6 @@ struct FolderDetailView: View {
             Button(L("取消"), role: .cancel) { pendingDelete = nil }
         } message: {
             Text(pendingDelete?.message ?? "")
-        }
-    }
-
-    /// 左滑删除先等 List 收回那一行，再弹确认框，避免两个动画叠在一起闪一下。
-    private func presentDeleteAfterSwipe(_ request: DeleteRequest) {
-        // 不立刻改 @State：先让 List 把滑开的行收回、布局稳定，再一起弹确认框。
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            pendingDelete = request
-            showDeleteDialog = true
         }
     }
 
