@@ -1,33 +1,28 @@
+import PhotosUI
 import SwiftUI
 import LeogotoPlayCore
 
-/// 一次待导入的视频。相册来源已经是 App 临时副本；文件来源仍指向系统文件选择器返回的 URL。
+/// 一次待导入的相册视频。只持有 PhotosPicker 的选择结果，真正的导出推迟到点击“导入”之后。
 struct LibraryImportCandidate: Identifiable {
     let id = UUID()
-    let url: URL
     let title: String
-    let fileSize: Int64
-    let source: VideoSource
-
-    var sizeLabel: String { fileSize.fileSizeText }
-    var isAudio: Bool { VideoItem.isAudioFileName(url.lastPathComponent) }
+    let photoItem: PhotosPickerItem
 }
 
-/// 持有本轮导入需要的 security scope 和临时文件，直到确认导入结束或确认页被取消。
+/// 持有本轮导入过程中产生的暂存文件，直到确认结束、取消或导入走完。
 final class LibraryImportBatch: Identifiable {
     let id = UUID()
     let candidates: [LibraryImportCandidate]
-    private let scopedURLs: [URL]
-    private let temporaryURLs: [URL]
+    private(set) var stagedURLs: [URL] = []
     private(set) var isConsumed = false
 
-    init(candidates: [LibraryImportCandidate], scopedURLs: [URL] = [], temporaryURLs: [URL] = []) {
+    init(candidates: [LibraryImportCandidate]) {
         self.candidates = candidates
-        self.scopedURLs = scopedURLs
-        self.temporaryURLs = temporaryURLs
     }
 
-    var totalSize: Int64 { candidates.reduce(Int64(0)) { $0 + $1.fileSize } }
+    func registerStaged(_ url: URL) {
+        stagedURLs.append(url)
+    }
 
     func consume() {
         isConsumed = true
@@ -35,12 +30,10 @@ final class LibraryImportBatch: Identifiable {
 
     func cleanup(force: Bool = false) {
         guard force || !isConsumed else { return }
-        for url in scopedURLs {
-            url.stopAccessingSecurityScopedResource()
-        }
-        for url in temporaryURLs {
+        for url in stagedURLs {
             VideoImporter.cleanTemporaryFile(at: url)
         }
+        stagedURLs.removeAll()
     }
 }
 
@@ -101,11 +94,7 @@ struct LibraryImportConfirmationSheet: View {
                 } header: {
                     Text(L("已选择 {1} 个文件", batch.candidates.count))
                 } footer: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(L("共 {1}", batch.totalSize.fileSizeText))
-                        Text(L("支持 MP4、MOV、M4V 视频"))
-                        Text(L("导入后将复制到 App 内，不依赖原文件"))
-                    }
+                    Text(L("导入后将复制到 App 内，不依赖原文件"))
                 }
 
             }
@@ -116,7 +105,7 @@ struct LibraryImportConfirmationSheet: View {
 
     private func row(_ candidate: LibraryImportCandidate) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: candidate.isAudio ? "waveform.fill" : (candidate.source == .photos ? "photo.on.rectangle" : "video.fill"))
+            Image(systemName: "photo.on.rectangle")
                 .font(.title3)
                 .foregroundStyle(Theme.accent)
                 .frame(width: 34, height: 34)
@@ -125,37 +114,41 @@ struct LibraryImportConfirmationSheet: View {
                         .fill(Theme.accent.opacity(0.12))
                 )
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(candidate.title)
-                    .font(.body)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(candidate.sizeLabel)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
+            Text(candidate.title)
+                .font(.body)
+                .lineLimit(1)
+                .truncationMode(.middle)
 
             Spacer(minLength: 4)
 
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(Theme.accent)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 6)
     }
 }
 
 /// 用户主动导入时的逐条进度；与 LibraryStore 的布尔状态分开，避免多条视频之间闪烁。
 struct LibraryImportProgress {
+    enum Stage {
+        case reading
+        case importing
+        case finished
+    }
+
     var processed: Int
     let total: Int
     var succeeded: Int
     var failed: Int
     var currentTitle: String
+    var stage: Stage
+    /// 当前这一条内部的粗粒度进度：读文件 0，已暂存 0.5，入库完成后 processed + 1。
+    var currentFraction: Double
     var failureMessage: String?
 
     var fraction: Double {
         guard total > 0 else { return 0 }
-        return min(1, max(0, Double(processed) / Double(total)))
+        return min(1, max(0, (Double(processed) + currentFraction) / Double(total)))
     }
 
     var isFinished: Bool { processed >= total }
@@ -167,8 +160,15 @@ struct LibraryImportProgressCard: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Text(progress.isFinished ? L("导入完成") : L("正在导入 {1} / {2}", progress.processed, progress.total))
-                .font(.subheadline.weight(.medium))
+            HStack(spacing: 8) {
+                if !progress.isFinished {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(Theme.accent)
+                }
+                Text(statusText)
+                    .font(.subheadline.weight(.medium))
+            }
 
             if !progress.isFinished && !progress.currentTitle.isEmpty {
                 Text(progress.currentTitle)
@@ -202,5 +202,16 @@ struct LibraryImportProgressCard: View {
         .padding(22)
         .frame(maxWidth: 280)
         .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var statusText: String {
+        if progress.isFinished { return L("导入完成") }
+        let current = min(progress.total, progress.processed + 1)
+        switch progress.stage {
+        case .reading:
+            return L("正在读取 {1} / {2}", current, progress.total)
+        case .importing, .finished:
+            return L("正在导入 {1} / {2}", current, progress.total)
+        }
     }
 }
