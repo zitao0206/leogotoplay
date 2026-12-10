@@ -75,9 +75,31 @@ public enum VideoImporter {
         return seconds.isFinite ? seconds : 0
     }
 
-    /// 清理临时导入文件。
+    /// 把相册 / 文件选择器给的短生命周期文件复制到 App 自己的导入暂存目录。
+    /// 选择器关闭或系统清理 tmp 时原文件可能立刻消失，确认页和导入过程必须读自己的副本。
+    public static func stageForImport(from sourceURL: URL) throws -> URL {
+        let ext = sourceURL.pathExtension.isEmpty ? "mp4" : sourceURL.pathExtension
+        let directory = stagingDirectory
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let copy = directory.appendingPathComponent("staged-\(UUID().uuidString).\(ext)")
+        try? FileManager.default.removeItem(at: copy)
+        try FileManager.default.copyItem(at: sourceURL, to: copy)
+        return copy
+    }
+
+    public static var stagingDirectory: URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return support
+            .appendingPathComponent("LeoCool", isDirectory: true)
+            .appendingPathComponent("ImportStaging", isDirectory: true)
+    }
+
+    /// 清理临时导入文件（含 App 自己的导入暂存目录）。
     public static func cleanTemporaryFile(at url: URL) {
-        guard url.path.hasPrefix(FileManager.default.temporaryDirectory.path) else { return }
+        let path = url.standardizedFileURL.path
+        let tmp = FileManager.default.temporaryDirectory.standardizedFileURL.path
+        let staging = stagingDirectory.standardizedFileURL.path
+        guard path.hasPrefix(tmp + "/") || path.hasPrefix(staging + "/") else { return }
         try? FileManager.default.removeItem(at: url)
     }
 }
