@@ -664,7 +664,6 @@ extension MacStrings {
     "原始视频：": "Vidéo source :",
     "只支持拖入视频文件": "Fichiers vidéo uniquement",
     "导出结果只有 {1}，时间轴是 {2}，已停止保存。多为源文件轨道数据不完整（容器时长与实际轨道不符），请重新导入或换一个源文件": "L’export n’a produit que {1} alors que la timeline fait {2} ; l’enregistrement s’est arrêté. Cela vient généralement de données de piste incomplètes dans le fichier source (la durée du conteneur ne correspond pas à la piste réelle). Réimportez le fichier ou utilisez-en un autre.",
-    "已设置封面：封面会作为成片第一帧写进去，所以本片需要重新编码（选「原始」也一样）": "Une couverture est définie : elle est écrite comme première image du film, cet export doit donc être réencodé (même avec le préréglage « Original »).",
     "无法写入「{1}」：{2}": "Impossible d’écrire « {1} » : {2}",
     "松手导入到素材": "Relâchez pour importer",
     "源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本": "La piste audio source ne peut pas être décodée ({1}) ; l’audio est ignoré et une version sans son est produite.",

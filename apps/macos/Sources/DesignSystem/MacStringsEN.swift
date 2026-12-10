@@ -525,7 +525,6 @@ enum MacStrings {
     "原始视频：": "Source video:",
     "只支持拖入视频文件": "Video files only",
     "导出结果只有 {1}，时间轴是 {2}，已停止保存。多为源文件轨道数据不完整（容器时长与实际轨道不符），请重新导入或换一个源文件": "The export produced only {1}, but the timeline is {2}; saving stopped. This is usually because the source file has incomplete track data (container duration doesn't match the actual track). Re-import or use a different source file.",
-    "已设置封面：封面会作为成片第一帧写进去，所以本片需要重新编码（选「原始」也一样）": "A cover is set: it's written as the film's first frame, so this export has to be re-encoded (same with the Original preset).",
     "无法写入「{1}」：{2}": "Can't write \"{1}\": {2}",
     "松手导入到素材": "Release to import",
     "源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本": "The source audio track can't be decoded ({1}), so this export skips audio and produces a silent version.",
