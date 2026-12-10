@@ -29,6 +29,7 @@ struct MacMineView: View {
     @State private var showTerms = false
     @State private var toast: String?
     @State private var toastToken = 0
+    @State private var isCheckingUpdate = false
 
     /// 版本号取自 Info.plist 的 MARKETING_VERSION，不写死；V6.8 起不再拼内部构建号
     private var appVersionText: String {
@@ -322,9 +323,40 @@ struct MacMineView: View {
         showToast(T("谢谢支持！如果没弹出评分框，说明当前是开发版，上架 App Store 后才会出现。"))
     }
 
-    /// 暂无更新服务端：本地比对版本，直接告诉用户当前已是最新
+    /// 通过 App Store 查询真实版本，避免在未上架或查询失败时谎报“已是最新”。
     private func checkUpdate() {
-        showToast(T("当前已是最新版本 {1}", appVersionText))
+        guard !isCheckingUpdate else { return }
+        guard let bundleID = Bundle.main.bundleIdentifier,
+              var components = URLComponents(string: "https://itunes.apple.com/lookup") else { return }
+        components.queryItems = [
+            URLQueryItem(name: "bundleId", value: bundleID),
+            URLQueryItem(name: "entity", value: "macSoftware")
+        ]
+        guard let url = components.url else { return }
+
+        isCheckingUpdate = true
+        Task { @MainActor in
+            defer { isCheckingUpdate = false }
+            do {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                let response = try JSONDecoder().decode(AppStoreLookupResponse.self, from: data)
+                guard let app = response.results.first(where: { $0.kind == "mac-software" }) else {
+                    showToast(T("当前版本尚未在 Mac App Store 上架，暂时无法检查更新。"))
+                    return
+                }
+                if let remote = app.version,
+                   remote.compare(appVersionText.replacingOccurrences(of: "v", with: ""), options: .numeric) == .orderedDescending {
+                    showToast(T("发现新版本 {1}，正在打开 App Store。", "v\(remote)"))
+                    if let urlString = app.trackViewURL, let storeURL = URL(string: urlString) {
+                        NSWorkspace.shared.open(storeURL)
+                    }
+                } else {
+                    showToast(T("当前已是最新版本 {1}", appVersionText))
+                }
+            } catch {
+                showToast(T("检查更新失败，请稍后再试。"))
+            }
+        }
     }
 
     private func showToast(_ text: String) {
@@ -346,4 +378,21 @@ struct MacMineView: View {
         }
         .padding(.vertical, 10)
     }
+
+private struct AppStoreLookupResponse: Decodable {
+    let results: [AppStoreLookupItem]
+}
+
+private struct AppStoreLookupItem: Decodable {
+    let kind: String?
+    let version: String?
+    let trackViewURL: String?
+
+    enum CodingKeys: String, CodingKey {
+        case kind
+        case version
+        case trackViewURL = "trackViewUrl"
+    }
+}
+
 }
