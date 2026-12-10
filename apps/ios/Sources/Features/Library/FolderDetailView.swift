@@ -263,6 +263,7 @@ struct FolderDetailView: View {
                     } label: {
                         Image(systemName: "photo.badge.plus")
                             .font(.system(size: 17.6, weight: .semibold))
+                            .offset(y: 3)
                     }
                     .accessibilityLabel(L("从相册添加视频"))
                 }
@@ -381,6 +382,8 @@ struct FolderDetailView: View {
             batch.cleanup()
             pendingImportBatch = nil
             importProgress = nil
+            // 移动完成后再补封面与时长，不占导入进度。
+            library.fillMissingVideoMetadata()
         }
     }
 
