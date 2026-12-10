@@ -231,7 +231,7 @@ struct LibraryView: View {
                 Button {
                     textEdit = TextEditRequest(kind: .newFolder, parentID: nil)
                 } label: {
-                    Image(systemName: "folder")
+                    Image(systemName: "folder.badge.plus")
                         .font(.system(size: 17.6, weight: .semibold))
                 }
                 .accessibilityLabel(L("在视频库根目录新建文件夹"))
@@ -242,7 +242,6 @@ struct LibraryView: View {
                     } label: {
                         Image(systemName: "photo.badge.plus")
                             .font(.system(size: 17.6, weight: .semibold))
-                            .offset(y: 3)
                     }
                     .accessibilityLabel(L("从相册添加视频"))
                 }
