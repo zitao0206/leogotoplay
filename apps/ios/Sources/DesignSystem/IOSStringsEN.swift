@@ -488,7 +488,6 @@ enum IOSStrings {
     "添加文件": "Add files",
     "已选择 {1} 个文件": "{1} files selected",
     "导入 {1} 个文件": "Import {1} files",
-    "已导入 {1} 个文件": "Imported {1} files",
     "文件导入失败": "File import failed",
     "清晰度越高文件越大；循环播放只影响播放器。": "Higher quality means larger files; loop only affects playback.",
     "清理缓存": "Clear cache",

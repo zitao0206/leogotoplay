@@ -383,7 +383,6 @@ extension IOSStrings {
     "添加文件": "Dateien hinzufügen",
     "已选择 {1} 个文件": "{1} Dateien ausgewählt",
     "导入 {1} 个文件": "{1} Dateien importieren",
-    "已导入 {1} 个文件": "{1} Dateien importiert",
     "文件导入失败": "Dateiimport fehlgeschlagen",
     "已选择 {1} 个视频": "{1} Videos ausgewählt",
     "共 {1}": "Gesamt {1}",
