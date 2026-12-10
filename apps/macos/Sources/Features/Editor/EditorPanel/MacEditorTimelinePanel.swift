@@ -76,9 +76,9 @@ extension MacEditorView {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // 整块编辑区都接素材拖放：片段行、刻度尺、轨道上下的空白都能落
         // （以前只有片段行那一条 118pt 高，用户在轨道下方大片空白松手就「拖不进去」）
-        .onDrop(of: ["public.text"], delegate: MacTimelineDropDelegate(isTargeted: $isPanelDropTargeted) { payload, x in
+        .onDrop(of: ["public.text"], delegate: MacTimelineDropDelegate(onPayload: { payload, x in
             handleTimelineDrop(payload: payload, x: x)
-        })
+        }, isTargeted: $isPanelDropTargeted))
         // 拖动素材掠过编辑区任意位置都给一条边提示：落点不再只是中间那条虚线框
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)

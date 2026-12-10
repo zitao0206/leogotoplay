@@ -79,13 +79,13 @@ extension MacLibraryView {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
                 let temp = try VideoImporter.prepare(from: url)
+                defer { VideoImporter.cleanTemporaryFile(at: temp) }
                 let item = try await library.importVideo(
                     fromTempURL: temp,
                     source: .files,
                     folderID: folderID,
                     suggestedTitle: url.deletingPathExtension().lastPathComponent
                 )
-                VideoImporter.cleanTemporaryFile(at: temp)
                 imported.append(item.title)
             } catch {
                 failed.append(url.lastPathComponent)
