@@ -32,27 +32,6 @@ extension MacLibraryView {
         }
     }
 
-    /// 拖出去的载荷：选中了就带上整组，没选中就只有自己
-    func dragPayload(for item: VideoItem) -> String {
-        let ids = selectedVideoIDs.contains(item.id)
-            ? displayedVideos.map(\.id).filter { selectedVideoIDs.contains($0) }
-            : [item.id]
-        return LibraryDragPayload.make(ids)
-    }
-
-    func dragBadge(for item: VideoItem) -> String {
-        let count = selectedVideoIDs.contains(item.id) ? selectedVideoIDs.count : 1
-        return count > 1 ? T("{1} 个视频", count) : displayName(for: item)
-    }
-
-    /// 拖到 Finder 时带出去的文件：多选时整组，否则只带当前这条。
-    func dragFileURLs(for item: VideoItem) -> [URL] {
-        let items = selectedVideoIDs.contains(item.id)
-            ? displayedVideos.filter { selectedVideoIDs.contains($0.id) }
-            : [item]
-        return items.map(\.fileURL)
-    }
-
     @ViewBuilder
     var videoContent: some View {
             if displayedVideos.isEmpty {
@@ -71,10 +50,7 @@ extension MacLibraryView {
                             onPlay: { play(item) },
                             onLongPress: { showActions(for: item) },
                             isSelected: selectedVideoIDs.contains(item.id),
-                            onToggleSelection: { toggleSelection(item) },
-                            dragPayload: { dragPayload(for: item) },
-                            dragFileURLs: { dragFileURLs(for: item) },
-                            dragBadgeText: dragBadge(for: item)
+                            onToggleSelection: { toggleSelection(item) }
                         ) {
                             videoMenuActions(for: item)
                         }
@@ -92,10 +68,7 @@ extension MacLibraryView {
                             onPlay: { play(item) },
                             onLongPress: { showActions(for: item) },
                             isSelected: selectedVideoIDs.contains(item.id),
-                            onToggleSelection: { toggleSelection(item) },
-                            dragPayload: { dragPayload(for: item) },
-                            dragFileURLs: { dragFileURLs(for: item) },
-                            dragBadgeText: dragBadge(for: item)
+                            onToggleSelection: { toggleSelection(item) }
                         ) {
                             videoMenuActions(for: item)
                         }

@@ -230,8 +230,8 @@ struct MacLibraryView: View {
             .onPreferenceChange(FolderFramePreferenceKey.self) { frames in
                 folderFrames = frames
             }
-            // 整页只有一个拖放落点：落在文件夹行上就移进那个文件夹，落在空白处就用当前文件夹
-            .onDrop(of: [.text, .fileURL],
+            // 整页只有一个拖放落点：只接收应用外文件。落在文件夹行就导进那个文件夹，落在空白处就用当前文件夹
+            .onDrop(of: [.fileURL],
                     delegate: MacLibraryDropDelegate(
                         folderID: openFolderID,
                         isTargeted: $isPageDropTargeted,
@@ -246,7 +246,7 @@ struct MacLibraryView: View {
                             })?.key {
                                 return id
                             }
-                            // 进到子文件夹后，拖到标题那一带（第一行文件夹之上）＝ 移回根目录
+                            // 进到子文件夹后，拖到标题那一带（第一行文件夹之上）＝ 导入根目录
                             if openFolderID != nil {
                                 let top = folderFrames.values.map(\.minY).min() ?? 120
                                 if p.y < top - 12 { return nil }
