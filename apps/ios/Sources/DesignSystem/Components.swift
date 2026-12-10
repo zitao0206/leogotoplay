@@ -221,11 +221,11 @@ struct FolderListRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "folder.fill")
-                .font(.title3)
+                .font(.system(size: 28, weight: .semibold))
                 .foregroundStyle(Theme.accent)
-                .frame(width: 32)
+                .frame(width: 52, height: 52)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(folder.name)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
@@ -237,6 +237,7 @@ struct FolderListRow: View {
 
             Spacer(minLength: 0)
         }
+        .frame(height: 52)
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)

@@ -132,16 +132,11 @@ struct FolderDetailView: View {
         .background(Theme.canvas)
         .navigationTitle(folder?.name ?? initialName)
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(
-            isPresented: Binding(
-                get: { pushedSubfolder != nil },
-                set: { if !$0 { pushedSubfolder = nil } }
-            )
-        ) {
-            if let sub = pushedSubfolder {
-                FolderDetailView(folder: sub)
-                    .environmentObject(library)
-            }
+        .navigationDestination(isPresented: Binding(
+            get: { pushedSubfolder != nil },
+            set: { if !$0 { pushedSubfolder = nil } }
+        )) {
+            subfolderDestination
         }
         .toolbar {
             // V6.9：与视频库首页一致——iOS 26 默认给按钮组套玻璃胶囊底，这里去掉。
@@ -277,6 +272,15 @@ struct FolderDetailView: View {
                     .frame(width: 22, height: 22)
             }
             .accessibilityLabel(L("添加"))
+        }
+    }
+
+    private var subfolderDestination: some View {
+        Group {
+            if let sub = pushedSubfolder {
+                FolderDetailView(folder: sub)
+                    .environmentObject(library)
+            }
         }
     }
 
