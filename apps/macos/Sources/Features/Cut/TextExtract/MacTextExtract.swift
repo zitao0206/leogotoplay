@@ -1,7 +1,7 @@
 import AppKit
 import AVFoundation
 import LeogotoPlayCore
-import Speech
+@preconcurrency import Speech
 import SwiftUI
 import Vision
 

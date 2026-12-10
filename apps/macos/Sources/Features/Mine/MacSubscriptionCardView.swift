@@ -26,14 +26,18 @@ struct MacSubscriptionCardView: View {
 
     private var pitchBlock: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(T("你的订阅是它前行的动力。"))
+            Text(T("升级 LeoCool Pro，解锁全部工具。"))
                 .font(.system(size: 14, weight: .semibold))
             Text(T("极简 · 无广告 · 无追踪 · 无打扰 · Mac & iOS"))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
+            Text(T("订阅解锁批量压缩、一键分割、人脸打码、人脸提取、文字提取，并可保存、导出或复制全部结果。"))
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 5) {
-                Text(T("订阅规则")).font(.system(size: 12, weight: .semibold))
+                Text(T("年订阅（自动续期）")).font(.system(size: 12, weight: .semibold))
                 Text(T("· {1}/年（年付）", store.priceText))
                 Text(T("· 订阅到期自动续费，可在 App Store 中取消"))
                 Text(T("· 付款完全由 Apple 处理"))
@@ -58,6 +62,10 @@ struct MacSubscriptionCardView: View {
             HStack(spacing: 6) {
                 link(T("恢复购买")) { Task { await store.restore() } }
                 Text("·").foregroundStyle(.tertiary)
+                if let url = store.manageURL() {
+                    link(T("管理订阅")) { NSWorkspace.shared.open(url) }
+                    Text("·").foregroundStyle(.tertiary)
+                }
                 link(T("条款"), action: onTerms)
                 Text("·").foregroundStyle(.tertiary)
                 link(T("隐私政策"), action: onPrivacy)

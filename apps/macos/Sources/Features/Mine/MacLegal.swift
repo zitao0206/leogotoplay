@@ -11,18 +11,18 @@ enum MacLegal {
 
     private static let privacyPolicyZH = """
     LeoCool 隐私政策
-    更新日期：2026 年 11 月 28 日
+    更新日期：2026 年 12 月 10 日
 
     一、我们不收集什么
     LeoCool 的视频导入、播放、剪辑、分割、人脸打码、文字提取全部在你的 Mac 本地完成。我们不上传你的视频、图片或识别文字，App 内也没有接入任何第三方统计、广告或行为追踪 SDK。
 
     二、数据存在哪里
-    · 视频与缩略图：~/Library/Application Support/LeoCool/（你随时可在 App 内删除）
-    · 剪辑草稿：同一目录下的草稿文件
+    · 视频文件：~/Library/Containers/com.leogotocool.app/Data/Media/Library/（沙盒 App 的本地容器，你随时可在 App 内删除）
+    · 库索引、剪辑草稿与缩略图：~/Library/Application Support/LeoCool/
     · 分割、打码的中间成片：系统临时目录，关闭窗口即自动删除
 
     三、系统权限
-    · 语音识别：仅在「一键提取文字」做声音转写时使用，识别在本机完成，音频不会离开设备
+    · 语音识别：使用 Apple 的 Speech 框架。为提高准确度会优先尝试 Apple 的在线识别，此时音频片段会发送给 Apple 处理；无网络或在线识别不可用时改用本机识别。我们不会把音频或识别文字上传到自己的服务器，也不做留存。
     · 文件访问：只访问你在「导入视频」「导出到文件夹」时主动选择的文件或目录
 
     四、你的控制权
@@ -34,18 +34,18 @@ enum MacLegal {
 
     private static let privacyPolicyEN = """
     LeoCool Privacy Policy
-    Last updated: November 28, 2026
+    Last updated: December 10, 2026
 
     1. What we don't collect
     Importing, playback, editing, splitting, face blurring and text extraction all run locally on your Mac. We never upload your videos, images or recognized text, and the app bundles no third-party analytics, advertising or tracking SDKs.
 
     2. Where your data lives
-    · Videos and thumbnails: ~/Library/Application Support/LeoCool/ (you can delete them in the app at any time)
-    · Editing drafts: draft files in the same folder
+    · Videos: ~/Library/Containers/com.leogotocool.app/Data/Media/Library/ (the sandboxed app container; you can delete them in the app at any time)
+    · Library index, editing drafts and thumbnails: ~/Library/Application Support/LeoCool/
     · Intermediate split / blurred outputs: the system temp folder, deleted automatically when the window closes
 
     3. System permissions
-    · Speech recognition: used only by "Extract Text" for audio transcription; recognition runs on this Mac and audio never leaves the device
+    · Speech recognition: uses Apple's Speech framework. For better accuracy it first tries Apple's online recognition, in which case short audio segments are sent to Apple for processing; it falls back to on-device recognition when offline or unavailable. We never upload your audio or recognized text to our own servers, and we do not retain it.
     · File access: only the files and folders you pick via "Import video" or "Export to folder"
 
     4. Your control
@@ -57,10 +57,10 @@ enum MacLegal {
 
     private static let termsZH = """
     LeoCool 用户协议
-    更新日期：2026 年 11 月 28 日
+    更新日期：2026 年 12 月 10 日
 
     一、服务内容
-    LeoCool 提供本地视频管理、播放、剪辑、一键分割、人脸打码、文字提取、人脸提取等功能，全部在本机离线运行。
+    LeoCool 提供本地视频管理、播放、剪辑、一键分割、人脸打码、文字提取、人脸提取等功能，核心处理均在本机完成；App Store 订阅购买与恢复购买需要联网。
 
     二、素材与版权
     你导入、编辑、导出的视频与图片须为你有合法使用权的内容。因素材侵权、肖像权或隐私争议产生的责任由你自行承担。
@@ -83,10 +83,10 @@ enum MacLegal {
 
     private static let termsEN = """
     LeoCool Terms of Use
-    Last updated: November 28, 2026
+    Last updated: December 10, 2026
 
     1. The service
-    LeoCool offers a local video library, playback, editing, one-click splitting, face blurring, text extraction and face extraction. Everything runs offline on this Mac.
+    LeoCool offers a local video library, playback, editing, one-click splitting, face blurring, text extraction and face extraction. Core processing runs locally on this Mac; App Store purchases and restoring purchases require a network connection.
 
     2. Media and copyright
     You must hold the rights to any video or image you import, edit or export. You are responsible for any claim arising from copyright, portrait rights or privacy disputes.
