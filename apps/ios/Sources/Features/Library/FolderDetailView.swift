@@ -22,7 +22,6 @@ struct FolderDetailView: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showPhotoPicker = false
     @State private var showAddMenu = false
-    @State private var pendingAddChoice: LibraryAddChoice?
     @State private var pendingImportBatch: LibraryImportBatch?
     @State private var importProgress: Double?
 
@@ -147,32 +146,13 @@ struct FolderDetailView: View {
             matching: .videos,
             photoLibrary: .shared()
         )
-        .confirmationDialog(L("添加"), isPresented: $showAddMenu, titleVisibility: .visible) {
-            if config.allowsPhotoImport {
-                Button {
-                    pendingAddChoice = .photoImport
-                } label: {
-                    Label(L("从相册添加视频"), systemImage: "photo")
-                }
-            }
-            Button {
-                pendingAddChoice = .newFolder
-            } label: {
-                Label(L("新建文件夹"), systemImage: "folder")
-            }
-            Button(L("取消"), role: .cancel) {}
-        }
-        .onChange(of: showAddMenu) { isShowing in
-            guard !isShowing, let choice = pendingAddChoice else { return }
-            pendingAddChoice = nil
-            // 等 action sheet 完全收起后再弹命名框或相册选择器。
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                switch choice {
-                case .photoImport:
-                    showPhotoPicker = true
-                case .newFolder:
-                    textEdit = TextEditRequest(kind: .newFolder, parentID: folderID)
-                }
+        .overlay {
+            if showAddMenu {
+                LibraryAddDialog(
+                    allowsPhotoImport: config.allowsPhotoImport,
+                    onDismiss: { withAnimation(.easeOut(duration: 0.15)) { showAddMenu = false } },
+                    onPick: chooseAdd
+                )
             }
         }
         .overlay {
@@ -286,6 +266,19 @@ struct FolderDetailView: View {
                     .frame(width: 22, height: 22)
             }
             .accessibilityLabel(L("添加"))
+        }
+    }
+
+    private func chooseAdd(_ choice: LibraryAddChoice) {
+        withAnimation(.easeOut(duration: 0.15)) { showAddMenu = false }
+        // 等居中框收起后再弹命名框或相册选择器，避免两个弹层互相顶掉。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+            switch choice {
+            case .photoImport:
+                showPhotoPicker = true
+            case .newFolder:
+                textEdit = TextEditRequest(kind: .newFolder, parentID: folderID)
+            }
         }
     }
 
