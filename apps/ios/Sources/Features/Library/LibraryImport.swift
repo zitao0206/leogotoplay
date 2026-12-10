@@ -54,16 +54,21 @@ struct LibraryImportConfirmationSheet: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            ZStack {
+                // 导入过程中仍保留刚才核对的文件列表，进度卡浮在列表上，
+                // 而不是把列表换成一整页空白。
+                confirmationList
+
                 if let progress {
+                    Color.black.opacity(0.35)
+                        .ignoresSafeArea()
+
                     VStack {
                         Spacer(minLength: 0)
                         LibraryImportProgressCard(progress: progress)
                         Spacer(minLength: 0)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    confirmationList
                 }
             }
             .navigationTitle(progress == nil ? L("添加视频") : L("正在导入…"))
