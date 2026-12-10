@@ -13,6 +13,8 @@ struct MacVideoCard<MenuContent: View>: View {
     var onToggleSelection: (() -> Void)? = nil
     /// 拖拽载荷（`lib:uuid|uuid`）；为空表示不参与拖拽
     var dragPayload: (() -> String?)? = nil
+    /// 拖到 Finder 时要复制的文件 URL（多选时是整组）
+    var dragFileURLs: (() -> [URL])? = nil
     /// 拖着走的小徽标文案
     var dragBadgeText: String? = nil
     @ViewBuilder var menuContent: MenuContent
@@ -102,6 +104,7 @@ struct MacVideoCard<MenuContent: View>: View {
                 onSecondary: { onLongPress?() },
                 onHoverChange: { hovering = $0 },
                 dragPayload: dragPayload,
+                dragFileURLs: dragFileURLs,
                 dragBadgeText: dragBadgeText,
                 onAdditiveTap: onToggleSelection
             )
@@ -276,6 +279,7 @@ struct MacVideoRow<MenuContent: View>: View {
     var isSelected: Bool = false
     var onToggleSelection: (() -> Void)? = nil
     var dragPayload: (() -> String?)? = nil
+    var dragFileURLs: (() -> [URL])? = nil
     var dragBadgeText: String? = nil
     @ViewBuilder var menuContent: MenuContent
 
@@ -335,6 +339,7 @@ struct MacVideoRow<MenuContent: View>: View {
                 onSecondary: { onLongPress?() },
                 onHoverChange: { hovering = $0 },
                 dragPayload: dragPayload,
+                dragFileURLs: dragFileURLs,
                 dragBadgeText: dragBadgeText,
                 onAdditiveTap: onToggleSelection
             )

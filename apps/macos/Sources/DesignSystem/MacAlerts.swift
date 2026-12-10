@@ -19,6 +19,19 @@ enum MacAlerts {
     @MainActor private static var lastPanelClosedAt: Date?
     @MainActor private static var isPanelOpen = false
 
+    /// 媒体文件「另存为」：保留原扩展名，让用户选一个本地落点。
+    @MainActor
+    static func chooseSaveMediaURL(suggestedName: String, fileExtension: String) -> URL? {
+        let panel = NSSavePanel()
+        panel.title = T("另存为…")
+        panel.nameFieldStringValue = suggestedName
+        panel.canCreateDirectories = true
+        if let type = UTType(filenameExtension: fileExtension) {
+            panel.allowedContentTypes = [type]
+        }
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     /// 用 NSOpenPanel 选一个本地视频。
     /// V6.7：加两道锁防重入 —— 选择框正开着时再调直接返回 nil；刚关掉 1.2 秒内的再次调用也忽略。
     /// 首次启动时窗口还没拿到 key，点「添加视频」开的框关掉后，同一个点击容易穿透到按钮上，

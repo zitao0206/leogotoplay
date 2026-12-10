@@ -461,6 +461,7 @@ extension MacStrings {
     "双击打开文件夹": "Doppelklick öffnet den Ordner",
     "取消最前": "Nicht mehr im Vordergrund",
     "另存为…": "Sichern unter…",
+    "已另存为「{1}」": "Gesichert als „{1}“",
     "只做识别，不改动原视频，也不会上传": "Nur Erkennung – Original unverändert, kein Upload",
     "只删文件夹，视频移到根目录": "Nur Ordner löschen, Videos in den Stamm",
     "只取画面文字": "Nur Bildtext",

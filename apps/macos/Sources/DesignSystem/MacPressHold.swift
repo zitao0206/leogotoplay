@@ -9,6 +9,8 @@ struct MacPressHoldOverlay: NSViewRepresentable {
     var onHoverChange: ((Bool) -> Void)? = nil
     /// 拖拽载荷（纯文本）：非空时，按住后拖出 4pt 就进入拖拽
     var dragPayload: (() -> String?)? = nil
+    /// 拖到 Finder 时携带的原始文件（支持整组多选）
+    var dragFileURLs: (() -> [URL])? = nil
     /// 跟着鼠标走的小徽标文案
     var dragBadgeText: String? = nil
     /// 带修饰键的单击：⌘ / ⇧ 用来做多选
@@ -36,6 +38,7 @@ struct MacPressHoldOverlay: NSViewRepresentable {
         view.onSecondary = onSecondary
         view.onHoverChange = onHoverChange
         view.dragPayload = dragPayload
+        view.dragFileURLs = dragFileURLs
         view.dragBadgeText = dragBadgeText
         view.onAdditiveTap = onAdditiveTap
     }
@@ -47,6 +50,7 @@ final class MacPressHoldView: NSView {
     var onSecondary: (() -> Void)?
     var onHoverChange: ((Bool) -> Void)?
     var dragPayload: (() -> String?)?
+    var dragFileURLs: (() -> [URL])?
     var dragBadgeText: String?
     var onAdditiveTap: (() -> Void)?
 
@@ -88,7 +92,7 @@ final class MacPressHoldView: NSView {
         if distance > dragThreshold, let payload = dragPayload?(), !payload.isEmpty {
             pending?.cancel()
             pending = nil
-            beginDrag(payload: payload)
+            beginDrag(payload: payload, fileURLs: dragFileURLs?() ?? [])
             return
         }
         if distance > 8 {
@@ -115,15 +119,36 @@ final class MacPressHoldView: NSView {
 
     // MARK: - 拖拽
 
-    private func beginDrag(payload: String) {
-        guard let window else { return }
+    private func beginDrag(payload: String, fileURLs: [URL]) {
         let image = badgeImage()
-        let item = NSDraggingItem(pasteboardWriter: payload as NSString)
+        var items: [NSDraggingItem] = []
+
+        // 每个文件一个拖拽项，Finder 才会一次复制整组；
+        // 第一项额外带上库内移动用的文本载荷，App 内拖到文件夹仍然走原来的移动逻辑。
+        for (index, url) in fileURLs.enumerated() {
+            let pasteboard = NSPasteboardItem()
+            pasteboard.setString(url.absoluteString, forType: .fileURL)
+            pasteboard.setString(payload, forType: LibraryDragPayload.pasteboardType)
+            if index == 0 {
+                pasteboard.setString(payload, forType: .string)
+            }
+            items.append(NSDraggingItem(pasteboardWriter: pasteboard))
+        }
+        if items.isEmpty {
+            items = [NSDraggingItem(pasteboardWriter: payload as NSString)]
+        }
+
         let origin = convert(downPoint, to: nil)
-        let frame = NSRect(x: origin.x + 8, y: origin.y - image.size.height / 2,
-                           width: image.size.width, height: image.size.height)
-        item.setDraggingFrame(convert(frame, from: nil), contents: image)
-        let session = beginDraggingSession(with: [item], event: NSApp.currentEvent ?? NSEvent(),
+        for (index, item) in items.enumerated() {
+            let offset = CGFloat(index) * 6
+            let frame = NSRect(x: origin.x + 8 + offset,
+                               y: origin.y - image.size.height / 2 + offset,
+                               width: image.size.width,
+                               height: image.size.height)
+            item.setDraggingFrame(convert(frame, from: nil), contents: image)
+        }
+
+        let session = beginDraggingSession(with: items, event: NSApp.currentEvent ?? NSEvent(),
                                            source: self)
         session.animatesToStartingPositionsOnCancelOrFail = true
         session.draggingFormation = .pile
@@ -179,7 +204,7 @@ final class MacPressHoldView: NSView {
 
 extension MacPressHoldView: NSDraggingSource {
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        // 只在本 App 内搬：拖到 Finder 不生效，免得用户以为能把库里的视频搬出去
-        context == .withinApplication ? .move : []
+        // App 内拖到文件夹是移动；拖到 Finder 是复制，绝不把库里的原文件搬走。
+        context == .withinApplication ? .move : .copy
     }
 }

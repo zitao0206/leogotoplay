@@ -94,6 +94,29 @@ extension MacLibraryView {
         showVideoActions = false
     }
 
+    /// 把库里的原始音视频复制到用户选择的本地位置。
+    func saveAs(_ item: VideoItem) {
+        let source = item.fileURL
+        let ext = source.pathExtension
+        guard let destination = MacAlerts.chooseSaveMediaURL(
+            suggestedName: item.displayNameWithExtension,
+            fileExtension: ext
+        ) else { return }
+        do {
+            let fm = FileManager.default
+            if fm.fileExists(atPath: destination.path) {
+                try fm.removeItem(at: destination)
+            }
+            try fm.copyItem(at: source, to: destination)
+            showToast(T("已另存为「{1}」", destination.lastPathComponent))
+        } catch {
+            MacAlerts.info(
+                title: T("另存为…"),
+                message: T("保存失败：{1}", error.localizedDescription)
+            )
+        }
+    }
+
     func showToast(_ text: String) {
         toastToken += 1
         let token = toastToken
@@ -160,6 +183,12 @@ extension MacLibraryView {
                         dismissActions()
                         moveVideoTarget = item
                     }
+                    if item.isAudio {
+                        MacActionPanelRow(title: T("另存为…"), systemImage: "square.and.arrow.down") {
+                            dismissActions()
+                            saveAs(item)
+                        }
+                    }
                     MacActionPanelRow(title: T("删除"), systemImage: "trash", isDestructive: true) {
                         dismissActions()
                         confirmDelete(item)
@@ -186,6 +215,9 @@ extension MacLibraryView {
         Button(T("重命名")) { renameVideoTarget = item }
         Button(T("删除"), role: .destructive) { confirmDelete(item) }
         Button(T("移动到文件夹")) { moveVideoTarget = item }
+        if item.isAudio {
+            Button(T("另存为…")) { saveAs(item) }
+        }
     }
 
     func confirmDelete(_ item: VideoItem) {
