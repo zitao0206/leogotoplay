@@ -2,6 +2,12 @@ import PhotosUI
 import SwiftUI
 import LeogotoPlayCore
 
+/// 右上角“添加”菜单的两个分支。
+enum LibraryAddChoice {
+    case newFolder
+    case photoImport
+}
+
 /// 一次待导入的相册视频。只持有 PhotosPicker 的选择结果，真正的导出推迟到点击“添加”之后。
 struct LibraryImportCandidate: Identifiable {
     let id = UUID()

@@ -15,6 +15,8 @@ struct LibraryView: View {
     @State private var searchText = ""
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showPhotoPicker = false
+    @State private var showAddMenu = false
+    @State private var pendingAddChoice: LibraryAddChoice?
     @State private var pendingImportBatch: LibraryImportBatch?
     @State private var importProgress: Double?
     @State private var textEdit: TextEditRequest?
@@ -89,6 +91,34 @@ struct LibraryView: View {
             matching: .videos,
             photoLibrary: .shared()
         )
+        .confirmationDialog(L("添加"), isPresented: $showAddMenu, titleVisibility: .visible) {
+            if config.allowsPhotoImport {
+                Button {
+                    pendingAddChoice = .photoImport
+                } label: {
+                    Label(L("从相册添加视频"), systemImage: "photo")
+                }
+            }
+            Button {
+                pendingAddChoice = .newFolder
+            } label: {
+                Label(L("新建文件夹"), systemImage: "folder")
+            }
+            Button(L("取消"), role: .cancel) {}
+        }
+        .onChange(of: showAddMenu) { isShowing in
+            guard !isShowing, let choice = pendingAddChoice else { return }
+            pendingAddChoice = nil
+            // 等 action sheet 完全收起后再弹命名框或相册选择器。
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                switch choice {
+                case .photoImport:
+                    showPhotoPicker = true
+                case .newFolder:
+                    textEdit = TextEditRequest(kind: .newFolder, parentID: nil)
+                }
+            }
+        }
         .onAppear {
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "openFirstFolder"), push == nil {
@@ -223,30 +253,18 @@ struct LibraryView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: action)
     }
 
-    /// 右上角两个入口：新建文件夹 + 从相册添加视频。
+    /// 右上角只保留一个“添加”入口，点击后再选择新建文件夹或导入相册视频。
     @ToolbarContentBuilder
     private var libraryToolbarItems: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            HStack(spacing: 5) {
-                Button {
-                    textEdit = TextEditRequest(kind: .newFolder, parentID: nil)
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 17.6, weight: .semibold))
-                        .frame(width: 22, height: 22)
-                }
-                .accessibilityLabel(L("在视频库根目录新建文件夹"))
-
-                if config.allowsPhotoImport {
-                    Button {
-                        showPhotoPicker = true
-                    } label: {
-                        Image(systemName: "photo.badge.plus")
-                            .font(.system(size: 17.6, weight: .semibold))
-                    }
-                    .accessibilityLabel(L("从相册添加视频"))
-                }
+            Button {
+                showAddMenu = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 17.6, weight: .semibold))
+                    .frame(width: 22, height: 22)
             }
+            .accessibilityLabel(L("添加"))
         }
     }
 
