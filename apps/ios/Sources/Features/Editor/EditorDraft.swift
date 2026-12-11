@@ -13,6 +13,8 @@ struct EditorDraft: Codable, Equatable {
         var end: Double
         var speed: Double
         var volume: Double
+        /// 顺时针 90° 的次数（0…3）；旧草稿没有这个字段时按不旋转处理
+        var rotation: Int? = nil
     }
 
     var clips: [ClipData]
