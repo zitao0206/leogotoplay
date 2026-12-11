@@ -276,10 +276,6 @@ struct LibraryView: View {
             Text(L("还没有视频"))
                 .font(.headline)
 
-            Text(L("支持从相册导入 MP4、MOV、M4V 视频"))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
 
             if config.allowsPhotoImport {
                 Button {
