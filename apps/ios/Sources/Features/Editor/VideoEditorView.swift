@@ -691,23 +691,44 @@ struct VideoEditorView: View {
                 Text(L("音量 · 当前段"))
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Text("\(Int((volumeDraft * 100).rounded()))%")
+                Text(String(format: "%.1f×", volumeDraft))
                     .font(.footnote.weight(.semibold).monospacedDigit())
                     .foregroundStyle(Theme.accent)
             }
             HStack(spacing: 10) {
                 Image(systemName: "speaker.fill")
                     .foregroundStyle(.secondary)
-                Slider(value: $volumeDraft, in: 0...1) { editing in
-                    if !editing { viewModel.setVolume(volumeDraft) }
+                GeometryReader { geo in
+                    // 原生滑杆两侧各留约 15pt 给滑块，刻度按可用轨道宽换算
+                    let trackInset: CGFloat = 15
+                    let trackWidth = max(geo.size.width - trackInset * 2, 1)
+                    let markX = trackInset + trackWidth * (1.0 / 10.0)
+                    ZStack(alignment: .topLeading) {
+                        Slider(value: $volumeDraft, in: 0...10, step: 0.05) { editing in
+                            if !editing { viewModel.setVolume(volumeDraft) }
+                        }
+                        .tint(Theme.accent)
+                        .padding(.top, 14)
+                        .accessibilityLabel(Text(L("音量")))
+                        .accessibilityValue(Text(String(format: "%.1f×", volumeDraft)))
+
+                        Text("1×")
+                            .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .position(x: markX, y: 6)
+                        Rectangle()
+                            .fill(Theme.accent.opacity(0.7))
+                            .frame(width: 1, height: 10)
+                            .position(x: markX, y: 30)
+                    }
                 }
-                .tint(Theme.accent)
+                .frame(height: 48)
                 Image(systemName: "speaker.wave.3.fill")
                     .foregroundStyle(.secondary)
             }
         }
         .padding(20)
-        .presentationDetents([.height(150)])
+        .presentationDetents([.height(170)])
         .onAppear { volumeDraft = viewModel.selectedClip?.volume ?? 1 }
     }
 
