@@ -608,7 +608,6 @@ enum IOSStrings {
     "已选择 {1} 个视频": "{1} videos selected",
     "支持 MP4、MOV、M4V": "Supports MP4, MOV, M4V",
     "支持 MP4、MOV、M4V 及常见音频格式": "Supports MP4, MOV, M4V, and common audio formats",
-    "支持从相册导入 MP4、MOV、M4V 视频": "Import MP4, MOV and M4V videos from Photos",
     "支持导入 MP4、MOV、M4V 视频及常见音频格式": "Import MP4, MOV, M4V videos and common audio files",
     "没有可导入的新文件": "No new files to import",
     "导入 {1} 个视频": "Import {1} videos",

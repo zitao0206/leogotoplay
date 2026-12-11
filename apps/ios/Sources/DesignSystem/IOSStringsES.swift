@@ -387,7 +387,6 @@ extension IOSStrings {
     "已选择 {1} 个视频": "{1} vídeos seleccionados",
     "支持 MP4、MOV、M4V": "Compatible con MP4, MOV y M4V",
     "支持 MP4、MOV、M4V 及常见音频格式": "Compatible con MP4, MOV, M4V y formatos de audio comunes",
-    "支持从相册导入 MP4、MOV、M4V 视频": "Importa vídeos MP4, MOV y M4V desde Fotos",
     "支持导入 MP4、MOV、M4V 视频及常见音频格式": "Importar vídeos MP4, MOV, M4V y archivos de audio comunes",
     "没有可导入的新文件": "No hay archivos nuevos para importar",
     "导入 {1} 个视频": "Importar {1} vídeos",
