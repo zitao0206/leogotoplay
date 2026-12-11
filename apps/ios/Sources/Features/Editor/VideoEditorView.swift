@@ -117,7 +117,7 @@ struct VideoEditorView: View {
                     header
                         .padding(.top, insets.top)
                     // 预览整体下移 30pt；V6.7.4 / V6.7.5 各让出 5pt 给上方区域
-                    preview(areaHeight: stageHeight * 0.60 - 50, areaWidth: geo.size.width * 0.68)
+                    preview(areaHeight: stageHeight * 0.68 - 50, areaWidth: geo.size.width)
                         .padding(.top, 30)
                     // V6.7.3：底部操作区拆成三段 —— 上：撤销 / 重做 / 缩放；中：刻度 + 时间轴 + 指针；下：工具条
                     transportRow
@@ -289,17 +289,19 @@ struct VideoEditorView: View {
     // MARK: - 预览
 
     private func preview(areaHeight: CGFloat, areaWidth: CGFloat) -> some View {
-        let turns = viewModel.previewRotation % 4
-        return ZStack {
+        ZStack {
             if viewModel.isAudioSource {
                 audioCanvas
             } else {
+                let turns = viewModel.previewRotation % 4
                 VideoLayerView(
                     player: viewModel.player,
-                    videoGravity: viewModel.isAspectFill ? .resizeAspectFill : .resizeAspect
+                    videoGravity: .resizeAspect,
+                    rotationTurns: turns,
+                    videoSize: viewModel.sourceInfo?.displaySize ?? .zero,
+                    backgroundColor: .black,
+                    preferHeightFill: false
                 )
-                .frame(width: areaWidth, height: areaHeight)
-                .rotationEffect(.degrees(Double(turns) * 90))
             }
 
             if viewModel.isLoading {
@@ -320,10 +322,7 @@ struct VideoEditorView: View {
             viewModel.clearSelection()
             viewModel.togglePlay()
         }
-        .frame(
-            width: turns % 2 == 1 ? areaHeight : areaWidth,
-            height: turns % 2 == 1 ? areaWidth : areaHeight
-        )
+        .frame(width: areaWidth, height: areaHeight)
         .clipped()
     }
 
