@@ -41,8 +41,8 @@ struct VideoEditorView: View {
     }
 
     private enum Tool: String, Identifiable {
-        // V6.6.4 只留前 4 个；V6.6.5 去掉左右裁剪，回到分割 / 删除 / 变速 / 音量
-        case split, delete, speed, volume
+        // 顺序：分割 / 删除 / 旋转 / 变速 / 音量
+        case split, delete, rotate, speed, volume
 
         var id: String { rawValue }
 
@@ -50,6 +50,7 @@ struct VideoEditorView: View {
             switch self {
             case .split: return L("分割")
             case .delete: return L("删除")
+            case .rotate: return L("旋转")
             case .speed: return L("变速")
             case .volume: return L("音量")
             }
@@ -59,6 +60,7 @@ struct VideoEditorView: View {
             switch self {
             case .split: return "scissors"
             case .delete: return "trash"
+            case .rotate: return "rotate.right"
             case .speed: return "speedometer"
             case .volume: return "speaker.wave.2.fill"
             }
@@ -66,13 +68,13 @@ struct VideoEditorView: View {
 
         var isReady: Bool {
             switch self {
-            case .split, .delete, .speed, .volume: return true
+            case .split, .delete, .rotate, .speed, .volume: return true
             }
         }
     }
 
     private let tools: [Tool] = [
-        .split, .delete, .speed, .volume
+        .split, .delete, .rotate, .speed, .volume
     ]
 
     /// 时间轴缩放：每次按钮 2 倍；下限 = 整条只剩 1 帧，上限 = 每秒 30 帧
@@ -567,6 +569,8 @@ struct VideoEditorView: View {
             viewModel.split()
         case .delete:
             viewModel.deleteSelectedClip()
+        case .rotate:
+            viewModel.rotateSelectedClip()
         case .speed:
             speedDraft = clip.speed
             showSpeedPanel = true

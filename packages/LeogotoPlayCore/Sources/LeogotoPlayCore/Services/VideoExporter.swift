@@ -703,7 +703,7 @@ public enum VideoExporter {
         let sourceH = Int(abs(naturalSize.height).rounded())
         let identityTransform = videoTrack.preferredTransform.isIdentity
         // 逐段适配（多段尺寸 / 方向不一致）必须走 video composition，不能直读
-        let perSegmentSegments = (segments?.count ?? 0) > 1 ? segments : nil
+        let perSegmentSegments = (segments?.isEmpty == false) ? segments : nil
         let canReadTrackDirectly = optimizeForSpeed
             && perSegmentSegments == nil
             && (!useTrackTransform || identityTransform)

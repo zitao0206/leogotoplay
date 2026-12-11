@@ -67,6 +67,8 @@ final class EditorViewModel: ObservableObject {
         var end: Double
         var speed: Double = 1
         var volume: Double = 1
+        /// 顺时针 90° 的次数（0…3）
+        var rotation: Int = 0
 
         var sourceDuration: Double { max(0, end - start) }
         var outputDuration: Double { sourceDuration / max(speed, 0.01) }
@@ -188,6 +190,8 @@ final class EditorViewModel: ObservableObject {
 
     private var composition: AVMutableComposition?
     private var audioMix: AVAudioMix?
+    /// 每段在 composition 里的时间范围 + 源几何；有旋转时预览/导出都靠它逐段摆正
+    private var videoSegments: [CompositionSegment] = []
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var isRebuilding = false
@@ -330,7 +334,8 @@ final class EditorViewModel: ObservableObject {
             guard end - start > 0.05 else { return nil }
             return Clip(start: start, end: end,
                         speed: max(data.speed, 0.1),
-                        volume: min(max(data.volume, 0), 10))
+                        volume: min(max(data.volume, 0), 10),
+                        rotation: ((data.rotation ?? 0) % 4 + 4) % 4)
         }
         guard mapped.count == draft.clips.count, !mapped.isEmpty else { return nil }
         return mapped
@@ -359,7 +364,8 @@ final class EditorViewModel: ObservableObject {
         let files = VideoFileStore.shared
         let existing = EditorDraftStore.draft(forDraftID: draftID)
         let data = clips.map {
-            EditorDraft.ClipData(start: $0.start, end: $0.end, speed: $0.speed, volume: $0.volume)
+            EditorDraft.ClipData(start: $0.start, end: $0.end, speed: $0.speed,
+                                 volume: $0.volume, rotation: $0.rotation)
         }
         // 项目名一次定下来就不再变：同一条草稿再次进来还是叫 1205-01
         let projectTitle = existing?.title ?? EditorDraftStore.nextProjectName()
@@ -997,6 +1003,17 @@ final class EditorViewModel: ObservableObject {
         }
     }
 
+    /// 当前段顺时针旋转 90°（0…3 圈循环）。
+    func rotateSelectedClip() {
+        guard let index = selectedClipIndex else { return }
+        pushHistory()
+        clips[index].rotation = (clips[index].rotation + 1) % 4
+        Task {
+            await rebuildComposition(playhead: currentTime)
+            await refreshFilmstrip()
+        }
+    }
+
     /// 当前段音量（0…10 倍，1 倍为原音量）。
     func setVolume(_ volume: Double) {
         guard let index = selectedClipIndex else { return }
@@ -1047,6 +1064,7 @@ final class EditorViewModel: ObservableObject {
         let wasPlaying = resumePlayback ?? isPlaying
         let asset = AVURLAsset(url: source.url)
         let comp = AVMutableComposition()
+        let hasRotation = clips.contains { $0.rotation % 4 != 0 }
 
         // 视频轨按需创建：mp3 这类纯音频素材只有音轨，时间轴照样能剪，
         // 预览画面留黑（由界面上的音频占位层负责）。
@@ -1056,8 +1074,10 @@ final class EditorViewModel: ObservableObject {
             errorMessage = L("该视频没有可用的视频轨道")
             return
         }
+        let sourceNaturalSize = (try? await videoTrack?.load(.naturalSize)) ?? .zero
+        let sourcePreferred = (try? await videoTrack?.load(.preferredTransform)) ?? .identity
         var compVideo: AVMutableCompositionTrack?
-        if let videoTrack {
+        if videoTrack != nil {
             guard let track = comp.addMutableTrack(
                 withMediaType: .video,
                 preferredTrackID: kCMPersistentTrackID_Invalid
@@ -1065,11 +1085,20 @@ final class EditorViewModel: ObservableObject {
                 errorMessage = L("该视频没有可用的视频轨道")
                 return
             }
-            if let transform = try? await videoTrack.load(.preferredTransform) {
-                track.preferredTransform = transform
-            }
+            // 逐段 videoComposition 会自己带上 preferredTransform，轨道这里不要再叠一层
+            track.preferredTransform = hasRotation ? .identity : sourcePreferred
             compVideo = track
         }
+        // 预览画布：有 90°/270° 旋转时把宽高换过来；其余段等比自适应留黑边
+        let sourceDisplaySize = VideoGeometry.displayRect(
+            naturalSize: sourceNaturalSize,
+            preferred: sourcePreferred
+        ).size
+        let oddRotation = clips.contains { $0.rotation % 2 == 1 }
+        let previewRenderSize = oddRotation
+            ? CGSize(width: sourceDisplaySize.height, height: sourceDisplaySize.width)
+            : sourceDisplaySize
+
         let compAudio = audioTrack == nil ? nil : comp.addMutableTrack(
             withMediaType: .audio,
             preferredTrackID: kCMPersistentTrackID_Invalid
@@ -1084,6 +1113,7 @@ final class EditorViewModel: ObservableObject {
 
         let parameters = compAudio.map { AVMutableAudioMixInputParameters(track: $0) }
         var cursor = CMTime.zero
+        videoSegments.removeAll()
 
         for clip in clips {
             let start = max(0, min(clip.start, mediaEnd))
@@ -1124,8 +1154,23 @@ final class EditorViewModel: ObservableObject {
                     toDuration: CMTime(seconds: range.duration.seconds / clip.speed, preferredTimescale: 600)
                 )
             }
+            let outputInterval = CMTime(
+                seconds: range.duration.seconds / clip.speed,
+                preferredTimescale: 600
+            )
+            // 视频合成坐标系里 +90° 才是画面上的顺时针；缩略图沿用 SwiftUI 的 +90°
+            let userRotation = CGAffineTransform(
+                rotationAngle: CGFloat(clip.rotation % 4) * .pi / 2
+            )
+            videoSegments.append(
+                CompositionSegment(
+                    timeRange: CMTimeRange(start: cursor, duration: outputInterval),
+                    naturalSize: sourceNaturalSize,
+                    preferredTransform: sourcePreferred.concatenating(userRotation)
+                )
+            )
             parameters?.setVolume(Float(clip.volume), at: cursor)
-            cursor = cursor + CMTime(seconds: range.duration.seconds / clip.speed, preferredTimescale: 600)
+            cursor = cursor + outputInterval
         }
 
         if let parameters {
@@ -1139,6 +1184,14 @@ final class EditorViewModel: ObservableObject {
         composition = comp
         let item = AVPlayerItem(asset: comp)
         item.audioMix = audioMix
+        if hasRotation, let compVideo, !videoSegments.isEmpty {
+            item.videoComposition = VideoGeometry.makeVideoComposition(
+                segments: videoSegments,
+                track: compVideo,
+                renderSize: previewRenderSize,
+                frameRate: max(24, min(60, sourceInfo?.frameRate ?? 30))
+            )
+        }
         suppressTimeUpdates = true
         player.replaceCurrentItem(with: item)
         isPlaying = false
@@ -1197,8 +1250,9 @@ final class EditorViewModel: ObservableObject {
             codec: "h264",
             container: .mp4
         )
-        let srcW = max(2, Int(info.displaySize.width.rounded()))
-        let srcH = max(2, Int(info.displaySize.height.rounded()))
+        let planRotated = clips.contains { $0.rotation % 2 == 1 }
+        let srcW = max(2, Int((planRotated ? info.displaySize.height : info.displaySize.width).rounded()))
+        let srcH = max(2, Int((planRotated ? info.displaySize.width : info.displaySize.height).rounded()))
         let srcFps = max(24, min(60, info.frameRate))
         let srcKbps = max(0, info.bitrateMbps) * 1000
         let srcCodec = info.codec
@@ -1316,7 +1370,9 @@ final class EditorViewModel: ObservableObject {
     /// 面板里的导出耗时粗估：按成片时长折算（重编码比换封装慢，和 Mac 端口径一致）
     func estimatedExportSeconds(duration: Double, options: IOSExportOptions) -> Double {
         guard duration > 0 else { return 0 }
-        let untouched = clips.allSatisfy { abs($0.speed - 1) < 0.001 && abs($0.volume - 1) < 0.001 }
+        let untouched = clips.allSatisfy {
+            abs($0.speed - 1) < 0.001 && abs($0.volume - 1) < 0.001 && $0.rotation % 4 == 0
+        }
         let keepsSourceCodec = IOSExportCodec(sourceCodec: sourceInfo?.codec ?? "h264") == options.codec
         let passthrough = options.resolution == .original && untouched && !hasCustomCover && keepsSourceCodec
         // 实测 iPhone 上重编码约 0.4× 实时，直接换封装约 0.06× 实时
@@ -1375,7 +1431,9 @@ final class EditorViewModel: ObservableObject {
                               customMbps: options.customMbps,
                               codecChoice: options.codec)
         // 没有任何倍速 / 音量改动、编码也没改时，「原始」可以直接换封装，不重编码
-        let untouched = clips.allSatisfy { abs($0.speed - 1) < 0.001 && abs($0.volume - 1) < 0.001 }
+        let untouched = clips.allSatisfy {
+            abs($0.speed - 1) < 0.001 && abs($0.volume - 1) < 0.001 && $0.rotation % 4 == 0
+        }
         let progress: @MainActor (Double) -> Void = { [weak self] value in
             self?.exportProgress = value * progressScale
         }
@@ -1407,7 +1465,8 @@ final class EditorViewModel: ObservableObject {
                         useTrackTransform: true,
                         cancelToken: exportCancelToken,
                         progressHandler: progress,
-                        coverFrame: coverFrame
+                        coverFrame: coverFrame,
+                        segments: clips.contains { $0.rotation % 4 != 0 } ? videoSegments : nil
                     )
                 }
             } else {
@@ -1419,7 +1478,8 @@ final class EditorViewModel: ObservableObject {
                     useTrackTransform: true,
                     cancelToken: exportCancelToken,
                     progressHandler: progress,
-                    coverFrame: coverFrame
+                    coverFrame: coverFrame,
+                    segments: clips.contains { $0.rotation % 4 != 0 } ? videoSegments : nil
                 )
             }
             if exportCancelToken.isCancelled {
