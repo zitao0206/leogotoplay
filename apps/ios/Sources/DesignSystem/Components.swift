@@ -372,6 +372,26 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
+/// 暗红底主按钮：Library 空状态的「从相册添加」专用
+struct DarkRedButtonStyle: ButtonStyle {
+    var fillsWidth: Bool = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 11)
+            .frame(maxWidth: fillsWidth ? .infinity : nil)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Theme.darkRedGradient)
+            )
+            .opacity(configuration.isPressed ? 0.82 : 1)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+    }
+}
+
 struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

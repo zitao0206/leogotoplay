@@ -17,6 +17,12 @@ enum Theme {
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
+    /// Library 主行动按钮：暗红渐变，和全局橙色主色区分开。
+    static let darkRedGradient = LinearGradient(
+        colors: [Color(hex: 0x7A1616), Color(hex: 0xA32B24)],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
     static let darkGradient = LinearGradient(
         colors: [Color(hex: 0x1B1C21), Color(hex: 0x2B2320)],
         startPoint: .topLeading,
