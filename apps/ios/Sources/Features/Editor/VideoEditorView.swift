@@ -902,6 +902,9 @@ private struct EditorValuePanel: View {
             .padding(.top, 30)
             .padding(.bottom, 22)
 
+            // 面板铺满 sheet，别在上下留出系统蒙层；多余高度只放在这里
+            Spacer(minLength: 0)
+
             Rectangle()
                 .fill(Color.white.opacity(0.07))
                 .frame(height: 1)
@@ -948,7 +951,8 @@ private struct EditorValuePanel: View {
             .padding(.horizontal, 20)
             .frame(height: 76)
         }
-        .background(Theme.canvas)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.canvas.ignoresSafeArea(edges: .bottom))
     }
 }
 
