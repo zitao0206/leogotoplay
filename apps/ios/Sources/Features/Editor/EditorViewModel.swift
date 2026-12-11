@@ -121,8 +121,6 @@ final class EditorViewModel: ObservableObject {
     @Published var duration: Double = 0
     /// 源素材是否带视频轨。false 就是纯音频（mp3 / m4a）：时间轴黑底音符条、预览留黑、导出成 m4a。
     @Published private(set) var hasVideoTrack = true
-    /// 当前预览画布的宽高比，旋转后会跟着换方向，界面据此把画面撑满可用区域
-    @Published private(set) var previewAspectRatio: CGFloat = 9.0 / 16.0
     @Published var clips: [Clip] = []
     @Published var selectedClipID: UUID?
     /// 播放头位置（源素材时间，用来画在时间轴上）
@@ -1100,9 +1098,6 @@ final class EditorViewModel: ObservableObject {
         let previewRenderSize = oddRotation
             ? CGSize(width: sourceDisplaySize.height, height: sourceDisplaySize.width)
             : sourceDisplaySize
-        if previewRenderSize.width > 1, previewRenderSize.height > 1 {
-            previewAspectRatio = previewRenderSize.width / previewRenderSize.height
-        }
 
         let compAudio = audioTrack == nil ? nil : comp.addMutableTrack(
             withMediaType: .audio,
