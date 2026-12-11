@@ -266,7 +266,6 @@ extension IOSStrings {
     "播放速度": "Geschwindigkeit",
     "播放速度 {1}": "Geschwindigkeit {1}",
     "支持": "Support",
-    "改完倍速，时间轴按新的时长重排": "Nach Tempowahl wird die Timeline neu angeordnet",
     "整段视频没有检测到人脸": "Keine Gesichter im ganzen Video gefunden",
     "整段视频没有检测到清晰的人脸": "Keine klaren Gesichter im Video",
     "文件夹": "Ordner",
