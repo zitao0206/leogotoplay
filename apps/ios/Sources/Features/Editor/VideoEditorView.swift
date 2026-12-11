@@ -652,7 +652,7 @@ struct VideoEditorView: View {
             onReset: { viewModel.setSpeed($0) },
             onClose: { showSpeedPanel = false }
         )
-        .presentationDetents([.height(233)])
+        .presentationDetents([.height(223)])
         .presentationDragIndicator(.hidden)
     }
 
@@ -671,7 +671,7 @@ struct VideoEditorView: View {
             onReset: { viewModel.setVolume($0) },
             onClose: { showVolumePanel = false }
         )
-        .presentationDetents([.height(233)])
+        .presentationDetents([.height(223)])
         .presentationDragIndicator(.hidden)
         .onAppear { volumeDraft = viewModel.selectedClip?.volume ?? 1 }
     }
@@ -878,16 +878,11 @@ private struct EditorValuePanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 2) {
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                Text(valueText)
-                    .font(.caption2.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Theme.accent)
-            }
-            .padding(.top, 14)
-            .padding(.bottom, 10)
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.top, 14)
+                .padding(.bottom, 10)
 
             HStack(spacing: 14) {
                 Text(minLabel)
@@ -919,33 +914,39 @@ private struct EditorValuePanel: View {
                 .fill(Color.white.opacity(0.07))
                 .frame(height: 1)
 
-            HStack {
-                Button {
-                    value = resetValue
-                    onReset(resetValue)
-                } label: {
-                    Text(resetTitle)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Theme.accent)
-                        .padding(.vertical, 8)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+            ZStack {
+                Text(valueText)
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Theme.accent)
 
-                Spacer()
+                HStack {
+                    Button {
+                        value = resetValue
+                        onReset(resetValue)
+                    } label: {
+                        Text(resetTitle)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Theme.accent)
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
 
-                Button {
-                    onCommit(value)
-                    onClose()
-                } label: {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 40, height: 40)
-                        .contentShape(Rectangle())
+                    Spacer()
+
+                    Button {
+                        onCommit(value)
+                        onClose()
+                    } label: {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(L("完成")))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(L("完成")))
             }
             .padding(.horizontal, 20)
             .frame(height: 64)
