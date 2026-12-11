@@ -56,8 +56,8 @@ struct EditTimelineView: View {
         case scrub
     }
 
-    /// V6.6.4：轨道高度 84 → 74；V6.7.3 再缩 5pt，缩略图跟着 trackHeight 一起变正方形
-    private let trackHeight: CGFloat = 69
+    /// V6.6.4：轨道高度 84 → 74；V6.7.3 再缩 5pt；本轮再缩 10pt，缩略图跟着 trackHeight 一起变正方形
+    private let trackHeight: CGFloat = 59
     private let rulerHeight: CGFloat = 22
     private let rulerGap: CGFloat = 6
     private let clipGap: CGFloat = 2
