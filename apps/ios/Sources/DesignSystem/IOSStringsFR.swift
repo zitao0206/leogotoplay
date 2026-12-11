@@ -9,7 +9,6 @@ extension IOSStrings {
     "已连接电视，画面在电视上播放；手机可以当遥控器。": "Connecté au téléviseur — l’image s’y affiche et le téléphone sert de télécommande.",
     "已连接音箱，画面仍留在手机上。要在电视上看，请在列表里选择电视，或用控制中心的「屏幕镜像」。": "Connecté à une enceinte, l’image reste sur le téléphone. Pour regarder sur un téléviseur, choisissez-le dans la liste ou utilisez « Recopier l’écran » dans le centre de contrôle.",
     "还没有编辑记录": "Aucune modification",
-    "在剪辑台剪过的视频会留在这里，方便接着上次的现场继续。": "Les vidéos modifiées dans Cut restent ici, pour reprendre là où vous en étiez.",
     "找不到源视频": "Vidéo source introuvable",
     "项目已删除": "Projet supprimé",
     "删除封面": "Supprimer la couverture",

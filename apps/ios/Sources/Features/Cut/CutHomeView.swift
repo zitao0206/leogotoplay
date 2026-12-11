@@ -474,8 +474,7 @@ struct CutHomeView: View {
             if recentEntries.isEmpty {
                 EmptyStateView(
                     symbol: "film",
-                    title: L("还没有编辑记录"),
-                    message: L("在剪辑台剪过的视频会留在这里，方便接着上次的现场继续。")
+                    title: L("还没有编辑记录")
                 )
                 .cardBackground()
             } else {
