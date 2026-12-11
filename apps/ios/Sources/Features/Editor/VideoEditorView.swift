@@ -652,7 +652,7 @@ struct VideoEditorView: View {
             onReset: { viewModel.setSpeed($0) },
             onClose: { showSpeedPanel = false }
         )
-        .presentationDetents([.height(210)])
+        .presentationDetents([.height(224)])
         .presentationDragIndicator(.hidden)
     }
 
@@ -671,7 +671,7 @@ struct VideoEditorView: View {
             onReset: { viewModel.setVolume($0) },
             onClose: { showVolumePanel = false }
         )
-        .presentationDetents([.height(210)])
+        .presentationDetents([.height(224)])
         .presentationDragIndicator(.hidden)
         .onAppear { volumeDraft = viewModel.selectedClip?.volume ?? 1 }
     }
@@ -899,8 +899,8 @@ private struct EditorValuePanel: View {
                     .fixedSize()
             }
             .padding(.horizontal, 24)
-            .padding(.top, 22)
-            .padding(.bottom, 18)
+            .padding(.top, 30)
+            .padding(.bottom, 22)
 
             Rectangle()
                 .fill(Color.white.opacity(0.07))
@@ -946,7 +946,7 @@ private struct EditorValuePanel: View {
                 }
             }
             .padding(.horizontal, 20)
-            .frame(height: 64)
+            .frame(height: 76)
         }
         .background(Theme.canvas)
     }
@@ -960,9 +960,9 @@ private struct EditorValueSlider: View {
     let accessibilityValue: String
     let onCommit: (Double) -> Void
 
-    private let thumbSize: CGFloat = 24
-    private let sliderHeight: CGFloat = 48
-    private let trackY: CGFloat = 30
+    private let thumbSize: CGFloat = 26
+    private let sliderHeight: CGFloat = 58
+    private let trackY: CGFloat = 38
 
     var body: some View {
         GeometryReader { geo in
@@ -988,7 +988,7 @@ private struct EditorValueSlider: View {
                     Text("1×")
                         .font(.system(size: 9, weight: .semibold).monospacedDigit())
                         .foregroundStyle(.white.opacity(0.42))
-                        .position(x: unityX, y: 6)
+                        .position(x: unityX, y: 8)
                     Rectangle()
                         .fill(Theme.accent.opacity(0.55))
                         .frame(width: 1, height: 9)
