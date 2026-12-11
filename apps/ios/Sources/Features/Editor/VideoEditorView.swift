@@ -674,10 +674,6 @@ struct VideoEditorView: View {
                         .background(Theme.accent.opacity(0.12), in: Capsule())
                 }
                 .buttonStyle(.plain)
-
-                Text(L("改完倍速，时间轴按新的时长重排"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
                 Spacer()
             }
         }

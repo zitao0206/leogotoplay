@@ -266,7 +266,6 @@ extension IOSStrings {
     "播放速度": "Velocidad",
     "播放速度 {1}": "Velocidad {1}",
     "支持": "Soporte",
-    "改完倍速，时间轴按新的时长重排": "Tras cambiar la velocidad, la línea de tiempo se recalcula",
     "整段视频没有检测到人脸": "No se detectaron caras en el vídeo",
     "整段视频没有检测到清晰的人脸": "No se detectaron caras nítidas",
     "文件夹": "Carpetas",

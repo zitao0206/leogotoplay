@@ -377,7 +377,6 @@ enum IOSStrings {
     "播放速度": "Playback speed",
     "播放速度 {1}": "Playback speed {1}",
     "支持从本地文件、系统相册导入；导入后即可播放、剪辑、分文件夹管理。": "Import from local files or Photos; then play, edit and organize into folders.",
-    "改完倍速，时间轴按新的时长重排": "Changing speed re-lays the timeline to the new length",
     "整段视频没有检测到人脸": "No faces detected in the whole video",
     "整段视频没有检测到清晰的人脸": "No clear faces detected in the whole video",
     "文件位置：{1}": "File location: {1}",
