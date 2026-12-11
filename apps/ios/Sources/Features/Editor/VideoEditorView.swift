@@ -293,10 +293,12 @@ struct VideoEditorView: View {
             if viewModel.isAudioSource {
                 audioCanvas
             } else {
+                let turns = viewModel.previewRotation % 4
                 VideoLayerView(
                     player: viewModel.player,
                     videoGravity: viewModel.isAspectFill ? .resizeAspectFill : .resizeAspect
                 )
+                .rotationEffect(.degrees(Double(turns) * 90))
             }
 
             if viewModel.isLoading {

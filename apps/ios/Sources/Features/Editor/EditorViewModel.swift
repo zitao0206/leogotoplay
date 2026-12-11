@@ -121,6 +121,8 @@ final class EditorViewModel: ObservableObject {
     @Published var duration: Double = 0
     /// 源素材是否带视频轨。false 就是纯音频（mp3 / m4a）：时间轴黑底音符条、预览留黑、导出成 m4a。
     @Published private(set) var hasVideoTrack = true
+    /// 预览画面的顺时针旋转圈数。预览用图层旋转，避免 AVPlayer 的 270° 黑屏问题。
+    @Published private(set) var previewRotation: Int = 0
     @Published var clips: [Clip] = []
     @Published var selectedClipID: UUID?
     /// 播放头位置（源素材时间，用来画在时间轴上）
@@ -1008,6 +1010,7 @@ final class EditorViewModel: ObservableObject {
         guard let index = selectedClipIndex else { return }
         pushHistory()
         clips[index].rotation = (clips[index].rotation + 1) % 4
+        previewRotation = clips[index].rotation
         Task {
             await rebuildComposition(playhead: currentTime)
             await refreshFilmstrip()
@@ -1064,7 +1067,9 @@ final class EditorViewModel: ObservableObject {
         let wasPlaying = resumePlayback ?? isPlaying
         let asset = AVURLAsset(url: source.url)
         let comp = AVMutableComposition()
-        let hasRotation = clips.contains { $0.rotation % 4 != 0 }
+        // 预览用图层旋转，不走 videoComposition：播放器对 270° 的逐段变换会渲染成黑屏。
+        // 导出仍然走逐段 videoComposition，方向以导出为准。
+        previewRotation = selectedClip?.rotation ?? clips.first?.rotation ?? 0
 
         // 视频轨按需创建：mp3 这类纯音频素材只有音轨，时间轴照样能剪，
         // 预览画面留黑（由界面上的音频占位层负责）。
@@ -1085,20 +1090,10 @@ final class EditorViewModel: ObservableObject {
                 errorMessage = L("该视频没有可用的视频轨道")
                 return
             }
-            // 逐段 videoComposition 会自己带上 preferredTransform，轨道这里不要再叠一层
-            track.preferredTransform = hasRotation ? .identity : sourcePreferred
+            // 预览靠图层叠加旋转，轨道保留源片自身的摆正方向
+            track.preferredTransform = sourcePreferred
             compVideo = track
         }
-        // 预览画布：有 90°/270° 旋转时把宽高换过来；其余段等比自适应留黑边
-        let sourceDisplaySize = VideoGeometry.displayRect(
-            naturalSize: sourceNaturalSize,
-            preferred: sourcePreferred
-        ).size
-        let oddRotation = clips.contains { $0.rotation % 2 == 1 }
-        let previewRenderSize = oddRotation
-            ? CGSize(width: sourceDisplaySize.height, height: sourceDisplaySize.width)
-            : sourceDisplaySize
-
         let compAudio = audioTrack == nil ? nil : comp.addMutableTrack(
             withMediaType: .audio,
             preferredTrackID: kCMPersistentTrackID_Invalid
@@ -1158,10 +1153,20 @@ final class EditorViewModel: ObservableObject {
                 seconds: range.duration.seconds / clip.speed,
                 preferredTimescale: 600
             )
-            // 视频合成坐标系里 +90° 才是画面上的顺时针；缩略图沿用 SwiftUI 的 +90°
-            let userRotation = CGAffineTransform(
-                rotationAngle: CGFloat(clip.rotation % 4) * .pi / 2
-            )
+            // 视频合成坐标系里 +90° 才是画面上的顺时针。
+            // 270° 用 -90° 表示，避免 3π/2 的三角函数误差让 layer transform 退化、画面全黑。
+            let quarterTurns = clip.rotation % 4
+            let userRotation: CGAffineTransform
+            switch quarterTurns {
+            case 1:
+                userRotation = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0)
+            case 2:
+                userRotation = CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: 0, ty: 0)
+            case 3:
+                userRotation = CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: 0)
+            default:
+                userRotation = .identity
+            }
             videoSegments.append(
                 CompositionSegment(
                     timeRange: CMTimeRange(start: cursor, duration: outputInterval),
@@ -1184,14 +1189,6 @@ final class EditorViewModel: ObservableObject {
         composition = comp
         let item = AVPlayerItem(asset: comp)
         item.audioMix = audioMix
-        if hasRotation, let compVideo, !videoSegments.isEmpty {
-            item.videoComposition = VideoGeometry.makeVideoComposition(
-                segments: videoSegments,
-                track: compVideo,
-                renderSize: previewRenderSize,
-                frameRate: max(24, min(60, sourceInfo?.frameRate ?? 30))
-            )
-        }
         suppressTimeUpdates = true
         player.replaceCurrentItem(with: item)
         isPlaying = false
