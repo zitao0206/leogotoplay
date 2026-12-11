@@ -330,7 +330,7 @@ final class EditorViewModel: ObservableObject {
             guard end - start > 0.05 else { return nil }
             return Clip(start: start, end: end,
                         speed: max(data.speed, 0.1),
-                        volume: min(max(data.volume, 0), 1))
+                        volume: min(max(data.volume, 0), 10))
         }
         guard mapped.count == draft.clips.count, !mapped.isEmpty else { return nil }
         return mapped
@@ -997,12 +997,12 @@ final class EditorViewModel: ObservableObject {
         }
     }
 
-    /// 当前段音量（0…1）。
+    /// 当前段音量（0…10 倍，1 倍为原音量）。
     func setVolume(_ volume: Double) {
         guard let index = selectedClipIndex else { return }
         guard abs(clips[index].volume - volume) > 0.001 else { return }
         pushHistory()
-        clips[index].volume = min(max(0, volume), 1)
+        clips[index].volume = min(max(0, volume), 10)
         Task { await rebuildComposition(playhead: currentTime) }
     }
 
