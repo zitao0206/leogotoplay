@@ -1010,6 +1010,8 @@ final class EditorViewModel: ObservableObject {
     /// 当前段顺时针旋转 90°（0…3 圈循环）。
     func rotateSelectedClip() {
         guard let index = selectedClipIndex else { return }
+        // 旋转时先暂停，避免边播边重建合成导致画面跳变
+        pause()
         pushHistory()
         clips[index].rotation = (clips[index].rotation + 1) % 4
         previewRotation = clips[index].rotation
