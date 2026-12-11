@@ -993,8 +993,7 @@ struct EditTimelineView: View {
                     )
                     FilmstripTile(
                         image: frameAt(time),
-                        side: side,
-                        rotation: block.clip.rotation
+                        side: side
                     )
                 }
             }
@@ -1009,8 +1008,6 @@ struct EditTimelineView: View {
     private struct FilmstripTile: View {
         let image: UIImage?
         let side: CGFloat
-        /// 顺时针 90° 的次数；缩略图跟着片段一起转，避免时间轴和预览方向不一致
-        var rotation: Int = 0
 
         var body: some View {
             ZStack {
@@ -1020,7 +1017,6 @@ struct EditTimelineView: View {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
-                        .rotationEffect(.degrees(Double(rotation % 4) * 90))
                 }
             }
             .frame(width: side, height: side)
