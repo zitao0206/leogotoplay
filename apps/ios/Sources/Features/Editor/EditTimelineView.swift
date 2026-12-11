@@ -107,7 +107,7 @@ struct EditTimelineView: View {
             )
             .opacity(coverImage == nil ? 0 : 1)
         )
-        // 空状态才是虚线框 + 铅笔 + 「封面」；已经有封面就只铺图，不再压字
+        // 空状态是实线框 + 铅笔 + 「封面」；已经有封面就只铺图，不再压字
         .overlay(
             VStack(spacing: 2) {
                 Image(systemName: "pencil")
@@ -123,7 +123,7 @@ struct EditTimelineView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(
                     Color.white.opacity(coverImage == nil ? 0.35 : 0.14),
-                    style: StrokeStyle(lineWidth: 1, dash: coverImage == nil ? [3, 3] : [])
+                    style: StrokeStyle(lineWidth: 1)
                 )
         )
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
