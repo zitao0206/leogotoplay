@@ -638,109 +638,41 @@ struct VideoEditorView: View {
     // MARK: - 变速 / 音量面板
 
     private var speedPanel: some View {
-        VStack(spacing: 16) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(L("变速 · 当前段"))
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Text(EditorViewModel.speedLabel(speedDraft))
-                    .font(.system(size: 20, weight: .bold).monospacedDigit())
-                    .foregroundStyle(Theme.accent)
-            }
-
-            HStack(spacing: 12) {
-                Text("0.25x")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                Slider(value: $speedDraft, in: 0.25...5.0, step: 0.05) { editing in
-                    if !editing { viewModel.setSpeed(speedDraft) }
-                }
-                .tint(Theme.accent)
-                Text("5x")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-
-            HStack(spacing: 10) {
-                Button {
-                    speedDraft = 1.0
-                    viewModel.setSpeed(1.0)
-                } label: {
-                    Text(L("恢复原速"))
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Theme.accent)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                        .background(Theme.accent.opacity(0.12), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                Spacer()
-            }
-        }
-        .padding(20)
-        .presentationDetents([.height(170)])
+        EditorValuePanel(
+            title: L("变速"),
+            valueText: EditorViewModel.speedLabel(speedDraft),
+            minLabel: "0.25x",
+            maxLabel: "5x",
+            resetTitle: L("恢复原速"),
+            value: $speedDraft,
+            range: 0.25...5.0,
+            step: 0.05,
+            resetValue: 1.0,
+            onCommit: { viewModel.setSpeed($0) },
+            onReset: { viewModel.setSpeed($0) },
+            onClose: { showSpeedPanel = false }
+        )
+        .presentationDetents([.height(210)])
+        .presentationDragIndicator(.hidden)
     }
 
     private var volumePanel: some View {
-        VStack(spacing: 14) {
-            HStack {
-                Text(L("音量 · 当前段"))
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Text(String(format: "%.1f×", volumeDraft))
-                    .font(.footnote.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Theme.accent)
-            }
-            HStack(spacing: 10) {
-                Image(systemName: "speaker.fill")
-                    .foregroundStyle(.secondary)
-                GeometryReader { geo in
-                    // 原生滑杆两侧各留约 15pt 给滑块，刻度按可用轨道宽换算
-                    let trackInset: CGFloat = 15
-                    let trackWidth = max(geo.size.width - trackInset * 2, 1)
-                    let markX = trackInset + trackWidth * (1.0 / 10.0)
-                    ZStack(alignment: .topLeading) {
-                        Slider(value: $volumeDraft, in: 0...10, step: 0.05) { editing in
-                            if !editing { viewModel.setVolume(volumeDraft) }
-                        }
-                        .tint(Theme.accent)
-                        .padding(.top, 14)
-                        .accessibilityLabel(Text(L("音量")))
-                        .accessibilityValue(Text(String(format: "%.1f×", volumeDraft)))
-
-                        Text("1×")
-                            .font(.system(size: 9, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .position(x: markX, y: 6)
-                        Rectangle()
-                            .fill(Theme.accent.opacity(0.7))
-                            .frame(width: 1, height: 10)
-                            .position(x: markX, y: 30)
-                    }
-                }
-                .frame(height: 48)
-                Image(systemName: "speaker.wave.3.fill")
-                    .foregroundStyle(.secondary)
-            }
-
-            HStack(spacing: 10) {
-                Button {
-                    volumeDraft = 1
-                    viewModel.setVolume(1)
-                } label: {
-                    Text(L("恢复音量"))
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Theme.accent)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                        .background(Theme.accent.opacity(0.12), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                Spacer()
-            }
-        }
-        .padding(20)
-        .presentationDetents([.height(200)])
+        EditorValuePanel(
+            title: L("音量"),
+            valueText: String(format: "%.1f×", volumeDraft),
+            minLabel: "0",
+            maxLabel: "10×",
+            resetTitle: L("恢复音量"),
+            value: $volumeDraft,
+            range: 0...10.0,
+            step: 0.05,
+            resetValue: 1.0,
+            onCommit: { viewModel.setVolume($0) },
+            onReset: { viewModel.setVolume($0) },
+            onClose: { showVolumePanel = false }
+        )
+        .presentationDetents([.height(210)])
+        .presentationDragIndicator(.hidden)
         .onAppear { volumeDraft = viewModel.selectedClip?.volume ?? 1 }
     }
 
@@ -927,3 +859,184 @@ struct VideoEditorView: View {
         }
     }
 }
+
+/// 变速 / 音量共用的自定义面板：细轨道 + 白圈滑块 + 底部标题与确认。
+/// 与系统 Slider 的区别是轨道两端留白可控、1× 刻度和重置都在同一套视觉里。
+private struct EditorValuePanel: View {
+    let title: String
+    let valueText: String
+    let minLabel: String
+    let maxLabel: String
+    let resetTitle: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let resetValue: Double
+    let onCommit: (Double) -> Void
+    let onReset: (Double) -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                Text(minLabel)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.5))
+                    .fixedSize()
+
+                EditorValueSlider(
+                    value: $value,
+                    range: range,
+                    step: step,
+                    accessibilityTitle: title,
+                    accessibilityValue: valueText,
+                    onCommit: onCommit
+                )
+
+                Text(maxLabel)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.5))
+                    .fixedSize()
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 22)
+            .padding(.bottom, 18)
+
+            Rectangle()
+                .fill(Color.white.opacity(0.07))
+                .frame(height: 1)
+
+            ZStack {
+                VStack(spacing: 2) {
+                    Text(title)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.white)
+                    Text(valueText)
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Theme.accent)
+                }
+
+                HStack {
+                    Button {
+                        value = resetValue
+                        onReset(resetValue)
+                    } label: {
+                        Text(resetTitle)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Theme.accent)
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    Button {
+                        onCommit(value)
+                        onClose()
+                    } label: {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(L("完成")))
+                }
+            }
+            .padding(.horizontal, 20)
+            .frame(height: 64)
+        }
+        .background(Theme.canvas)
+    }
+}
+
+private struct EditorValueSlider: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let accessibilityTitle: String
+    let accessibilityValue: String
+    let onCommit: (Double) -> Void
+
+    private let thumbSize: CGFloat = 24
+    private let sliderHeight: CGFloat = 48
+    private let trackY: CGFloat = 30
+
+    var body: some View {
+        GeometryReader { geo in
+            let usable = max(geo.size.width - thumbSize, 1)
+            let progress = normalized(value)
+            let thumbX = thumbSize / 2 + usable * progress
+            let unityX = thumbSize / 2 + usable * normalized(1.0)
+
+            ZStack(alignment: .topLeading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.16))
+                    .frame(width: usable, height: 2)
+                    .position(x: thumbSize / 2 + usable / 2, y: trackY)
+
+                if progress > 0 {
+                    Capsule()
+                        .fill(Theme.accent)
+                        .frame(width: max(usable * progress, 2), height: 2)
+                        .position(x: thumbSize / 2 + usable * progress / 2, y: trackY)
+                }
+
+                if range.contains(1.0) {
+                    Text("1×")
+                        .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.42))
+                        .position(x: unityX, y: 6)
+                    Rectangle()
+                        .fill(Theme.accent.opacity(0.55))
+                        .frame(width: 1, height: 9)
+                        .position(x: unityX, y: trackY)
+                }
+
+                Circle()
+                    .fill(Theme.canvas)
+                    .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
+                    .frame(width: thumbSize, height: thumbSize)
+                    .position(x: thumbX, y: trackY)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { gesture in
+                        setValue(at: gesture.location.x, width: geo.size.width)
+                    }
+                    .onEnded { gesture in
+                        setValue(at: gesture.location.x, width: geo.size.width)
+                        onCommit(value)
+                    }
+            )
+        }
+        .frame(height: sliderHeight)
+        .accessibilityElement()
+        .accessibilityLabel(Text(accessibilityTitle))
+        .accessibilityValue(Text(accessibilityValue))
+        .accessibilityAdjustableAction { direction in
+            let delta = direction == .increment ? step : -step
+            value = min(max(value + delta, range.lowerBound), range.upperBound)
+            onCommit(value)
+        }
+    }
+
+    private func normalized(_ value: Double) -> CGFloat {
+        let span = range.upperBound - range.lowerBound
+        guard span > 0 else { return 0 }
+        return CGFloat(min(max((value - range.lowerBound) / span, 0), 1))
+    }
+
+    private func setValue(at x: CGFloat, width: CGFloat) {
+        let usable = max(width - thumbSize, 1)
+        let progress = CGFloat(min(max((x - thumbSize / 2) / usable, 0), 1))
+        let raw = range.lowerBound + Double(progress) * (range.upperBound - range.lowerBound)
+        let stepped = (raw / step).rounded() * step
+        value = min(max(stepped, range.lowerBound), range.upperBound)
+    }
+}
+
