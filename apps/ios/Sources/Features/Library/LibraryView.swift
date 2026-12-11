@@ -283,7 +283,7 @@ struct LibraryView: View {
                 } label: {
                     Label(L("从相册添加"), systemImage: "photo.on.rectangle")
                 }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(DarkRedButtonStyle())
                 .padding(.top, 4)
             }
         }
