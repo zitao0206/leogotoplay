@@ -652,7 +652,7 @@ struct VideoEditorView: View {
             onReset: { viewModel.setSpeed($0) },
             onClose: { showSpeedPanel = false }
         )
-        .presentationDetents([.height(223)])
+        .presentationDetents([.height(213)])
         .presentationDragIndicator(.hidden)
     }
 
@@ -671,7 +671,7 @@ struct VideoEditorView: View {
             onReset: { viewModel.setVolume($0) },
             onClose: { showVolumePanel = false }
         )
-        .presentationDetents([.height(223)])
+        .presentationDetents([.height(213)])
         .presentationDragIndicator(.hidden)
         .onAppear { volumeDraft = viewModel.selectedClip?.volume ?? 1 }
     }
@@ -905,7 +905,11 @@ private struct EditorValuePanel: View {
                     .fixedSize()
             }
             .padding(.horizontal, 24)
-            .padding(.bottom, 18)
+
+            Text(valueText)
+                .font(.footnote.weight(.semibold).monospacedDigit())
+                .foregroundStyle(Theme.accent)
+                .padding(.bottom, 3)
 
             // 面板铺满 sheet，别在上下留出系统蒙层；多余高度只放在这里
             Spacer(minLength: 0)
@@ -914,39 +918,33 @@ private struct EditorValuePanel: View {
                 .fill(Color.white.opacity(0.07))
                 .frame(height: 1)
 
-            ZStack {
-                Text(valueText)
-                    .font(.footnote.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Theme.accent)
-
-                HStack {
-                    Button {
-                        value = resetValue
-                        onReset(resetValue)
-                    } label: {
-                        Text(resetTitle)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(Theme.accent)
-                            .padding(.vertical, 8)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer()
-
-                    Button {
-                        onCommit(value)
-                        onClose()
-                    } label: {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(L("完成")))
+            HStack {
+                Button {
+                    value = resetValue
+                    onReset(resetValue)
+                } label: {
+                    Text(resetTitle)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.vertical, 8)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Button {
+                    onCommit(value)
+                    onClose()
+                } label: {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(L("完成")))
             }
             .padding(.horizontal, 20)
             .frame(height: 64)
