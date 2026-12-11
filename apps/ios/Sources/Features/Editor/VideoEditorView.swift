@@ -722,9 +722,25 @@ struct VideoEditorView: View {
                 Image(systemName: "speaker.wave.3.fill")
                     .foregroundStyle(.secondary)
             }
+
+            HStack(spacing: 10) {
+                Button {
+                    volumeDraft = 1
+                    viewModel.setVolume(1)
+                } label: {
+                    Text(L("恢复音量"))
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(Theme.accent.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                Spacer()
+            }
         }
         .padding(20)
-        .presentationDetents([.height(170)])
+        .presentationDetents([.height(200)])
         .onAppear { volumeDraft = viewModel.selectedClip?.volume ?? 1 }
     }
 

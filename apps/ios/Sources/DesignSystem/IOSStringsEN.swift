@@ -322,6 +322,7 @@ enum IOSStrings {
     "循环播放": "Loop playback",
     "循环模式：{1}": "Loop mode: {1}",
     "总时长": "Total duration",
+    "恢复音量": "Reset volume",
     "恢复原速": "Reset speed",
     "成片太短，至少需要 0.1 秒": "The result is too short — at least 0.1s",
     "成片时长 {1}": "Result length {1}",
