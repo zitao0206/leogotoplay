@@ -787,6 +787,7 @@ final class EditorViewModel: ObservableObject {
         }
 
         currentTime = target
+        syncPreviewRotation()
         seekGeneration += 1
         let generation = seekGeneration
         suppressTimeUpdates = true
@@ -800,6 +801,7 @@ final class EditorViewModel: ObservableObject {
                 Task { @MainActor in
                     guard let self, self.seekGeneration == generation else { return }
                     self.currentTime = target
+                    self.syncPreviewRotation()
                     self.suppressTimeUpdates = false
                 }
             }
@@ -1556,9 +1558,17 @@ final class EditorViewModel: ObservableObject {
         }
     }
 
+    /// 预览图层跟随播放头所在片段的旋转，保证播到另一段时方向也跟着换。
+    private func syncPreviewRotation() {
+        guard let index = clipIndex(atSourceTime: currentTime) else { return }
+        let rotation = clips[index].rotation % 4
+        if previewRotation != rotation { previewRotation = rotation }
+    }
+
     private func handleTick(_ compositionSeconds: Double) {
         guard !clips.isEmpty, !suppressTimeUpdates, !isRebuilding else { return }
         currentTime = sourceTime(forCompositionTime: compositionSeconds)
+        syncPreviewRotation()
         if isPlaying, compositionSeconds >= outputDuration - 0.05 {
             seek(sourceTime: clips[0].start)
         }
