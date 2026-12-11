@@ -289,15 +289,16 @@ struct VideoEditorView: View {
     // MARK: - 预览
 
     private func preview(areaHeight: CGFloat, areaWidth: CGFloat) -> some View {
-        ZStack {
+        let turns = viewModel.previewRotation % 4
+        return ZStack {
             if viewModel.isAudioSource {
                 audioCanvas
             } else {
-                let turns = viewModel.previewRotation % 4
                 VideoLayerView(
                     player: viewModel.player,
                     videoGravity: viewModel.isAspectFill ? .resizeAspectFill : .resizeAspect
                 )
+                .frame(width: areaWidth, height: areaHeight)
                 .rotationEffect(.degrees(Double(turns) * 90))
             }
 
@@ -319,7 +320,10 @@ struct VideoEditorView: View {
             viewModel.clearSelection()
             viewModel.togglePlay()
         }
-        .frame(width: areaWidth, height: areaHeight)
+        .frame(
+            width: turns % 2 == 1 ? areaHeight : areaWidth,
+            height: turns % 2 == 1 ? areaWidth : areaHeight
+        )
         .clipped()
     }
 
