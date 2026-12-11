@@ -58,6 +58,8 @@ struct EditTimelineView: View {
 
     /// V6.6.4：轨道高度 84 → 74；V6.7.3 再缩 5pt；本轮再缩 10pt，缩略图跟着 trackHeight 一起变正方形
     private let trackHeight: CGFloat = 59
+    /// 缩略图和外框共用同一个圆角，避免片段末尾落在格子中间时出现“图是直角、框是圆角”
+    private let clipCornerRadius: CGFloat = 6
     private let rulerHeight: CGFloat = 22
     private let rulerGap: CGFloat = 6
     private let clipGap: CGFloat = 2
@@ -756,7 +758,7 @@ struct EditTimelineView: View {
             )
             guard rect.maxX >= 0, rect.minX <= size.width else { return }
             ctx.stroke(
-                Path(roundedRect: rect, cornerRadius: 6, style: .continuous),
+                Path(roundedRect: rect, cornerRadius: clipCornerRadius, style: .continuous),
                 with: .color(color),
                 lineWidth: lineWidth
             )
@@ -975,21 +977,12 @@ struct EditTimelineView: View {
                                 .foregroundStyle(.white.opacity(0.32))
                         }
                         .frame(width: side, height: side)
-                        .clipShape(
-                            UnevenRoundedRectangle(
-                                topLeadingRadius: index == range.lowerBound && range.lowerBound == 0 ? 6 : 0,
-                                bottomLeadingRadius: index == range.lowerBound && range.lowerBound == 0 ? 6 : 0,
-                                bottomTrailingRadius: index == range.upperBound
-                                    && CGFloat(range.upperBound + 1) * side <= block.drawWidth + 0.5 ? 6 : 0,
-                                topTrailingRadius: index == range.upperBound
-                                    && CGFloat(range.upperBound + 1) * side <= block.drawWidth + 0.5 ? 6 : 0,
-                                style: .continuous
-                            )
-                        )
                     }
                 }
                 .frame(width: remaining, height: side, alignment: .leading)
-                .clipped()
+                .clipShape(BlockClipShape(blockWidth: block.drawWidth,
+                                          originX: CGFloat(range.lowerBound) * side,
+                                          cornerRadius: clipCornerRadius))
             } else {
             HStack(spacing: 0) {
                 ForEach(range, id: \.self) { index in
@@ -1000,15 +993,14 @@ struct EditTimelineView: View {
                     )
                     FilmstripTile(
                         image: frameAt(time),
-                        side: side,
-                        roundLeft: index == range.lowerBound && range.lowerBound == 0,
-                        roundRight: index == range.upperBound
-                            && CGFloat(range.upperBound + 1) * side <= block.drawWidth + 0.5
+                        side: side
                     )
                 }
             }
             .frame(width: remaining, height: side, alignment: .leading)
-            .clipped()
+            .clipShape(BlockClipShape(blockWidth: block.drawWidth,
+                                      originX: CGFloat(range.lowerBound) * side,
+                                      cornerRadius: clipCornerRadius))
             }
         }
     }
@@ -1016,9 +1008,6 @@ struct EditTimelineView: View {
     private struct FilmstripTile: View {
         let image: UIImage?
         let side: CGFloat
-        /// 片段首/尾那一格才需要圆角，中间格保持直角，避免把片段中间的缝切成圆角
-        var roundLeft = false
-        var roundRight = false
 
         var body: some View {
             ZStack {
@@ -1031,14 +1020,21 @@ struct EditTimelineView: View {
                 }
             }
             .frame(width: side, height: side)
-            .clipShape(
-                UnevenRoundedRectangle(
-                    topLeadingRadius: roundLeft ? 6 : 0,
-                    bottomLeadingRadius: roundLeft ? 6 : 0,
-                    bottomTrailingRadius: roundRight ? 6 : 0,
-                    topTrailingRadius: roundRight ? 6 : 0,
-                    style: .continuous
-                )
+        }
+    }
+
+    /// 按片段真实首尾画圆角，再裁到「当前可见的那一屏」；
+    /// 不能只给首/尾那一格贴圆角：片段末尾落在格子中间时，矩形裁切会把圆角切回直角。
+    private struct BlockClipShape: Shape {
+        let blockWidth: CGFloat
+        let originX: CGFloat
+        let cornerRadius: CGFloat
+
+        func path(in rect: CGRect) -> Path {
+            Path(
+                roundedRect: CGRect(x: -originX, y: rect.minY, width: blockWidth, height: rect.height),
+                cornerRadius: cornerRadius,
+                style: .continuous
             )
         }
     }
