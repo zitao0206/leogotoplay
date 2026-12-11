@@ -112,16 +112,12 @@ struct VideoEditorView: View {
             let bottomGap = max(insets.bottom, 12) + 6
             // 预览按「扣掉安全区之后」的高度算，底栏变高也不会把时间轴挤没
             let stageHeight = max(240, geo.size.height - insets.top - insets.bottom)
-            let previewSize = fittedPreviewSize(
-                maxWidth: geo.size.width - 24,
-                maxHeight: stageHeight * 0.60 - 50
-            )
             ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
                     header
                         .padding(.top, insets.top)
                     // 预览整体下移 30pt；V6.7.4 / V6.7.5 各让出 5pt 给上方区域
-                    preview(areaHeight: previewSize.height, areaWidth: previewSize.width)
+                    preview(areaHeight: stageHeight * 0.60 - 50, areaWidth: geo.size.width * 0.68)
                         .padding(.top, 30)
                     // V6.7.3：底部操作区拆成三段 —— 上：撤销 / 重做 / 缩放；中：刻度 + 时间轴 + 指针；下：工具条
                     transportRow
@@ -291,20 +287,6 @@ struct VideoEditorView: View {
     }
 
     // MARK: - 预览
-
-    /// 预览按当前片段方向等比装进可用区域：竖屏用高度说话，横过来后直接撑满屏幕宽度
-    private func fittedPreviewSize(maxWidth: CGFloat, maxHeight: CGFloat) -> CGSize {
-        let ratio = max(0.05, viewModel.previewAspectRatio)
-        let widthLimit = max(1, maxWidth)
-        let heightLimit = max(1, maxHeight)
-        var width = widthLimit
-        var height = width / ratio
-        if height > heightLimit {
-            height = heightLimit
-            width = height * ratio
-        }
-        return CGSize(width: width, height: height)
-    }
 
     private func preview(areaHeight: CGFloat, areaWidth: CGFloat) -> some View {
         ZStack {
