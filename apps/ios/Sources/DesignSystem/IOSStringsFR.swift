@@ -235,6 +235,7 @@ extension IOSStrings {
     "循环模式：{1}": "Mode de lecture : {1}",
     "总时长": "Durée totale",
     "总时长 {1}": "Durée totale {1}",
+    "恢复音量": "Réinitialiser le volume",
     "恢复原速": "Vitesse d’origine",
     "成片太短，至少需要 0.1 秒": "Résultat trop court, au moins 0,1 s",
     "成片时长 {1}": "Durée du résultat {1}",

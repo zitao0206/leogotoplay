@@ -235,6 +235,7 @@ extension IOSStrings {
     "循环模式：{1}": "Modo de repetición: {1}",
     "总时长": "Duración total",
     "总时长 {1}": "Duración total {1}",
+    "恢复音量": "Restablecer volumen",
     "恢复原速": "Velocidad original",
     "成片太短，至少需要 0.1 秒": "Resultado demasiado corto, mínimo 0,1 s",
     "成片时长 {1}": "Duración del resultado {1}",
