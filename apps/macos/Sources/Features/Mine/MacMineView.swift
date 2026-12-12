@@ -208,7 +208,7 @@ struct MacMineView: View {
 
     /// V6.52：Library / Cut 拆成两张卡（对齐 iOS 的「Library设置 / Cut设置」两个 Section）
     private var libraryCard: some View {
-        settingCard(T("Library设置")) {
+        settingCard(T("视频库设置")) {
             settingRow(T("启用")) {
                 Toggle("", isOn: $showLibrary)
                     .labelsHidden()
@@ -236,7 +236,7 @@ struct MacMineView: View {
     }
 
     private var cutCard: some View {
-        settingCard(T("Cut设置")) {
+        settingCard(T("剪辑台设置")) {
             settingRow(T("启用此 Tab")) {
                 Toggle("", isOn: $showCut)
                     .labelsHidden()

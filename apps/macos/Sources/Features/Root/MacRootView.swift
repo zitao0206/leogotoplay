@@ -13,9 +13,9 @@ enum MacSection: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .cut: return "Cut"
-        case .library: return "Library"
-        case .mine: return "Me"
+        case .cut: return T("剪辑台")
+        case .library: return T("视频库")
+        case .mine: return T("我的")
         }
     }
 
