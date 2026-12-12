@@ -36,6 +36,7 @@ extension MacVideoSplitView {
                 infoChip(icon: "square.split.2x1", text: T("共 {1} 段", result.parts.count))
                 infoChip(icon: "clock", text: T("原片 {1}", result.totalDuration.timecode))
                 infoChip(icon: "clock.badge.checkmark", text: T("每段约 {1}", partDurationText))
+                infoChip(icon: "internaldrive", text: T("共 {1}", totalSizeText))
                 Spacer()
                 Button(T("重新分割")) {
                     MacVideoSplitter.cleanUp(self.result)
@@ -70,6 +71,11 @@ extension MacVideoSplitView {
                 .padding(.bottom, 20)
             }
         }
+    }
+
+    /// 几段加起来的总大小，用来和原片对一眼
+    var totalSizeText: String {
+        (result?.parts.reduce(Int64(0)) { $0 + $1.fileSize } ?? 0).fileSizeText
     }
 
     func infoChip(icon: String, text: String) -> some View {

@@ -108,6 +108,20 @@ struct MacPlayerView: View {
                     .padding(.bottom, 28)
                     .offset(panelOffset)
 
+                // 空格键挂在根视图而不是控制面板里：面板 3 秒无操作会自动隐藏，
+                // 快捷键跟着宿主一起失效，用户按空格完全没反应。放到常驻层就一直在。
+                Button("") {
+                    lastActivity = Date()
+                    controlsIdleHidden = false
+                    isPlaying ? pause() : play()
+                }
+                .keyboardShortcut(.space, modifiers: [])
+                .buttonStyle(.plain)
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+
                 if showPlaylist {
                     Color.black.opacity(0.001)
                         .ignoresSafeArea()

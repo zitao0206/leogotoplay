@@ -82,6 +82,22 @@ enum MacFaceMaskError: LocalizedError {
 
 enum MacFaceMasker {
 
+    /// 等写入口腾出空位：可取消、可感知 writer 失败。
+    /// 老写法 `while !isReadyForMoreMediaData { usleep(2000) }` 在 writer 失败后会永久自旋，
+    /// 取消也进不来，整个打码流程就吊死在那条线程上。
+    static func waitUntilReady(_ input: AVAssetWriterInput, writer: AVAssetWriter) async throws {
+        while !input.isReadyForMoreMediaData {
+            if Task.isCancelled { throw MacFaceMaskError.cancelled }
+            switch writer.status {
+            case .writing, .unknown:
+                break
+            default:
+                throw MacFaceMaskError.writerFailed(writer.error?.localizedDescription ?? T("写入未完成"))
+            }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+    }
+
     static func estimate(duration: Double, style: MacFaceMaskStyle) -> Double {
         // macOS 端实测比 iOS 快约 3 倍（Apple 芯片上 20 秒片子约 5 秒跑完），估时按 0.30 每秒给
         let base = 1.0 + duration * 0.30
@@ -183,7 +199,7 @@ enum MacFaceMasker {
             guard let pixelBuffer = CMSampleBufferGetImageBuffer(sample) else { continue }
             let presentation = CMSampleBufferGetPresentationTimeStamp(sample)
 
-            autoreleasepool {
+            let rendered: CVPixelBuffer? = autoreleasepool {
                 let base = uprightImage(pixelBuffer: pixelBuffer, transform: transform, size: orientedSize)
 
                 if frameIndex % stride == 0 {
@@ -197,22 +213,24 @@ enum MacFaceMasker {
 
                 let masked = applyMasks(to: base, rects: rects, size: orientedSize, style: style, context: context)
 
-                if let pool = adaptor.pixelBufferPool {
-                    var target: CVPixelBuffer?
-                    CVPixelBufferPoolCreatePixelBuffer(nil, pool, &target)
-                    if let target {
-                        context.render(
-                            masked,
-                            to: target,
-                            bounds: CGRect(origin: .zero, size: orientedSize),
-                            colorSpace: CGColorSpaceCreateDeviceRGB()
-                        )
-                        while !videoInput.isReadyForMoreMediaData {
-                            usleep(2000)
-                        }
-                        adaptor.append(target, withPresentationTime: presentation)
-                    }
-                }
+                guard let pool = adaptor.pixelBufferPool else { return nil }
+                var target: CVPixelBuffer?
+                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &target)
+                guard let target else { return nil }
+                context.render(
+                    masked,
+                    to: target,
+                    bounds: CGRect(origin: .zero, size: orientedSize),
+                    colorSpace: CGColorSpaceCreateDeviceRGB()
+                )
+                return target
+            }
+
+            if let rendered {
+                // 等待写入口就绪时必须可取消、且 writer 一旦失败要立刻抛出，
+                // 否则 writer 失败后 isReadyForMoreMediaData 恒为 false，这里会永久卡住。
+                try await Self.waitUntilReady(videoInput, writer: writer)
+                adaptor.append(rendered, withPresentationTime: presentation)
             }
 
             frameIndex += 1

@@ -43,7 +43,7 @@ extension MacFaceMaskView {
                     // 先把上一轮临时成片删掉，再回到选片页
                     try? FileManager.default.removeItem(at: result.url)
                     self.result = nil
-                    sourceURL = nil
+                    // 视频留着：再打一次通常就是同一条片子换个样式，不必重新选片
                 }
                 .buttonStyle(.plain)
                 .font(.footnote)

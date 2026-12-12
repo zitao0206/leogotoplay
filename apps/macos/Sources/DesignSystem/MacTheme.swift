@@ -1,14 +1,26 @@
 import SwiftUI
 import LeogotoPlayCore
 
-/// 列表/统计里共用的大小格式化器：`ByteCountFormatter` 每次新建都有开销，列表滚动时逐行创建会明显卡。
+/// 列表/统计里共用的大小格式化：自己算，不用 `ByteCountFormatter`。
+/// 原因有两条：一是它每次新建都有开销，列表逐行创建会明显卡；
+/// 二是它的数字格式跟着系统区域走，中文界面配瑞典系统会显示成「873,6 MB」。
+/// 这里统一按「小数点 + 空格 + 单位」，中英德法西五种界面下读起来都一致。
 private enum MacByteFormatter {
-    static let shared: ByteCountFormatter = {
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useKB, .useMB, .useGB]
-        formatter.countStyle = .file
-        return formatter
-    }()
+    static func text(_ bytes: Int64) -> String {
+        guard bytes > 0 else { return "0 KB" }
+        let value = Double(bytes)
+        let units: [(Double, String)] = [
+            (1_000_000_000, "GB"),
+            (1_000_000, "MB"),
+            (1_000, "KB")
+        ]
+        for (scale, unit) in units where value >= scale {
+            let number = value / scale
+            let digits = number < 10 ? 1 : (number < 100 ? 1 : 0)
+            return String(format: "%.\(digits)f %@", number, unit)
+        }
+        return String(format: "%.0f B", value)
+    }
 }
 
 /// macOS 端设计系统：与 iOS 共用一套品牌色与圆角，但控件形态按桌面习惯调整。
@@ -83,6 +95,6 @@ extension Double {
 extension Int64 {
     var fileSizeText: String {
         guard self > 0 else { return "0 KB" }
-        return MacByteFormatter.shared.string(fromByteCount: self)
+        return MacByteFormatter.text(self)
     }
 }

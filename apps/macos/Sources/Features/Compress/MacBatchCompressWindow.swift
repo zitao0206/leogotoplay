@@ -24,7 +24,7 @@ final class MacBatchCompressWindowManager: NSObject, NSWindowDelegate {
         )
         window.isReleasedWhenClosed = false
         window.isRestorable = false
-        window.title = T("批量压缩")
+        MacWindowTitles.set(window, key: "批量压缩")
         window.subtitle = "LeoCool"
         window.minSize = NSSize(width: 760, height: 560)
         window.appearance = NSAppearance(named: .darkAqua)

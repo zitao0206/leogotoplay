@@ -64,7 +64,7 @@ extension MacVideoSplitView {
 
             VStack(alignment: .leading, spacing: 6) {
                 bullet(T("默认切 2–6 份，也可以手动分到 20 份"))
-                bullet(T("原样切割：不重新编码，画质和清晰度不变"))
+                bullet(T("帧精确切割：按原片码率重编码一次，总体积和原片基本一致"))
                 bullet(T("每段不到 1 秒时会拦住，建议去剪辑页面手动改"))
             }
         }
@@ -262,7 +262,7 @@ extension MacVideoSplitView {
             Label(T("说明"), systemImage: "info.circle")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Color.white.opacity(0.55))
-            Text(T("切割按关键帧对齐，个别位置会差一两帧（0.1 秒以内）；每段都会保留原片的画面和声音。切完的文件要「导出到 Library」或「导出到文件夹」才会留下来。"))
+            Text(T("切割是帧精确的：每段从您选的位置开始，按原片码率重新编码一次，几段加起来和原片体积基本一致。切完的文件要「导出到 Library」或「导出到文件夹」才会留下来。"))
                 .font(.caption)
                 .foregroundStyle(Color.white.opacity(0.5))
                 .fixedSize(horizontal: false, vertical: true)

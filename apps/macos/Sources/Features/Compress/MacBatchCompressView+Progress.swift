@@ -79,19 +79,17 @@ extension MacBatchCompressView {
                     Spacer()
                     VStack(alignment: .trailing, spacing: 3) {
                         HStack(spacing: 6) {
-                            Text(ByteCountFormatter.string(fromByteCount: vm.totalSourceSizeOfDone, countStyle: .file))
+                            Text(vm.totalSourceSizeOfDone.fileSizeText)
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(Color.white.opacity(0.45))
                             Image(systemName: "arrow.right")
                                 .font(.system(size: 9, weight: .semibold))
                                 .foregroundStyle(Color.white.opacity(0.35))
-                            Text(ByteCountFormatter.string(fromByteCount: vm.totalOutputSize, countStyle: .file))
+                            Text(vm.totalOutputSize.fileSizeText)
                                 .font(.caption.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(Color(hex: 0x4ADE80))
                         }
-                        Text(T("共省 {1}", ByteCountFormatter.string(
-                            fromByteCount: max(0, vm.totalSourceSizeOfDone - vm.totalOutputSize),
-                            countStyle: .file)))
+                        Text(T("共省 {1}", max(0, vm.totalSourceSizeOfDone - vm.totalOutputSize).fileSizeText))
                             .font(.caption2)
                             .foregroundStyle(Color.white.opacity(0.5))
                     }

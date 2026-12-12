@@ -27,7 +27,7 @@ final class MacFaceExtractWindowManager: NSObject, NSWindowDelegate {
         )
         window.isReleasedWhenClosed = false
         window.isRestorable = false
-        window.title = T("一键提取人脸")
+        MacWindowTitles.set(window, key: "一键提取人脸")
         window.subtitle = "LeoCool"
         window.minSize = NSSize(width: 860, height: 620)
         window.appearance = NSAppearance(named: .darkAqua)

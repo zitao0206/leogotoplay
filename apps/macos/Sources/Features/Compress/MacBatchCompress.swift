@@ -67,12 +67,12 @@ struct MacBatchJob: Identifiable {
     var error: String?
 
     var sizeLabel: String {
-        ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file)
+        fileSize.fileSizeText
     }
 
     /// 压缩产物的可读体积，用于结果行「压缩前 → 压缩后」对比。
     var outputSizeLabel: String {
-        ByteCountFormatter.string(fromByteCount: outputSize, countStyle: .file)
+        outputSize.fileSizeText
     }
 
     /// 体积变化徽标：变小返回 "-87%"（省了），变大返回 "+12%"，

@@ -30,7 +30,7 @@ extension MacLibraryView {
                     fromTempURL: temp,
                     source: .photos,
                     folderID: openFolderID,
-                    suggestedTitle: nil
+                    suggestedTitle: Self.photoTitle()
                 )
                 imported.append(video.title)
             } catch {
@@ -38,6 +38,15 @@ extension MacLibraryView {
             }
         }
         reportImport(imported: imported, failed: failed)
+    }
+
+    /// 相册拿到的临时文件名是系统给的资源标识（一长串数字），直接当标题用户没法认。
+    /// 用「导入时刻」拼一个和相机胶卷观感一致的名字，语言无关。
+    private static func photoTitle() -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MM-dd HH.mm"
+        return "IMG " + formatter.string(from: Date())
     }
 
     private func reportImport(imported: [String], failed: Int) {

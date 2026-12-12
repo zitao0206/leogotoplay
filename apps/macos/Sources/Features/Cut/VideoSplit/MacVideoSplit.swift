@@ -84,17 +84,15 @@ enum MacVideoSplitter {
         return result
     }
 
-    /// 纯转封装切割（不重编码，画质与体积都不变），失败再退回重编码
+    /// 帧精确切割：按原片码率重编码，段数与时长严格均分，几段加起来≈原片体积
     static func run(
         url: URL,
         parts: Int,
         onProgress: @escaping (Double, String) -> Void
     ) async throws -> MacSplitResult {
         let asset = AVURLAsset(url: url)
-        let duration = try await asset.load(.duration).seconds
-        guard (try? await asset.loadTracks(withMediaType: .video))?.isEmpty == false else {
-            throw MacVideoSplitError.noVideoTrack
-        }
+        let source = try await MacSplitEncoder.load(asset)
+        let duration = source.duration
         guard canSplit(duration: duration, parts: parts) else {
             throw MacVideoSplitError.tooShort
         }
@@ -113,14 +111,29 @@ enum MacVideoSplitter {
             }
             let part = planned[index]
             let output = tempDir.appendingPathComponent("\(baseName)-\(part.index).mp4")
-            onProgress(Double(index) / Double(parts), T("正在切第 {1} / {2} 段", part.index, parts))
+            let base = Double(index) / Double(parts)
+            onProgress(base, T("正在切第 {1} / {2} 段", part.index, parts))
 
             let range = CMTimeRange(
                 start: CMTime(seconds: part.start, preferredTimescale: 600),
                 duration: CMTime(seconds: part.end - part.start, preferredTimescale: 600)
             )
             do {
-                try await export(asset: asset, range: range, to: output)
+                try await MacSplitEncoder.encode(
+                    asset: asset,
+                    source: source,
+                    range: range,
+                    to: output
+                ) { fraction in
+                    // 段内进度折算到整条进度条上
+                    onProgress(
+                        min(1, base + (1.0 / Double(parts)) * fraction),
+                        T("正在切第 {1} / {2} 段", part.index, parts)
+                    )
+                }
+            } catch is CancellationError {
+                try? FileManager.default.removeItem(at: tempDir)
+                throw CancellationError()
             } catch {
                 try? FileManager.default.removeItem(at: tempDir)
                 throw MacVideoSplitError.exportFailed(error.localizedDescription)
@@ -135,36 +148,6 @@ enum MacVideoSplitter {
         return MacSplitResult(parts: planned, tempDir: tempDir, baseName: baseName)
     }
 
-    /// 先试透传（快、无损）；透传在个别封装上会失败，退回高质量重编码
-    private static func export(asset: AVURLAsset, range: CMTimeRange, to url: URL) async throws {
-        var lastError: Error?
-
-        if let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough) {
-            session.outputURL = url
-            session.outputFileType = .mp4
-            session.timeRange = range
-            await session.export()
-            if session.status == .completed, fileExists(url) { return }
-            lastError = session.error
-            try? FileManager.default.removeItem(at: url)
-        }
-
-        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else {
-            throw lastError ?? MacVideoSplitError.exportFailed(T("这台机器不支持这种编码"))
-        }
-        session.outputURL = url
-        session.outputFileType = .mp4
-        session.timeRange = range
-        await session.export()
-        guard session.status == .completed, fileExists(url) else {
-            throw session.error ?? lastError ?? MacVideoSplitError.exportFailed(T("导出没有完成"))
-        }
-    }
-
-    private static func fileExists(_ url: URL) -> Bool {
-        FileManager.default.fileExists(atPath: url.path)
-    }
-
     /// 分割产生的临时文件在关窗时一并清掉
     static func cleanUp(_ result: MacSplitResult?) {
         guard let result else { return }
@@ -173,8 +156,9 @@ enum MacVideoSplitter {
 
     // MARK: 估时
 
+    /// 重编码比透传慢：按每秒 0.45 秒估，另加每段 0.8 秒的封装开销
     static func estimate(duration: Double, parts: Int) -> TimeInterval {
-        max(2, duration * 0.02 + Double(parts) * 0.6)
+        max(3, duration * 0.45 + Double(parts) * 0.8)
     }
 
     static func estimateLabel(_ seconds: TimeInterval) -> String {
@@ -209,7 +193,7 @@ final class MacVideoSplitWindowManager: NSObject, NSWindowDelegate {
         )
         window.isReleasedWhenClosed = false
         window.isRestorable = false
-        window.title = T("一键分割视频")
+        MacWindowTitles.set(window, key: "一键分割视频")
         window.subtitle = "LeoCool"
         window.minSize = NSSize(width: 840, height: 640)
         window.appearance = NSAppearance(named: .darkAqua)
@@ -231,5 +215,353 @@ final class MacVideoSplitWindowManager: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         window = nil
+    }
+}
+
+// MARK: - 帧精确编码（见 run 的说明）
+
+/// 帧精确分割：按原片码率重编码每段。
+///
+/// 为什么不用透传（passthrough）：透传只能在关键帧上切，为了凑够段数，每段都得从
+/// 前一个关键帧开始，相邻段之间重复了同一批 GOP，6 段加起来比原片大 30% 是常态。
+/// 想要「段数与时长严格均分」又要「总体积≈原片」，只能按原片码率重编码一次：
+/// 视频按 estimatedDataRate 给平均码率，音频沿用原采样率与声道、按 128k 编码，
+/// 于是 N 段的字节数之和基本等于原片字节数。
+enum MacSplitEncoder {
+
+    struct Source {
+        let videoTrack: AVAssetTrack
+        let audioTrack: AVAssetTrack?
+        let transform: CGAffineTransform
+        let naturalSize: CGSize
+        let frameRate: Float
+        let videoBitrate: Int
+        let audioSampleRate: Double
+        let audioChannels: Int
+        let audioBitrate: Int
+        let duration: Double
+    }
+
+    // MARK: - 读取源信息
+
+    static func load(_ asset: AVURLAsset) async throws -> Source {
+        guard let videoTrack = (try? await asset.loadTracks(withMediaType: .video))?.first else {
+            throw MacVideoSplitError.noVideoTrack
+        }
+        let duration = (try? await asset.load(.duration).seconds) ?? 0
+        let transform = (try? await videoTrack.load(.preferredTransform)) ?? .identity
+        let naturalSize = (try? await videoTrack.load(.naturalSize)) ?? CGSize(width: 1920, height: 1080)
+        let frameRate = max((try? await videoTrack.load(.nominalFrameRate)) ?? 30, 1)
+        let dataRate = (try? await videoTrack.load(.estimatedDataRate)) ?? 0
+        let audioTrack = (try? await asset.loadTracks(withMediaType: .audio))?.first
+
+        var sampleRate = 44_100.0
+        var channels = 2
+        var audioBitrate = 128_000
+        if let audioTrack,
+           let descriptions = try? await audioTrack.load(.formatDescriptions),
+           let first = descriptions.first,
+           let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(first)?.pointee {
+            if asbd.mSampleRate > 0 { sampleRate = asbd.mSampleRate }
+            if asbd.mChannelsPerFrame > 0 { channels = Int(asbd.mChannelsPerFrame) }
+            // AAC 编码器对「低采样率 + 高码率」的组合是直接拒绝的（22050 Hz 单声道给 128k
+            // 会报「无法编码媒体」），所以沿源音频码率再抬 20%，并夹在 32k–160k 之间。
+            let sourceRate = (try? await audioTrack.load(.estimatedDataRate)) ?? 0
+            let guess = sourceRate > 8_000
+                ? Int(Double(sourceRate) * 1.2)
+                : Int(sampleRate * Double(max(channels, 1)) * 1.1)
+            audioBitrate = min(max(guess, 32_000), 160_000)
+        }
+
+        // 源片没给码率（少见）时按 8 Mbps 兜底，至少不会把 4K 片压成糊。
+        // 给了码率就再抬 15% 的余量：重编码一次总会有损失，留点余量能把
+        // 「几段加起来比原片小一截」拉回到和原片基本持平。
+        let bitrate = dataRate > 100_000 ? Int(dataRate * 1.15) : 8_000_000
+
+        return Source(
+            videoTrack: videoTrack,
+            audioTrack: audioTrack,
+            transform: transform,
+            naturalSize: naturalSize,
+            frameRate: frameRate,
+            videoBitrate: bitrate,
+            audioSampleRate: sampleRate,
+            audioChannels: min(max(channels, 1), 2),
+            audioBitrate: audioBitrate,
+            duration: duration
+        )
+    }
+
+    // MARK: - 编码一段
+
+    static func encode(
+        asset: AVURLAsset,
+        source: Source,
+        range: CMTimeRange,
+        to url: URL,
+        onProgress: @escaping (Double) -> Void
+    ) async throws {
+        let reader = try AVAssetReader(asset: asset)
+        reader.timeRange = range
+
+        let videoOutput = AVAssetReaderTrackOutput(
+            track: source.videoTrack,
+            outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        )
+        videoOutput.alwaysCopiesSampleData = false
+        guard reader.canAdd(videoOutput) else {
+            throw MacVideoSplitError.exportFailed(T("无法读取视频轨道"))
+        }
+        reader.add(videoOutput)
+
+        var audioOutput: AVAssetReaderTrackOutput?
+        if let audioTrack = source.audioTrack {
+            let output = AVAssetReaderTrackOutput(
+                track: audioTrack,
+                outputSettings: [
+                    AVFormatIDKey: kAudioFormatLinearPCM,
+                    AVLinearPCMBitDepthKey: 16,
+                    AVLinearPCMIsFloatKey: false,
+                    AVLinearPCMIsBigEndianKey: false,
+                    AVLinearPCMIsNonInterleaved: false,
+                    AVSampleRateKey: source.audioSampleRate,
+                    AVNumberOfChannelsKey: source.audioChannels
+                ]
+            )
+            if reader.canAdd(output) {
+                reader.add(output)
+                audioOutput = output
+            }
+        }
+
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+
+        let width = Int(source.naturalSize.width.rounded())
+        let height = Int(source.naturalSize.height.rounded())
+        var compression: [String: Any] = [
+            AVVideoAverageBitRateKey: source.videoBitrate,
+            AVVideoExpectedSourceFrameRateKey: Int(source.frameRate),
+            AVVideoMaxKeyFrameIntervalKey: max(Int(source.frameRate * 2), 2)
+        ]
+        // H.264 才给 profile，HEVC 交给系统默认，给了反而可能不被接受
+        compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel
+        let videoSettings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
+            AVVideoCompressionPropertiesKey: compression
+        ]
+
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+        videoInput.expectsMediaDataInRealTime = false
+        videoInput.transform = source.transform
+        guard writer.canAdd(videoInput) else {
+            throw MacVideoSplitError.exportFailed(T("这台机器不支持这种画面尺寸"))
+        }
+        writer.add(videoInput)
+
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: videoInput,
+            sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: width,
+                kCVPixelBufferHeightKey as String: height
+            ]
+        )
+
+        var audioInput: AVAssetWriterInput?
+        if audioOutput != nil {
+            let settings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: source.audioSampleRate,
+                AVNumberOfChannelsKey: source.audioChannels,
+                AVEncoderBitRateKey: source.audioBitrate
+            ]
+            let input: AVAssetWriterInput
+            if writer.canApply(outputSettings: settings, forMediaType: .audio) {
+                input = AVAssetWriterInput(mediaType: .audio, outputSettings: settings)
+            } else {
+                // 系统不认这组码率就交给它自己挑，宁可音质略有出入也不能整段失败
+                input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                    AVFormatIDKey: kAudioFormatMPEG4AAC,
+                    AVSampleRateKey: source.audioSampleRate,
+                    AVNumberOfChannelsKey: source.audioChannels
+                ])
+            }
+            input.expectsMediaDataInRealTime = false
+            if writer.canAdd(input) {
+                writer.add(input)
+                audioInput = input
+            }
+        }
+
+        guard writer.startWriting() else {
+            throw MacVideoSplitError.exportFailed(
+                writer.error?.localizedDescription ?? T("导出没有完成")
+            )
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        // 不 startReading 就 copyNextSampleBuffer 会直接抛 ObjC 异常（不是 Swift error），
+        // 外面 catch 不住，整条进程会 abort。
+        guard reader.startReading() else {
+            writer.cancelWriting()
+            throw MacVideoSplitError.exportFailed(
+                reader.error?.localizedDescription ?? T("无法读取视频轨道")
+            )
+        }
+
+        do {
+            try await writeInterleaved(
+                reader: reader,
+                videoOutput: videoOutput,
+                videoInput: videoInput,
+                adaptor: adaptor,
+                audioOutput: audioOutput,
+                audioInput: audioInput,
+                writer: writer,
+                start: range.start,
+                duration: range.duration.seconds,
+                onProgress: onProgress
+            )
+        } catch {
+            reader.cancelReading()
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
+
+        await writer.finishWriting()
+        if writer.status != .completed || !FileManager.default.fileExists(atPath: url.path) {
+            try? FileManager.default.removeItem(at: url)
+            throw MacVideoSplitError.exportFailed(
+                writer.error?.localizedDescription ?? T("导出没有完成")
+            )
+        }
+    }
+
+    // MARK: - 逐轨写入
+
+    /// 视频与音频必须按时间戳交错写入：AVAssetWriter 对多条轨道有交错缓冲上限，
+    /// 先把视频帧全写完再补音频，视频口会被堵在 isReadyForMoreMediaData==false 上，
+    /// 进度条就会永远停在几个百分点（带音轨的片子必现，纯视频片子看不出来）。
+    private static func writeInterleaved(
+        reader: AVAssetReader,
+        videoOutput: AVAssetReaderTrackOutput,
+        videoInput: AVAssetWriterInput,
+        adaptor: AVAssetWriterInputPixelBufferAdaptor,
+        audioOutput: AVAssetReaderTrackOutput?,
+        audioInput: AVAssetWriterInput?,
+        writer: AVAssetWriter,
+        start: CMTime,
+        duration: Double,
+        onProgress: @escaping (Double) -> Void
+    ) async throws {
+        func nextVideo() -> CMSampleBuffer? { videoOutput.copyNextSampleBuffer() }
+        func nextAudio() -> CMSampleBuffer? { audioOutput?.copyNextSampleBuffer() }
+
+        var pendingVideo = nextVideo()
+        var pendingAudio = audioInput == nil ? nil : nextAudio()
+
+        while pendingVideo != nil || pendingAudio != nil {
+            try checkCancellation(reader: reader, writer: writer)
+
+            let videoTime = pendingVideo.map { CMSampleBufferGetPresentationTimeStamp($0) }
+            let audioTime = pendingAudio.map { CMSampleBufferGetPresentationTimeStamp($0) }
+            let takeVideo: Bool
+            switch (videoTime, audioTime) {
+            case let (v?, a?): takeVideo = CMTimeCompare(v, a) <= 0
+            case (.some, nil): takeVideo = true
+            default: takeVideo = false
+            }
+
+            if takeVideo, let sample = pendingVideo {
+                if let pixelBuffer = CMSampleBufferGetImageBuffer(sample) {
+                    let rebased = CMTimeSubtract(CMSampleBufferGetPresentationTimeStamp(sample), start)
+                    try await waitUntilReady(videoInput, writer: writer)
+                    adaptor.append(pixelBuffer, withPresentationTime: rebased)
+                    if duration > 0 {
+                        onProgress(min(0.98, max(0, rebased.seconds / duration)))
+                    }
+                }
+                pendingVideo = nextVideo()
+            } else if let sample = pendingAudio, let audioInput {
+                if let shiftedSample = shifted(sample, by: start) {
+                    try await waitUntilReady(audioInput, writer: writer)
+                    audioInput.append(shiftedSample)
+                }
+                pendingAudio = nextAudio()
+            } else {
+                // 兜底：音频口已经被判为不可用，只可能剩视频队列
+                pendingAudio = nil
+            }
+        }
+
+        videoInput.markAsFinished()
+        audioInput?.markAsFinished()
+    }
+
+    // MARK: - 工具
+
+    private static func checkCancellation(reader: AVAssetReader, writer: AVAssetWriter) throws {
+        guard !Task.isCancelled else {
+            reader.cancelReading()
+            writer.cancelWriting()
+            throw CancellationError()
+        }
+    }
+
+    /// 等写入口腾空位：可取消，且 writer 一旦失败立刻抛出（否则会永久卡住）
+    private static func waitUntilReady(_ input: AVAssetWriterInput, writer: AVAssetWriter) async throws {
+        while !input.isReadyForMoreMediaData {
+            if Task.isCancelled {
+                writer.cancelWriting()
+                throw CancellationError()
+            }
+            switch writer.status {
+            case .writing, .unknown:
+                break
+            default:
+                throw MacVideoSplitError.exportFailed(
+                    writer.error?.localizedDescription ?? T("导出没有完成")
+                )
+            }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+    }
+
+    /// 把时间戳整体前移，让每段都从 0 开始
+    private static func shifted(_ buffer: CMSampleBuffer, by offset: CMTime) -> CMSampleBuffer? {
+        var count = 0
+        CMSampleBufferGetSampleTimingInfoArray(
+            buffer, entryCount: 0, arrayToFill: nil, entriesNeededOut: &count
+        )
+        guard count > 0 else { return nil }
+        var infos = [CMSampleTimingInfo](repeating: CMSampleTimingInfo(), count: count)
+        let status = CMSampleBufferGetSampleTimingInfoArray(
+            buffer, entryCount: count, arrayToFill: &infos, entriesNeededOut: &count
+        )
+        guard status == noErr else { return nil }
+        for index in 0..<count {
+            if infos[index].presentationTimeStamp.isValid {
+                infos[index].presentationTimeStamp = CMTimeSubtract(
+                    infos[index].presentationTimeStamp, offset
+                )
+            }
+            if infos[index].decodeTimeStamp.isValid {
+                infos[index].decodeTimeStamp = CMTimeSubtract(
+                    infos[index].decodeTimeStamp, offset
+                )
+            }
+        }
+        var out: CMSampleBuffer?
+        let created = CMSampleBufferCreateCopyWithNewTiming(
+            allocator: kCFAllocatorDefault,
+            sampleBuffer: buffer,
+            sampleTimingEntryCount: count,
+            sampleTimingArray: &infos,
+            sampleBufferOut: &out
+        )
+        return created == noErr ? out : nil
     }
 }
