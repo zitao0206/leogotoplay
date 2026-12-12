@@ -699,6 +699,7 @@ extension MacStrings {
         "把视频拖到这里移回根目录": "Faites glisser les vidéos ici pour les remettre à la racine de la bibliothèque",
         "M4A 只导出音轨，分辨率、帧率、码率与编码都不生效": "M4A exporte uniquement la piste audio — résolution, cadence, débit et codec ne s'appliquent pas.",
     "时间轴里没有可导出的音轨": "Aucune piste audio à exporter sur la timeline",
+"这条时间轴没有声音轨道，导出时只出视频": "Cette timeline n'a pas de piste audio : seule la vidéo sera exportée",
         "正在导出音频…": "Export de l'audio…",
         "视频导出": "Export vidéo",
         "音频导出": "Export audio",

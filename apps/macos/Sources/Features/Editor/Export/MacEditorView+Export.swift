@@ -91,7 +91,9 @@ extension MacEditorView {
         // 纯音频时间轴：勾不勾「音频导出」其实都只有声音，导一遍就够，别出两个同名文件
         let audioOnlyTimeline = model.isAudioOnlyTimeline
         let wantsVideo = options.exportsVideo && !audioOnlyTimeline
-        let wantsAudio = options.exportsAudio || audioOnlyTimeline
+        // 时间轴本来就没有音轨时，「音频导出」这一项自动作废：
+        // 勾着它会让整个导出以「没有可导出的音轨」失败，视频也一起导不出来
+        let wantsAudio = (options.exportsAudio && model.hasExportableAudio) || audioOnlyTimeline
 
         if wantsVideo {
             guard let exported = await model.export(quality: options.quality,
