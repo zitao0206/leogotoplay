@@ -24,6 +24,9 @@ struct MacExportConfigSheet: View {
 
     @State private var hoveringFolder = false
     @State private var audioExpanded = false
+    /// 面板里要判断「时间轴有没有声音」。合成一次不便宜，别放在 body 里跟着每次重绘算，
+    /// 打开面板时算一次就够。
+    @State private var timelineHasAudio = true
 
     private var durationText: String {
         let total = Int(model.outputDuration.rounded())
@@ -244,6 +247,13 @@ struct MacExportConfigSheet: View {
                 isExpanded: $audioExpanded,
                 summary: audioSummaryText
             )
+            .disabled(!timelineHasAudio)
+            .opacity(timelineHasAudio ? 1 : 0.45)
+            if !timelineHasAudio {
+                Text(T("这条时间轴没有声音轨道，导出时只出视频"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.white.opacity(0.45))
+            }
 
             if audioExpanded {
                 Group {
@@ -312,6 +322,9 @@ struct MacExportConfigSheet: View {
             }
         }
         .onAppear {
+            // 时间轴到底有没有声音：没声音时「音频导出」是死选项，勾着会让整次导出失败
+            timelineHasAudio = model.hasExportableAudio
+            if !timelineHasAudio { options.exportsAudio = false }
             audioExpanded = options.exportsAudio
             // 纯音频时间轴：视频段没有可导的东西，直接只留音频段
             if model.isAudioOnlyTimeline {

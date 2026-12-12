@@ -343,6 +343,12 @@ extension MacEditorModel {
         return output
     }
 
+    /// 时间轴上到底有没有声音：没有音轨的素材（静音片、截屏录像）导出时
+    /// 不能把「音频导出」当成必成项，否则整个导出会以「没有可导出的音轨」失败。
+    var hasExportableAudio: Bool {
+        !makeComposition().composition.tracks(withMediaType: .audio).isEmpty
+    }
+
     /// 纯音频时间轴：逐段全是音频素材，成片直接出 .m4a
     var isAudioOnlyTimeline: Bool {
         let ids = clips.compactMap { $0.sourceID }
