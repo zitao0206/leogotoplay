@@ -12,7 +12,7 @@ struct MacMineView: View {
     // V6.52：Library 专属 —— 记住每个视频上次看到的位置
     @AppStorage(MacPlaybackPrefs.rememberPositionKey) private var rememberPosition = false
     // 标题后是否显示真实文件扩展名，默认开
-    @AppStorage(MacLibraryDisplayPrefs.showsExtensionsKey) private var showsFileExtensions = true
+    @AppStorage(MacLibraryDisplayPrefs.hidesExtensionsKey) private var hidesFileExtensions = false
 
     /// 本地缓存（缩略图目录）当前占用，进来后每 2 秒刷新一次
     @State private var cacheBytes: Int64 = 0
@@ -227,8 +227,8 @@ struct MacMineView: View {
 
             Divider()
 
-            settingRow(T("显示文件扩展名")) {
-                Toggle("", isOn: $showsFileExtensions)
+            settingRow(T("隐藏文件扩展名")) {
+                Toggle("", isOn: $hidesFileExtensions)
                     .labelsHidden()
                     .toggleStyle(.switch)
             }

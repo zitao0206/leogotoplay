@@ -1,13 +1,25 @@
 import Foundation
 import LeogotoPlayCore
 
-/// Library 列表展示偏好：是否在标题后显示真实扩展名（mp4 / mp3 …）。
-/// 装机默认开，用户可在 Me → Library 里关掉。
+/// Library 列表展示偏好：是否隐藏真实扩展名（mp4 / mp3 …）。
+/// 语义按「隐藏」开：开关默认关 = 显示扩展名，打开才隐藏，用户可在 Me → 视频库里改。
 enum MacLibraryDisplayPrefs {
-    static let showsExtensionsKey = "library.showFileExtensions"
+    /// 新键：值为 true 表示「隐藏扩展名」
+    static let hidesExtensionsKey = "library.hideFileExtensions"
+    /// 旧键（1.1 及以前是「显示扩展名」），只用于首启迁移
+    private static let legacyShowsExtensionsKey = "library.showFileExtensions"
 
-    static func displayName(for item: VideoItem, showsExtensions: Bool) -> String {
-        showsExtensions ? item.displayNameWithExtension : item.title
+    /// 老用户升级上来：把旧的「显示/不显示」翻译成新的「隐藏/不隐藏」，只做一次。
+    /// kind 传 .standard 时直接写 UserDefaults。
+    static func migrateLegacyIfNeeded(defaults: UserDefaults = .standard) {
+        guard defaults.object(forKey: hidesExtensionsKey) == nil,
+              let legacy = defaults.object(forKey: legacyShowsExtensionsKey) as? Bool else { return }
+        defaults.set(!legacy, forKey: hidesExtensionsKey)
+        defaults.removeObject(forKey: legacyShowsExtensionsKey)
+    }
+
+    static func displayName(for item: VideoItem, hidesExtension: Bool) -> String {
+        hidesExtension ? item.title : item.displayNameWithExtension
     }
 }
 
