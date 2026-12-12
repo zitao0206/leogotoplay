@@ -12,6 +12,9 @@ struct LeogotoPlayMacApp: App {
         // V2.0：整个 App 走深色外观（黑底 + 暖红点缀），和 Cut 页的黑红主视觉一致
         NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
 
+        // 「显示文件扩展名」改成「隐藏文件扩展名」，老用户的旧开关在这里翻译一次
+        MacLibraryDisplayPrefs.migrateLegacyIfNeeded()
+
         Self.purgeStaleTemporaryArtifacts()
 
         // V4.1.0：退出 App 时兜底清掉 Cut 各功能留在临时目录的成品（窗口没关就直接退出的情况）

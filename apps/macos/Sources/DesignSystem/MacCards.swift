@@ -14,10 +14,10 @@ struct MacVideoCard<MenuContent: View>: View {
     @ViewBuilder var menuContent: MenuContent
 
     @State private var hovering = false
-    @AppStorage(MacLibraryDisplayPrefs.showsExtensionsKey) private var showsExtensions = true
+    @AppStorage(MacLibraryDisplayPrefs.hidesExtensionsKey) private var hidesExtension = false
 
     private var displayName: String {
-        MacLibraryDisplayPrefs.displayName(for: item, showsExtensions: showsExtensions)
+        MacLibraryDisplayPrefs.displayName(for: item, hidesExtension: hidesExtension)
     }
 
     var body: some View {
@@ -277,10 +277,10 @@ struct MacVideoRow<MenuContent: View>: View {
     @ViewBuilder var menuContent: MenuContent
 
     @State private var hovering = false
-    @AppStorage(MacLibraryDisplayPrefs.showsExtensionsKey) private var showsExtensions = true
+    @AppStorage(MacLibraryDisplayPrefs.hidesExtensionsKey) private var hidesExtension = false
 
     private var displayName: String {
-        MacLibraryDisplayPrefs.displayName(for: item, showsExtensions: showsExtensions)
+        MacLibraryDisplayPrefs.displayName(for: item, hidesExtension: hidesExtension)
     }
 
     private var meta: String {

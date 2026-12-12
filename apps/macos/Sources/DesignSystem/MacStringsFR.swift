@@ -678,7 +678,7 @@ extension MacStrings {
     "启用": "Activer",
     "启用此 Tab": "Activer cet onglet",
     "记住播放位置": "Mémoriser la position de lecture",
-    "显示文件扩展名": "Afficher les extensions de fichier",
+    "隐藏文件扩展名": "Masquer les extensions de fichier",
     "关闭所有订阅": "Désactiver tous les abonnements",
     "已导出到 Library": "Exporté vers la bibliothèque",
     "正在导出到 Library {1} / {2}": "Export {1} / {2} vers la bibliothèque",
