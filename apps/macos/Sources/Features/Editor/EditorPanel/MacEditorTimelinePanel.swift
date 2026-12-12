@@ -40,7 +40,7 @@ extension MacEditorView {
                         model.seek(to: time)
                     },
                     onSetThumbnailInterval: { interval in
-                        model.setThumbnailInterval(interval)
+                        zoomTimeline(toThumbnailInterval: interval)
                     },
                     onViewportChange: { width in
                         timelineWidth = width

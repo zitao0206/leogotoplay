@@ -116,6 +116,7 @@ struct MacTimelineView: View {
             // V2.8.11：夹一次，保证 ClosedRange 一定合法（pps 未就绪或位移为负时不会构造出倒置区间）
             let visibleStart = max(0, Double(offset - ins) / max(ppsD, 0.0001))
             let visibleEnd = max(visibleStart, Double(offset + width - ins) / max(ppsD, 0.0001))
+            let playheadTime = min(max(currentTime, 0), duration)
 
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0) {
@@ -172,7 +173,7 @@ struct MacTimelineView: View {
                 // 播放指针：顶部小圆帽 + 通长指针，从刻度尺顶贯穿到拖动条上沿
                 playhead
                     .frame(height: max(geo.size.height - bottomBarSpace - rulerTop, 20), alignment: .top)
-                    .offset(x: ins + CGFloat(currentTime) * pps - 5 - offset, y: rulerTop)
+                    .offset(x: ins + CGFloat(playheadTime) * pps - 5 - offset, y: rulerTop)
             }
             .frame(width: width, height: geo.size.height, alignment: .topLeading)
             .clipped()

@@ -7,19 +7,52 @@ import LeogotoPlayCore
 extension MacEditorView {
     // MARK: - 动作
 
-    /// V2.7.6：按钮档位式缩放（放大一档分母 ×1.5、缩小一档间隔 ×2，由模型执行），以播放指针为锚点——
-    /// 缩放前后指针在屏上的位置不动，同时把偏移夹进新内容范围。
+    /// 按钮档位式缩放：以播放指针当前在屏幕上的位置为锚点。
+    /// 时间轴放得下时保持 0 偏移、指针跟时间走；放不下时保留指针的屏幕位置，
+    /// 只有指针会被推出视图时才平移时间轴，不强制居中。
     func zoomTimeline(zoomIn: Bool) {
+        let oldPPS = model.pixelsPerSecond
+        let time = min(max(model.currentTime, 0), max(model.outputDuration, 0))
+        let anchorX = timelineInset + CGFloat(time) * oldPPS - timelineOffset
+
         if zoomIn {
             model.zoomIn()
         } else {
             model.zoomOut()
         }
 
-        // V2.7.8：缩放以时间轴 00:00 为锚，左边固定不动，只把滚动偏移夹回新范围
+        applyTimelineZoomAnchor(anchorX: anchorX, time: time, oldPPS: oldPPS)
+    }
+
+    /// 捏合缩放：模型把间隔吸附到离散档位后，仍按同一个屏幕锚点修正滚动偏移。
+    func zoomTimeline(toThumbnailInterval interval: Double) {
+        let oldPPS = model.pixelsPerSecond
+        let time = min(max(model.currentTime, 0), max(model.outputDuration, 0))
+        let anchorX = timelineInset + CGFloat(time) * oldPPS - timelineOffset
+
+        model.setThumbnailInterval(interval)
+        applyTimelineZoomAnchor(anchorX: anchorX, time: time, oldPPS: oldPPS)
+    }
+
+    /// 缩放后修正 offset：
+    /// - 新内容宽度 <= 视口：回到适配状态，offset=0，指针恢复随时间移动；
+    /// - 新内容宽度 > 视口：offset = 指针时间的新坐标 - 旧屏幕位置，让指针留在原位；
+    ///   若这个值越界（靠近 00:00 或结尾），夹到轨道边界，指针仍留在视图内。
+    private func applyTimelineZoomAnchor(anchorX: CGFloat, time: Double, oldPPS: CGFloat) {
         let newPPS = model.pixelsPerSecond
-        let maxOffset = max(0, CGFloat(model.outputDuration) * newPPS + timelineInset * 2 - timelineWidth)
-        timelineOffset = min(max(0, timelineOffset), maxOffset)
+        guard abs(newPPS - oldPPS) > 0.0001 else { return }
+
+        let viewport = max(timelineWidth, 1)
+        let contentWidth = CGFloat(model.outputDuration) * newPPS
+            + timelineInset + MacTimelineView.trailingInset
+
+        if contentWidth <= viewport {
+            timelineOffset = 0
+        } else {
+            let maxOffset = max(0, contentWidth - viewport)
+            let desired = timelineInset + CGFloat(time) * newPPS - anchorX
+            timelineOffset = min(max(0, desired), maxOffset)
+        }
         // 偏移可能没变（onChange 不触发），显式上报一次让缩略图按新档位重建
         model.updateVisibleWindow(offset: timelineOffset)
     }
