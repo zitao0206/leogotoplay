@@ -56,8 +56,9 @@ struct MacTimelineView: View {
     /// 封面左边留一点呼吸位，别贴着面板边缘
     static let coverLead: CGFloat = 10
     static let leadingInset: CGFloat = coverLead + coverSide + coverGap
-    /// 右侧留 100pt 余量：滚到最右时末帧后面还有些空间，播放指针贴末尾也不会被裁
-    static let trailingInset: CGFloat = 100
+    /// 右侧留 20pt 安全边距：滚到最右时播放指针停在视口右侧约 20pt 处，
+    /// 继续放大也只会在这一条线上固定住，不会贴边或被推出视口
+    static let trailingInset: CGFloat = 20
     /// V2.7.17：片段之间留缝（V2.7.20 起 3pt）。缝宽从每个片段自己的宽度里扣，而不是加到后面去，
     /// 所以第 i 段左边缘仍等于「前面所有时长 × pps」，播放指针、刻度尺不会随段数往后漂。
     let clipGap: CGFloat = 3
@@ -209,20 +210,20 @@ struct MacTimelineView: View {
             }
             .onChange(of: geo.size.width) { newWidth in
                 onViewportChange(newWidth)
-                scrollOffset = min(max(0, scrollOffset), maxOffset)
+                let newMax = max(0, contentWidth(for: newWidth, pps: pps) - newWidth)
+                scrollOffset = min(max(0, scrollOffset), newMax)
             }
             .onChange(of: outputDuration) { _ in
                 // V2.7.13：切割 / 删除 / 撤销后只把偏移夹回新范围，不再强行拉回 100
                 // （之前每次时长变化都会把时间轴「顶」到最左边，正在看的位置全丢）
-                scrollOffset = min(max(0, scrollOffset), maxOffset)
+                let newMax = max(0, contentWidth(for: width, pps: pps) - width)
+                scrollOffset = min(max(0, scrollOffset), newMax)
             }
-            .onChange(of: pixelsPerSecond) { _ in
-                // 按钮缩放和捏合缩放都会改每像素时长，把偏移夹进新内容宽度，避免停在空白区
-                scrollOffset = min(max(0, scrollOffset), maxOffset)
-            }
-            .onChange(of: maxOffset) { _ in
-                // 时长 / 档位 / 窗口宽度任何一个变了都会重算可滚范围，状态里的旧偏移跟着夹一遍
-                scrollOffset = min(max(0, scrollOffset), maxOffset)
+            .onChange(of: maxOffset) { newMax in
+                // 时长 / 档位 / 窗口宽度任何一个变了都会重算可滚范围，状态里的旧偏移跟着夹一遍。
+                // 这里必须用回调带进来的新上限：缩放瞬间若拿旧上限去夹，
+                // 会把刚按指针锚点算好的新偏移压回旧档位的位置，指针直接飞出视口。
+                scrollOffset = min(max(0, scrollOffset), newMax)
             }
         }
     }

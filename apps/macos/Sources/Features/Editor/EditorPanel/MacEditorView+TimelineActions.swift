@@ -50,8 +50,14 @@ extension MacEditorView {
             timelineOffset = 0
         } else {
             let maxOffset = max(0, contentWidth - viewport)
+            // 右侧边界保护：指针最多停在距视口右边 20pt 的安全线内。
+            // 快靠近结尾时继续放大，时间轴会向右展开、指针固定在这条线上，
+            // 而不是被推到窗口边缘或裁掉。
+            let rightGuardX = max(0, viewport - MacTimelineView.trailingInset)
+            let minOffsetForRightGuard = timelineInset + CGFloat(time) * newPPS - rightGuardX
             let desired = timelineInset + CGFloat(time) * newPPS - anchorX
-            timelineOffset = min(max(0, desired), maxOffset)
+            let clamped = max(desired, minOffsetForRightGuard)
+            timelineOffset = min(max(0, clamped), maxOffset)
         }
         // 偏移可能没变（onChange 不触发），显式上报一次让缩略图按新档位重建
         model.updateVisibleWindow(offset: timelineOffset)
