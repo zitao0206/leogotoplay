@@ -68,17 +68,15 @@ extension MacTimelineView {
         var cursor = 0.0
         for clip in clips {
             out.append(cursor)
-            cursor += clip.duration
+            cursor += clip.outputDuration
         }
         return out
     }
 
-    /// 片段角标文案：组内标「段 k/n」，独立片段仍是「片段 i」
+    /// 片段角标只保留时长与倍速，不再标「片段 i / 段 k/n」
     func label(for index: Int, clip: MacClip) -> String {
-        if let g = groupSlot(index) {
-            return T("段 {1}/{2} · {3}", g.slot, g.total, clip.duration.timecode)
-        }
-        return T("片段 {1} · {2}", index + 1, clip.duration.timecode)
+        let speed = abs(clip.rate - 1) > 0.001 ? " · \(MacEditorModel.speedLabel(clip.rate))" : ""
+        return clip.outputDuration.timecode + speed
     }
 
     func clipBlock(
@@ -91,7 +89,7 @@ extension MacTimelineView {
         leadingGap: CGFloat
     ) -> some View {
         // 缝宽从片段宽度里扣：外层再补上这段的缝，第 i 段的左边缘仍精确落在时间点上
-        let width = max(CGFloat(clip.duration) * pps - leadingGap, 6)
+        let width = max(CGFloat(clip.outputDuration) * pps - leadingGap, 6)
         let selected = index == selectedIndex
         let drawWidth = max(width, 4)
 

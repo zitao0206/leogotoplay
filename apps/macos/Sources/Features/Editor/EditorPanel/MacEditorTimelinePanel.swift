@@ -223,10 +223,39 @@ extension MacEditorView {
             MacGlyphButton(
                 title: T("删除"),
                 kind: .trash,
-                enabled: model.currentClipIndex != nil,
-                emphasized: model.currentClipIndex != nil
+                enabled: model.currentClipIndex != nil
             ) {
                 model.deleteClipAtPlayhead()
+            }
+            // 顺时针旋转当前片段 90°：只转画面，播放区域和时间轴缩略图都不动；
+            // 没有选中片段时和删除按钮一样置灰
+            MacToolIconButton(
+                title: T("旋转"),
+                icon: "rotate.right",
+                enabled: model.currentClipIndex != nil,
+                symbolWeight: .semibold,
+                symbolSize: 22,
+                symbolOffsetY: -2
+            ) {
+                model.rotateCurrentClip()
+            }
+            MacToolIconButton(
+                title: T("变速"),
+                icon: "speedometer",
+                enabled: model.currentClipIndex != nil,
+                symbolSize: 21,
+                symbolOffsetY: 1
+            ) {
+                speedDraft = model.selectedClip?.rate ?? 1
+                isSpeedPanelPresented = true
+            }
+            .popover(isPresented: $isSpeedPanelPresented, arrowEdge: .bottom) {
+                MacEditorSpeedPanel(
+                    speed: $speedDraft,
+                    sourceDuration: model.selectedClip?.duration ?? 0,
+                    onCommit: { model.setSpeed($0) },
+                    onClose: { isSpeedPanelPresented = false }
+                )
             }
 
             Spacer(minLength: 0)
@@ -238,5 +267,274 @@ extension MacEditorView {
                 zoomTimeline(zoomIn: true)
             }
         }
+    }
+}
+import SwiftUI
+
+/// macOS 变速面板：0.25x…10x，拖动结束提交一次，避免边拖边重建合成。
+struct MacEditorSpeedPanel: View {
+    @Binding var speed: Double
+    let sourceDuration: Double
+    let onCommit: (Double) -> Void
+    let onClose: () -> Void
+
+    @State private var speedText = ""
+    @State private var durationText = ""
+
+    private var outputDuration: Double {
+        guard sourceDuration > 0 else { return 0 }
+        return sourceDuration / min(max(speed, 0.25), 10)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(T("倍数"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+
+                HStack(spacing: 12) {
+                    MacSpeedSlider(
+                        value: $speed,
+                        range: 0.25...10,
+                        step: 0.05,
+                        accent: MacTheme.accent,
+                        onCommit: onCommit
+                    )
+
+                    MacSpeedNumberField(
+                        text: $speedText,
+                        onCommit: { commitSpeedInput() },
+                        onStep: { applySpeed(speed + $0 * 0.01) }
+                    )
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(T("时长"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+
+                HStack(spacing: 10) {
+                    Text(secondsLabel(sourceDuration))
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.46))
+
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.30))
+
+                    Spacer(minLength: 0)
+
+                    MacSpeedNumberField(
+                        text: $durationText,
+                        onCommit: { commitDurationInput() },
+                        onStep: { applyDuration(outputDuration + $0 * 0.1) }
+                    )
+                }
+            }
+
+            Divider().overlay(Color.white.opacity(0.08))
+
+            HStack {
+                Button {
+                    applySpeed(1)
+                } label: {
+                    Text(T("恢复原速"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(MacTheme.accent)
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Button {
+                    onClose()
+                } label: {
+                    Text(T("完成"))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background(MacTheme.accent, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(16)
+        .frame(width: 380)
+        .background(Color(red: 0.08, green: 0.08, blue: 0.09))
+        .onAppear { syncFields() }
+        .onChange(of: speed) { _ in syncFields() }
+    }
+
+    private func syncFields() {
+        speedText = MacEditorModel.speedLabel(speed)
+        durationText = secondsLabel(outputDuration)
+    }
+
+    private func applySpeed(_ raw: Double) {
+        let clamped = min(max((raw * 100).rounded() / 100, 0.25), 10)
+        speed = clamped
+        syncFields()
+        onCommit(clamped)
+    }
+
+    private func applyDuration(_ raw: Double) {
+        guard sourceDuration > 0 else { return }
+        let minimum = sourceDuration / 10
+        let maximum = sourceDuration / 0.25
+        let clamped = min(max(raw, minimum), maximum)
+        applySpeed(sourceDuration / clamped)
+    }
+
+    private func commitSpeedInput() {
+        let cleaned = speedText
+            .replacingOccurrences(of: "x", with: "")
+            .replacingOccurrences(of: ",", with: ".")
+            .trimmingCharacters(in: .whitespaces)
+        guard let value = Double(cleaned), value.isFinite else {
+            syncFields()
+            return
+        }
+        applySpeed(value)
+    }
+
+    private func commitDurationInput() {
+        let cleaned = durationText
+            .replacingOccurrences(of: "s", with: "")
+            .replacingOccurrences(of: ",", with: ".")
+            .trimmingCharacters(in: .whitespaces)
+        guard let value = Double(cleaned), value.isFinite else {
+            syncFields()
+            return
+        }
+        applyDuration(value)
+    }
+
+    private func secondsLabel(_ seconds: Double) -> String {
+        String(format: "%.1fs", max(0, seconds))
+    }
+}
+
+/// 右侧数值框：可直接输入，也可用上下箭头以固定步长微调。
+private struct MacSpeedNumberField: View {
+    @Binding var text: String
+    let onCommit: () -> Void
+    let onStep: (Double) -> Void
+
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            TextField("", text: $text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.leading)
+                .focused($focused)
+                .onSubmit(onCommit)
+                .padding(.leading, 9)
+                .padding(.trailing, 4)
+
+            Rectangle()
+                .fill(Color.white.opacity(0.10))
+                .frame(width: 1, height: 18)
+
+            VStack(spacing: 2) {
+                stepButton("chevron.up", value: 1)
+                stepButton("chevron.down", value: -1)
+            }
+            .frame(width: 20)
+        }
+        .frame(width: 88, height: 28)
+        .background(
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(Color.white.opacity(0.10))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .stroke(Color.white.opacity(0.14), lineWidth: 1)
+        )
+        .onChange(of: focused) { isFocused in
+            if !isFocused { onCommit() }
+        }
+    }
+
+    private func stepButton(_ icon: String, value: Double) -> some View {
+        Button {
+            onStep(value)
+        } label: {
+            Image(systemName: icon)
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(.white.opacity(0.55))
+                .frame(width: 20, height: 10)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// 变速面板滑杆：自绘轨道，避免 macOS 原生 Slider 在深色面板里出现近黑色底轨和白色焦点虚线。
+private struct MacSpeedSlider: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let accent: Color
+    let onCommit: (Double) -> Void
+
+    private let inset: CGFloat = 7
+    private let trackHeight: CGFloat = 4
+    private let knobSize: CGFloat = 14
+
+    var body: some View {
+        GeometryReader { geo in
+            let trackWidth = max(1, geo.size.width - inset * 2)
+            let fraction = CGFloat((value - range.lowerBound) / (range.upperBound - range.lowerBound))
+            let knobX = inset + trackWidth * min(max(fraction, 0), 1)
+
+            ZStack(alignment: .leading) {
+                ForEach([0.0, 0.25, 0.5, 0.75, 1.0], id: \.self) { tick in
+                    RoundedRectangle(cornerRadius: 0.5)
+                        .fill(Color.white.opacity(0.22))
+                        .frame(width: 1, height: 10)
+                        .offset(x: inset + trackWidth * CGFloat(tick) - 0.5)
+                }
+
+                Capsule()
+                    .fill(Color.white.opacity(0.16))
+                    .frame(width: trackWidth, height: trackHeight)
+                    .offset(x: inset)
+
+                Capsule()
+                    .fill(accent)
+                    .frame(width: max(0, trackWidth * min(max(fraction, 0), 1)), height: trackHeight)
+                    .offset(x: inset)
+
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: knobSize, height: knobSize)
+                    .shadow(color: Color.black.opacity(0.25), radius: 2, y: 1)
+                    .offset(x: knobX - knobSize / 2)
+            }
+            .frame(width: geo.size.width, height: 20, alignment: .leading)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { gesture in
+                        let p = min(max((gesture.location.x - inset) / trackWidth, 0), 1)
+                        let raw = range.lowerBound + Double(p) * (range.upperBound - range.lowerBound)
+                        let stepped = (raw / step).rounded() * step
+                        value = min(max(stepped, range.lowerBound), range.upperBound)
+                    }
+                    .onEnded { _ in
+                        onCommit(value)
+                    }
+            )
+        }
+        .frame(height: 20)
+        .focusable(false)
+        .accessibilityLabel(T("变速"))
+        .accessibilityValue(MacEditorModel.speedLabel(value))
     }
 }

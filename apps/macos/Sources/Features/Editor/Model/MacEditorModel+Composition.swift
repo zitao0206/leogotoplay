@@ -25,6 +25,7 @@ extension MacEditorModel {
         var transformApplied = false
         var firstGeometry: (size: CGSize, transform: CGAffineTransform)?
         var mixedGeometry = false
+        var hasUserRotation = false
         for clip in clips {
             if clip.id == excludingClipID { continue }
             guard let tracks = tracks(for: clip) else { continue }
@@ -46,18 +47,25 @@ extension MacEditorModel {
                                 preferredTrackID: kCMPersistentTrackID_Invalid
                             )
                         }
-                        try? compositionAudio?.insertTimeRange(
-                            CMTimeRange(start: start, end: end),
-                            of: audioTrack,
-                            at: cursor + (start - range.start)
-                        )
+                        let inserted = CMTimeRange(start: start, end: end)
+                        let at = cursor + (start - range.start)
+                        try? compositionAudio?.insertTimeRange(inserted, of: audioTrack, at: at)
+                        if abs(clip.rate - 1) > 0.001 {
+                            compositionAudio?.scaleTimeRange(
+                                CMTimeRange(start: at, duration: inserted.duration),
+                                toDuration: CMTime(seconds: max(0.01, CMTimeGetSeconds(inserted.duration) / clip.rate),
+                                                   preferredTimescale: 600)
+                            )
+                        }
                     }
-                    // 时间轴按片段时长走：音频轨短一截就留静音，不能让后面的片段整体前移
-                    cursor = cursor + length
-                    total += clip.duration
+                    // 时间轴按片段输出的时长走：音频轨短一截就留静音，不能让后面的片段整体前移
+                    let out = CMTime(seconds: max(0.01, clip.outputDuration), preferredTimescale: 600)
+                    cursor = cursor + out
+                    total += clip.outputDuration
                 } else {
-                    cursor = cursor + CMTime(seconds: max(0.01, clip.duration), preferredTimescale: 600)
-                    total += clip.duration
+                    let out = CMTime(seconds: max(0.01, clip.outputDuration), preferredTimescale: 600)
+                    cursor = cursor + out
+                    total += clip.outputDuration
                 }
                 continue
             }
@@ -80,6 +88,7 @@ extension MacEditorModel {
                 mixedGeometry = true
             }
             if firstGeometry == nil { firstGeometry = geometry }
+            if clip.rotation != 0 { hasUserRotation = true }
             if !transformApplied {
                 compositionVideo.preferredTransform = tracks.transform
                 transformApplied = true
@@ -87,8 +96,16 @@ extension MacEditorModel {
             // 源视频轨覆盖不到整段时（容器时长写着 30 分钟、轨道只到 5 分钟），
             // 按交集插，宁可如实变短也不留一段黑屏空档。
             let range = effectiveVideoRange(for: clip, tracks: tracks)
+            let outSeconds = max(0.01, CMTimeGetSeconds(range.duration) / clip.rate)
+            let outDuration = CMTime(seconds: outSeconds, preferredTimescale: 600)
             try? compositionVideo.insertTimeRange(range, of: videoTrack, at: cursor)
-            total += CMTimeGetSeconds(range.duration)
+            if abs(clip.rate - 1) > 0.001 {
+                compositionVideo.scaleTimeRange(
+                    CMTimeRange(start: cursor, duration: range.duration),
+                    toDuration: outDuration
+                )
+            }
+            total += outSeconds
 
             if includeAudio, let audioTrack = tracks.audioTrack, tracks.audioRange.duration > .zero {
                 let start = CMTimeMaximum(range.start, tracks.audioRange.start)
@@ -100,16 +117,22 @@ extension MacEditorModel {
                             preferredTrackID: kCMPersistentTrackID_Invalid
                         )
                     }
-                    try? compositionAudio?.insertTimeRange(
-                        CMTimeRange(start: start, end: end),
-                        of: audioTrack,
-                        at: cursor + (start - range.start)
-                    )
+                    let inserted = CMTimeRange(start: start, end: end)
+                    let at = cursor + (start - range.start)
+                    try? compositionAudio?.insertTimeRange(inserted, of: audioTrack, at: at)
+                    if abs(clip.rate - 1) > 0.001 {
+                        compositionAudio?.scaleTimeRange(
+                            CMTimeRange(start: at, duration: inserted.duration),
+                            toDuration: CMTime(seconds: max(0.01, CMTimeGetSeconds(inserted.duration) / clip.rate),
+                                               preferredTimescale: 600)
+                        )
+                    }
                 }
             }
-            cursor = cursor + range.duration
+            cursor = cursor + outDuration
         }
-        if mixedGeometry { compositionVideo?.preferredTransform = .identity }
+        // 用户旋转也交给逐段 videoComposition，轨道 transform 必须留 identity，避免转两遍
+        if mixedGeometry || hasUserRotation { compositionVideo?.preferredTransform = .identity }
 
         return (composition, total)
     }
@@ -136,10 +159,10 @@ extension MacEditorModel {
             if clip.id == excludingClipID { continue }
             guard let tracks = tracks(for: clip) else { continue }
             guard tracks.videoTrack != nil else {
-                cursor += clip.duration
+                cursor += clip.outputDuration
                 continue
             }
-            let length = CMTimeGetSeconds(effectiveVideoRange(for: clip, tracks: tracks).duration)
+            let length = CMTimeGetSeconds(effectiveVideoRange(for: clip, tracks: tracks).duration) / clip.rate
             guard length > 0 else { continue }
             if seconds <= cursor + length + 1e-6 { return (index, clip) }
             cursor += length
@@ -167,7 +190,7 @@ extension MacEditorModel {
             guard let tracks = tracks(for: clip) else { continue }
             // 音频片段没有画面，但时间轴上照样占位：后面视频段的起始时间必须跟着往后推
             guard tracks.videoTrack != nil else {
-                cursor = cursor + CMTime(seconds: max(0.01, clip.duration), preferredTimescale: 600)
+                cursor = cursor + CMTime(seconds: max(0.01, clip.outputDuration), preferredTimescale: 600)
                 continue
             }
             let range = effectiveVideoRange(for: clip, tracks: tracks)
@@ -175,12 +198,15 @@ extension MacEditorModel {
             let natural = tracks.naturalSize.width > 1 && tracks.naturalSize.height > 1
                 ? tracks.naturalSize
                 : tracks.pixelSize
+            let outputDuration = CMTime(seconds: max(0.01, CMTimeGetSeconds(range.duration) / clip.rate),
+                                        preferredTimescale: 600)
             segments.append(CompositionSegment(
-                timeRange: CMTimeRange(start: cursor, duration: range.duration),
+                timeRange: CMTimeRange(start: cursor, duration: outputDuration),
                 naturalSize: natural,
-                preferredTransform: tracks.transform
+                preferredTransform: tracks.transform,
+                rotationTurns: clip.rotation
             ))
-            cursor = cursor + range.duration
+            cursor = cursor + outputDuration
         }
         return segments
     }
@@ -201,7 +227,7 @@ extension MacEditorModel {
     /// 预览用的 videoComposition：和导出同一套「等比自适应 + 黑边」
     func previewVideoComposition(in composition: AVMutableComposition) -> AVMutableVideoComposition? {
         let segments = compositionSegments()
-        guard segments.count > 1, VideoGeometry.needsPerSegmentFit(segments),
+        guard VideoGeometry.needsPerSegmentFit(segments),
               let track = composition.tracks(withMediaType: .video).first else { return nil }
         let fps = Double(clips.first?.sourceID.flatMap { materialTracks[$0] }?.frameRate ?? 30)
         return VideoGeometry.makeVideoComposition(
@@ -228,7 +254,7 @@ extension MacEditorModel {
         // 时间轴的排版长度按片段时长算：素材缺源时合成拼不出来，但片段还在轴上
         // （显示成「媒体丢失」），不能因为 total = 0 就把时间轴缩没
         outputDuration = hasMissingFootage
-            ? max(built.total, clips.reduce(0) { $0 + $1.duration })
+            ? max(built.total, clips.reduce(0) { $0 + $1.outputDuration })
             : built.total
         // 纯音频时间轴没有视频轨，但只要音轨在就照样能播（预览区黑场 + 声音）
         let hasPlayableTrack = built.composition.tracks(withMediaType: .video).first != nil

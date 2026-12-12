@@ -70,6 +70,7 @@ extension MacLibraryView {
             toast = T("这些文件不是视频或音频，没能导入")
             return
         }
+        pinLibrarySelection()
         isImporting = true
         defer { isImporting = false }
         var imported: [String] = []

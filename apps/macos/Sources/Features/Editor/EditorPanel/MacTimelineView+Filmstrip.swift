@@ -13,8 +13,9 @@ extension MacTimelineView {
     func filmstrip(for clip: MacClip, timelineStart: Double, visibleRange: ClosedRange<Double>) -> some View {
         // V2.8.14：所有段共用同一个间隔（第一次拖入的视频 t1 → t1/8，其它段按 t2/(t1/8) 出张数）
         let step = max(thumbnailInterval, 1.0 / 30)
-        let width = max(CGFloat(clip.duration) * pps, 4)
-        let slotWidth = CGFloat(step) * pps
+        let width = max(CGFloat(clip.outputDuration) * pps, 4)
+        // 变速后源片里的 step 秒，在时间轴上只占 step / rate
+        let slotWidth = CGFloat(step / clip.rate) * pps
         let token = MacFilmKey.token(step)
 
         // 槽位按「素材时间」绝对编号（第 k 格 = k·step 秒），与片段起点无关：
@@ -23,8 +24,9 @@ extension MacTimelineView {
         let ownLast = max(ownFirst, Int(ceil(clip.end / step - 1e-9)) - 1)
 
         // 可视窗口先夹回本段自己的区间，再夹索引，保证 renderFirst < renderLast（绝不构造倒置区间）
-        let localStart = max(0, visibleRange.lowerBound - timelineStart)
-        let localEnd = min(clip.duration, max(localStart, visibleRange.upperBound - timelineStart))
+        // 可视窗口换算回源片时间：输出时间 * rate
+        let localStart = max(0, visibleRange.lowerBound - timelineStart) * clip.rate
+        let localEnd = min(clip.duration, max(localStart, (visibleRange.upperBound - timelineStart) * clip.rate))
         let renderFirst = max(ownFirst, Int(floor((clip.start + localStart) / step)) - 1)
         let renderLast = max(renderFirst + 1, min(ownLast + 1, Int(ceil((clip.start + localEnd) / step)) + 1))
 
@@ -63,7 +65,7 @@ extension MacTimelineView {
                     .frame(width: slotWidth, height: trackHeight)
                     .clipped()
                     // 槽位 x 由「素材时间 → 像素」算出来，首格压在片段左边（负偏移）时被外层裁掉
-                    .offset(x: CGFloat(Double(slot) * step - clip.start) * pps)
+                    .offset(x: CGFloat((Double(slot) * step - clip.start) / clip.rate) * pps)
                     .animation(.easeIn(duration: 0.15), value: frames[slotKey] != nil)
                 }
             }

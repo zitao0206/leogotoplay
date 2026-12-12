@@ -59,7 +59,7 @@ extension MacEditorModel {
         guard !clips.isEmpty else { return nil }
         var accumulated = 0.0
         for (index, clip) in clips.enumerated() {
-            let duration = clip.duration
+            let duration = clip.outputDuration
             let isLast = index == clips.count - 1
             if time < accumulated + duration || isLast {
                 guard let sourceID = clip.sourceID,
@@ -69,7 +69,7 @@ extension MacEditorModel {
                 return MacSourceHit(
                     materialID: sourceID,
                     url: material.url,
-                    sourceTime: clip.start + local
+                    sourceTime: clip.start + local * clip.rate
                 )
             }
             accumulated += duration

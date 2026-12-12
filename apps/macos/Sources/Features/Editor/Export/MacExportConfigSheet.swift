@@ -337,6 +337,10 @@ struct MacExportConfigSheet: View {
         .onChange(of: options.exportsAudio) { isOn in
             if isOn { audioExpanded = true }
         }
+        // 每改一项就落盘：下次打开面板、下次导出都沿用这次的选择
+        .onChange(of: options) { newValue in
+            MacExportOptions.rememberChoices(newValue)
+        }
         .padding(24)
         .frame(width: 660)
         .background(MacTheme.surface)

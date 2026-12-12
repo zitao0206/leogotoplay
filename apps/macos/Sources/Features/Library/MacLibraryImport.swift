@@ -9,6 +9,7 @@ extension MacLibraryView {
     /// 本地文件：支持一次选多个，交给和 Finder 拖放共用的批量导入逻辑。
     func importFiles(_ urls: [URL]) async {
         guard !urls.isEmpty else { return }
+        pinLibrarySelection()
         await importDroppedFiles(urls, into: openFolderID)
     }
 
@@ -64,5 +65,14 @@ extension MacLibraryView {
         } else {
             showToast(T("已导入 {1} 个视频，{2} 个失败", imported.count, failed))
         }
+    }
+}
+
+
+extension MacLibraryView {
+    /// 导入面板是模态的，关闭后键盘/焦点可能落到侧栏，把分区切走。
+    /// 从视频库发起的导入，结束时应仍停在视频库。
+    func pinLibrarySelection() {
+        UserDefaults.standard.set(MacSection.library.rawValue, forKey: "tab.selected")
     }
 }

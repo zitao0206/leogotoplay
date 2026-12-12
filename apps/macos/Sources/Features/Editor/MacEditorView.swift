@@ -41,6 +41,9 @@ struct MacEditorView: View {
     @State var isPanelDropTargeted = false
     /// 素材区是否正被 Finder 里的文件拖拽悬停
     @State var isMaterialDropTargeted = false
+    /// 工具栏「变速」面板
+    @State var isSpeedPanelPresented = false
+    @State var speedDraft: Double = 1
 
     init(project: MacProjectRecord) {
         _model = StateObject(wrappedValue: MacEditorModel(project: project))

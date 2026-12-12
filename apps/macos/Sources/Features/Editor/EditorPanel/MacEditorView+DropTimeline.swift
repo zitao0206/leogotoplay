@@ -41,8 +41,8 @@ extension MacEditorView {
             var insertion = 0
             var cursor = 0.0
             for clip in model.clips {
-                if time > cursor + clip.duration / 2 { insertion += 1 }
-                cursor += clip.duration
+                if time > cursor + clip.outputDuration / 2 { insertion += 1 }
+                cursor += clip.outputDuration
             }
             Task { @MainActor in
                 self.model.moveClip(id: id, toInsertionIndex: insertion)

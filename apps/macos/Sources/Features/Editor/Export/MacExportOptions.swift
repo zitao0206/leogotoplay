@@ -175,6 +175,7 @@ struct MacExportOptions: Equatable {
     static let bitrateKey = "leogotoplay.mac.exportBitrate"
     static let customMbpsKey = "leogotoplay.mac.exportCustomMbps"
     static let formatKey = "leogotoplay.mac.exportFormat"
+    static let codecKey = "leogotoplay.mac.exportCodec"
     static let exportsVideoKey = "leogotoplay.mac.exportVideo"
     static let exportsAudioKey = "leogotoplay.mac.exportAudio"
     static let audioBitrateKey = "leogotoplay.mac.exportAudioBitrate"
@@ -214,7 +215,8 @@ struct MacExportOptions: Equatable {
     }
 
     /// 记住这次的选择，下次打开配置页时沿用
-    static func remember(_ options: MacExportOptions) {
+    /// 只保存参数选择，不碰目录书签：面板里每改一项就调用，开销很小
+    static func rememberChoices(_ options: MacExportOptions) {
         #if DEBUG
         // 隔离验证跑的是临时目录：别把 /tmp 这类测试选择写进用户真实的导出默认
         if UserDefaults.standard.string(forKey: "dataRoot") != nil { return }
@@ -225,10 +227,19 @@ struct MacExportOptions: Equatable {
         defaults.set(options.bitrate.storageKey, forKey: bitrateKey)
         defaults.set(options.customMbps, forKey: customMbpsKey)
         defaults.set(options.format.rawValue, forKey: formatKey)
+        defaults.set(options.codec.rawValue, forKey: codecKey)
         defaults.set(options.exportsVideo, forKey: exportsVideoKey)
         defaults.set(options.exportsAudio, forKey: exportsAudioKey)
         defaults.set(options.audioBitrate.rawValue, forKey: audioBitrateKey)
         defaults.set(options.audioSampleRate.rawValue, forKey: audioSampleRateKey)
+    }
+
+    static func remember(_ options: MacExportOptions) {
+        #if DEBUG
+        // 隔离验证跑的是临时目录：别把 /tmp 这类测试选择写进用户真实的导出默认
+        if UserDefaults.standard.string(forKey: "dataRoot") != nil { return }
+        #endif
+        rememberChoices(options)
         rememberDirectory(options.directory)
     }
 
@@ -240,6 +251,7 @@ struct MacExportOptions: Equatable {
         let fps = defaults.double(forKey: frameRateKey)
         let bitrate = defaults.string(forKey: bitrateKey).flatMap(MacExportBitrate.init(storageKey:)) ?? .recommended
         let format = defaults.string(forKey: formatKey).flatMap(MacExportFormat.init(rawValue:)) ?? .mp4
+        let codec = defaults.string(forKey: codecKey).flatMap(MacExportCodec.init(rawValue:)) ?? .h264
         let exportsAudio = defaults.object(forKey: exportsAudioKey) as? Bool ?? false
         let exportsVideo = defaults.object(forKey: exportsVideoKey) as? Bool ?? true
         let audioBitrate = (defaults.object(forKey: audioBitrateKey) as? Int)
@@ -254,8 +266,7 @@ struct MacExportOptions: Equatable {
             bitrate: bitrate,
             customMbps: defaults.double(forKey: customMbpsKey),
             format: format,
-            // 编码不吃记忆值：默认按源片来，面板里改了只影响这一次
-            codec: .h264,
+            codec: codec,
             exportsVideo: exportsVideo,
             exportsAudio: exportsAudio,
             audioFormat: .m4a,

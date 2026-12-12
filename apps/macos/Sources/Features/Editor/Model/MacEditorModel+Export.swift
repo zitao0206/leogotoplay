@@ -62,8 +62,10 @@ extension MacEditorModel {
                     codecChoice: MacExportCodec? = nil) -> VideoExporter.ExportPlan {
         // 混着音频片段时，时间轴第一段可能是 MP3：尺寸 / 帧率 / 码率必须按第一段「视频」算
         let tracks = firstVideoTracks
-        let srcW = max(2, Int(tracks?.pixelSize.width ?? 1920))
-        let srcH = max(2, Int(tracks?.pixelSize.height ?? 1080))
+        // 有任意片段旋转时，输出尺寸按旋转后的画布来（否则 90° 旋转仍会导成横屏 + 大黑边）
+        let rotatedCanvas = clips.contains { $0.rotation != 0 } ? canvasSize : nil
+        let srcW = max(2, Int(rotatedCanvas?.width ?? tracks?.pixelSize.width ?? 1920))
+        let srcH = max(2, Int(rotatedCanvas?.height ?? tracks?.pixelSize.height ?? 1080))
         let srcFps = max(24, min(60, tracks?.frameRate ?? 30))
         let srcKbps = tracks?.bitrateKbps ?? 0
         let srcCodec = tracks?.codec ?? "h264"

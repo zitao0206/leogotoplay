@@ -15,16 +15,27 @@ public struct CompositionSegment: Equatable {
     public var naturalSize: CGSize
     /// 源视频轨的 preferredTransform（竖屏素材靠它转 90°）
     public var preferredTransform: CGAffineTransform
+    /// 用户额外加的顺时针旋转圈数（0…3），和 preferredTransform 叠加
+    public var rotationTurns: Int
 
-    public init(timeRange: CMTimeRange, naturalSize: CGSize, preferredTransform: CGAffineTransform) {
+    public init(timeRange: CMTimeRange, naturalSize: CGSize,
+                preferredTransform: CGAffineTransform, rotationTurns: Int = 0) {
         self.timeRange = timeRange
         self.naturalSize = naturalSize
         self.preferredTransform = preferredTransform
+        self.rotationTurns = ((rotationTurns % 4) + 4) % 4
     }
 
-    /// 摆正后的显示尺寸（宽高已按 transform 换过来）
+    /// 摆正 + 用户旋转之后真正要用的 transform
+    public var effectiveTransform: CGAffineTransform {
+        guard rotationTurns != 0 else { return preferredTransform }
+        let angle = CGFloat(rotationTurns) * .pi / 2
+        return preferredTransform.concatenating(CGAffineTransform(rotationAngle: angle))
+    }
+
+    /// 摆正（含用户旋转）后的显示尺寸（宽高已按 transform 换过来）
     public var displaySize: CGSize {
-        let rect = VideoGeometry.displayRect(naturalSize: naturalSize, preferred: preferredTransform)
+        let rect = VideoGeometry.displayRect(naturalSize: naturalSize, preferred: effectiveTransform)
         return CGSize(width: abs(rect.width), height: abs(rect.height))
     }
 }
@@ -71,7 +82,7 @@ public enum VideoGeometry {
             let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
             layer.setTransform(
                 fitTransform(naturalSize: segment.naturalSize,
-                             preferred: segment.preferredTransform,
+                             preferred: segment.effectiveTransform,
                              renderSize: composition.renderSize),
                 at: .zero
             )
@@ -84,11 +95,14 @@ public enum VideoGeometry {
     /// 这些段是否真的需要逐段重排（尺寸或方向不一致才需要）
     public static func needsPerSegmentFit(_ segments: [CompositionSegment]) -> Bool {
         guard let first = segments.first else { return false }
+        // 用户手动旋转时哪怕只有一段，也必须走 videoComposition 才转得动
+        if segments.contains(where: { $0.rotationTurns != 0 }) { return true }
         let firstSize = first.displaySize
         return segments.contains { segment in
             let size = segment.displaySize
             if abs(size.width - firstSize.width) > 1 || abs(size.height - firstSize.height) > 1 { return true }
-            return !isSameTransform(segment.preferredTransform, first.preferredTransform)
+            if segment.rotationTurns != first.rotationTurns { return true }
+            return !isSameTransform(segment.effectiveTransform, first.effectiveTransform)
         }
     }
 

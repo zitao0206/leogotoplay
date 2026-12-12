@@ -14,8 +14,19 @@ struct MacClip: Codable, Equatable, Identifiable {
     /// 同一次拖入的一组素材共享同一个 group id：时间轴上组内无缝连成一条，
     /// 但每段仍是独立片段（可单独裁剪 / 分割 / 拖动）
     var groupID: UUID?
+    /// 用户顺时针旋转的圈数（0…3）。可选是为了兼容旧草稿：老 JSON 里没有这个键。
+    var rotationTurns: Int?
+    /// 播放速度（0.25…10）。可选是为了兼容旧草稿：老 JSON 里没有这个键，按 1 倍处理。
+    var speed: Double?
 
+    /// 片段截取的源时长
     var duration: Double { max(0, end - start) }
+    /// 归一化后的速度，越界值一律夹回 0.25…10
+    var rate: Double { min(max(speed ?? 1, 0.25), 10) }
+    /// 变速之后在时间轴 / 成片里占的时长
+    var outputDuration: Double { duration / rate }
+    /// 取模后的顺时针圈数，0 表示不旋转
+    var rotation: Int { ((rotationTurns ?? 0) % 4 + 4) % 4 }
 }
 
 /// 缩略图槽位键（V2.8.6）：多素材时间轴里同一秒可能来自不同素材，
@@ -40,7 +51,7 @@ struct MacEditorDraft: Codable, Equatable {
     /// 上次退出时的缩放档位
     var zoomLevel: Double?
 
-    var outputDuration: Double { clips.reduce(0) { $0 + $1.duration } }
+    var outputDuration: Double { clips.reduce(0) { $0 + $1.outputDuration } }
 
     init(
         clips: [MacClip],
@@ -208,7 +219,7 @@ struct MacProjectRecord: Codable, Equatable, Identifiable {
     /// 选封面时点的那一帧在成片时间轴上的位置，再打开封面页时用它把选中态放回去
     var coverTime: Double? = nil
 
-    var outputDuration: Double { clips.reduce(0) { $0 + $1.duration } }
+    var outputDuration: Double { clips.reduce(0) { $0 + $1.outputDuration } }
 
     /// V6.16：卡片封面取哪条素材的首帧 —— 优先「当前视频」= 时间轴第一段引用的素材，
     /// 时间轴还空着（只导入了素材）、或旧存档里的 sourceID 已经对不上素材时，
@@ -465,10 +476,34 @@ enum MacProjectStore {
             throw CocoaError(.fileNoSuchFile)
         }
         let title = linked.deletingPathExtension().lastPathComponent
-        let duration = await VideoImporter.duration(of: linked)
-        ensureThumbnail(for: id, url: linked)
-        return MacProjectMaterialFile(id: id, fileName: linked.path, title: title,
-                                      duration: duration, bookmark: bookmarkData(for: linked))
+        // macOS AVFoundation 解不了 HEVC `hev1` 封装（-12906）。剪辑页是链接模式，
+        // 不能改用户的原文件，所以这类素材复制一份到项目目录，把副本规范化成 hvc1 再链接。
+        var playbackURL = linked
+        var bookmark: Data? = bookmarkData(for: linked)
+        if HEVCSampleEntryNormalizer.needsNormalization(at: linked) {
+            let dir = directory(for: projectID)
+            if !FileManager.default.fileExists(atPath: dir.path) {
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            }
+            let ext = linked.pathExtension.isEmpty ? "mp4" : linked.pathExtension
+            let copy = dir.appendingPathComponent("\(id.uuidString).\(ext)")
+            try? FileManager.default.removeItem(at: copy)
+            do {
+                try FileManager.default.copyItem(at: linked, to: copy)
+                if HEVCSampleEntryNormalizer.normalize(at: copy) {
+                    playbackURL = copy
+                    bookmark = nil
+                } else {
+                    try? FileManager.default.removeItem(at: copy)
+                }
+            } catch {
+                try? FileManager.default.removeItem(at: copy)
+            }
+        }
+        let duration = await VideoImporter.duration(of: playbackURL)
+        ensureThumbnail(for: id, url: playbackURL)
+        return MacProjectMaterialFile(id: id, fileName: playbackURL.path, title: title,
+                                      duration: duration, bookmark: bookmark)
     }
 
     // MARK: 缩略图（首帧）

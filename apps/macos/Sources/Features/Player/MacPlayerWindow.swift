@@ -40,8 +40,11 @@ final class MacPlayerWindowManager: NSObject, NSWindowDelegate {
             source: .files
         )
         let scoped = url.startAccessingSecurityScopedResource() ? url : nil
+        // HEVC `hev1` 直接播会报 -12906：复制一份规范化成 hvc1 再交给播放器，
+        // 原文件不动；库里的视频导入时已经规范化过，这里只兜外部文件
+        let playbackURL = HEVCSampleEntryNormalizer.normalizedCopy(of: url) ?? url
         present(item: item, key: "file:\(url.standardizedFileURL.path)",
-                playbackURL: url, scopedURL: scoped, library: library)
+                playbackURL: playbackURL, scopedURL: scoped, library: library)
     }
 
     private func present(item: VideoItem, key: String, playbackURL: URL?,

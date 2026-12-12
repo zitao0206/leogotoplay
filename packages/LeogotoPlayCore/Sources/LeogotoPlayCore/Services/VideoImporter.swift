@@ -48,6 +48,7 @@ public enum VideoImporter {
         guard FileManager.default.fileExists(atPath: movie.url.path) else {
             throw VideoImportError.missingFile
         }
+        HEVCSampleEntryNormalizer.normalize(at: movie.url)
         return movie.url
     }
 
@@ -64,6 +65,7 @@ public enum VideoImporter {
             .appendingPathComponent("import-\(UUID().uuidString).\(ext)")
         try? FileManager.default.removeItem(at: copy)
         try FileManager.default.copyItem(at: fileURL, to: copy)
+        HEVCSampleEntryNormalizer.normalize(at: copy)
         return copy
     }
 

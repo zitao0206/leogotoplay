@@ -44,8 +44,10 @@ extension MacEditorModel {
         guard anchor.sourceTime - clip.start > 0.05, clip.end - anchor.sourceTime > 0.05 else { return }
         pushUndo()
         // V2.7.13：左段沿用原 id，右段新建，切割只重画右段，不整条闪
-        let right = MacClip(sourceID: clip.sourceID, start: anchor.sourceTime, end: clip.end, groupID: clip.groupID)
-        clips[anchor.index] = MacClip(id: clip.id, sourceID: clip.sourceID, start: clip.start, end: anchor.sourceTime, groupID: clip.groupID)
+        let right = MacClip(sourceID: clip.sourceID, start: anchor.sourceTime, end: clip.end,
+                            groupID: clip.groupID, rotationTurns: clip.rotationTurns, speed: clip.speed)
+        clips[anchor.index] = MacClip(id: clip.id, sourceID: clip.sourceID, start: clip.start, end: anchor.sourceTime,
+                                      groupID: clip.groupID, rotationTurns: clip.rotationTurns, speed: clip.speed)
         clips.insert(right, at: anchor.index + 1)
         // 右段换了 id，旧槽位不搬过去就会先灰一片再慢慢补图（用户看到的就是闪/消失）
         remapFilmstrip(clipID: clip.id, oldStart: clip.start, newClip: right, to: right.id)
@@ -70,6 +72,19 @@ extension MacEditorModel {
     var canTrimBefore: Bool { canTrimAtPlayhead }
     var canTrimAfter: Bool { canTrimAtPlayhead }
 
+    /// 顺时针旋转当前片段 90°：只改画面，时间轴缩略图保持原样。
+    /// 播放区域尺寸固定，旋转后的画面在区域内等比自适应。
+    func rotateCurrentClip() {
+        guard let anchor = clipAt(currentTime), isClipSelected else { return }
+        pause()
+        pushUndo()
+        var clip = clips[anchor.index]
+        clip.rotationTurns = (clip.rotation + 1) % 4
+        clips[anchor.index] = clip
+        rebuildComposition(preserveTime: currentTime)
+        persist()
+    }
+
     /// 删除播放头所在的片段；删到一段不剩就回到「拖素材进来」的空状态
     func deleteClipAtPlayhead() {
         guard let anchor = clipAt(currentTime) else { return }
@@ -90,7 +105,8 @@ extension MacEditorModel {
         guard anchor.sourceTime - clip.start > 0.05, clip.end - anchor.sourceTime > 0.05 else { return }
         let oldInterval = thumbnailInterval
         pushUndo()
-        let trimmed = MacClip(id: clip.id, sourceID: clip.sourceID, start: anchor.sourceTime, end: clip.end, groupID: clip.groupID)
+        let trimmed = MacClip(id: clip.id, sourceID: clip.sourceID, start: anchor.sourceTime, end: clip.end,
+                              groupID: clip.groupID, rotationTurns: clip.rotationTurns, speed: clip.speed)
         // 裁到只剩不到最短时长的碎屑，就当这整段被裁掉（用户看到的是「右边这段应该消失」）
         guard trimmed.duration >= Self.minClipDuration else {
             removeClipWithoutUndo(at: anchor.index)
@@ -99,7 +115,7 @@ extension MacEditorModel {
         clips[anchor.index] = trimmed
         remapFilmstrip(clipID: clip.id, oldStart: clip.start, newClip: trimmed)
         // 播放头对准这一段的起点：它前面所有片段的时长之和
-        let head = clips[..<anchor.index].reduce(0) { $0 + $1.duration }
+        let head = clips[..<anchor.index].reduce(0) { $0 + $1.outputDuration }
         rebuildComposition(preserveTime: head)
         requestFilmstrip()
         keepScale(oldInterval)
@@ -114,7 +130,8 @@ extension MacEditorModel {
         guard anchor.sourceTime - clip.start > 0.05, clip.end - anchor.sourceTime > 0.05 else { return }
         let oldInterval = thumbnailInterval
         pushUndo()
-        let trimmed = MacClip(id: clip.id, sourceID: clip.sourceID, start: clip.start, end: anchor.sourceTime, groupID: clip.groupID)
+        let trimmed = MacClip(id: clip.id, sourceID: clip.sourceID, start: clip.start, end: anchor.sourceTime,
+                              groupID: clip.groupID, rotationTurns: clip.rotationTurns, speed: clip.speed)
         // 往右裁到几乎不留东西：整段删掉，不留一条几像素宽的碎条
         guard trimmed.duration >= Self.minClipDuration else {
             removeClipWithoutUndo(at: anchor.index)
@@ -139,7 +156,7 @@ extension MacEditorModel {
             filmAnchorDuration = nil
             filmstrip = [:]
         } else {
-            let head = clips[..<min(index, clips.count)].reduce(0) { $0 + $1.duration }
+            let head = clips[..<min(index, clips.count)].reduce(0) { $0 + $1.outputDuration }
             rebuildComposition(preserveTime: min(currentTime, head))
         }
         requestFilmstrip()
@@ -174,20 +191,53 @@ extension MacEditorModel {
         }
     }
 
-    /// 输出时间 -> 落在哪个片段、对应源视频的哪一秒
+    /// 输出时间 -> 落在哪个片段、对应源视频的哪一秒（变速后本地时间要乘回速度）
     func clipAt(_ outputTime: Double) -> (index: Int, sourceTime: Double)? {
         guard !clips.isEmpty else { return nil }
         var cursor = 0.0
         for (index, clip) in clips.enumerated() {
-            let end = cursor + clip.duration
+            let end = cursor + clip.outputDuration
             // 播放头正好压在片段交界（例如刚切完）时归右侧片段：
             // 切割后默认选中右边那一段，左侧自动变非选中
             if outputTime < end - 1e-6 || index == clips.count - 1 {
-                let local = min(max(outputTime - cursor, 0), clip.duration)
-                return (index, clip.start + local)
+                let local = min(max(outputTime - cursor, 0), clip.outputDuration)
+                return (index, clip.start + local * clip.rate)
             }
             cursor = end
         }
         return nil
+    }
+
+    /// 当前选中片段（工具栏「变速」面板用）
+    var selectedClip: MacClip? {
+        guard isClipSelected, let anchor = clipAt(currentTime) else { return nil }
+        return clips[anchor.index]
+    }
+
+    /// 给当前片段设置播放速度（0.25…10 倍）。播放头下的画面保持不动，只改时间轴长度。
+    func setSpeed(_ speed: Double) {
+        guard let anchor = clipAt(currentTime), isClipSelected else { return }
+        let clamped = min(max(speed, 0.25), 10)
+        var clip = clips[anchor.index]
+        guard abs(clip.rate - clamped) > 0.001 else { return }
+        pause()
+        pushUndo()
+        let head = clips[..<anchor.index].reduce(0) { $0 + $1.outputDuration }
+        let local = max(0, anchor.sourceTime - clip.start)
+        clip.speed = clamped
+        clips[anchor.index] = clip
+        let newTime = head + local / clip.rate
+        rebuildComposition(preserveTime: newTime)
+        keepScale(thumbnailInterval)
+        persist()
+    }
+
+    /// 速度文案：整数不带小数，其余保留 1~2 位
+    static func speedLabel(_ speed: Double) -> String {
+        if abs(speed - round(speed)) < 0.001 { return "\(Int(round(speed)))x" }
+        if abs(speed * 10 - round(speed * 10)) < 0.001 {
+            return String(format: "%.1fx", speed)
+        }
+        return String(format: "%.2fx", speed)
     }
 }

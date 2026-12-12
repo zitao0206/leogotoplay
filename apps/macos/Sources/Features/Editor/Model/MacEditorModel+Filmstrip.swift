@@ -102,7 +102,7 @@ extension MacEditorModel {
     /// 之后拖进来的段按同一个间隔算张数（t2/(t1/8)），不再按整条时间轴摊 8 张
 
     var baseThumbnailInterval: Double {
-        let anchor = filmAnchorDuration ?? clips.first?.duration ?? outputDuration
+        let anchor = filmAnchorDuration ?? clips.first?.outputDuration ?? outputDuration
         return max(anchor / Self.thumbnailsAtDefault, Self.minThumbnailInterval)
     }
 
@@ -271,13 +271,13 @@ extension MacEditorModel {
         var cursor = 0.0
         for clip in clips {
             let clipStart = cursor
-            let clipEnd = cursor + clip.duration
+            let clipEnd = cursor + clip.outputDuration
             cursor = clipEnd
             let from = max(window.start, clipStart)
             let to = min(window.end, clipEnd)
             guard to > from, let sourceID = clip.sourceID else { continue }
-            let absFrom = clip.start + (from - clipStart)
-            let absTo = clip.start + (to - clipStart)
+            let absFrom = clip.start + (from - clipStart) * clip.rate
+            let absTo = clip.start + (to - clipStart) * clip.rate
             let ownFirst = Self.firstSourceSlot(clip.start, step: step)
             let ownLast = Self.lastSourceSlot(clip.end, step: step)
             let first = max(ownFirst, Int(floor(absFrom / step)))
@@ -370,7 +370,7 @@ extension MacEditorModel {
         var groups: [UUID: (asset: AVURLAsset, keys: [MacFilmKey], times: [Double])] = [:]
         for clip in clips {
             let clipStart = cursor
-            let clipEnd = cursor + clip.duration
+            let clipEnd = cursor + clip.outputDuration
             cursor = clipEnd
             let from = max(windowStart, clipStart)
             let to = min(windowEnd, clipEnd)
@@ -381,8 +381,8 @@ extension MacEditorModel {
             let token = MacFilmKey.token(step)
             // 槽位编号取「素材时间」绝对刻度：同一条素材切成的两段共用同一套槽位，
             // 刀口处不会重新起一格，缩略图是连续被切开的
-            let absFrom = clip.start + (from - clipStart)
-            let absTo = clip.start + (to - clipStart)
+            let absFrom = clip.start + (from - clipStart) * clip.rate
+            let absTo = clip.start + (to - clipStart) * clip.rate
             let ownFirst = Self.firstSourceSlot(clip.start, step: step)
             let ownLast = Self.lastSourceSlot(clip.end, step: step)
             let first = max(ownFirst, Int(floor(absFrom / step)))
@@ -576,7 +576,8 @@ extension MacEditorModel {
             let start = min(max(clip.start, 0), duration)
             let end = min(max(clip.end, 0), duration)
             guard end - start > 0.05 else { continue }
-            out.append(MacClip(id: clip.id, sourceID: sourceID, start: start, end: end))
+            out.append(MacClip(id: clip.id, sourceID: sourceID, start: start, end: end,
+                               groupID: clip.groupID, rotationTurns: clip.rotationTurns, speed: clip.speed))
         }
         return out
     }
