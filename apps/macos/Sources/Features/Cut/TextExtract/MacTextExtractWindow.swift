@@ -26,7 +26,7 @@ final class MacTextExtractWindowManager: NSObject, NSWindowDelegate {
         )
         window.isReleasedWhenClosed = false
         window.isRestorable = false
-        window.title = T("一键提取文字")
+        MacWindowTitles.set(window, key: "一键提取文字")
         window.subtitle = "LeoCool"
         window.minSize = NSSize(width: 820, height: 620)
         window.appearance = NSAppearance(named: .darkAqua)

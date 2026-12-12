@@ -184,7 +184,6 @@ extension MacPlayerView {
                 transportButton(isPlaying ? "pause.fill" : "play.fill", size: 20, tip: isPlaying ? T("暂停") : T("播放")) {
                     isPlaying ? pause() : play()
                 }
-                .keyboardShortcut(.space, modifiers: [])
                 transportButton("forward.end.fill", size: 15, tip: T("下一个")) { step(by: 1) }
 
                 Spacer(minLength: 0)

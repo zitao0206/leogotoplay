@@ -131,7 +131,7 @@ extension MacBatchCompressView {
                 .disabled(vm.isRunning || vm.isPreparing)
                 Spacer()
                 let total = vm.jobs.reduce(Int64(0)) { $0 + $1.fileSize }
-                Text(T("共 {1} 个 · {2}", vm.jobs.count, ByteCountFormatter.string(fromByteCount: total, countStyle: .file)))
+                Text(T("共 {1} 个 · {2}", vm.jobs.count, total.fileSizeText))
                     .font(.caption2)
                     .foregroundStyle(Color.white.opacity(0.45))
             }

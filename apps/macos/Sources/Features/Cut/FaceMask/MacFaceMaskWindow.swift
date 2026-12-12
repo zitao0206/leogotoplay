@@ -26,7 +26,7 @@ final class MacFaceMaskWindowManager: NSObject, NSWindowDelegate {
         )
         window.isReleasedWhenClosed = false
         window.isRestorable = false
-        window.title = T("一键人脸打码")
+        MacWindowTitles.set(window, key: "一键人脸打码")
         window.subtitle = "LeoCool"
         window.minSize = NSSize(width: 860, height: 640)
         window.appearance = NSAppearance(named: .darkAqua)
