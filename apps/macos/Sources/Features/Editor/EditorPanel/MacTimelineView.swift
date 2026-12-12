@@ -56,9 +56,9 @@ struct MacTimelineView: View {
     /// 封面左边留一点呼吸位，别贴着面板边缘
     static let coverLead: CGFloat = 10
     static let leadingInset: CGFloat = coverLead + coverSide + coverGap
-    /// 右侧留 20pt 安全边距：滚到最右时播放指针停在视口右侧约 20pt 处，
+    /// 右侧留 30pt 安全边距：滚到最右时播放指针停在视口右侧约 30pt 处，
     /// 继续放大也只会在这一条线上固定住，不会贴边或被推出视口
-    static let trailingInset: CGFloat = 20
+    static let trailingInset: CGFloat = 30
     /// V2.7.17：片段之间留缝（V2.7.20 起 3pt）。缝宽从每个片段自己的宽度里扣，而不是加到后面去，
     /// 所以第 i 段左边缘仍等于「前面所有时长 × pps」，播放指针、刻度尺不会随段数往后漂。
     let clipGap: CGFloat = 3
