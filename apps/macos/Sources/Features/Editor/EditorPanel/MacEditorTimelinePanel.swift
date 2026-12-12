@@ -305,7 +305,7 @@ struct MacEditorSpeedPanel: View {
                     MacSpeedNumberField(
                         text: $speedText,
                         onCommit: { commitSpeedInput() },
-                        onStep: { applySpeed(speed + $0 * 0.01) }
+                        onStep: { applySpeed(speed + $0 * 0.1) }
                     )
                 }
             }
