@@ -90,11 +90,9 @@ extension MacTimelineView {
                 let x = ins + CGFloat(t) * pps - offset
                 let time = t
 
-                if drawMinor, time > 0.0001, time <= duration {
-                    // 次刻度
+                if drawMinor, time > 0.0001 {
+                    // 次刻度：时间轴内容结束后继续画到视口右边界，和剪辑软件的空轨刻度一致
                     for i in 1..<minorCount {
-                        let minorTime = time + Double(i) * minorStep
-                        guard minorTime <= duration else { continue }
                         let mx = x + CGFloat(Double(i) * minorStep) * pps
                         var minor = Path()
                         minor.move(to: CGPoint(x: mx, y: size.height))
@@ -103,18 +101,16 @@ extension MacTimelineView {
                     }
                 }
 
-                if time <= duration + 0.0001 {
-                    // 主刻度 + 时间标签
-                    var major = Path()
-                    major.move(to: CGPoint(x: x, y: size.height))
-                    major.addLine(to: CGPoint(x: x, y: size.height - 10))
-                    ctx.stroke(major, with: .color(.white.opacity(0.45)), lineWidth: 1)
+                // 主刻度 + 时间标签：即使超过片段总时长，也一直铺到当前视口右边缘
+                var major = Path()
+                major.move(to: CGPoint(x: x, y: size.height))
+                major.addLine(to: CGPoint(x: x, y: size.height - 10))
+                ctx.stroke(major, with: .color(.white.opacity(0.45)), lineWidth: 1)
 
-                    let label = Text(tickLabel(time, interval: interval))
-                        .font(.system(size: 9, weight: .medium).monospacedDigit())
-                        .foregroundColor(.white.opacity(0.55))
-                    ctx.draw(label, at: CGPoint(x: x + 3, y: 3), anchor: .topLeading)
-                }
+                let label = Text(tickLabel(time, interval: interval))
+                    .font(.system(size: 9, weight: .medium).monospacedDigit())
+                    .foregroundColor(.white.opacity(0.55))
+                ctx.draw(label, at: CGPoint(x: x + 3, y: 3), anchor: .topLeading)
 
                 t += interval
             }
