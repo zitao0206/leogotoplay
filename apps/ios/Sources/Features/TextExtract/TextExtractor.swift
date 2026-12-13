@@ -311,60 +311,78 @@ enum TextExtractor {
         guard await requestSpeechPermission() else {
             throw TextExtractError.speechUnavailable(L("没有语音识别权限"))
         }
-        guard let (recognizer, onDevice) = recognizer(for: language.localeIdentifier) else {
-            throw TextExtractError.speechUnavailable(
-                L("当前设备没有可用的语音识别语种：{1}", language.displayName)
-            )
-        }
-
         let asset = AVURLAsset(url: url)
         guard (try? await asset.loadTracks(withMediaType: .audio))?.isEmpty == false else {
             throw TextExtractError.noAudioTrack
         }
-
         let audioURL = try await exportAudio(from: asset)
         defer { try? FileManager.default.removeItem(at: audioURL) }
 
+        // 语言跟随系统时，系统是中文而片子里讲英文的话，中文模型只会出一堆同音乱字。
+        // 先用前 12 秒让中文/英文各认一遍，按认出来的文字是否对得上文字系统来定。
+        let resolved: SpeechLanguageOption
+        if language == .auto {
+            resolved = await detectLanguage(audioURL: audioURL) ?? .auto
+        } else {
+            resolved = language
+        }
+        let candidates = recognizerCandidates(for: resolved.localeIdentifier)
+        guard !candidates.isEmpty else {
+            throw TextExtractError.speechUnavailable(
+                L("当前设备没有可用的语音识别语种：{1}", resolved.displayName)
+            )
+        }
+
         let file = try AVAudioFile(forReading: audioURL)
         let format = file.processingFormat
-        let chunkSeconds = 30.0
-        let chunkFrames = AVAudioFrameCount(format.sampleRate * chunkSeconds)
+        // 每次最多读 36s，再往回收到 24–36s 之间最安静的位置切，
+        // 避免硬切在词中间：英文一个词被切断，识别会直接错一个词。
+        let maxChunkSeconds = 36.0
+        let minChunkSeconds = 24.0
 
         var lines: [ExtractedLine] = []
         var offset: Double = 0
         var index = 0
         var firstError: String?
+        var candidateIndex = 0
 
         while file.framePosition < file.length {
             if Task.isCancelled { throw TextExtractError.cancelled }
-            let remaining = file.length - file.framePosition
-            let frames = AVAudioFrameCount(min(Double(chunkFrames), Double(remaining)))
-            guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { break }
-            try file.read(into: buffer, frameCount: frames)
+            let startFrame = file.framePosition
+            let remaining = file.length - startFrame
+            let readFrames = AVAudioFrameCount(min(format.sampleRate * maxChunkSeconds, Double(remaining)))
+            guard readFrames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: readFrames) else { break }
+            try file.read(into: buffer, frameCount: readFrames)
             guard buffer.frameLength > 0 else { break }
 
-            let timeout = chunkSeconds * 3 + 20
-            var outcome = await recognizeChunk(
-                buffer: buffer,
-                recognizer: recognizer,
-                onDevice: onDevice,
-                timeout: timeout
-            )
-            // 端上模型没装好（supportsOnDeviceRecognition 只代表支持，不代表可用）时，
-            // 这一段退到在线识别再试一次，别让整片直接空着。
-            if outcome.segments.isEmpty, onDevice {
+            let cut = quietCutIndex(in: buffer, minSeconds: minChunkSeconds)
+            buffer.frameLength = cut
+            file.framePosition = startFrame + Int64(cut)
+
+            // 在线识别（Apple 服务器模型）优先，端上模型兜底：
+            // 端上 en-US 是压缩过的听写模型，英文长句明显更差。
+            var outcome = ChunkOutcome(segments: [], error: nil)
+            var cursor = candidateIndex
+            while cursor < candidates.count {
+                let candidate = candidates[cursor]
                 outcome = await recognizeChunk(
                     buffer: buffer,
-                    recognizer: recognizer,
-                    onDevice: false,
-                    timeout: timeout
+                    recognizer: candidate.recognizer,
+                    onDevice: candidate.onDevice,
+                    timeout: maxChunkSeconds * 2 + 20
                 )
+                if !outcome.segments.isEmpty { break }
+                // 没出结果又报错（没网 / 服务器不可达）就换下一个候选；静音片不换
+                if outcome.error == nil { break }
+                cursor += 1
+            }
+            if cursor != candidateIndex, cursor < candidates.count {
+                candidateIndex = cursor
             }
             if outcome.segments.isEmpty, firstError == nil, let error = outcome.error {
                 firstError = error
             }
-            let segments = outcome.segments
-            for segment in segments where !segment.text.isEmpty {
+            for segment in outcome.segments where !segment.text.isEmpty {
                 lines.append(ExtractedLine(
                     start: offset + segment.start,
                     end: min(duration, offset + segment.end),
@@ -415,16 +433,117 @@ enum TextExtractor {
         }
     }
 
-    /// 只用指定语言：端上模型可用就用端上，否则用这种语言的在线识别，
-    /// 绝不换一门语言顶上（中文当英文转写出来的东西看着通顺，其实是错的）。
-    private static func recognizer(for identifier: String) -> (recognizer: SFSpeechRecognizer, onDevice: Bool)? {
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: identifier)) else { return nil }
-        if recognizer.supportsOnDeviceRecognition { return (recognizer, true) }
-        if recognizer.isAvailable { return (recognizer, false) }
-        return nil
+    /// 识别器候选：在线优先、端上兜底，且只用指定语言，绝不换一门语言顶上。
+    /// 端上 en-US 是压缩听写模型，英文连贯语速下错词明显多于服务器模型。
+    private static func recognizerCandidates(for identifier: String)
+        -> [(recognizer: SFSpeechRecognizer, onDevice: Bool)] {
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: identifier)) else { return [] }
+        var result: [(recognizer: SFSpeechRecognizer, onDevice: Bool)] = []
+        if recognizer.isAvailable {
+            result.append((recognizer, false))
+        }
+        if recognizer.supportsOnDeviceRecognition {
+            result.append((recognizer, true))
+        }
+        return result
     }
 
-    private struct Segment {
+    /// 语言探测：前 12 秒分别用中文、英文各认一遍，认出来的字是否属于该语言的文字系统
+    /// 决定胜负。片子讲英文而设备是中文时，中文模型会出现大量同音乱字，得分自然低。
+    private static func detectLanguage(audioURL: URL) async -> SpeechLanguageOption? {
+        guard let probe = try? probeBuffer(url: audioURL, seconds: 12) else { return nil }
+        var best: SpeechLanguageOption?
+        var bestScore = -Double.greatestFiniteMagnitude
+        var bestUnits = 0.0
+        for option in [SpeechLanguageOption.zh, .en] {
+            guard let candidate = recognizerCandidates(for: option.localeIdentifier).first else { continue }
+            let outcome = await recognizeChunk(
+                buffer: probe,
+                recognizer: candidate.recognizer,
+                onDevice: candidate.onDevice,
+                timeout: 40
+            )
+            let text = outcome.segments.map(\.text).joined(separator: " ")
+            let score = scriptScore(text, expecting: option)
+            let units = scriptUnits(text)
+            // 分数接近时（英文语音被中文模型认出几个同音字）比谁认出来的内容更多
+            if score > bestScore + 1 || (score > bestScore - 1 && units > bestUnits) {
+                bestScore = max(bestScore, score)
+                bestUnits = units
+                best = option
+            }
+        }
+        return bestScore > 0 ? best : nil
+    }
+
+    /// 中文按汉字计、英文按词计，用于判断「谁认出来的东西更多」。
+    private static func scriptUnits(_ text: String) -> Double {
+        var han = 0.0
+        var latin = 0.0
+        for scalar in text.unicodeScalars {
+            switch scalar.value {
+            case 0x4E00...0x9FFF: han += 1
+            case 0x41...0x5A, 0x61...0x7A: latin += 1
+            default: break
+            }
+        }
+        return han + latin / 4.5
+    }
+
+    /// 中文候选：汉字正分、拉丁字母大幅负分；英文候选反过来。
+    private static func scriptScore(_ text: String, expecting option: SpeechLanguageOption) -> Double {
+        var han = 0.0
+        var latin = 0.0
+        for scalar in text.unicodeScalars {
+            switch scalar.value {
+            case 0x4E00...0x9FFF: han += 1
+            case 0x41...0x5A, 0x61...0x7A: latin += 1
+            default: break
+            }
+        }
+        // 英文一个词大约 4–5 个字母，按词数折算，避免字母数天然多于汉字数
+        let words = latin / 4.5
+        return option == .zh ? han - words * 1.6 : words - han * 1.6
+    }
+
+    private static func probeBuffer(url: URL, seconds: Double) throws -> AVAudioPCMBuffer? {
+        let file = try AVAudioFile(forReading: url)
+        let format = file.processingFormat
+        let frames = AVAudioFrameCount(min(file.length, AVAudioFramePosition(format.sampleRate * seconds)))
+        guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return nil }
+        try file.read(into: buffer, frameCount: frames)
+        return buffer
+    }
+
+    /// 在 minSeconds 之后找能量最低的位置切分：优先落在停顿里，不让单词被切两半。
+    private static func quietCutIndex(in buffer: AVAudioPCMBuffer, minSeconds: Double) -> AVAudioFrameCount {
+        let total = Int(buffer.frameLength)
+        let rate = buffer.format.sampleRate
+        let lower = min(total, Int(rate * minSeconds))
+        guard let channel = buffer.floatChannelData?[0], lower < total - 512 else {
+            return AVAudioFrameCount(total)
+        }
+
+        let window = 512
+        var bestStart = total - window
+        var bestEnergy = Float.greatestFiniteMagnitude
+        var position = lower
+        while position + window <= total {
+            var energy: Float = 0
+            for i in position..<(position + window) {
+                let value = channel[i]
+                energy += value * value
+            }
+            if energy < bestEnergy {
+                bestEnergy = energy
+                bestStart = position + window / 2
+            }
+            position += window / 2
+        }
+        return AVAudioFrameCount(bestStart)
+    }
+
+    fileprivate struct Segment {
         var start: Double
         var end: Double
         var text: String
@@ -471,24 +590,41 @@ enum TextExtractor {
             request.requiresOnDeviceRecognition = onDevice
             request.shouldReportPartialResults = false
             request.taskHint = .dictation
+            // 英文没有标点就是一整行单词，读起来没法用；端上模型也支持
+            request.addsPunctuation = true
 
             let once = OnceGate()
+            let cache = SpeechSegmentCache()
+            let chunkDuration = Double(buffer.frameLength) / max(buffer.format.sampleRate, 1)
             let finish: @Sendable ([Segment], String?) -> Void = { segments, error in
                 once.perform { continuation.resume(returning: ChunkOutcome(segments: segments, error: error)) }
             }
 
             let task = recognizer.recognitionTask(with: request) { result, error in
                 guard let result else {
-                    // 识别直接报错（没授权 / 引擎不可用 / 音频格式不被接受）时不能干等超时，
+                    // 识别直接报错（没授权 / 引擎不可用 / 服务器不可达）时不能干等超时，
                     // 否则整段识别要白等到 timeout 才结束。把原因带回去，别静默吞掉。
                     if let error { finish([], error.localizedDescription) }
                     return
                 }
-                guard result.isFinal else { return }
                 let raw = result.bestTranscription.segments.map {
                     Segment(start: $0.timestamp, end: $0.timestamp + $0.duration, text: $0.substring)
                 }
-                finish(mergeIntoSentences(raw), nil)
+                let merged = mergeIntoSentences(raw)
+                if !merged.isEmpty { cache.store(merged) }
+                guard result.isFinal else { return }
+
+                if !merged.isEmpty {
+                    finish(merged, nil)
+                } else if !result.bestTranscription.formattedString
+                    .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    // 分段数组被过滤空但整段文本还在（英文缩写、数字常见）
+                    let plain = result.bestTranscription.formattedString
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    finish([Segment(start: 0, end: chunkDuration, text: plain)], nil)
+                } else {
+                    finish(cache.best, nil)
+                }
             }
 
             request.append(buffer)
@@ -537,5 +673,24 @@ private final class OnceGate: @unchecked Sendable {
         done = true
         lock.unlock()
         body()
+    }
+}
+
+/// 端上识别偶尔给出空 final，只留一个 mid-utterance 的 partial；
+/// 存下最完整的一次，final 为空时拿它兜底。
+private final class SpeechSegmentCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [TextExtractor.Segment] = []
+
+    var best: [TextExtractor.Segment] {
+        lock.lock()
+        defer { lock.unlock() }
+        return stored
+    }
+
+    func store(_ segments: [TextExtractor.Segment]) {
+        lock.lock()
+        stored = segments
+        lock.unlock()
     }
 }
