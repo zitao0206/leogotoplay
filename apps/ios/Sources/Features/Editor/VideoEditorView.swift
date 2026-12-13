@@ -86,6 +86,8 @@ struct VideoEditorView: View {
     private static let maxFramesPerSecond: Double = 30
     /// 工具条高度（图标 28 + 间距 9 + 文字），比原来的 48 高一点，文字不再被裁
     private static let toolBarHeight: CGFloat = 54
+    /// 底部操作区额外高度：预览让出 60pt 给时间轴 / 工具区
+    private static let bottomActionExtraHeight: CGFloat = 60
 
     /// V6.9.7：剪辑页自己铺满全屏，安全区从窗口读。
     /// 之前依赖环境安全区，一旦被外层页面（播放入口）忽略掉整条顶栏就压到状态栏、
@@ -120,7 +122,8 @@ struct VideoEditorView: View {
                     header
                         .padding(.top, insets.top)
                     // 预览整体下移 30pt；V6.7.4 / V6.7.5 各让出 5pt 给上方区域
-                    preview(areaHeight: stageHeight * 0.68 - 50, areaWidth: geo.size.width)
+                    preview(areaHeight: stageHeight * 0.68 - 50 - Self.bottomActionExtraHeight,
+                            areaWidth: geo.size.width)
                         .padding(.top, 30)
                     // V6.7.3：底部操作区拆成三段 —— 上：撤销 / 重做 / 缩放；中：刻度 + 时间轴 + 指针；下：工具条
                     transportRow
