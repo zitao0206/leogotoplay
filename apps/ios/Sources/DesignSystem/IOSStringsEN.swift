@@ -734,6 +734,7 @@ enum IOSStrings {
     "你的订阅是它前行的动力。": "Your subscription keeps it moving.",
     "无广告 · 无追踪 · 无打扰 · 极简 · Mac & iOS": "No ads · No tracking · No interruptions · Minimal · Mac & iOS",
     "订阅": "Subscribe",
+    "正在确认订阅状态…": "Checking subscription status…",
     "订阅 LeoCool Pro": "Subscribe to LeoCool Pro",
     "恢复购买": "Restore purchases",
     "条款": "Terms",
@@ -811,5 +812,8 @@ enum IOSStrings {
     "保存到本地": "Save to Files",
     "已保存到本地": "Saved to Files",
     "当前内容没有可导出的画面": "This timeline has no video to export",
+    "自由": "Free",
+    "已按裁剪画面更新预览": "Preview updated to the cropped area",
+    "已恢复完整画面": "Full frame restored",
 ]
 }

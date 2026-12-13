@@ -50,6 +50,7 @@ extension IOSStrings {
     "清理": "Effacer",
     "正在处理…": "Traitement…",
     "订阅": "S’abonner",
+    "正在确认订阅状态…": "Vérification de l’abonnement…",
     "管理订阅": "Gérer l’abonnement",
     "你的订阅是它前行的动力。": "Votre abonnement le fait avancer.",
     "无广告 · 无追踪 · 无打扰 · 极简 · Mac & iOS": "Pas de pub · Pas de suivi · Pas d’interruptions · Minimal · Mac & iOS",
@@ -528,5 +529,8 @@ extension IOSStrings {
     "保存到本地": "Enregistrer dans Fichiers",
     "已保存到本地": "Enregistré dans Fichiers",
     "当前内容没有可导出的画面": "Cette timeline ne contient aucune vidéo à exporter",
+    "自由": "Libre",
+    "已按裁剪画面更新预览": "Aperçu mis à jour selon le recadrage",
+    "已恢复完整画面": "Image complète rétablie",
 ]
 }

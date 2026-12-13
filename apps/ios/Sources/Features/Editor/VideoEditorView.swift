@@ -22,6 +22,7 @@ struct VideoEditorView: View {
     @State private var timelineBaseSpan: Double = 0
     @State private var timelineViewportWidth: CGFloat = 0
     @State private var showCoverSheet = false
+    @State private var showCropSheet = false
     /// 时间轴最左边封面按钮上的图（设过才有）
     @State private var coverThumb: UIImage?
     @State private var hasCustomCover = false
@@ -41,8 +42,8 @@ struct VideoEditorView: View {
     }
 
     private enum Tool: String, Identifiable {
-        // 顺序：分割 / 删除 / 旋转 / 变速 / 音量
-        case split, delete, rotate, speed, volume
+        // 顺序：分割 / 删除 / 旋转 / 裁剪 / 变速 / 音量
+        case split, delete, rotate, crop, speed, volume
 
         var id: String { rawValue }
 
@@ -51,6 +52,7 @@ struct VideoEditorView: View {
             case .split: return L("分割")
             case .delete: return L("删除")
             case .rotate: return L("旋转")
+            case .crop: return L("裁剪")
             case .speed: return L("变速")
             case .volume: return L("音量")
             }
@@ -61,6 +63,7 @@ struct VideoEditorView: View {
             case .split: return "scissors"
             case .delete: return "trash"
             case .rotate: return "rotate.right"
+            case .crop: return "crop"
             case .speed: return "speedometer"
             case .volume: return "speaker.wave.2.fill"
             }
@@ -68,13 +71,13 @@ struct VideoEditorView: View {
 
         var isReady: Bool {
             switch self {
-            case .split, .delete, .rotate, .speed, .volume: return true
+            case .split, .delete, .rotate, .crop, .speed, .volume: return true
             }
         }
     }
 
     private let tools: [Tool] = [
-        .split, .delete, .rotate, .speed, .volume
+        .split, .delete, .rotate, .crop, .speed, .volume
     ]
 
     /// 时间轴缩放：每次按钮 2 倍；下限 = 整条只剩 1 帧，上限 = 每秒 30 帧
@@ -191,6 +194,18 @@ struct VideoEditorView: View {
             .presentationDetents([.fraction(0.82), .large])
             .presentationDragIndicator(.visible)
         }
+        .fullScreenCover(isPresented: $showCropSheet) {
+            IOSVideoCropSheet(
+                model: viewModel,
+                existingCrop: viewModel.cropRect,
+                onCancel: { showCropSheet = false },
+                onDone: { rect in
+                    viewModel.applyCrop(rect)
+                    showCropSheet = false
+                    toastMessage = viewModel.hasPreviewCrop ? L("已按裁剪画面更新预览") : L("已恢复完整画面")
+                }
+            )
+        }
         .fullScreenCover(isPresented: $showCoverSheet) {
             IOSCoverSheet(
                 model: viewModel,
@@ -294,14 +309,23 @@ struct VideoEditorView: View {
                 audioCanvas
             } else {
                 let turns = viewModel.previewRotation % 4
-                VideoLayerView(
-                    player: viewModel.player,
-                    videoGravity: .resizeAspect,
-                    rotationTurns: turns,
-                    videoSize: viewModel.sourceInfo?.displaySize ?? .zero,
-                    backgroundColor: .black,
-                    preferHeightFill: false
-                )
+                if viewModel.hasPreviewCrop {
+                    CroppedVideoPreview(
+                        player: viewModel.player,
+                        videoSize: viewModel.previewVideoSize,
+                        rotationTurns: turns,
+                        crop: viewModel.cropRect
+                    )
+                } else {
+                    VideoLayerView(
+                        player: viewModel.player,
+                        videoGravity: .resizeAspect,
+                        rotationTurns: turns,
+                        videoSize: viewModel.previewVideoSize,
+                        backgroundColor: .black,
+                        preferHeightFill: false
+                    )
+                }
             }
 
             if viewModel.isLoading {
@@ -564,6 +588,16 @@ struct VideoEditorView: View {
             viewModel.deleteSelectedClip()
             return
         }
+        // 裁剪作用在整条时间轴的播放画面，不要求选中某一段
+        if tool == .crop {
+            guard !viewModel.clips.isEmpty else {
+                toastMessage = L("时间轴上还没有视频")
+                return
+            }
+            viewModel.pause()
+            showCropSheet = true
+            return
+        }
         // 变速 / 音量仍需要一段被选中
         guard let clip = viewModel.ensureSelectedClip() else {
             toastMessage = L("时间轴上还没有视频")
@@ -576,6 +610,9 @@ struct VideoEditorView: View {
             viewModel.deleteSelectedClip()
         case .rotate:
             viewModel.rotateSelectedClip()
+        case .crop:
+            viewModel.pause()
+            showCropSheet = true
         case .speed:
             speedDraft = clip.speed
             showSpeedPanel = true
@@ -723,6 +760,13 @@ struct VideoEditorView: View {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             viewModel.pause()
             showCoverSheet = true
+        }
+        // 裁剪页截图钩子：`-openCropSheet YES` 直接弹裁剪页
+        if defaults.bool(forKey: "openCropSheet"),
+           EditorDebugHookOnce.consume("openCropSheet") {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            viewModel.pause()
+            showCropSheet = true
         }
         // 截图钩子：`-timelineZoom 3` 直接把时间轴铺到指定倍数（宽度 / 时长出来后自动夹进上下限）
         if defaults.object(forKey: "timelineZoom") != nil {
@@ -1051,3 +1095,49 @@ private struct EditorValueSlider: View {
     }
 }
 
+/// 裁剪后的编辑页预览：只展示裁剪框里的画面，等比放进预览区。
+/// 不依赖 AVPlayer 的逐段 videoComposition（部分角度会黑屏），
+/// 而是把完整画面按裁剪框尺寸裁窗，再整体缩放。
+private struct CroppedVideoPreview: View {
+    let player: AVPlayer
+    let videoSize: CGSize
+    let rotationTurns: Int
+    let crop: CGRect
+
+    var body: some View {
+        GeometryReader { geo in
+            let turns = rotationTurns % 4
+            let swapped = turns % 2 == 1
+            let displayW = max(1, swapped ? videoSize.height : videoSize.width)
+            let displayH = max(1, swapped ? videoSize.width : videoSize.height)
+            let fit = min(geo.size.width / displayW, geo.size.height / displayH)
+            let baseW = displayW * fit
+            let baseH = displayH * fit
+            let crop = EditorViewModel.sanitizedCrop(self.crop)
+            let windowW = max(1, baseW * crop.width)
+            let windowH = max(1, baseH * crop.height)
+            let scale = min(geo.size.width / windowW, geo.size.height / windowH)
+
+            ZStack {
+                ZStack(alignment: .topLeading) {
+                    VideoLayerView(
+                        player: player,
+                        videoGravity: .resizeAspect,
+                        rotationTurns: turns,
+                        videoSize: videoSize,
+                        backgroundColor: .black,
+                        preferHeightFill: false
+                    )
+                    .frame(width: baseW, height: baseH)
+                    .offset(x: -crop.minX * baseW, y: -crop.minY * baseH)
+                }
+                .frame(width: windowW, height: windowH, alignment: .topLeading)
+                .clipped()
+                .scaleEffect(scale, anchor: .center)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .background(Color.black)
+        .clipped()
+    }
+}

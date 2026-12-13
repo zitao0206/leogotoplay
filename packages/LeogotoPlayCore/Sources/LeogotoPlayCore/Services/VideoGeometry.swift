@@ -17,13 +17,23 @@ public struct CompositionSegment: Equatable {
     public var preferredTransform: CGAffineTransform
     /// 用户额外加的顺时针旋转圈数（0…3），和 preferredTransform 叠加
     public var rotationTurns: Int
+    /// 画面裁剪框：归一化到「摆正 + 用户旋转之后」的显示区域，原点左上。
+    /// `.full` 表示不裁剪。所有段共用同一个项目级裁剪框。
+    public var cropRect: CGRect
 
     public init(timeRange: CMTimeRange, naturalSize: CGSize,
-                preferredTransform: CGAffineTransform, rotationTurns: Int = 0) {
+                preferredTransform: CGAffineTransform, rotationTurns: Int = 0,
+                cropRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) {
         self.timeRange = timeRange
         self.naturalSize = naturalSize
         self.preferredTransform = preferredTransform
         self.rotationTurns = ((rotationTurns % 4) + 4) % 4
+        self.cropRect = cropRect.standardized.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+
+    public var hasCrop: Bool {
+        cropRect.minX > 0.0005 || cropRect.minY > 0.0005
+            || cropRect.width < 0.9995 || cropRect.height < 0.9995
     }
 
     /// 摆正 + 用户旋转之后真正要用的 transform
@@ -49,17 +59,29 @@ public enum VideoGeometry {
     }
 
     /// 把一段素材「等比自适应」摆进 renderSize：保持宽高比、居中、四周留黑边（不拉伸、不裁切）。
+    /// `cropRect` 是显示区域内的归一化裁剪框；裁剪后只把框内画面按等比摆进 renderSize。
     public static func fitTransform(naturalSize: CGSize,
                                     preferred: CGAffineTransform,
-                                    renderSize: CGSize) -> CGAffineTransform {
-        let box = displayRect(naturalSize: naturalSize, preferred: preferred)
-        let boxW = max(1, box.width)
-        let boxH = max(1, box.height)
-        let scale = min(renderSize.width / boxW, renderSize.height / boxH)
-        let tx = (renderSize.width - boxW * scale) / 2 - box.minX * scale
-        let ty = (renderSize.height - boxH * scale) / 2 - box.minY * scale
-        // 先摆正 → 等比缩放 → 平移到画布中央（平移量按缩放后的坐标系算）
+                                    renderSize: CGSize,
+                                    cropRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) -> CGAffineTransform {
+        // 用未标准化的变换框：90°/180° 旋转后原点会是负值，裁剪坐标必须跟它对齐
+        let box = CGRect(origin: .zero, size: naturalSize).applying(preferred)
+        let crop = cropRect.standardized.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        let boxW = abs(box.width)
+        let boxH = abs(box.height)
+        let cropBox = CGRect(
+            x: box.minX + crop.minX * boxW,
+            y: box.minY + crop.minY * boxH,
+            width: max(1, crop.width * boxW),
+            height: max(1, crop.height * boxH)
+        )
+        let scale = min(renderSize.width / cropBox.width, renderSize.height / cropBox.height)
+        // 平移已经在下面单独做了一次（-cropBox.minX）；这里只负责居中，不能重复减
+        let tx = (renderSize.width - cropBox.width * scale) / 2
+        let ty = (renderSize.height - cropBox.height * scale) / 2
+        // 先摆正 → 裁掉框外 → 等比缩放 → 平移到画布中央
         return preferred
+            .concatenating(CGAffineTransform(translationX: -cropBox.minX, y: -cropBox.minY))
             .concatenating(CGAffineTransform(scaleX: scale, y: scale))
             .concatenating(CGAffineTransform(translationX: tx, y: ty))
     }
@@ -83,7 +105,8 @@ public enum VideoGeometry {
             layer.setTransform(
                 fitTransform(naturalSize: segment.naturalSize,
                              preferred: segment.effectiveTransform,
-                             renderSize: composition.renderSize),
+                             renderSize: composition.renderSize,
+                             cropRect: segment.cropRect),
                 at: .zero
             )
             instruction.layerInstructions = [layer]
@@ -97,13 +120,22 @@ public enum VideoGeometry {
         guard let first = segments.first else { return false }
         // 用户手动旋转时哪怕只有一段，也必须走 videoComposition 才转得动
         if segments.contains(where: { $0.rotationTurns != 0 }) { return true }
+        // 裁剪同样必须逐段重排，不能直读轨道
+        if segments.contains(where: { $0.hasCrop }) { return true }
         let firstSize = first.displaySize
         return segments.contains { segment in
             let size = segment.displaySize
             if abs(size.width - firstSize.width) > 1 || abs(size.height - firstSize.height) > 1 { return true }
             if segment.rotationTurns != first.rotationTurns { return true }
+            if !isSameRect(segment.cropRect, first.cropRect) { return true }
             return !isSameTransform(segment.effectiveTransform, first.effectiveTransform)
         }
+    }
+
+    public static func isSameRect(_ a: CGRect, _ b: CGRect) -> Bool {
+        let eps: CGFloat = 0.0005
+        return abs(a.minX - b.minX) < eps && abs(a.minY - b.minY) < eps
+            && abs(a.width - b.width) < eps && abs(a.height - b.height) < eps
     }
 
     public static func isSameTransform(_ a: CGAffineTransform, _ b: CGAffineTransform) -> Bool {

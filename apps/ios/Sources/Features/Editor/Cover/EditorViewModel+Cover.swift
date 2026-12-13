@@ -134,7 +134,7 @@ extension EditorViewModel {
 
     // MARK: - 单帧解码
 
-    nonisolated private static func decodeFrame(
+    nonisolated static func decodeFrame(
         at url: URL,
         seconds: Double,
         maxSide: CGFloat,

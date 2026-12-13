@@ -69,6 +69,8 @@ final class EditorViewModel: ObservableObject {
         var volume: Double = 1
         /// 顺时针 90° 的次数（0…3）
         var rotation: Int = 0
+        /// 这一段自己的归一化裁剪框（相对该段旋转后的画面），默认 fullUnit 表示不裁剪
+        var cropRect: CGRect = .fullUnit
 
         var sourceDuration: Double { max(0, end - start) }
         var outputDuration: Double { sourceDuration / max(speed, 0.01) }
@@ -102,7 +104,6 @@ final class EditorViewModel: ObservableObject {
     static func durationLabel(_ seconds: Double) -> String {
         String(format: "%.1fs", max(0, seconds))
     }
-
     static func speedLabel(_ speed: Double) -> String {
         if abs(speed - round(speed)) < 0.001 { return "\(Int(round(speed)))x" }
         if abs(speed * 10 - round(speed * 10)) < 0.001 {
@@ -123,6 +124,27 @@ final class EditorViewModel: ObservableObject {
     @Published private(set) var hasVideoTrack = true
     /// 预览画面的顺时针旋转圈数。预览用图层旋转，避免 AVPlayer 的 270° 黑屏问题。
     @Published private(set) var previewRotation: Int = 0
+    /// 预览层按什么尺寸铺。开裁剪后预览走 videoComposition 输出裁剪画面，这里换成裁剪后的尺寸。
+    @Published private(set) var previewVideoSize: CGSize = .zero
+    /// 当前播放头所在片段的裁剪框；每个片段各自保存，避免旋转方向不同的段互相串画面。
+    /// 坐标系是摆正后的显示画面，原点左上，`.fullUnit` = 不裁剪。
+    var cropRect: CGRect {
+        guard let index = cropTargetIndex else { return .fullUnit }
+        return clips[index].cropRect
+    }
+    var cropRotated: Bool {
+        guard let index = exportCropIndex else { return false }
+        return clips[index].rotation % 2 == 1
+    }
+    /// 导出画布以「第一条裁过的片段」为准；都没裁时用第一条
+    private var exportCropIndex: Int? {
+        clips.firstIndex { !Self.isSameCrop($0.cropRect, .fullUnit) } ?? clips.indices.first
+    }
+    /// 当前片段是否裁过（预览切换用）
+    var hasPreviewCrop: Bool { !Self.isSameCrop(cropRect, .fullUnit) }
+    private var cropTargetIndex: Int? {
+        clipIndex(atSourceTime: currentTime) ?? selectedClipIndex ?? clips.indices.first
+    }
     @Published var clips: [Clip] = []
     @Published var selectedClipID: UUID?
     /// 播放头位置（源素材时间，用来画在时间轴上）
@@ -280,6 +302,11 @@ final class EditorViewModel: ObservableObject {
             playhead = min(max(draft?.playhead ?? 0, first.start), last.end)
             currentTime = playhead
             isAspectFill = draft?.isAspectFill ?? isAspectFill
+            if let crop = draft?.crop, clips.indices.contains(0), Self.isSameCrop(clips[0].cropRect, .fullUnit) {
+                // 旧草稿的项目级裁剪：迁移到第一段，后续每段独立维护
+                clips[0].cropRect = Self.sanitizedCrop(
+                    CGRect(x: crop.x, y: crop.y, width: crop.width, height: crop.height))
+            }
         }
 
         await rebuildComposition(playhead: playhead, resumePlayback: false)
@@ -334,10 +361,15 @@ final class EditorViewModel: ObservableObject {
             let start = min(max(data.start, 0), duration)
             let end = min(max(data.end, 0), duration)
             guard end - start > 0.05 else { return nil }
+            let crop = data.crop.map {
+                EditorViewModel.sanitizedCrop(
+                    CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height))
+            } ?? .fullUnit
             return Clip(start: start, end: end,
                         speed: max(data.speed, 0.1),
                         volume: min(max(data.volume, 0), 10),
-                        rotation: ((data.rotation ?? 0) % 4 + 4) % 4)
+                        rotation: ((data.rotation ?? 0) % 4 + 4) % 4,
+                        cropRect: crop)
         }
         guard mapped.count == draft.clips.count, !mapped.isEmpty else { return nil }
         return mapped
@@ -366,9 +398,14 @@ final class EditorViewModel: ObservableObject {
         let files = VideoFileStore.shared
         let existing = EditorDraftStore.draft(forDraftID: draftID)
         let data = clips.map {
-            EditorDraft.ClipData(start: $0.start, end: $0.end, speed: $0.speed,
-                                 volume: $0.volume, rotation: $0.rotation)
+            let crop = Self.isSameCrop($0.cropRect, .fullUnit)
+                ? nil
+                : EditorDraft.CropData(x: $0.cropRect.minX, y: $0.cropRect.minY,
+                                       width: $0.cropRect.width, height: $0.cropRect.height)
+            return EditorDraft.ClipData(start: $0.start, end: $0.end, speed: $0.speed,
+                                        volume: $0.volume, rotation: $0.rotation, crop: crop)
         }
+        let cropData: EditorDraft.CropData? = nil
         // 项目名一次定下来就不再变：同一条草稿再次进来还是叫 1205-01
         let projectTitle = existing?.title ?? EditorDraftStore.nextProjectName()
         // V6.15：load() 还没跑完就退出时 duration 仍是 0，存 nil 而不是把 0 写进草稿
@@ -397,7 +434,8 @@ final class EditorViewModel: ObservableObject {
                     duration: recordedDuration,
                     thumbnailName: thumbName,
                     sourceFileName: nil,
-                    coverKey: coverKey
+                    coverKey: coverKey,
+                    crop: cropData
                 ),
                 draftID: draftID
             )
@@ -438,7 +476,8 @@ final class EditorViewModel: ObservableObject {
                 duration: recordedDuration,
                 thumbnailName: thumbName,
                 sourceFileName: sourceFileName,
-                coverKey: coverKey
+                coverKey: coverKey,
+                crop: cropData
             ),
             draftID: draftID
         )
@@ -1030,6 +1069,74 @@ final class EditorViewModel: ObservableObject {
         Task { await rebuildComposition(playhead: currentTime) }
     }
 
+    // MARK: - 画面裁剪（按片段）
+
+    /// 任一片段裁过（导出与穿透判断用）
+    var hasCrop: Bool { clips.contains { !Self.isSameCrop($0.cropRect, .fullUnit) } }
+
+    /// 归一化裁剪框落在 0…1 内，且至少保留 2% 画面，避免拖成一条线后导出失败。
+    static func sanitizedCrop(_ rect: CGRect) -> CGRect {
+        var r = rect.standardized.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        if r.isNull || r.width < 0.02 || r.height < 0.02 { return .fullUnit }
+        r.origin.x = min(max(0, r.origin.x), 1 - r.width)
+        r.origin.y = min(max(0, r.origin.y), 1 - r.height)
+        return r
+    }
+
+    static func isSameCrop(_ a: CGRect, _ b: CGRect) -> Bool {
+        let eps: CGFloat = 0.0005
+        return abs(a.minX - b.minX) < eps && abs(a.minY - b.minY) < eps
+            && abs(a.width - b.width) < eps && abs(a.height - b.height) < eps
+    }
+
+    /// 应用裁剪框；只改当前片段，重建合成后预览和导出都只保留框内画面。
+    func applyCrop(_ rect: CGRect) {
+        guard !isAudioSource, let index = cropTargetIndex else { return }
+        let clean = Self.sanitizedCrop(rect)
+        guard !Self.isSameCrop(clean, clips[index].cropRect) else { return }
+        pause()
+        pushHistory()
+        clips[index].cropRect = clean
+        Task {
+            await rebuildComposition(playhead: currentTime)
+            await refreshFilmstrip()
+        }
+    }
+
+    func resetCrop() { applyCrop(.fullUnit) }
+
+    /// 裁剪页用：取当前播放头那一帧（已按源片方向和当前片段旋转摆正）。
+    func currentCropFrame(maxSide: CGFloat = 1600) async -> UIImage? {
+        guard !isAudioSource else { return nil }
+        let url = source.url
+        let seconds = currentTime
+        let turns = (selectedClip?.rotation ?? previewRotation) % 4
+        let cg = await Task.detached(priority: .userInitiated) {
+            Self.decodeFrame(at: url, seconds: seconds, maxSide: maxSide, tolerance: 0.1)
+        }.value
+        guard let cg else { return nil }
+        let base = UIImage(cgImage: cg)
+        return Self.rotated(base, quarterTurns: turns)
+    }
+
+    private static func rotated(_ image: UIImage, quarterTurns: Int) -> UIImage {
+        let turns = ((quarterTurns % 4) + 4) % 4
+        guard turns != 0 else { return image }
+        let size = image.size
+        let swapped = turns % 2 == 1
+        let target = swapped ? CGSize(width: size.height, height: size.width) : size
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = image.scale
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: target, format: format).image { ctx in
+            let cg = ctx.cgContext
+            cg.translateBy(x: target.width / 2, y: target.height / 2)
+            cg.rotate(by: CGFloat(turns) * .pi / 2)
+            image.draw(in: CGRect(x: -size.width / 2, y: -size.height / 2,
+                                  width: size.width, height: size.height))
+        }
+    }
+
     // MARK: - 时间映射
 
     /// 源素材时间 → composition 时间（被删掉的空隙返回 nil）
@@ -1085,6 +1192,7 @@ final class EditorViewModel: ObservableObject {
         }
         let sourceNaturalSize = (try? await videoTrack?.load(.naturalSize)) ?? .zero
         let sourcePreferred = (try? await videoTrack?.load(.preferredTransform)) ?? .identity
+        let sourceDisplay = VideoGeometry.displayRect(naturalSize: sourceNaturalSize, preferred: sourcePreferred)
         var compVideo: AVMutableCompositionTrack?
         if videoTrack != nil {
             guard let track = comp.addMutableTrack(
@@ -1175,7 +1283,8 @@ final class EditorViewModel: ObservableObject {
                 CompositionSegment(
                     timeRange: CMTimeRange(start: cursor, duration: outputInterval),
                     naturalSize: sourceNaturalSize,
-                    preferredTransform: sourcePreferred.concatenating(userRotation)
+                    preferredTransform: sourcePreferred.concatenating(userRotation),
+                    cropRect: clip.cropRect
                 )
             )
             parameters?.setVolume(Float(clip.volume), at: cursor)
@@ -1193,6 +1302,12 @@ final class EditorViewModel: ObservableObject {
         composition = comp
         let item = AVPlayerItem(asset: comp)
         item.audioMix = audioMix
+
+        // 预览仍走图层旋转 + SwiftUI 裁剪框放大；逐段 videoComposition 只用于导出。
+        // 播放器对带逐段变换的 videoComposition 在部分角度会渲染成黑屏，预览不能走这条。
+        previewVideoSize = CGSize(width: abs(sourceDisplay.width), height: abs(sourceDisplay.height))
+        syncPreviewRotation()
+
         suppressTimeUpdates = true
         player.replaceCurrentItem(with: item)
         isPlaying = false
@@ -1229,12 +1344,34 @@ final class EditorViewModel: ObservableObject {
         )
         // 上一次在面板里确认过的参数优先：分辨率 / 码率这些不再每次被源片覆盖
         IOSExportSettingsStore.apply(to: &options)
+        // 裁剪后画布比例变了，默认按裁剪后的原始像素导出，避免被上次的 16:9 档重新拉成横屏
+        if hasCrop { options.resolution = .original }
         return options
     }
 
     /// 默认分辨率档：短边 1080 / 720 / 480 附近对应各档，其余（竖屏 / 方形 / 竖直 4K）→ 原始
     var sourceMatchingResolution: IOSExportResolution {
-        IOSExportResolution(shortSide: sourceInfo?.shortSide ?? 1080)
+        IOSExportResolution(shortSide: Double(min(croppedDisplaySize.width, croppedDisplaySize.height)))
+    }
+
+    /// 裁剪后、按当前旋转档位换算出的成片像素尺寸（用于分辨率档与导出计划）。
+    private var croppedDisplaySize: CGSize {
+        let info = sourceInfo ?? SourceInfo(
+            displaySize: CGSize(width: 1920, height: 1080),
+            frameRate: 30,
+            bitrateMbps: 0,
+            codec: "h264",
+            container: .mp4
+        )
+        let refIndex = exportCropIndex
+        let refCrop = refIndex.map { clips[$0].cropRect } ?? .fullUnit
+        let planRotated = hasCrop
+            ? (refIndex.map { clips[$0].rotation % 2 == 1 } ?? false)
+            : clips.contains { $0.rotation % 2 == 1 }
+        let baseW = planRotated ? info.displaySize.height : info.displaySize.width
+        let baseH = planRotated ? info.displaySize.width : info.displaySize.height
+        return CGSize(width: max(2, baseW * refCrop.width),
+                      height: max(2, baseH * refCrop.height))
     }
 
     /// 导出画面 / 码率方案：目标码率 = 源码率 × (目标像素/源像素)^0.9，且不超过源码率，
@@ -1251,9 +1388,15 @@ final class EditorViewModel: ObservableObject {
             codec: "h264",
             container: .mp4
         )
-        let planRotated = clips.contains { $0.rotation % 2 == 1 }
-        let srcW = max(2, Int((planRotated ? info.displaySize.height : info.displaySize.width).rounded()))
-        let srcH = max(2, Int((planRotated ? info.displaySize.width : info.displaySize.height).rounded()))
+        let refIndex = exportCropIndex
+        let refCrop = refIndex.map { clips[$0].cropRect } ?? .fullUnit
+        let planRotated = hasCrop
+            ? (refIndex.map { clips[$0].rotation % 2 == 1 } ?? false)
+            : clips.contains { $0.rotation % 2 == 1 }
+        let croppedW = (planRotated ? info.displaySize.height : info.displaySize.width) * refCrop.width
+        let croppedH = (planRotated ? info.displaySize.width : info.displaySize.height) * refCrop.height
+        let srcW = max(2, Int(croppedW.rounded()))
+        let srcH = max(2, Int(croppedH.rounded()))
         let srcFps = max(24, min(60, info.frameRate))
         let srcKbps = max(0, info.bitrateMbps) * 1000
         let srcCodec = info.codec
@@ -1371,7 +1514,7 @@ final class EditorViewModel: ObservableObject {
     /// 面板里的导出耗时粗估：按成片时长折算（重编码比换封装慢，和 Mac 端口径一致）
     func estimatedExportSeconds(duration: Double, options: IOSExportOptions) -> Double {
         guard duration > 0 else { return 0 }
-        let untouched = clips.allSatisfy {
+        let untouched = !hasCrop && clips.allSatisfy {
             abs($0.speed - 1) < 0.001 && abs($0.volume - 1) < 0.001 && $0.rotation % 4 == 0
         }
         let keepsSourceCodec = IOSExportCodec(sourceCodec: sourceInfo?.codec ?? "h264") == options.codec
@@ -1432,7 +1575,7 @@ final class EditorViewModel: ObservableObject {
                               customMbps: options.customMbps,
                               codecChoice: options.codec)
         // 没有任何倍速 / 音量改动、编码也没改时，「原始」可以直接换封装，不重编码
-        let untouched = clips.allSatisfy {
+        let untouched = !hasCrop && clips.allSatisfy {
             abs($0.speed - 1) < 0.001 && abs($0.volume - 1) < 0.001 && $0.rotation % 4 == 0
         }
         let progress: @MainActor (Double) -> Void = { [weak self] value in
@@ -1467,7 +1610,7 @@ final class EditorViewModel: ObservableObject {
                         cancelToken: exportCancelToken,
                         progressHandler: progress,
                         coverFrame: coverFrame,
-                        segments: clips.contains { $0.rotation % 4 != 0 } ? videoSegments : nil
+                        segments: (hasCrop || clips.contains { $0.rotation % 4 != 0 }) ? videoSegments : nil
                     )
                 }
             } else {
@@ -1480,7 +1623,7 @@ final class EditorViewModel: ObservableObject {
                     cancelToken: exportCancelToken,
                     progressHandler: progress,
                     coverFrame: coverFrame,
-                    segments: clips.contains { $0.rotation % 4 != 0 } ? videoSegments : nil
+                    segments: (hasCrop || clips.contains { $0.rotation % 4 != 0 }) ? videoSegments : nil
                 )
             }
             if exportCancelToken.isCancelled {

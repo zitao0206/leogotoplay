@@ -14,6 +14,10 @@ struct SubscriptionCardView: View {
         VStack(alignment: .leading, spacing: 0) {
             if store.isActive {
                 activeBlock
+            } else if !store.hasLoadedEntitlements {
+                // 首次校验完成前不渲染「未订阅」版面，避免订阅用户先看到订阅按钮、
+                // 再看到卡片重排成已激活。已缓存过权益的用户会直接走 activeBlock。
+                checkingBlock
             } else {
                 pitchBlock
             }
@@ -28,6 +32,21 @@ struct SubscriptionCardView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(Theme.accent.opacity(store.isActive ? 0 : 0.25), lineWidth: 1)
         )
+    }
+
+    // MARK: - 首次校验中
+
+    /// 只在校验完成前短暂出现；有权益缓存的用户直接显示已激活，不会落到这里。
+    private var checkingBlock: some View {
+        HStack(spacing: 10) {
+            ProgressView()
+                .controlSize(.small)
+            Text(L("正在确认订阅状态…"))
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: .center)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - 未订阅

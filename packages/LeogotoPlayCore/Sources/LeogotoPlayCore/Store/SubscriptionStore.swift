@@ -15,10 +15,29 @@ public final class SubscriptionStore: ObservableObject {
     /// App Store Connect 里建的同款自动续期订阅商品 ID
     public static let productID = "com.leogotoplay.leocool.pro.yearly"
 
+    /// 上一次已校验通过的权益快照。只用于首屏占位，最终仍以 currentEntitlements 为准。
+    private static let cachedActiveKey = "subscription.cached.isActive"
+    private static let cachedExpirationKey = "subscription.cached.expiration"
+
+    private let defaults = UserDefaults.standard
+
+    private init() {
+        // 订阅用户打开 Me 时，StoreKit 的权益枚举可能还没结束。先用上次校验结果占位，
+        // 随后 refreshEntitlements 会用真实权益覆盖；这样首屏就不会从「未订阅」闪成「已订阅」。
+        let cachedActive = defaults.bool(forKey: Self.cachedActiveKey)
+        let cachedExpiration = defaults.object(forKey: Self.cachedExpirationKey) as? Date
+        let cacheStillValid = cachedExpiration.map { $0 > Date() } ?? true
+        isActive = cachedActive && cacheStillValid
+        expirationDate = isActive ? cachedExpiration : nil
+    }
+
     @Published public private(set) var product: Product?
     @Published public private(set) var isActive = false
     @Published public private(set) var expirationDate: Date?
     @Published public private(set) var isBusy = false
+    /// 至少完成过一次权益校验。首屏可据此显示「正在确认订阅状态」，
+    /// 避免在 StoreKit 返回前先按未订阅渲染，造成订阅用户看到状态闪一下。
+    @Published public private(set) var hasLoadedEntitlements = false
     /// 商品正在从 App Store 拉取（首屏可显示加载态）
     @Published public private(set) var isLoadingProduct = false
     /// 最近一次拉商品失败的原因：区分「StoreKit 报错」与「App Store 没返回这个商品」
@@ -86,6 +105,7 @@ public final class SubscriptionStore: ObservableObject {
             expirationDate = isActive
                 ? Calendar.current.date(byAdding: .year, value: 1, to: Date())
                 : nil
+            hasLoadedEntitlements = true
             return
         }
         #endif
@@ -156,6 +176,15 @@ public final class SubscriptionStore: ObservableObject {
         }
         isActive = active
         expirationDate = latest
+        hasLoadedEntitlements = true
+
+        // 只缓存展示用快照，不回写为权益依据；下次启动先用它挡住首屏空窗。
+        defaults.set(active, forKey: Self.cachedActiveKey)
+        if let latest {
+            defaults.set(latest, forKey: Self.cachedExpirationKey)
+        } else {
+            defaults.removeObject(forKey: Self.cachedExpirationKey)
+        }
     }
 
     private func observeTransactions() {

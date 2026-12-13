@@ -15,7 +15,20 @@ struct EditorDraft: Codable, Equatable {
         var volume: Double
         /// 顺时针 90° 的次数（0…3）；旧草稿没有这个字段时按不旋转处理
         var rotation: Int? = nil
+        /// 该段自己的裁剪框；旧草稿没有这个字段按不裁剪处理
+        var crop: CropData? = nil
     }
+
+    /// 项目级画面裁剪框（归一化、原点左上）。旧草稿没有这一项按不裁剪处理。
+    struct CropData: Codable, Equatable {
+        var x: Double
+        var y: Double
+        var width: Double
+        var height: Double
+        /// 裁剪框是在「旋转后」还是「未旋转」的画面上画的；旧草稿没这个字段时按当前方向推断。
+        var rotated: Bool? = nil
+    }
+
 
     var clips: [ClipData]
     var playhead: Double
@@ -36,6 +49,9 @@ struct EditorDraft: Codable, Equatable {
     /// 相册草稿恢复后 source.url 变成草稿副本路径，只按路径哈希算 key 会读不到原先设的封面；
     /// 存草稿时把 key 一起快照下来（视频库来源是 item-<id>，本来就稳定）。
     var coverKey: String? = nil
+
+    /// 项目级画面裁剪框；旧草稿按 nil（不裁剪）处理。
+    var crop: CropData? = nil
 
     /// 成片时长，用来在「最近编辑」卡片上标草稿的时长
     var outputDuration: Double {
