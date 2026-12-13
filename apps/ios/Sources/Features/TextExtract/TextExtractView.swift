@@ -10,13 +10,17 @@ struct TextExtractView: View {
     @AppStorage(TextExtractPrefs.framesKey) private var includeScreen = true
     @AppStorage(TextExtractPrefs.speechKey) private var includeSpeech = true
     @AppStorage(TextExtractPrefs.dedupeKey) private var dedupeText = false
+    /// "auto" 或 BCP-47，读写都走 SpeechLanguageStore（含老值迁移与最近使用记忆）
+    @AppStorage(SpeechLanguageStore.storageKey) private var speechLocaleID = SpeechLanguageStore.autoID
 
     @State private var photoItem: PhotosPickerItem?
     @State private var tempURL: URL?
     @State private var isPreparing = false
     @State private var showConfirm = false
     @State private var estimateLabel = ""
+    @State private var estimatedSeconds: Double = 0
     @State private var isProcessing = false
+    @State private var startedAt: Date?
     @State private var progress: Double = 0
     @State private var phaseText = L("准备中…")
     @State private var result: TextExtractResult?
@@ -24,6 +28,9 @@ struct TextExtractView: View {
     @State private var toastMessage: String?
     @State private var errorMessage: String?
     @State private var showCancelProcessing = false
+    /// 系统支持的语种清单（后台算好再上屏）
+    @State private var languageChoices: [SpeechLanguageChoice] = []
+    @State private var showLanguagePicker = false
     /// 结果页里被勾选、准备删除的文字条目
     @State private var selectedLines: Set<UUID> = []
     /// V6.9：未订阅时点「复制全部文字」弹付费墙
@@ -77,7 +84,16 @@ struct TextExtractView: View {
                 photoItem = nil
                 Task { await prepare(item) }
             }
-            .onAppear { debugAutoRunIfNeeded() }
+            .onAppear {
+                debugAutoRunIfNeeded()
+                loadLanguageChoices()
+            }
+            .sheet(isPresented: $showLanguagePicker) {
+                SpeechLanguagePicker(
+                    choices: languageChoices,
+                    selection: $speechLocaleID
+                )
+            }
             .alert(L("开始提取？"), isPresented: $showConfirm) {
                 Button(L("开始提取")) { Task { @MainActor in start() } }
                 Button(L("取消"), role: .cancel) { cleanupTemp() }
@@ -184,6 +200,58 @@ struct TextExtractView: View {
         .disabled(isPreparing || isProcessing)
     }
 
+    // MARK: - 语音语言
+
+    private var currentLanguageChoice: SpeechLanguageChoice? {
+        languageChoices.first { $0.id == speechLocaleID }
+    }
+
+    private var languageShortName: String {
+        if speechLocaleID == SpeechLanguageStore.autoID { return L("自动") }
+        return currentLanguageChoice?.shortName ?? SpeechLanguageStore.name(for: speechLocaleID)
+    }
+
+    private var languageSummary: String {
+        if speechLocaleID == SpeechLanguageStore.autoID {
+            return L("自动判断中文 / 英文")
+        }
+        return L("只按这个语种识别")
+    }
+
+    private func loadLanguageChoices() {
+        // 老版本存的是 zh / en，先迁到 BCP-47 再读
+        SpeechLanguageStore.migrateIfNeeded()
+        if speechLocaleID == "zh" { speechLocaleID = "zh-CN" }
+        if speechLocaleID == "en" { speechLocaleID = "en-US" }
+        guard languageChoices.isEmpty else { return }
+        // 枚举几十个语种并逐个建 recognizer 是毫秒级，但不该压在首屏渲染上
+        Task.detached(priority: .userInitiated) {
+            let list = SpeechLanguageCatalog.load()
+            guard !list.isEmpty else { return }
+            await MainActor.run { languageChoices = list }
+        }
+    }
+
+    // MARK: - 时间进度
+
+    private func clock(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    /// 前期按预估走，进度过 5% 后改用「已用时间 ÷ 已完成比例」外推，越往后越准
+    private func timeProgressLine(now: Date) -> String {
+        guard let startedAt else { return "" }
+        let elapsed = max(0, now.timeIntervalSince(startedAt))
+        let remaining: Double
+        if progress > 0.05 {
+            remaining = elapsed * (1 - progress) / progress
+        } else {
+            remaining = max(0, estimatedSeconds - elapsed)
+        }
+        return L("已用 {1} · 预计剩余 {2}", clock(elapsed), clock(remaining))
+    }
+
     // MARK: - 提取内容
 
     private var optionCard: some View {
@@ -227,6 +295,42 @@ struct TextExtractView: View {
                     }
                 }
                 .padding(.vertical, 6)
+
+                // 只有开了声音转写，语言才有意义；关掉就整行收起，不留一个灰着的空设置
+                if includeSpeech {
+                    Divider().padding(.leading, 2)
+
+                    Button {
+                        showLanguagePicker = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L("语音语言"))
+                                    .font(.subheadline.weight(.medium))
+                                Text(languageSummary)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            Text(languageShortName)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            if currentLanguageChoice?.needsNetwork == true {
+                                Image(systemName: "icloud")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 8)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isProcessing)
+                }
 
                 Divider().padding(.leading, 2)
 
@@ -308,6 +412,13 @@ struct TextExtractView: View {
                             .foregroundStyle(.white)
                             .monospacedDigit()
                         ProcessingHint(phase: phaseText)
+
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Text(timeProgressLine(now: context.date))
+                                .font(.system(size: 13))
+                                .foregroundStyle(.white.opacity(0.42))
+                                .monospacedDigit()
+                        }
                     }
                 }
                 .offset(y: -36)
@@ -520,9 +631,14 @@ struct TextExtractView: View {
         tempURL = url
         let asset = AVURLAsset(url: url)
         let duration = (try? await asset.load(.duration).seconds) ?? 0
-        estimateLabel = TextExtractor.estimateLabel(
-            TextExtractor.estimate(duration: duration, includeScreen: includeScreen, includeSpeech: includeSpeech)
+        let estimated = TextExtractor.estimate(
+            duration: duration,
+            includeScreen: includeScreen,
+            includeSpeech: includeSpeech,
+            speechLocaleID: speechLocaleID
         )
+        estimatedSeconds = estimated
+        estimateLabel = TextExtractor.estimateLabel(estimated)
         if autoStart {
             start()
         } else {
@@ -535,6 +651,7 @@ struct TextExtractView: View {
         guard let url = tempURL else { return }
         isProcessing = true
         progress = 0
+        startedAt = Date()
         phaseText = L("准备中…")
         UIApplication.shared.isIdleTimerDisabled = true
 
@@ -544,6 +661,7 @@ struct TextExtractView: View {
                     url: url,
                     includeScreen: includeScreen,
                     includeSpeech: includeSpeech,
+                    speechLocaleID: speechLocaleID,
                     dedupeText: dedupeText
                 ) { value, phase in
                     Task { @MainActor in
@@ -697,5 +815,103 @@ struct ProcessingOrb: View {
                 breathe = true
             }
         }
+    }
+}
+
+/// 语音语言选择：自动 + 最近使用 + 系统支持的全部语种。
+/// 语种清单来自 SFSpeechRecognizer，名称来自系统 Locale，不给几十个语种手写翻译。
+struct SpeechLanguagePicker: View {
+    let choices: [SpeechLanguageChoice]
+    @Binding var selection: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    private var recents: [SpeechLanguageChoice] {
+        SpeechLanguageCatalog.recents(from: choices)
+    }
+
+    private var filtered: [SpeechLanguageChoice] {
+        let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return choices }
+        return choices.filter {
+            $0.name.localizedCaseInsensitiveContains(keyword) || $0.id.localizedCaseInsensitiveContains(keyword)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    row(.auto, subtitle: L("先试听 12 秒，判断是中文还是英文"))
+                } header: {
+                    Text(L("自动"))
+                }
+
+                if !recents.isEmpty, query.isEmpty {
+                    Section(L("最近使用")) {
+                        ForEach(recents) { row($0) }
+                    }
+                }
+
+                Section(L("全部语种")) {
+                    if choices.isEmpty {
+                        Text(L("正在读取可用语种…"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else if filtered.isEmpty {
+                        Text(L("没有匹配的语种"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(filtered) { row($0) }
+                    }
+                }
+            }
+            .searchable(
+                text: $query,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: L("搜索语种")
+            )
+            .navigationTitle(L("语音语言"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("完成")) { dismiss() }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ choice: SpeechLanguageChoice, subtitle: String? = nil) -> some View {
+        Button {
+            selection = choice.id
+            SpeechLanguageStore.remember(choice.id)
+            dismiss()
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(choice.id == SpeechLanguageStore.autoID ? L("自动") : choice.name)
+                        .foregroundStyle(.primary)
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    } else if choice.needsNetwork {
+                        Text(L("需联网"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 8)
+                if selection == choice.id {
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.tint)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

@@ -541,5 +541,18 @@ extension IOSStrings {
     "自由": "Libre",
     "已按裁剪画面更新预览": "Aperçu mis à jour selon le recadrage",
     "已恢复完整画面": "Image complète rétablie",
+    "语音语言": "Langue de la transcription",
+    "自动": "Auto",
+    "最近使用": "Récentes",
+    "全部语种": "Toutes les langues",
+    "需联网": "Réseau requis",
+    "自动判断中文 / 英文": "Détecte automatiquement le chinois ou l'anglais",
+    "先试听 12 秒，判断是中文还是英文": "Écoute les 12 premières secondes pour détecter le chinois ou l'anglais",
+    "搜索语种": "Rechercher une langue",
+    "正在读取可用语种…": "Chargement des langues disponibles…",
+    "没有匹配的语种": "Aucune langue correspondante",
+    "已用 {1} · 预计剩余 {2}": "Écoulé {1} · environ {2} restantes",
+    "没能判断出这段音频说的是哪种语言，可以在「语音语言」里手动选一个": "Impossible de détecter la langue parlée. Choisissez-la manuellement dans « Langue de la transcription ».",
+    "只按这个语种识别": "Reconnaît uniquement cette langue",
 ]
 }

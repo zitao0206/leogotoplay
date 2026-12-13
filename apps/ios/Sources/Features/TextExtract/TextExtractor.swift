@@ -9,32 +9,10 @@ import Vision
 enum TextExtractPrefs {
     static let framesKey = "text.extract.frames"
     static let speechKey = "text.extract.speech"
-    /// 声音转写用哪种语言识别：auto / zh / en
+    /// 声音转写用哪种语言识别：auto 或 BCP-47（见 SpeechLanguageStore）
     static let speechLocaleKey = "text.extract.locale"
     /// 结果是否去掉重复文字（相同内容只留第一次出现）
     static let dedupeKey = "text.extract.dedupe"
-}
-
-/// 识别语言只按用户选择（或系统语言）定，不再按「哪台引擎能跑」去挑：
-/// 中文片子套英文识别器会得到一整篇语法通顺但完全不对的英文，比报错更坑。
-enum SpeechLanguageOption: String, CaseIterable {
-    case auto
-    case zh
-    case en
-
-    var localeIdentifier: String {
-        switch self {
-        case .zh: return "zh-CN"
-        case .en: return "en-US"
-        case .auto:
-            let tag = Locale.preferredLanguages.first ?? "en"
-            return tag.hasPrefix("zh") ? "zh-CN" : "en-US"
-        }
-    }
-
-    var displayName: String {
-        localeIdentifier.hasPrefix("zh") ? L("中文") : "English"
-    }
 }
 
 struct ExtractedLine: Identifiable {
@@ -101,12 +79,21 @@ enum TextExtractor {
     // MARK: - 估时
 
     /// 粗估耗时（真机量级：画面识别约 0.06×时长；端上转写约 1.1×时长）
-    static func estimate(duration: Double, includeScreen: Bool, includeSpeech: Bool) -> TimeInterval {
+    static func estimate(
+        duration: Double,
+        includeScreen: Bool,
+        includeSpeech: Bool,
+        speechLocaleID: String = SpeechLanguageStore.autoID
+    ) -> TimeInterval {
         var seconds: TimeInterval = 1.5
         if includeScreen { seconds += duration * 0.06 }
         if includeSpeech {
-            // 端上识别还要算上音轨导出，按 1.2× 时长给
+            // 还要算上音轨导出，按 1.2× 时长给
             seconds += duration * 1.2
+            // 自动模式要先试听 12 秒判断语种，两遍识别大概 10 秒
+            if speechLocaleID == SpeechLanguageStore.autoID {
+                seconds += 10
+            }
         }
         return max(3, seconds)
     }
@@ -127,7 +114,7 @@ enum TextExtractor {
         url: URL,
         includeScreen: Bool,
         includeSpeech: Bool,
-        speechLanguage: SpeechLanguageOption = .auto,
+        speechLocaleID: String = SpeechLanguageStore.autoID,
         dedupeText: Bool = false,
         onProgress: @escaping (Double, String) -> Void
     ) async throws -> TextExtractResult {
@@ -155,7 +142,7 @@ enum TextExtractor {
                     url: url,
                     duration: duration,
                     chunks: speechChunks,
-                    language: speechLanguage
+                    localeID: speechLocaleID
                 ) { value in
                     onProgress(screenWeight + value * speechWeight, L("正在转写声音"))
                 }
@@ -305,7 +292,7 @@ enum TextExtractor {
         url: URL,
         duration: Double,
         chunks: Int,
-        language: SpeechLanguageOption,
+        localeID: String,
         onProgress: @escaping (Double) -> Void
     ) async throws -> [ExtractedLine] {
         guard await requestSpeechPermission() else {
@@ -318,18 +305,22 @@ enum TextExtractor {
         let audioURL = try await exportAudio(from: asset)
         defer { try? FileManager.default.removeItem(at: audioURL) }
 
-        // 语言跟随系统时，系统是中文而片子里讲英文的话，中文模型只会出一堆同音乱字。
-        // 先用前 12 秒让中文/英文各认一遍，按认出来的文字是否对得上文字系统来定。
-        let resolved: SpeechLanguageOption
-        if language == .auto {
-            resolved = await detectLanguage(audioURL: audioURL) ?? .auto
+        // 选「自动」时，系统语言是中文而片子里讲英文的话，中文模型只会出一堆同音乱字。
+        // 先用前 12 秒让中文/英文各认一遍，按认出来的文字是否对得上文字系统来定；
+        // 用户明确选了某个语种就直接用，不做二次猜测。
+        let resolvedID: String
+        if localeID == SpeechLanguageStore.autoID {
+            resolvedID = await detectLanguage(audioURL: audioURL) ?? SpeechLanguageStore.autoID
         } else {
-            resolved = language
+            resolvedID = localeID
         }
-        let candidates = recognizerCandidates(for: resolved.localeIdentifier)
+        if resolvedID == SpeechLanguageStore.autoID {
+            throw TextExtractError.speechUnavailable(L("没能判断出这段音频说的是哪种语言，可以在「语音语言」里手动选一个"))
+        }
+        let candidates = recognizerCandidates(for: resolvedID)
         guard !candidates.isEmpty else {
             throw TextExtractError.speechUnavailable(
-                L("当前设备没有可用的语音识别语种：{1}", resolved.displayName)
+                L("当前设备没有可用的语音识别语种：{1}", SpeechLanguageStore.name(for: resolvedID))
             )
         }
 
@@ -450,13 +441,13 @@ enum TextExtractor {
 
     /// 语言探测：前 12 秒分别用中文、英文各认一遍，认出来的字是否属于该语言的文字系统
     /// 决定胜负。片子讲英文而设备是中文时，中文模型会出现大量同音乱字，得分自然低。
-    private static func detectLanguage(audioURL: URL) async -> SpeechLanguageOption? {
+    private static func detectLanguage(audioURL: URL) async -> String? {
         guard let probe = try? probeBuffer(url: audioURL, seconds: 12) else { return nil }
-        var best: SpeechLanguageOption?
+        var best: String?
         var bestScore = -Double.greatestFiniteMagnitude
         var bestUnits = 0.0
-        for option in [SpeechLanguageOption.zh, .en] {
-            guard let candidate = recognizerCandidates(for: option.localeIdentifier).first else { continue }
+        for option in ["zh-CN", "en-US"] {
+            guard let candidate = recognizerCandidates(for: option).first else { continue }
             let outcome = await recognizeChunk(
                 buffer: probe,
                 recognizer: candidate.recognizer,
@@ -491,7 +482,7 @@ enum TextExtractor {
     }
 
     /// 中文候选：汉字正分、拉丁字母大幅负分；英文候选反过来。
-    private static func scriptScore(_ text: String, expecting option: SpeechLanguageOption) -> Double {
+    private static func scriptScore(_ text: String, expecting option: String) -> Double {
         var han = 0.0
         var latin = 0.0
         for scalar in text.unicodeScalars {
@@ -503,7 +494,7 @@ enum TextExtractor {
         }
         // 英文一个词大约 4–5 个字母，按词数折算，避免字母数天然多于汉字数
         let words = latin / 4.5
-        return option == .zh ? han - words * 1.6 : words - han * 1.6
+        return option.hasPrefix("zh") ? han - words * 1.6 : words - han * 1.6
     }
 
     private static func probeBuffer(url: URL, seconds: Double) throws -> AVAudioPCMBuffer? {
