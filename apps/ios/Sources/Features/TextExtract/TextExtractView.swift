@@ -20,7 +20,6 @@ struct TextExtractView: View {
     @State private var estimateLabel = ""
     @State private var estimatedSeconds: Double = 0
     @State private var isProcessing = false
-    @State private var startedAt: Date?
     @State private var progress: Double = 0
     @State private var phaseText = L("准备中…")
     @State private var result: TextExtractResult?
@@ -232,26 +231,6 @@ struct TextExtractView: View {
         }
     }
 
-    // MARK: - 时间进度
-
-    private func clock(_ seconds: Double) -> String {
-        let total = max(0, Int(seconds.rounded()))
-        return String(format: "%d:%02d", total / 60, total % 60)
-    }
-
-    /// 前期按预估走，进度过 5% 后改用「已用时间 ÷ 已完成比例」外推，越往后越准
-    private func timeProgressLine(now: Date) -> String {
-        guard let startedAt else { return "" }
-        let elapsed = max(0, now.timeIntervalSince(startedAt))
-        let remaining: Double
-        if progress > 0.05 {
-            remaining = elapsed * (1 - progress) / progress
-        } else {
-            remaining = max(0, estimatedSeconds - elapsed)
-        }
-        return L("已用 {1} · 预计剩余 {2}", clock(elapsed), clock(remaining))
-    }
-
     // MARK: - 提取内容
 
     private var optionCard: some View {
@@ -412,13 +391,6 @@ struct TextExtractView: View {
                             .foregroundStyle(.white)
                             .monospacedDigit()
                         ProcessingHint(phase: phaseText)
-
-                        TimelineView(.periodic(from: .now, by: 1)) { context in
-                            Text(timeProgressLine(now: context.date))
-                                .font(.system(size: 13))
-                                .foregroundStyle(.white.opacity(0.42))
-                                .monospacedDigit()
-                        }
                     }
                 }
                 .offset(y: -36)
@@ -651,7 +623,6 @@ struct TextExtractView: View {
         guard let url = tempURL else { return }
         isProcessing = true
         progress = 0
-        startedAt = Date()
         phaseText = L("准备中…")
         UIApplication.shared.isIdleTimerDisabled = true
 

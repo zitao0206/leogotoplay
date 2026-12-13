@@ -551,7 +551,6 @@ extension IOSStrings {
     "搜索语种": "Sprachen suchen",
     "正在读取可用语种…": "Verfügbare Sprachen werden geladen…",
     "没有匹配的语种": "Keine passende Sprache",
-    "已用 {1} · 预计剩余 {2}": "Verstrichen {1} · ca. {2} übrig",
     "没能判断出这段音频说的是哪种语言，可以在「语音语言」里手动选一个": "Die Sprache konnte nicht erkannt werden. Bitte manuell unter „Sprache der Sprachausgabe“ wählen.",
     "只按这个语种识别": "Nur diese Sprache erkennen",
 ]

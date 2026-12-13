@@ -834,7 +834,6 @@ enum IOSStrings {
     "搜索语种": "Search languages",
     "正在读取可用语种…": "Loading available languages…",
     "没有匹配的语种": "No matching language",
-    "已用 {1} · 预计剩余 {2}": "Elapsed {1} · about {2} left",
     "没能判断出这段音频说的是哪种语言，可以在「语音语言」里手动选一个": "Couldn't detect the spoken language. Pick one manually under Speech language.",
     "只按这个语种识别": "Recognizes this language only",
 ]
