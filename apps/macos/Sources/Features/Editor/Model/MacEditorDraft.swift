@@ -18,6 +18,15 @@ struct MacClip: Codable, Equatable, Identifiable {
     var rotationTurns: Int?
     /// 播放速度（0.25…10）。可选是为了兼容旧草稿：老 JSON 里没有这个键，按 1 倍处理。
     var speed: Double?
+    /// 这一段自己的画面裁剪框。可选是为了兼容旧草稿：没有就按不裁剪处理。
+    var crop: MacCropData?
+
+    /// 归一化裁剪框（相对摆正 + 用户旋转后的画面，原点左上）；没有裁剪时是整块画面。
+    var cropRect: CGRect { crop?.rect ?? CGRect(x: 0, y: 0, width: 1, height: 1) }
+    var hasCrop: Bool {
+        let r = cropRect
+        return r.minX > 0.0005 || r.minY > 0.0005 || r.width < 0.9995 || r.height < 0.9995
+    }
 
     /// 片段截取的源时长
     var duration: Double { max(0, end - start) }
@@ -27,6 +36,30 @@ struct MacClip: Codable, Equatable, Identifiable {
     var outputDuration: Double { duration / rate }
     /// 取模后的顺时针圈数，0 表示不旋转
     var rotation: Int { ((rotationTurns ?? 0) % 4 + 4) % 4 }
+}
+
+/// macOS 片段裁剪框（归一化，原点左上）。单独存四个 Double，避免依赖 CGRect 的编码格式。
+struct MacCropData: Codable, Equatable {
+    var x: Double
+    var y: Double
+    var width: Double
+    var height: Double
+
+    var rect: CGRect { CGRect(x: x, y: y, width: width, height: height) }
+
+    init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    init(rect: CGRect) {
+        x = Double(rect.minX)
+        y = Double(rect.minY)
+        width = Double(rect.width)
+        height = Double(rect.height)
+    }
 }
 
 /// 缩略图槽位键（V2.8.6）：多素材时间轴里同一秒可能来自不同素材，

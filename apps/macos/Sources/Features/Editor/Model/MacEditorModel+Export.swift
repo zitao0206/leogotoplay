@@ -67,7 +67,7 @@ extension MacEditorModel {
         // 混着音频片段时，时间轴第一段可能是 MP3：尺寸 / 帧率 / 码率必须按第一段「视频」算
         let tracks = firstVideoTracks
         // 有任意片段旋转时，输出尺寸按旋转后的画布来（否则 90° 旋转仍会导成横屏 + 大黑边）
-        let rotatedCanvas = clips.contains { $0.rotation != 0 } ? canvasSize : nil
+        let rotatedCanvas = clips.contains { $0.rotation != 0 || $0.hasCrop } ? canvasSize : nil
         let srcW = max(2, Int(rotatedCanvas?.width ?? tracks?.pixelSize.width ?? 1920))
         let srcH = max(2, Int(rotatedCanvas?.height ?? tracks?.pixelSize.height ?? 1080))
         let srcFps = max(24, min(60, tracks?.frameRate ?? 30))
@@ -171,9 +171,12 @@ extension MacEditorModel {
         return (tracks?.bitrateKbps ?? 0) / 1000
     }
 
-    /// 源片的短边（默认分辨率档按它挑）
+    /// 成片画布的短边（裁剪 / 旋转后跟源片不同，默认分辨率档要按它挑）
     var sourceShortSide: Double {
-        min(sourcePixelSize.width, sourcePixelSize.height)
+        guard clips.contains(where: { $0.rotation != 0 || $0.hasCrop }) else {
+            return min(sourcePixelSize.width, sourcePixelSize.height)
+        }
+        return min(canvasSize.width, canvasSize.height)
     }
 
     /// 「默认配置成源片参数」用的分辨率档：1080 附近→1080p、720 附近→720p，其它（含竖屏/方形）→原始
@@ -707,8 +710,13 @@ extension MacEditorModel {
         // 导出时写进容器，Finder / 播放器里看到的才是用户在这里看到的那张图
         let artwork = coverArtworkData()
         // 封面除了写进容器元数据，还要当成成片第一帧：QuickTime / 手机相册 / 微信 / 平台取的都是画面第一帧，
-        // 只写 covr 时那些地方根本看不到封面
-        let coverFrame = artwork == nil ? nil : coverPosterCGImage()
+        // 只写 covr 时那些地方根本看不到封面。
+        // 但封面帧不经过逐段裁剪 / 旋转，带裁剪时塞进片头会让前 0.5 秒露出未裁剪的整幅画面，
+        // 因此只在用户真正设过封面、且时间轴没有裁剪时才替换首帧；默认缩略图不再顶掉真实首帧。
+        let coverFrame: CGImage? = {
+            guard coverFileName != nil, !hasAnyCrop else { return nil }
+            return artwork == nil ? nil : coverPosterCGImage()
+        }()
         let built = makeComposition(includeAudio: !isMuted, excludingClipID: excludingClipID)
         guard built.total > 0.1 else {
             errorMessage = T("时间轴里没有可导出的片段")

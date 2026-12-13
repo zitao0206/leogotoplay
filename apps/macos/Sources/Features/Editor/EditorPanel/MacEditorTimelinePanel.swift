@@ -246,6 +246,18 @@ extension MacEditorView {
             ) {
                 model.rotateCurrentClip()
             }
+            // 画面裁剪：作用在当前播放头所在片段，不改变时间轴长度
+            MacToolIconButton(
+                title: T("裁剪"),
+                icon: "crop",
+                enabled: model.canCrop,
+                symbolWeight: .semibold,
+                symbolSize: 20,
+                symbolOffsetY: -1
+            ) {
+                model.pause()
+                isCropSheetPresented = true
+            }
             MacToolIconButton(
                 title: T("变速"),
                 icon: "speedometer",

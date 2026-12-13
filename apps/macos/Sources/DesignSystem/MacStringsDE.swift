@@ -4,6 +4,9 @@ import Foundation
 
 extension MacStrings {
     static let de: [String: String] = [
+    "自由": "Frei",
+    "已按裁剪画面更新预览": "Die Vorschau zeigt jetzt den zugeschnittenen Bereich",
+    "已恢复完整画面": "Volles Bild wiederhergestellt",
     "全局设置": "Allgemein",
     "还没有编辑记录": "Noch keine Bearbeitungen",
     "在剪辑台剪过的视频会留在这里，方便接着上次的现场继续。": "In Cut bearbeitete Videos bleiben hier, damit du dort weitermachen kannst, wo du aufgehört hast.",

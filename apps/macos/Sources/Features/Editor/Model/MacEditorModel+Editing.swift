@@ -45,9 +45,9 @@ extension MacEditorModel {
         pushUndo()
         // V2.7.13：左段沿用原 id，右段新建，切割只重画右段，不整条闪
         let right = MacClip(sourceID: clip.sourceID, start: anchor.sourceTime, end: clip.end,
-                            groupID: clip.groupID, rotationTurns: clip.rotationTurns, speed: clip.speed)
+                            groupID: clip.groupID, rotationTurns: clip.rotationTurns, speed: clip.speed, crop: clip.crop)
         clips[anchor.index] = MacClip(id: clip.id, sourceID: clip.sourceID, start: clip.start, end: anchor.sourceTime,
-                                      groupID: clip.groupID, rotationTurns: clip.rotationTurns, speed: clip.speed)
+                                      groupID: clip.groupID, rotationTurns: clip.rotationTurns, speed: clip.speed, crop: clip.crop)
         clips.insert(right, at: anchor.index + 1)
         // 右段换了 id，旧槽位不搬过去就会先灰一片再慢慢补图（用户看到的就是闪/消失）
         remapFilmstrip(clipID: clip.id, oldStart: clip.start, newClip: right, to: right.id)
@@ -106,7 +106,7 @@ extension MacEditorModel {
         let oldInterval = thumbnailInterval
         pushUndo()
         let trimmed = MacClip(id: clip.id, sourceID: clip.sourceID, start: anchor.sourceTime, end: clip.end,
-                              groupID: clip.groupID, rotationTurns: clip.rotationTurns, speed: clip.speed)
+                              groupID: clip.groupID, rotationTurns: clip.rotationTurns, speed: clip.speed, crop: clip.crop)
         // 裁到只剩不到最短时长的碎屑，就当这整段被裁掉（用户看到的是「右边这段应该消失」）
         guard trimmed.duration >= Self.minClipDuration else {
             removeClipWithoutUndo(at: anchor.index)
@@ -131,7 +131,7 @@ extension MacEditorModel {
         let oldInterval = thumbnailInterval
         pushUndo()
         let trimmed = MacClip(id: clip.id, sourceID: clip.sourceID, start: clip.start, end: anchor.sourceTime,
-                              groupID: clip.groupID, rotationTurns: clip.rotationTurns, speed: clip.speed)
+                              groupID: clip.groupID, rotationTurns: clip.rotationTurns, speed: clip.speed, crop: clip.crop)
         // 往右裁到几乎不留东西：整段删掉，不留一条几像素宽的碎条
         guard trimmed.duration >= Self.minClipDuration else {
             removeClipWithoutUndo(at: anchor.index)

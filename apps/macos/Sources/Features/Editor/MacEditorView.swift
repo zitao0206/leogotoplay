@@ -46,6 +46,8 @@ struct MacEditorView: View {
     /// 工具栏「变速」面板
     @State var isSpeedPanelPresented = false
     @State var speedDraft: Double = 1
+    /// 画面裁剪页
+    @State var isCropSheetPresented = false
 
     init(model: MacEditorModel) {
         self.model = model
@@ -272,6 +274,18 @@ struct MacEditorView: View {
                 isCoverSheetPresented = false
                 coverThumb = model.timelineCoverImage
             }
+        }
+        .sheet(isPresented: $isCropSheetPresented) {
+            MacVideoCropSheet(
+                model: model,
+                existingCrop: model.currentCropRect,
+                onCancel: { isCropSheetPresented = false },
+                onDone: { rect in
+                    model.applyCrop(rect)
+                    isCropSheetPresented = false
+                    toast = model.hasPreviewCrop ? T("已按裁剪画面更新预览") : T("已恢复完整画面")
+                }
+            )
         }
         .onReceive(NotificationCenter.default.publisher(for: .macProjectCoverChanged)) { note in
             // 时间轴上点 ✕ 删封面不会经过 sheet，接一下通知让按钮里的缩略图当场跟着变

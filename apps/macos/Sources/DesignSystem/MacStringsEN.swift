@@ -4,6 +4,9 @@ import Foundation
 
 enum MacStrings {
     static let en: [String: String] = [
+    "自由": "Free",
+    "已按裁剪画面更新预览": "Preview now shows the cropped area",
+    "已恢复完整画面": "Full frame restored",
     "全局设置": "General",
     "还没有编辑记录": "No edits yet",
     "在剪辑台剪过的视频会留在这里，方便接着上次的现场继续。": "Videos you edit in Cut stay here, so you can pick up where you left off.",

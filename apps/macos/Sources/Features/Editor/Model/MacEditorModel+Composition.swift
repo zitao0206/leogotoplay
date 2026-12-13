@@ -204,19 +204,24 @@ extension MacEditorModel {
                 timeRange: CMTimeRange(start: cursor, duration: outputDuration),
                 naturalSize: natural,
                 preferredTransform: tracks.transform,
-                rotationTurns: clip.rotation
+                rotationTurns: clip.rotation,
+                cropRect: clip.cropRect
             ))
             cursor = cursor + outputDuration
         }
         return segments
     }
 
-    /// 画布尺寸 = 第一段摆正后的显示尺寸（多段尺寸不同时都往这块画布里等比适配）
+    /// 画布尺寸 = 第一条裁过片段的裁剪画面（都没裁就用第一段摆正后的显示尺寸）。
+    /// 多段尺寸 / 裁剪框不同时都往这块画布里等比适配。
     var canvasSize: CGSize {
-        let first = compositionSegments().first
-        let size = first?.displaySize ?? CGSize(width: 1920, height: 1080)
+        let segments = compositionSegments()
+        let reference = segments.first(where: { $0.hasCrop }) ?? segments.first
+        let full = reference?.displaySize ?? CGSize(width: 1920, height: 1080)
+        let crop = reference?.cropRect ?? CGRect(x: 0, y: 0, width: 1, height: 1)
         let even = { (value: CGFloat) in max(2, (value / 2).rounded() * 2) }
-        return CGSize(width: even(size.width), height: even(size.height))
+        return CGSize(width: even(full.width * crop.width),
+                      height: even(full.height * crop.height))
     }
 
     /// 多段尺寸 / 方向不一致时才需要逐段重排；单一几何继续走原来的直通逻辑

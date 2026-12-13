@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AA01C0DE5EED000000000001 /* MacVideoCropSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01C0DE5EED000000000002 /* MacVideoCropSheet.swift */; };
+		AA01C0DE5EED000000000003 /* MacEditorModel+Crop.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA01C0DE5EED000000000004 /* MacEditorModel+Crop.swift */; };
 		FB60F17F2CBD3F0C8D31F37D /* LeogotoPlayMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 280D7DB431F82160C2C26791 /* LeogotoPlayMacApp.swift */; };
 		0117929A6FCF64268547DE29 /* MacAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4967144A003D23F20D218681 /* MacAlerts.swift */; };
 		DC74967DB9F0B19A8F29AB21 /* MacCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD143DBF7AD351D7B50C91F3 /* MacCards.swift */; };
@@ -146,6 +148,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		AA01C0DE5EED000000000002 /* MacVideoCropSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacVideoCropSheet.swift; sourceTree = "<group>"; };
+		AA01C0DE5EED000000000004 /* MacEditorModel+Crop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacEditorModel+Crop.swift"; sourceTree = "<group>"; };
 		280D7DB431F82160C2C26791 /* LeogotoPlayMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeogotoPlayMacApp.swift; sourceTree = "<group>"; };
 		4967144A003D23F20D218681 /* MacAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacAlerts.swift; sourceTree = "<group>"; };
 		CD143DBF7AD351D7B50C91F3 /* MacCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacCards.swift; sourceTree = "<group>"; };
@@ -297,6 +301,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		AA01C0DE5EED000000000005 /* Crop */ = {
+			isa = PBXGroup;
+			children = (
+				AA01C0DE5EED000000000002 /* child */,
+			);
+			path = Crop;
+			sourceTree = "<group>";
+		};
 		02809C678AF9608757B8201F = {
 			isa = PBXGroup;
 			children = (
@@ -522,6 +534,7 @@
 				2A992AFC372B13BBE077FCCA /* child */,
 				354B0B5DB7B62E4F5D275B14 /* child */,
 				097B2F2A31C491A80D740992 /* child */,
+				AA01C0DE5EED000000000004 /* child */,
 				253962B1A2FB06630C2FAAAC /* child */,
 				E29B3C4E5DCB8FBA9EC7FAF6 /* child */,
 				DA3F040E7C110F5A2EDA4E52 /* child */,
@@ -535,6 +548,7 @@
 		112902904651B12BBFB106C3 /* Editor */ = {
 			isa = PBXGroup;
 			children = (
+				AA01C0DE5EED000000000005 /* child */,
 				3FE289CC945A410A32762431 /* child */,
 				52EC4354EAAE069109FF0B8F /* child */,
 				EBB2D64A3BC03F3E028DD629 /* child */,
@@ -813,6 +827,8 @@
 				6F89E54A732BEDFCA794C22D /* MacEditorModel+Cover.swift in Sources */,
 				F3399E2860AC99018CA28E29 /* MacEditorModel+Editing.swift in Sources */,
 				478B5E0B2CE752B23127B394 /* MacEditorModel+Export.swift in Sources */,
+				AA01C0DE5EED000000000003 /* MacEditorModel+Crop.swift in Sources */,
+				AA01C0DE5EED000000000001 /* MacVideoCropSheet.swift in Sources */,
 				59266917549A20733A70222B /* MacEditorModel+Filmstrip.swift in Sources */,
 				801D4D374EAC058D1F8390E7 /* MacEditorModel+Loading.swift in Sources */,
 				68FC7E40EFFD3106F9EA25A6 /* MacEditorModel+Materials.swift in Sources */,
