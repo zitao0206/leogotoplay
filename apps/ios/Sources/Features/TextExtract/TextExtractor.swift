@@ -11,6 +11,8 @@ enum TextExtractPrefs {
     static let speechKey = "text.extract.speech"
     /// 声音转写用哪种语言识别：auto / zh / en
     static let speechLocaleKey = "text.extract.locale"
+    /// 结果是否去掉重复文字（相同内容只留第一次出现）
+    static let dedupeKey = "text.extract.dedupe"
 }
 
 /// 识别语言只按用户选择（或系统语言）定，不再按「哪台引擎能跑」去挑：
@@ -124,6 +126,7 @@ enum TextExtractor {
         includeScreen: Bool,
         includeSpeech: Bool,
         speechLanguage: SpeechLanguageOption = .auto,
+        dedupeText: Bool = false,
         onProgress: @escaping (Double, String) -> Void
     ) async throws -> TextExtractResult {
         let asset = AVURLAsset(url: url)
@@ -162,8 +165,34 @@ enum TextExtractor {
         }
 
         lines.sort { $0.start == $1.start ? $0.end < $1.end : $0.start < $1.start }
+        if dedupeText {
+            lines = deduped(lines)
+        }
         onProgress(1.0, L("提取完成"))
         return TextExtractResult(lines: lines, warnings: warnings)
+    }
+
+    /// 去掉重复文字：按「去掉空白与标点、转小写」比较，相同内容只保留第一次出现的那条，
+    /// 位置和时间码都沿用第一次，避免同一句字幕/同一段话反复出现。
+    private static func deduped(_ lines: [ExtractedLine]) -> [ExtractedLine] {
+        var seen = Set<String>()
+        var result: [ExtractedLine] = []
+        for line in lines {
+            let key = normalizedKey(line.text)
+            guard !key.isEmpty else { result.append(line); continue }
+            if seen.insert(key).inserted {
+                result.append(line)
+            }
+        }
+        return result
+    }
+
+    private static func normalizedKey(_ text: String) -> String {
+        let dropped = CharacterSet.whitespacesAndNewlines
+            .union(.punctuationCharacters)
+            .union(.symbols)
+        let scalars = text.lowercased().unicodeScalars.filter { !dropped.contains($0) }
+        return String(String.UnicodeScalarView(scalars))
     }
 
     // MARK: - 画面文字

@@ -9,11 +9,7 @@ struct TextExtractView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(TextExtractPrefs.framesKey) private var includeScreen = true
     @AppStorage(TextExtractPrefs.speechKey) private var includeSpeech = true
-    @AppStorage(TextExtractPrefs.speechLocaleKey) private var speechLocaleRaw = SpeechLanguageOption.auto.rawValue
-
-    private var speechLanguage: SpeechLanguageOption {
-        SpeechLanguageOption(rawValue: speechLocaleRaw) ?? .auto
-    }
+    @AppStorage(TextExtractPrefs.dedupeKey) private var dedupeText = false
 
     @State private var photoItem: PhotosPickerItem?
     @State private var tempURL: URL?
@@ -230,31 +226,18 @@ struct TextExtractView: View {
                 }
                 .padding(.vertical, 6)
 
-                if includeSpeech {
-                    Divider().padding(.leading, 2)
+                Divider().padding(.leading, 2)
 
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L("识别语言"))
-                                .font(.subheadline.weight(.medium))
-                            Text(L("中文片子选中文，选错语言会得到对不上的文字"))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 8)
-                        Picker("", selection: Binding(
-                            get: { speechLanguage },
-                            set: { speechLocaleRaw = $0.rawValue }
-                        )) {
-                            Text(L("自动（跟随系统）")).tag(SpeechLanguageOption.auto)
-                            Text(L("中文")).tag(SpeechLanguageOption.zh)
-                            Text("English").tag(SpeechLanguageOption.en)
-                        }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
+                Toggle(isOn: $dedupeText) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("文字去重"))
+                            .font(.subheadline.weight(.medium))
+                        Text(L("相同文字只保留第一次出现，避免重复片段"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 6)
                 }
+                .padding(.vertical, 6)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 4)
@@ -322,10 +305,13 @@ struct TextExtractView: View {
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(.white)
                             .monospacedDigit()
-                        Text(L("{1}，请不要锁屏或切换程序", phaseText))
-                            .font(.system(size: 15))
-                            .foregroundStyle(.white.opacity(0.42))
-                             .multilineTextAlignment(.center)
+                        VStack(spacing: 4) {
+                            Text(phaseText)
+                            Text(L("请不要锁屏或切换程序"))
+                        }
+                        .font(.system(size: 15))
+                        .foregroundStyle(.white.opacity(0.42))
+                        .multilineTextAlignment(.center)
                     }
                 }
                 .offset(y: -36)
@@ -513,7 +499,7 @@ struct TextExtractView: View {
                     url: url,
                     includeScreen: includeScreen,
                     includeSpeech: includeSpeech,
-                    speechLanguage: speechLanguage
+                    dedupeText: dedupeText
                 ) { value, phase in
                     Task { @MainActor in
                         progress = value
