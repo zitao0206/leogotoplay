@@ -393,12 +393,12 @@ struct VideoEditorView: View {
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(.white)
                             .monospacedDigit()
-                        Text(viewModel.isCancellingExport
-                             ? L("正在停下当前这一帧，稍等")
-                             : L("正在把剪辑好的画面写成片子，请不要锁屏或切换程序"))
-                            .font(.system(size: 15))
-                            .foregroundStyle(.white.opacity(0.42))
-                            .multilineTextAlignment(.center)
+                        ProcessingHint(
+                            phase: viewModel.isCancellingExport
+                                ? L("正在停下当前这一帧，稍等")
+                                : L("正在把剪辑好的画面写成片子"),
+                            showsKeepAwake: !viewModel.isCancellingExport
+                        )
                     }
                 }
                 .offset(y: -36)

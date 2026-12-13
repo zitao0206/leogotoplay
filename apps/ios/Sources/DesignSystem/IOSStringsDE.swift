@@ -311,6 +311,7 @@ extension IOSStrings {
     "正在评估耗时…": "Dauer wird geschätzt…",
     "正在识别画面文字": "Bildtext wird erkannt",
     "已停止提取": "Extraktion gestoppt",
+    "已删除 {1} 条文字": "{1} Zeilen gelöscht",
     "正在转写声音": "Ton wird transkribiert",
     "识别语言": "Spracherkennungssprache",
     "中文片子选中文，选错语言会得到对不上的文字": "Bei chinesischen Videos Chinesisch wählen – die falsche Sprache liefert unpassenden Text",

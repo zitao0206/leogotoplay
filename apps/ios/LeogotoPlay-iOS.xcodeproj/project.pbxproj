@@ -20,6 +20,7 @@
 		53DD25946ACB88C733A05F74 /* IOSStringsFR.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68C22566E6E58064462513EA /* IOSStringsFR.swift */; };
 		3B17A37C98C6A4BD693BF66A /* ProGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2918DC09D3385DBAA4C4D02 /* ProGate.swift */; };
 		94EA09651EF8F93E23339D5A /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72DAC3DA5B27A0B8F70EB1FC /* Theme.swift */; };
+		CFF25C28FA7BCFE7350E24CC /* ProcessingHint.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF2CE714F2237F0308031EE4 /* ProcessingHint.swift */; };
 		D72F3CB3A6786C5137F2E834 /* CutHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8492F36493B698EB46DB4677 /* CutHomeView.swift */; };
 		844CE5B378243E30D2613845 /* EditorViewModel+Cover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AD925306B03F656E70CC62D /* EditorViewModel+Cover.swift */; };
 		207DCEA445653E45FFBC6997 /* IOSCoverCropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0331F3D162A137A08E0A8CE4 /* IOSCoverCropView.swift */; };
@@ -75,6 +76,7 @@
 		68C22566E6E58064462513EA /* IOSStringsFR.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSStringsFR.swift; sourceTree = "<group>"; };
 		E2918DC09D3385DBAA4C4D02 /* ProGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProGate.swift; sourceTree = "<group>"; };
 		72DAC3DA5B27A0B8F70EB1FC /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		BF2CE714F2237F0308031EE4 /* ProcessingHint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/DesignSystem/ProcessingHint.swift; sourceTree = "<group>"; };
 		8492F36493B698EB46DB4677 /* CutHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutHomeView.swift; sourceTree = "<group>"; };
 		2AD925306B03F656E70CC62D /* EditorViewModel+Cover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EditorViewModel+Cover.swift"; sourceTree = "<group>"; };
 		0331F3D162A137A08E0A8CE4 /* IOSCoverCropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSCoverCropView.swift; sourceTree = "<group>"; };
@@ -422,6 +424,7 @@
 				53DD25946ACB88C733A05F74 /* IOSStringsFR.swift in Sources */,
 				3B17A37C98C6A4BD693BF66A /* ProGate.swift in Sources */,
 				94EA09651EF8F93E23339D5A /* Theme.swift in Sources */,
+				CFF25C28FA7BCFE7350E24CC /* ProcessingHint.swift in Sources */,
 				D72F3CB3A6786C5137F2E834 /* CutHomeView.swift in Sources */,
 				844CE5B378243E30D2613845 /* EditorViewModel+Cover.swift in Sources */,
 				207DCEA445653E45FFBC6997 /* IOSCoverCropView.swift in Sources */,

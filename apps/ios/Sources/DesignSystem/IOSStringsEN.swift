@@ -465,6 +465,7 @@ enum IOSStrings {
     "正在评估耗时…": "Estimating time…",
     "正在识别画面文字": "Reading on-screen text",
     "已停止提取": "Extraction stopped",
+    "已删除 {1} 条文字": "Deleted {1} lines",
     "正在转写声音": "Transcribing audio",
     "识别语言": "Recognition language",
     "中文片子选中文，选错语言会得到对不上的文字": "Pick Chinese for Chinese videos — a wrong language gives text that does not match",

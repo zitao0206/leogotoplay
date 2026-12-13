@@ -293,10 +293,7 @@ struct FaceMaskView: View {
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(.white)
                             .monospacedDigit()
-                        Text(L("{1}，请不要锁屏或切换程序", phaseText))
-                            .font(.system(size: 15))
-                            .foregroundStyle(.white.opacity(0.42))
-                            .multilineTextAlignment(.center)
+                        ProcessingHint(phase: phaseText)
                     }
                 }
                 .offset(y: -36)

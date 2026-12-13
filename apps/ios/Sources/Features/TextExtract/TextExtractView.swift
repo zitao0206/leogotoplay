@@ -24,6 +24,8 @@ struct TextExtractView: View {
     @State private var toastMessage: String?
     @State private var errorMessage: String?
     @State private var showCancelProcessing = false
+    /// 结果页里被勾选、准备删除的文字条目
+    @State private var selectedLines: Set<UUID> = []
     /// V6.9：未订阅时点「复制全部文字」弹付费墙
     @State private var showProAlert = false
     private let processingTaskBox = ProcessingTaskBox()
@@ -305,13 +307,7 @@ struct TextExtractView: View {
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(.white)
                             .monospacedDigit()
-                        VStack(spacing: 4) {
-                            Text(phaseText)
-                            Text(L("请不要锁屏或切换程序"))
-                        }
-                        .font(.system(size: 15))
-                        .foregroundStyle(.white.opacity(0.42))
-                        .multilineTextAlignment(.center)
+                        ProcessingHint(phase: phaseText)
                     }
                 }
                 .offset(y: -36)
@@ -396,7 +392,19 @@ struct TextExtractView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L("取消")) { showResult = false }
+                    Button(L("取消")) {
+                        selectedLines.removeAll()
+                        showResult = false
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(role: .destructive) {
+                        deleteSelectedLines()
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .disabled(selectedLines.isEmpty)
+                    .accessibilityLabel(L("删除"))
                 }
             }
         }
@@ -404,26 +412,40 @@ struct TextExtractView: View {
     }
 
     private func lineRow(_ line: ExtractedLine) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(line.timeLabel)
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                Text(line.source.title)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(line.source == .screen ? Theme.accent : .blue)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(
-                        (line.source == .screen ? Theme.accent : Color.blue).opacity(0.12),
-                        in: Capsule()
-                    )
+        let isSelected = selectedLines.contains(line.id)
+        return HStack(alignment: .top, spacing: 10) {
+            // 左侧勾选：点这一行任意位置都能选中/取消，攒够了一次性删掉
+            Button {
+                toggleSelection(line.id)
+            } label: {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 21))
+                    .foregroundStyle(isSelected ? Theme.accent : Color.white.opacity(0.28))
             }
-            Text(line.text)
-                .font(.subheadline)
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
+            .buttonStyle(.plain)
+            .padding(.top, 1)
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Text(line.timeLabel)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Text(line.source.title)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(line.source == .screen ? Theme.accent : .blue)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            (line.source == .screen ? Theme.accent : Color.blue).opacity(0.12),
+                            in: Capsule()
+                        )
+                }
+                Text(line.text)
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -431,6 +453,29 @@ struct TextExtractView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Theme.surface)
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(isSelected ? Theme.accent.opacity(0.7) : Color.clear, lineWidth: 1)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture { toggleSelection(line.id) }
+    }
+
+    private func toggleSelection(_ id: UUID) {
+        if selectedLines.contains(id) {
+            selectedLines.remove(id)
+        } else {
+            selectedLines.insert(id)
+        }
+    }
+
+    private func deleteSelectedLines() {
+        guard var current = result, !selectedLines.isEmpty else { return }
+        let count = selectedLines.count
+        current.lines.removeAll { selectedLines.contains($0.id) }
+        result = current
+        selectedLines.removeAll()
+        toastMessage = L("已删除 {1} 条文字", count)
     }
 
     private func copyBar(_ result: TextExtractResult) -> some View {
