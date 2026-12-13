@@ -84,12 +84,14 @@ enum TextExtractError: LocalizedError {
     case noVideoTrack
     case noAudioTrack
     case speechUnavailable(String)
+    case cancelled
 
     var errorDescription: String? {
         switch self {
         case .noVideoTrack: return L("这个视频没有可识别的画面轨道")
         case .noAudioTrack: return L("这个视频没有音轨，无法做声音转文字")
         case .speechUnavailable(let reason): return L("语音识别不可用：{1}", reason)
+        case .cancelled: return L("已停止提取")
         }
     }
 }
@@ -226,6 +228,9 @@ enum TextExtractor {
         var lines: [ExtractedLine] = []
 
         while let sample = output.copyNextSampleBuffer() {
+            // 取消要立刻生效：否则用户点了「停止提取」，后台还会把整段视频 OCR 完，
+            // 并把过期的进度写回界面，看起来像进度倒退。
+            if Task.isCancelled { throw TextExtractError.cancelled }
             let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
             guard time + 0.001 >= nextSampleTime else { continue }
             nextSampleTime = time + step
@@ -331,6 +336,7 @@ enum TextExtractor {
         var firstError: String?
 
         while file.framePosition < file.length {
+            if Task.isCancelled { throw TextExtractError.cancelled }
             let remaining = file.length - file.framePosition
             let frames = AVAudioFrameCount(min(Double(chunkFrames), Double(remaining)))
             guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { break }

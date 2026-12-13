@@ -502,6 +502,8 @@ struct TextExtractView: View {
                     dedupeText: dedupeText
                 ) { value, phase in
                     Task { @MainActor in
+                        // 取消之后旧任务可能还有排队的回调，别再让它改写新任务的进度
+                        guard !processingTaskBox.cancelledFlag else { return }
                         progress = value
                         phaseText = phase
                     }

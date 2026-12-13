@@ -310,6 +310,7 @@ extension IOSStrings {
     "正在把片段写入系统相册，请不要退出": "Escribiendo en Fotos: no salgas",
     "正在评估耗时…": "Estimando el tiempo…",
     "正在识别画面文字": "Reconociendo el texto",
+    "已停止提取": "Extracción detenida",
     "正在转写声音": "Transcribiendo la voz",
     "识别语言": "Idioma de reconocimiento",
     "中文片子选中文，选错语言会得到对不上的文字": "Elige chino para vídeos en chino: con otro idioma el texto no coincide",
