@@ -9,6 +9,30 @@ import Vision
 enum TextExtractPrefs {
     static let framesKey = "text.extract.frames"
     static let speechKey = "text.extract.speech"
+    /// 声音转写用哪种语言识别：auto / zh / en
+    static let speechLocaleKey = "text.extract.locale"
+}
+
+/// 识别语言只按用户选择（或系统语言）定，不再按「哪台引擎能跑」去挑：
+/// 中文片子套英文识别器会得到一整篇语法通顺但完全不对的英文，比报错更坑。
+enum SpeechLanguageOption: String, CaseIterable {
+    case auto
+    case zh
+    case en
+
+    var localeIdentifier: String {
+        switch self {
+        case .zh: return "zh-CN"
+        case .en: return "en-US"
+        case .auto:
+            let tag = Locale.preferredLanguages.first ?? "en"
+            return tag.hasPrefix("zh") ? "zh-CN" : "en-US"
+        }
+    }
+
+    var displayName: String {
+        localeIdentifier.hasPrefix("zh") ? L("中文") : "English"
+    }
 }
 
 struct ExtractedLine: Identifiable {
@@ -99,6 +123,7 @@ enum TextExtractor {
         url: URL,
         includeScreen: Bool,
         includeSpeech: Bool,
+        speechLanguage: SpeechLanguageOption = .auto,
         onProgress: @escaping (Double, String) -> Void
     ) async throws -> TextExtractResult {
         let asset = AVURLAsset(url: url)
@@ -121,7 +146,12 @@ enum TextExtractor {
 
         if includeSpeech {
             do {
-                let speech = try await speechLines(url: url, duration: duration, chunks: speechChunks) { value in
+                let speech = try await speechLines(
+                    url: url,
+                    duration: duration,
+                    chunks: speechChunks,
+                    language: speechLanguage
+                ) { value in
                     onProgress(screenWeight + value * speechWeight, L("正在转写声音"))
                 }
                 lines.append(contentsOf: speech)
@@ -241,13 +271,16 @@ enum TextExtractor {
         url: URL,
         duration: Double,
         chunks: Int,
+        language: SpeechLanguageOption,
         onProgress: @escaping (Double) -> Void
     ) async throws -> [ExtractedLine] {
         guard await requestSpeechPermission() else {
             throw TextExtractError.speechUnavailable(L("没有语音识别权限"))
         }
-        guard let (recognizer, onDevice) = preferredRecognizer() else {
-            throw TextExtractError.speechUnavailable(L("当前设备没有可用的语音识别语种"))
+        guard let (recognizer, onDevice) = recognizer(for: language.localeIdentifier) else {
+            throw TextExtractError.speechUnavailable(
+                L("当前设备没有可用的语音识别语种：{1}", language.displayName)
+            )
         }
 
         let asset = AVURLAsset(url: url)
@@ -266,6 +299,7 @@ enum TextExtractor {
         var lines: [ExtractedLine] = []
         var offset: Double = 0
         var index = 0
+        var firstError: String?
 
         while file.framePosition < file.length {
             let remaining = file.length - file.framePosition
@@ -274,12 +308,27 @@ enum TextExtractor {
             try file.read(into: buffer, frameCount: frames)
             guard buffer.frameLength > 0 else { break }
 
-            let segments = await recognizeChunk(
+            let timeout = chunkSeconds * 3 + 20
+            var outcome = await recognizeChunk(
                 buffer: buffer,
                 recognizer: recognizer,
                 onDevice: onDevice,
-                timeout: chunkSeconds * 3 + 20
+                timeout: timeout
             )
+            // 端上模型没装好（supportsOnDeviceRecognition 只代表支持，不代表可用）时，
+            // 这一段退到在线识别再试一次，别让整片直接空着。
+            if outcome.segments.isEmpty, onDevice {
+                outcome = await recognizeChunk(
+                    buffer: buffer,
+                    recognizer: recognizer,
+                    onDevice: false,
+                    timeout: timeout
+                )
+            }
+            if outcome.segments.isEmpty, firstError == nil, let error = outcome.error {
+                firstError = error
+            }
+            let segments = outcome.segments
             for segment in segments where !segment.text.isEmpty {
                 lines.append(ExtractedLine(
                     start: offset + segment.start,
@@ -292,6 +341,11 @@ enum TextExtractor {
             offset += Double(buffer.frameLength) / format.sampleRate
             index += 1
             onProgress(min(1, Double(index) / Double(max(chunks, 1))))
+        }
+
+        // 一句都没识别出来时要说清原因，别只给一个空白结果
+        if lines.isEmpty, let firstError {
+            throw TextExtractError.speechUnavailable(firstError)
         }
         return lines
     }
@@ -326,21 +380,12 @@ enum TextExtractor {
         }
     }
 
-    /// 先挑支持端上识别的语种（离线、不上传）；没有端上模型时退回在线识别
-    private static func preferredRecognizer() -> (recognizer: SFSpeechRecognizer, onDevice: Bool)? {
-        let candidates = ["zh-CN", "zh-Hans-CN", "en-US", "en-GB"]
-        for identifier in candidates {
-            if let recognizer = SFSpeechRecognizer(locale: Locale(identifier: identifier)),
-               recognizer.supportsOnDeviceRecognition {
-                return (recognizer, true)
-            }
-        }
-        for identifier in candidates {
-            if let recognizer = SFSpeechRecognizer(locale: Locale(identifier: identifier)),
-               recognizer.isAvailable {
-                return (recognizer, false)
-            }
-        }
+    /// 只用指定语言：端上模型可用就用端上，否则用这种语言的在线识别，
+    /// 绝不换一门语言顶上（中文当英文转写出来的东西看着通顺，其实是错的）。
+    private static func recognizer(for identifier: String) -> (recognizer: SFSpeechRecognizer, onDevice: Bool)? {
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: identifier)) else { return nil }
+        if recognizer.supportsOnDeviceRecognition { return (recognizer, true) }
+        if recognizer.isAvailable { return (recognizer, false) }
         return nil
     }
 
@@ -375,12 +420,17 @@ enum TextExtractor {
         return left.isASCII && right.isASCII && !left.isPunctuation && !right.isPunctuation
     }
 
+    private struct ChunkOutcome {
+        var segments: [Segment]
+        var error: String?
+    }
+
     private static func recognizeChunk(
         buffer: AVAudioPCMBuffer,
         recognizer: SFSpeechRecognizer,
         onDevice: Bool,
         timeout: Double
-    ) async -> [Segment] {
+    ) async -> ChunkOutcome {
         await withCheckedContinuation { continuation in
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.requiresOnDeviceRecognition = onDevice
@@ -388,22 +438,22 @@ enum TextExtractor {
             request.taskHint = .dictation
 
             let once = OnceGate()
-            let finish: @Sendable ([Segment]) -> Void = { segments in
-                once.perform { continuation.resume(returning: segments) }
+            let finish: @Sendable ([Segment], String?) -> Void = { segments, error in
+                once.perform { continuation.resume(returning: ChunkOutcome(segments: segments, error: error)) }
             }
 
             let task = recognizer.recognitionTask(with: request) { result, error in
                 guard let result else {
                     // 识别直接报错（没授权 / 引擎不可用 / 音频格式不被接受）时不能干等超时，
-                    // 否则整段识别要白等到 timeout 才结束。
-                    if error != nil { finish([]) }
+                    // 否则整段识别要白等到 timeout 才结束。把原因带回去，别静默吞掉。
+                    if let error { finish([], error.localizedDescription) }
                     return
                 }
                 guard result.isFinal else { return }
                 let raw = result.bestTranscription.segments.map {
                     Segment(start: $0.timestamp, end: $0.timestamp + $0.duration, text: $0.substring)
                 }
-                finish(mergeIntoSentences(raw))
+                finish(mergeIntoSentences(raw), nil)
             }
 
             request.append(buffer)
@@ -414,7 +464,7 @@ enum TextExtractor {
             let timeoutCancel = TaskCanceller(task)
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
                 timeoutCancel.cancel()
-                finish([])
+                finish([], L("语音识别超时"))
             }
         }
     }

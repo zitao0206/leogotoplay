@@ -9,6 +9,11 @@ struct TextExtractView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(TextExtractPrefs.framesKey) private var includeScreen = true
     @AppStorage(TextExtractPrefs.speechKey) private var includeSpeech = true
+    @AppStorage(TextExtractPrefs.speechLocaleKey) private var speechLocaleRaw = SpeechLanguageOption.auto.rawValue
+
+    private var speechLanguage: SpeechLanguageOption {
+        SpeechLanguageOption(rawValue: speechLocaleRaw) ?? .auto
+    }
 
     @State private var photoItem: PhotosPickerItem?
     @State private var tempURL: URL?
@@ -224,6 +229,32 @@ struct TextExtractView: View {
                     }
                 }
                 .padding(.vertical, 6)
+
+                if includeSpeech {
+                    Divider().padding(.leading, 2)
+
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("识别语言"))
+                                .font(.subheadline.weight(.medium))
+                            Text(L("中文片子选中文，选错语言会得到对不上的文字"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        Picker("", selection: Binding(
+                            get: { speechLanguage },
+                            set: { speechLocaleRaw = $0.rawValue }
+                        )) {
+                            Text(L("自动（跟随系统）")).tag(SpeechLanguageOption.auto)
+                            Text(L("中文")).tag(SpeechLanguageOption.zh)
+                            Text("English").tag(SpeechLanguageOption.en)
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                    }
+                    .padding(.vertical, 6)
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 4)
@@ -322,12 +353,31 @@ struct TextExtractView: View {
             VStack(spacing: 0) {
                 if let result {
                     if result.lines.isEmpty {
-                        EmptyStateView(
-                            symbol: "text.magnifyingglass",
-                            title: L("没提取到文字"),
-                            message: L("这个视频里没有识别到可见的字幕，声音也没转出内容。")
-                        )
-                        .frame(maxHeight: .infinity)
+                        VStack(spacing: 14) {
+                            EmptyStateView(
+                                symbol: "text.magnifyingglass",
+                                title: L("没提取到文字"),
+                                message: L("这个视频里没有识别到可见的字幕，声音也没转出内容。")
+                            )
+
+                            // 空结果时更要把原因说出来：权限、语种不可用、识别报错都在这里
+                            if !result.warnings.isEmpty {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ForEach(result.warnings, id: \.self) { warning in
+                                        HStack(alignment: .top, spacing: 6) {
+                                            Image(systemName: "exclamationmark.triangle.fill")
+                                                .font(.caption2)
+                                                .foregroundStyle(Theme.accent)
+                                            Text(warning)
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
+                                .padding(.horizontal, Theme.pagePadding)
+                            }
+                        }
+                        .frame(maxHeight: .infinity, alignment: .center)
                     } else {
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 10) {
@@ -462,7 +512,8 @@ struct TextExtractView: View {
                 let res = try await TextExtractor.run(
                     url: url,
                     includeScreen: includeScreen,
-                    includeSpeech: includeSpeech
+                    includeSpeech: includeSpeech,
+                    speechLanguage: speechLanguage
                 ) { value, phase in
                     Task { @MainActor in
                         progress = value
