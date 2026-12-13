@@ -23,6 +23,7 @@ struct MacExportConfigSheet: View {
     let onSubmit: (MacExportOptions) -> Void
 
     @State private var hoveringFolder = false
+    @State private var hoveringTitlePicker = false
     @State private var audioExpanded = false
     /// 面板里要判断「时间轴有没有声音」。合成一次不便宜，别放在 body 里跟着每次重绘算，
     /// 打开面板时算一次就够。
@@ -60,6 +61,34 @@ struct MacExportConfigSheet: View {
         return s == 0 ? T("{1} 分钟", m) : T("{1} 分 {2} 秒", m, s)
     }
 
+    /// 标题后的下拉按钮：列出时间轴用到的视频素材原始名称，点选后直接填进标题。
+    private var titlePickerMenu: some View {
+        Menu {
+            ForEach(model.timelineVideoTitles, id: \.self) { title in
+                Button(title) {
+                    options.title = title
+                }
+            }
+        } label: {
+            Image(systemName: "list.bullet")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(MacTheme.accent)
+                .frame(width: 34, height: 32)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .frame(width: 34, height: 32)
+        .background(
+            Color.white.opacity(hoveringTitlePicker ? 0.14 : 0.07),
+            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .onHover { hoveringTitlePicker = $0 }
+        .disabled(model.timelineVideoTitles.isEmpty)
+        .help(T("选择标题"))
+        .accessibilityLabel(T("选择标题"))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(T("导出"))
@@ -68,13 +97,17 @@ struct MacExportConfigSheet: View {
                 .padding(.bottom, 16)
 
             row(T("标题")) {
-                TextField("", text: $options.title)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                HStack(spacing: 8) {
+                    TextField("", text: $options.title)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+
+                    titlePickerMenu
+                }
             }
 
             row(T("导出至")) {
@@ -247,14 +280,6 @@ struct MacExportConfigSheet: View {
                 isExpanded: $audioExpanded,
                 summary: audioSummaryText
             )
-            .disabled(!timelineHasAudio)
-            .opacity(timelineHasAudio ? 1 : 0.45)
-            if !timelineHasAudio {
-                Text(T("这条时间轴没有声音轨道，导出时只出视频"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.white.opacity(0.45))
-            }
-
             if audioExpanded {
                 Group {
                     optionRow(T("格式"), topic: .audioFormat) {
@@ -283,6 +308,14 @@ struct MacExportConfigSheet: View {
                 }
                 .disabled(!options.exportsAudio)
                 .opacity(options.exportsAudio ? 1 : 0.4)
+
+                if !timelineHasAudio {
+                    Text(T("此时间轴没有声音轨道，勾选后，将导出静音音频文件。"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 6)
+                }
             }
 
             Rectangle()
@@ -322,9 +355,8 @@ struct MacExportConfigSheet: View {
             }
         }
         .onAppear {
-            // 时间轴到底有没有声音：没声音时「音频导出」是死选项，勾着会让整次导出失败
+            // 时间轴没有音轨时仍允许勾选「音频导出」，导出侧会生成与视频等长的静音音频
             timelineHasAudio = model.hasExportableAudio
-            if !timelineHasAudio { options.exportsAudio = false }
             audioExpanded = options.exportsAudio
             // 纯音频时间轴：视频段没有可导的东西，直接只留音频段
             if model.isAudioOnlyTimeline {
@@ -366,7 +398,7 @@ struct MacExportConfigSheet: View {
         let mbps = String(format: "%.2f Mbps", model.sourceBitrateMbps)
         let format = "\(model.sourceFormat.shortTitle)（\(model.sourceCodecLabel)）"
         return T("大小：{1}，分辨率：{2}，帧率：{3}，码率：{4}，格式：{5}",
-                 "约 \(compactSizeText(model.sourceSizeBytes))", resolution, fps, mbps, format)
+                 T("约 {1}", compactSizeText(model.sourceSizeBytes)), resolution, fps, mbps, format)
     }
 
     /// 源片大小用紧凑写法（879M / 1.2G），和参数行其余项更协调

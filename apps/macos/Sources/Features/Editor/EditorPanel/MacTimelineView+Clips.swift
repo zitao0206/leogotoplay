@@ -141,6 +141,10 @@ extension MacTimelineView {
                     onSelectClip(timelineStart + Double(max(0, value.location.x)) / pixelsPerSecond)
                 }
         )
+        // 悬停在片段上时不清选中；只有点到片段以外的区域才取消
+        .onHover { inside in
+            onHoverClip(inside)
+        }
         .help(T("拖动可调整这段在时间轴上的顺序"))
     }
 

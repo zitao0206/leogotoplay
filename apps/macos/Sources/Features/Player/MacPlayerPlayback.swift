@@ -167,19 +167,33 @@ extension MacPlayerView {
         return items[target]
     }
 
-    func load(_ video: VideoItem) {
+    /// 单播放窗口的换片入口：session 有更新时只换 item，不重建窗口。
+    func applySessionRequest(_ request: MacPlayerSession.Request) {
+        guard request.id != appliedRequestID else { return }
+        appliedRequestID = request.id
+        load(request.item, playbackURL: request.playbackURL)
+    }
+
+    /// 视图刚出现时补一次：极快地连续打开两个视频，通知可能在订阅前就发出去了。
+    func applySessionRequestIfNeeded() {
+        applySessionRequest(session.request)
+    }
+
+    func load(_ video: VideoItem, playbackURL: URL? = nil) {
         savePosition()
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
             self.endObserver = nil
         }
+        self.playbackURL = playbackURL
         current = video
         duration = video.duration
         progress = 0
         lastSavedSecond = -1
-        pendingResume = MacPlaybackPrefs.savedPosition(for: video.id)
+        pendingResume = playbackURL == nil
+            ? MacPlaybackPrefs.savedPosition(for: video.id) : nil
         player.pause()
-        player.replaceCurrentItem(with: AVPlayerItem(url: video.fileURL))
+        player.replaceCurrentItem(with: AVPlayerItem(url: playbackURL ?? video.fileURL))
         observeEnd()
         loadVideoSize()
         armResume(autoplay: true)
@@ -213,5 +227,24 @@ extension MacPlayerView {
         let clamped = min(max(0, seconds), max(duration, 0.01))
         progress = clamped
         player.seek(to: CMTime(seconds: clamped, preferredTimescale: 600))
+    }
+
+    /// 方向键快退 / 快进：每次 5 秒，片头片尾自动夹住。
+    func seek(by delta: Double) {
+        let total = duration > 0
+            ? duration
+            : (player.currentItem?.duration.seconds ?? 0)
+        guard total.isFinite, total > 0 else { return }
+        let target = min(max(0, progress + delta), max(0, total - 0.05))
+        seek(to: target)
+        toast = delta > 0 ? T("快进 5 秒") : T("后退 5 秒")
+        dismissToast()
+    }
+
+    /// 方向键调音量：每次 10%，范围 0–100%。
+    func adjustVolume(by delta: Double) {
+        volume = min(1, max(0, volume + delta))
+        toast = T("音量 {1}%", Int((volume * 100).rounded()))
+        dismissToast()
     }
 }

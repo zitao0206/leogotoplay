@@ -30,7 +30,7 @@ extension MacEditorView {
                 model.errorMessage = nil
             }
             // V2.8.10：导入只进素材列表，不上时间轴；要上轨一律靠手动拖（多选后整组一次拖）
-            selectedMaterialIDs = Set(imported)
+            selectMaterials(Set(imported))
             if !imported.isEmpty {
                 show(T("已添加 1 个视频，拖到时间轴即可"))
             }

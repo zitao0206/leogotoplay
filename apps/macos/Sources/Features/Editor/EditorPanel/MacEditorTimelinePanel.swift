@@ -11,6 +11,10 @@ extension MacEditorView {
         VStack(spacing: 0) {
             if !model.clips.isEmpty {
                 toolRow
+                    .onHover { inside in
+                        // 工具条按钮依赖选中态（删除 / 裁剪 / 变速等），按下时不能先清选中
+                        pointerTracker.isOverProtectedControl = inside
+                    }
                     .padding(.horizontal, 12)
                     .padding(.top, 10)
 
@@ -54,6 +58,9 @@ extension MacEditorView {
                     },
                     onDeselect: {
                         model.isClipSelected = false
+                    },
+                    onHoverClip: { isHovering in
+                        pointerTracker.isOverSelectableItem = isHovering
                     },
                     onDropPayload: { payload, x in
                         handleTimelineDrop(payload: payload, x: x)

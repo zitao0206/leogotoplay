@@ -36,6 +36,8 @@ struct MacTimelineView: View {
     let onViewportChange: (CGFloat) -> Void
     /// 点轨道外的空白带（不是刻度尺、也不是片段）时取消选中
     let onDeselect: () -> Void
+    /// 鼠标是否落在某个片段上：用于「点其他区域取消选中」时区分片段本身和空白
+    let onHoverClip: (Bool) -> Void
     /// 拖放载荷（"mat:…" 素材 / "clip:…" 片段）落到时间轴上的 x（视图内坐标）
     let onDropPayload: (String, CGFloat) -> Void
     /// V6.13：时间轴最左边那个「封面」按钮（打开封面设置页）

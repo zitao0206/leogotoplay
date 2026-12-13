@@ -679,6 +679,9 @@ extension MacStrings {
     "启用此 Tab": "Activar esta pestaña",
     "记住播放位置": "Recordar posición de reproducción",
     "隐藏文件扩展名": "Ocultar las extensiones de archivo",
+    "保存导出参数": "Recordar ajustes de exportación",
+    "选择标题": "Elegir título",
+    "约 {1}": "aprox. {1}",
     "关闭所有订阅": "Desactivar todas las suscripciones",
     "已导出到 Library": "Exportado a la biblioteca",
     "正在导出到 Library {1} / {2}": "Exportando {1} / {2} a la biblioteca",
@@ -700,6 +703,8 @@ extension MacStrings {
         "M4A 只导出音轨，分辨率、帧率、码率与编码都不生效": "M4A exporta solo la pista de audio: resolución, fotogramas por segundo, tasa de bits y códec no se aplican.",
     "时间轴里没有可导出的音轨": "No hay ninguna pista de audio que exportar en la línea de tiempo",
 "这条时间轴没有声音轨道，导出时只出视频": "Esta línea de tiempo no tiene audio, así que solo se exportará el vídeo",
+    "此时间轴没有声音轨道，勾选后，将导出静音音频文件。": "Esta línea de tiempo no tiene audio. Al activarlo, se exportará un archivo de audio silencioso.",
+    "正在导出静音音频…": "Exportando audio silencioso…",
         "正在导出音频…": "Exportando audio…",
         "视频导出": "Exportar vídeo",
         "音频导出": "Exportar audio",
@@ -758,5 +763,8 @@ extension MacStrings {
     "当前版本尚未在 Mac App Store 上架，暂时无法检查更新。": "Esta versión aún no está disponible en el Mac App Store, así que todavía no se pueden buscar actualizaciones.",
     "发现新版本 {1}，正在打开 App Store。": "Nueva versión {1} disponible. Abriendo el App Store.",
     "检查更新失败，请稍后再试。": "No se pudieron buscar actualizaciones. Inténtalo de nuevo más tarde.",
+    "快进 5 秒": "Avanzar 5 s",
+    "后退 5 秒": "Retroceder 5 s",
+    "音量 {1}%": "Volumen {1} %",
 ]
 }

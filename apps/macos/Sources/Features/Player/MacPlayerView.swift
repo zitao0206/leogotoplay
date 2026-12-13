@@ -7,10 +7,14 @@ struct MacPlayerView: View {
     @EnvironmentObject var library: LibraryStore
     @AppStorage(ExportSettings.autoLoopKey) var autoLoop = false
 
+    @ObservedObject var session: MacPlayerSession
+
     @State var current: VideoItem
     /// 外部文件（Finder「打开方式」）直接用这个 URL 播放；普通库内视频为 nil
-    let playbackURL: URL?
+    @State var playbackURL: URL?
     @State var player: AVPlayer
+    /// 当前已应用的换片请求；单窗口复用时不重建视图，只换 AVPlayerItem
+    @State var appliedRequestID: UUID?
     @State var isPlaying = false
     @State var progress: Double = 0
     @State var duration: Double
@@ -60,13 +64,15 @@ struct MacPlayerView: View {
     /// 每 5 秒打点一次，兜住「直接 ⌘Q / 崩溃」这种不走 stop() 的退出
     @State var lastSavedSecond = -1
 
-    init(item: VideoItem, playbackURL: URL? = nil) {
-        self.playbackURL = playbackURL
+    init(item: VideoItem, playbackURL: URL? = nil, session: MacPlayerSession) {
+        self.session = session
         _current = State(initialValue: item)
         _duration = State(initialValue: item.duration)
         _player = State(initialValue: AVPlayer(url: playbackURL ?? item.fileURL))
         _pendingResume = State(initialValue: playbackURL == nil
             ? MacPlaybackPrefs.savedPosition(for: item.id) : nil)
+        _playbackURL = State(initialValue: playbackURL)
+        _appliedRequestID = State(initialValue: session.request.id)
     }
 
     var body: some View {
@@ -171,7 +177,13 @@ struct MacPlayerView: View {
             guard let closing = note.object as? NSWindow, closing === window else { return }
             pause()
         }
-        .onAppear(perform: start)
+        .onReceive(session.$request) { request in
+            applySessionRequest(request)
+        }
+        .onAppear {
+            start()
+            applySessionRequestIfNeeded()
+        }
         .onDisappear(perform: stop)
         .onChange(of: volume) { newValue in
             player.volume = Float(newValue)
@@ -179,6 +191,11 @@ struct MacPlayerView: View {
         .onChange(of: rate) { newValue in
             if isPlaying { player.rate = Float(newValue) }
         }
+        .modifier(MacPlayerKeyMonitor(
+            onSeek: { seek(by: $0) },
+            onVolume: { adjustVolume(by: $0) },
+            onFullscreen: { toggleFullscreen() }
+        ))
     }
 
     // MARK: - 画面
@@ -246,5 +263,56 @@ struct MacPlayerView: View {
         // 铺满窗口：取较大的缩放比例，多出来的部分裁掉，不再留上下黑边
         let scale = max(container.width / visualWidth, container.height / visualHeight)
         return CGSize(width: source.width * scale, height: source.height * scale)
+    }
+}
+
+// MARK: - 播放器方向键监听
+
+/// 播放窗口里：左右方向键快退 / 快进 5 秒，上下方向键调音量，回车切换全屏。
+/// 只接管当前播放窗口，文字输入框聚焦或带 ⌘ / ⌥ / ⌃ 的组合键原样放行。
+struct MacPlayerKeyMonitor: ViewModifier {
+    let onSeek: (Double) -> Void
+    let onVolume: (Double) -> Void
+    let onFullscreen: () -> Void
+    @State private var monitor: Any?
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                guard monitor == nil else { return }
+                monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                    guard let window = event.window ?? NSApp.keyWindow,
+                          window.identifier == MacPlayerWindowManager.windowIdentifier,
+                          window.attachedSheet == nil else { return event }
+                    let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+                    if flags.contains(.command) || flags.contains(.option) || flags.contains(.control) {
+                        return event
+                    }
+                    if window.firstResponder is NSTextView { return event }
+                    switch event.keyCode {
+                    case 123: // ←
+                        onSeek(-5)
+                        return nil
+                    case 124: // →
+                        onSeek(5)
+                        return nil
+                    case 125: // ↓
+                        onVolume(-0.1)
+                        return nil
+                    case 126: // ↑
+                        onVolume(0.1)
+                        return nil
+                    case 36, 76: // Return / 小键盘 Enter
+                        onFullscreen()
+                        return nil
+                    default:
+                        return event
+                    }
+                }
+            }
+            .onDisappear {
+                if let monitor { NSEvent.removeMonitor(monitor) }
+                monitor = nil
+            }
     }
 }

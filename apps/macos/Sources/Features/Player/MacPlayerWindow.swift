@@ -12,17 +12,41 @@ extension Notification.Name {
     static let macPlayerWindowWillClose = Notification.Name("MacPlayerWindowWillClose")
 }
 
+/// 单播放窗口的换片请求：窗口不重建，播放页只切换 AVPlayerItem。
+/// 这样音量、倍速、全屏和窗口位置都不会因为换视频被重置。
+final class MacPlayerSession: ObservableObject {
+    struct Request: Identifiable {
+        let id = UUID()
+        let item: VideoItem
+        let playbackURL: URL?
+    }
+
+    @Published private(set) var request: Request
+
+    init(item: VideoItem, playbackURL: URL?) {
+        request = Request(item: item, playbackURL: playbackURL)
+    }
+
+    func load(item: VideoItem, playbackURL: URL?) {
+        request = Request(item: item, playbackURL: playbackURL)
+    }
+}
+
+@MainActor
 final class MacPlayerWindowManager: NSObject, NSWindowDelegate {
     static let shared = MacPlayerWindowManager()
+    /// 播放窗口标识：方向键监听只认这个窗口，避免影响剪辑页和首页。
+    static let windowIdentifier = NSUserInterfaceItemIdentifier("leocool.mac.player")
 
     private struct Entry {
         let window: NSWindow
         let key: String
-        /// 外部文件通过 LaunchServices 打开时拿到的安全作用域，关窗时归还
+        let session: MacPlayerSession
+        /// 外部文件通过 LaunchServices 打开时拿到的安全作用域，切换/关窗时归还
         let scopedURL: URL?
     }
 
-    private var entries: [Entry] = []
+    private var current: Entry?
 
     func open(item: VideoItem, library: LibraryStore) {
         present(item: item, key: "lib:\(item.id.uuidString)",
@@ -49,10 +73,28 @@ final class MacPlayerWindowManager: NSObject, NSWindowDelegate {
 
     private func present(item: VideoItem, key: String, playbackURL: URL?,
                          scopedURL: URL?, library: LibraryStore) {
-        if let existing = entries.first(where: { $0.key == key }) {
+        if let current, current.key == key {
             scopedURL?.stopAccessingSecurityScopedResource()
-            existing.window.makeKeyAndOrderFront(nil)
+            current.window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        if let current {
+            // 复用同一个窗口：播放页内部换片，不重建 NSWindow / 不重置音量与倍速。
+            let previousScopedURL = current.scopedURL
+            current.session.load(item: item, playbackURL: playbackURL)
+            current.window.title = item.title
+            current.window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            self.current = Entry(window: current.window, key: key,
+                                 session: current.session, scopedURL: scopedURL)
+            // 等本次换片完成后再归还旧文件的安全作用域，避免旧播放器还在读盘。
+            if let previousScopedURL {
+                DispatchQueue.main.async {
+                    previousScopedURL.stopAccessingSecurityScopedResource()
+                }
+            }
             return
         }
 
@@ -64,6 +106,7 @@ final class MacPlayerWindowManager: NSObject, NSWindowDelegate {
         )
         window.isReleasedWhenClosed = false
         window.isRestorable = false
+        window.identifier = Self.windowIdentifier
         window.title = item.title
         // 标题由播放页自己画在最上方，窗口标题栏留空、透明
         window.titleVisibility = .hidden
@@ -76,23 +119,24 @@ final class MacPlayerWindowManager: NSObject, NSWindowDelegate {
         window.center()
         window.delegate = self
 
-        let root = MacPlayerView(item: item, playbackURL: playbackURL)
+        let session = MacPlayerSession(item: item, playbackURL: playbackURL)
+        let root = MacPlayerView(item: item, playbackURL: playbackURL, session: session)
             .environmentObject(library)
 
         window.contentView = NSHostingView(rootView: root)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
-        entries.append(Entry(window: window, key: key, scopedURL: scopedURL))
+        current = Entry(window: window, key: key, session: session, scopedURL: scopedURL)
     }
 
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
         // 关窗必须停播：窗口只是 orderOut，AVPlayer 还活着会在后台继续出声
         NotificationCenter.default.post(name: .macPlayerWindowWillClose, object: window)
-        if let entry = entries.first(where: { $0.window === window }) {
+        if let entry = current, entry.window === window {
             entry.scopedURL?.stopAccessingSecurityScopedResource()
+            current = nil
         }
-        entries.removeAll { $0.window === window }
     }
 }

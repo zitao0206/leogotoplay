@@ -8,7 +8,7 @@ import LeogotoPlayCore
 struct MacEditorView: View {
     @EnvironmentObject var library: LibraryStore
 
-    @StateObject var model: MacEditorModel
+    @ObservedObject var model: MacEditorModel
 
     @State var toast: String?
     @State var isImporting = false
@@ -18,6 +18,8 @@ struct MacEditorView: View {
     @State var timelineWidth: CGFloat = 0
     /// 素材区里选中的素材（V2.8.5：支持 ⌘ 多选后删除）
     @State var selectedMaterialIDs: Set<UUID> = []
+    /// 鼠标是否停在可选中对象（素材 cell / 时间轴片段）上：点其他区域时据此清空选中
+    @State var pointerTracker = EditorPointerTracker()
     /// 导出弹框：配置页和进度页共用同一个 sheet 窗口，靠 `exportPhase` 切换内容。
     /// 以前挂了两个 `.sheet`，Mac 上两个 sheet 抢同一个窗口，点「导出」时会出现配置页被吞掉 / 进度页不弹的情况。
     @State var isExportFlowPresented = false
@@ -45,8 +47,8 @@ struct MacEditorView: View {
     @State var isSpeedPanelPresented = false
     @State var speedDraft: Double = 1
 
-    init(project: MacProjectRecord) {
-        _model = StateObject(wrappedValue: MacEditorModel(project: project))
+    init(model: MacEditorModel) {
+        self.model = model
     }
 
     var body: some View {
@@ -66,6 +68,17 @@ struct MacEditorView: View {
         .task { runDropTestIfNeeded() }
         .modifier(DeleteKeyMonitor { handleDeleteKey() })
         .modifier(SpaceKeyMonitor { model.togglePlay() })
+        .modifier(EditorArrowKeyMonitor(
+            onSeek: { model.seek(to: model.currentTime + $0) },
+            onJumpStart: { model.seek(to: 0) },
+            onJumpEnd: { model.seek(to: model.outputDuration) }
+        ))
+        // 点素材 cell / 片段以外的任何区域（空白、播放器、工具条等）都取消选中
+        .modifier(EditorClickAwayMonitor(
+            isOverSelectableItem: { pointerTracker.isOverSelectableItem },
+            isOverProtectedControl: { pointerTracker.isOverProtectedControl },
+            onClickAway: { clearSelections() }
+        ))
         .onReceive(NotificationCenter.default.publisher(for: .macProjectRenamed)) { note in
             guard let id = note.userInfo?["id"] as? UUID, id == model.projectID,
                   let title = note.userInfo?["title"] as? String else { return }

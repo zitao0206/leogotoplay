@@ -9,6 +9,7 @@ extension Notification.Name {
 
 /// 剪辑页独立开窗（V2.3）：从 Cut 首页或视频库进剪辑时都新开一个窗口，不再挤在主窗口里。
 /// V2.8.6 起窗口的单位是「项目」（MacProjectRecord）：同一个项目已有窗口就把它提到前面。
+/// 当前产品策略：全 App 只保留一个剪辑窗口；切换项目时复用同一个 NSWindow，只替换内容。
 @MainActor
 final class MacEditorWindowManager: NSObject, NSWindowDelegate {
     static let shared = MacEditorWindowManager()
@@ -16,9 +17,10 @@ final class MacEditorWindowManager: NSObject, NSWindowDelegate {
     private struct Entry {
         let window: NSWindow
         let projectID: UUID
+        let model: MacEditorModel
     }
 
-    private var entries: [Entry] = []
+    private var current: Entry?
 
     /// 剪辑窗口的 identifier（键盘监听器按它认窗口）
     static let windowIdentifier = "leogotoplay.editor"
@@ -54,8 +56,36 @@ final class MacEditorWindowManager: NSObject, NSWindowDelegate {
     }
 
     private func present(_ project: MacProjectRecord, library: LibraryStore) {
-        if let existing = entries.first(where: { $0.projectID == project.id }) {
-            existing.window.makeKeyAndOrderFront(nil)
+        if let current, current.projectID == project.id {
+            current.window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        // 导出中不能拆掉当前编辑现场：旧 model 一释放，导出任务就断了。
+        if let current, current.model.isExporting {
+            current.window.makeKeyAndOrderFront(nil)
+            showExportBusyAlert(on: current.window)
+            return
+        }
+
+        let model = MacEditorModel(project: project)
+
+        if let current {
+            // 先存档再换内容；旧视图随后会走 onDisappear，再存一次也无妨。
+            current.model.persist()
+            current.model.player.pause()
+            current.model.isPlaying = false
+
+            let window = current.window
+            window.title = project.title
+            window.contentView = NSHostingView(
+                rootView: MacEditorView(model: model)
+                    .environmentObject(library)
+                    .tint(MacTheme.accent)
+            )
+            self.current = Entry(window: window, projectID: project.id, model: model)
+            window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
@@ -82,7 +112,7 @@ final class MacEditorWindowManager: NSObject, NSWindowDelegate {
         window.center()
         window.delegate = self
 
-        let root = MacEditorView(project: project)
+        let root = MacEditorView(model: model)
             .environmentObject(library)
             .tint(MacTheme.accent)
 
@@ -90,12 +120,24 @@ final class MacEditorWindowManager: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
-        entries.append(Entry(window: window, projectID: project.id))
+        current = Entry(window: window, projectID: project.id, model: model)
+    }
+
+    /// 导出期间切换项目会破坏导出任务，明确阻止并把原因告诉用户。
+    private func showExportBusyAlert(on window: NSWindow) {
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = T("当前项目正在导出")
+        alert.informativeText = T("请等待导出完成或取消导出后，再打开其他项目。")
+        alert.addButton(withTitle: T("好"))
+        alert.beginSheetModal(for: window)
     }
 
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
-        entries.removeAll { $0.window === window }
+        if current?.window === window {
+            current = nil
+        }
         NotificationCenter.default.post(name: .macEditorWindowClosed, object: nil)
     }
 }

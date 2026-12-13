@@ -21,7 +21,7 @@ extension MacEditorView {
                 guard !ids.isEmpty else { return }
                 let groupID: UUID? = ids.count > 1 ? UUID() : nil
                 DispatchQueue.main.async {
-                    self.selectedMaterialIDs = Set(ids)
+                    self.selectMaterials(Set(ids))
                     self.model.appendMaterials(ids, groupID: groupID)
                 }
             }
@@ -53,7 +53,7 @@ extension MacEditorView {
         guard !ids.isEmpty else { return }
         let groupID: UUID? = ids.count > 1 ? UUID() : nil
         Task { @MainActor in
-            self.selectedMaterialIDs = Set(ids)
+            self.selectMaterials(Set(ids))
             self.model.appendMaterials(ids, groupID: groupID)
         }
     }

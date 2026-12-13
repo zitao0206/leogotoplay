@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import CoreMedia
 import SwiftUI
 import UniformTypeIdentifiers
 import LeogotoPlayCore
@@ -9,6 +10,9 @@ extension MacEditorModel {
 
     /// 把整项目现场（素材清单 + 片段表 + 播放状态）写回存档，最近编辑据此还原
     func persist() {
+        // 还没载入完成时 clips 还是空的，此时写存档会把已有时间轴覆盖成空项目。
+        // 单窗口切换项目会立即触发持久化，必须先等 load 把现场还原完。
+        guard didLoad, !isLoading else { return }
         // V6.16：写存档前先按当前现场判断封面是否还有效。所有编辑操作末尾都会走到这里，
         // 时间轴被删空 / 素材被删光 / 源片全丢时封面一律跟着清掉（见 dropCoverIfSourceGone）。
         dropCoverIfSourceGone()
@@ -188,9 +192,12 @@ extension MacEditorModel {
         return path.hasSuffix(".mov") ? .mov : .mp4
     }
 
-    /// 打开导出面板时的默认配置 = 源片参数（分辨率/帧率/码率/格式/编码）
+    /// 打开导出面板时的默认配置：开启「保存导出参数」时沿用上次选择，否则回到源片参数
     func defaultExportOptions(title: String) -> MacExportOptions {
         var options = MacExportOptions.defaultOptions(title: title)
+        guard !MacExportPrefs.savesSettings || !MacExportOptions.hasSavedChoices else {
+            return options
+        }
         options.quality = sourceMatchingQuality
         options.frameRate = .followSource
         options.bitrate = .recommended
@@ -345,6 +352,31 @@ extension MacEditorModel {
         return output
     }
 
+    /// 时间轴上所有视频片段的原素材名（按时间轴顺序、去重）。
+    /// 导出标题选择器用；纯音频素材不进入列表。
+    var timelineVideoTitles: [String] {
+        let audioExtensions: Set<String> = ["mp3", "m4a", "wav", "aac", "aiff", "aif", "flac", "caf"]
+        var seen = Set<String>()
+        var titles: [String] = []
+
+        for clip in clips {
+            guard let sourceID = clip.sourceID ?? materials.first?.id,
+                  let material = material(id: sourceID) else { continue }
+
+            // 已载入轨道时以视频轨为准；源文件缺失时按扩展名兜底，避免把音频当成视频
+            if let tracks = materialTracks[sourceID] {
+                if tracks.videoTrack == nil { continue }
+            } else if audioExtensions.contains(material.url.pathExtension.lowercased()) {
+                continue
+            }
+
+            let title = material.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty, seen.insert(title).inserted else { continue }
+            titles.append(title)
+        }
+        return titles
+    }
+
     /// 时间轴上到底有没有声音：没有音轨的素材（静音片、截屏录像）导出时
     /// 不能把「音频导出」当成必成项，否则整个导出会以「没有可导出的音轨」失败。
     var hasExportableAudio: Bool {
@@ -469,6 +501,163 @@ extension MacEditorModel {
             errorMessage = error.localizedDescription
             return nil
         }
+    }
+
+    /// 时间轴没有音轨时导出等长静音音频：直接写 AAC，不落巨大的 PCM 临时文件
+    func exportSilentAudio(bitrate: MacAudioExportBitrate,
+                           sampleRate: MacAudioExportSampleRate,
+                           duration: TimeInterval) async -> URL? {
+        guard !clips.isEmpty, duration > 0.1 else { return nil }
+        isExporting = true
+        exportCancelled = false
+        exportProgress = 0
+        exportStatusText = T("正在导出静音音频…")
+        errorMessage = nil
+        defer {
+            isExporting = false
+            exportStatusText = nil
+        }
+        do {
+            let url = try await writeSilentM4A(duration: duration,
+                                               bitrate: bitrate,
+                                               sampleRate: sampleRate,
+                                               progress: { [weak self] value in self?.exportProgress = value })
+            exportProgress = 1
+            return url
+        } catch {
+            if Task.isCancelled {
+                exportCancelled = true
+                return nil
+            }
+            errorMessage = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// 按秒切块生成 PCM 静音样本，交给 AVAssetWriter 编码成 AAC。
+    /// 全程流式，1 小时的项目也不会先把几 GB 的静音 WAV 写到磁盘。
+    private func writeSilentM4A(duration: TimeInterval,
+                                bitrate: MacAudioExportBitrate,
+                                sampleRate: MacAudioExportSampleRate,
+                                progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
+        let sr = sampleRate.rawValue
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LeogotoPlay-silent-\(UUID().uuidString).m4a")
+        try? FileManager.default.removeItem(at: outputURL)
+
+        var asbd = AudioStreamBasicDescription(
+            mSampleRate: Float64(sr),
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: 4,
+            mFramesPerPacket: 1,
+            mBytesPerFrame: 4,
+            mChannelsPerFrame: 2,
+            mBitsPerChannel: 16,
+            mReserved: 0
+        )
+        var format: CMAudioFormatDescription?
+        let fmtStatus = CMAudioFormatDescriptionCreate(
+            allocator: kCFAllocatorDefault,
+            asbd: &asbd,
+            layoutSize: 0,
+            layout: nil,
+            magicCookieSize: 0,
+            magicCookie: nil,
+            extensions: nil,
+            formatDescriptionOut: &format
+        )
+        guard fmtStatus == noErr, let format else {
+            throw ExportError.exportFailed("静音音频格式创建失败")
+        }
+
+        let writer = try AVAssetWriter(outputURL: outputURL, fileType: .m4a)
+        let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: sr,
+            AVNumberOfChannelsKey: 2,
+            AVEncoderBitRateKey: bitrate.rawValue * 1000
+        ])
+        input.expectsMediaDataInRealTime = false
+        guard writer.canAdd(input) else {
+            throw ExportError.exportFailed("静音音频写入器不可用")
+        }
+        writer.add(input)
+        guard writer.startWriting() else {
+            throw writer.error ?? ExportError.exportFailed("静音音频写入失败")
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        let totalFrames = Int64((duration * Double(sr)).rounded())
+        let chunkFrames = sr
+        var written: Int64 = 0
+        while written < totalFrames {
+            if Task.isCancelled {
+                input.markAsFinished()
+                writer.cancelWriting()
+                throw ExportError.exportFailed("已取消")
+            }
+            while !input.isReadyForMoreMediaData {
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            let frames = Int(min(Int64(chunkFrames), totalFrames - written))
+            guard let sample = makeSilentSampleBuffer(format: format,
+                                                      frames: frames,
+                                                      sampleRate: sr,
+                                                      presentationTime: CMTime(value: written,
+                                                                               timescale: CMTimeScale(sr))) else {
+                writer.cancelWriting()
+                throw ExportError.exportFailed("静音音频样本创建失败")
+            }
+            guard input.append(sample) else {
+                writer.cancelWriting()
+                throw writer.error ?? ExportError.exportFailed("静音音频写入失败")
+            }
+            written += Int64(frames)
+            progress(min(0.99, Double(written) / Double(totalFrames)))
+        }
+
+        input.markAsFinished()
+        await writer.finishWriting()
+        guard writer.status == .completed else {
+            throw writer.error ?? ExportError.exportFailed("静音音频导出失败")
+        }
+        progress(1)
+        return outputURL
+    }
+
+    private func makeSilentSampleBuffer(format: CMAudioFormatDescription,
+                                       frames: Int,
+                                       sampleRate: Int,
+                                       presentationTime: CMTime) -> CMSampleBuffer? {
+        let byteCount = frames * 4
+        var block: CMBlockBuffer?
+        let blockStatus = CMBlockBufferCreateWithMemoryBlock(
+            allocator: kCFAllocatorDefault,
+            memoryBlock: nil,
+            blockLength: byteCount,
+            blockAllocator: kCFAllocatorDefault,
+            customBlockSource: nil,
+            offsetToData: 0,
+            dataLength: byteCount,
+            flags: 0,
+            blockBufferOut: &block
+        )
+        guard blockStatus == kCMBlockBufferNoErr, let block else { return nil }
+        CMBlockBufferFillDataBytes(with: 0, blockBuffer: block, offsetIntoDestination: 0, dataLength: byteCount)
+
+        var sample: CMSampleBuffer?
+        let status = CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+            allocator: kCFAllocatorDefault,
+            dataBuffer: block,
+            formatDescription: format,
+            sampleCount: frames,
+            presentationTimeStamp: presentationTime,
+            packetDescriptions: nil,
+            sampleBufferOut: &sample
+        )
+        guard status == noErr else { return nil }
+        return sample
     }
 
     /// 取消当前导出：置位令牌，Core 的循环下一帧就会抛 .cancelled

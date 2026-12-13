@@ -41,6 +41,10 @@ extension MacEditorView {
                         .foregroundStyle(.secondary)
                 }
             }
+            .onHover { inside in
+                // 标题栏里的“删除”按钮依赖素材选中态，按下时不能先清选中
+                pointerTracker.isOverProtectedControl = inside
+            }
             .padding(.horizontal, 14)
             .padding(.top, 12)
 
@@ -141,6 +145,10 @@ extension MacEditorView {
         .onTapGesture {
             handleMaterialTap(material)
         }
+        // 鼠标在 cell 上时，按下鼠标不清选中；离开 cell 后点其他区域才算「点外面」
+        .onHover { inside in
+            pointerTracker.isOverSelectableItem = inside
+        }
         .contextMenu {
             if model.isSourceMissing(material.id) {
                 Button(T("重新指定素材文件")) { relink(material) }
@@ -209,6 +217,8 @@ extension MacEditorView {
 
     /// V2.8.13：点 cell 只选这一个（一次只能选中一个视频）；点空白取消选中
     func handleMaterialTap(_ material: MacProjectMaterial) {
+        // 素材与时间轴片段是互斥选中：点素材时先取消片段选中，避免两边同时高亮。
+        model.isClipSelected = false
         // V6.x：缺源素材也必须能选中 —— 片源丢了不代表这条要留着，
         // 用户得能选中它按 Delete 清掉；重新指定改走右键菜单。
         let flags = NSApp.currentEvent?.modifierFlags ?? []

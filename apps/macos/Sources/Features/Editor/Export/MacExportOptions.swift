@@ -147,6 +147,18 @@ enum MacExportBitrate: Equatable {
     }
 }
 
+/// 导出配置的全局偏好
+enum MacExportPrefs {
+    /// 是否缓存上一次的导出参数；关闭后每次打开导出页都回到默认值
+    static let saveSettingsKey = "leogotoplay.mac.exportSaveSettings"
+
+    /// 未设置过时默认开启，保持原有「记住上次选择」的行为
+    static var savesSettings: Bool {
+        let defaults = UserDefaults.standard
+        return defaults.object(forKey: saveSettingsKey) as? Bool ?? true
+    }
+}
+
 /// 一次导出的全部参数（标题、落地目录、分辨率、帧率、码率、封装格式）
 struct MacExportOptions: Equatable {
     var title: String
@@ -185,6 +197,7 @@ struct MacExportOptions: Equatable {
 
     /// 用户在面板里选过目录后调用：路径给 UI 用，书签留给下次真正写入时换授权
     static func rememberDirectory(_ url: URL) {
+        guard MacExportPrefs.savesSettings else { return }
         UserDefaults.standard.set(url.path, forKey: directoryKey)
         if let scoped = try? url.bookmarkData(options: .withSecurityScope,
                                              includingResourceValuesForKeys: nil,
@@ -217,6 +230,7 @@ struct MacExportOptions: Equatable {
     /// 记住这次的选择，下次打开配置页时沿用
     /// 只保存参数选择，不碰目录书签：面板里每改一项就调用，开销很小
     static func rememberChoices(_ options: MacExportOptions) {
+        guard MacExportPrefs.savesSettings else { return }
         #if DEBUG
         // 隔离验证跑的是临时目录：别把 /tmp 这类测试选择写进用户真实的导出默认
         if UserDefaults.standard.string(forKey: "dataRoot") != nil { return }
@@ -243,9 +257,39 @@ struct MacExportOptions: Equatable {
         rememberDirectory(options.directory)
     }
 
-    static func defaultOptions(title: String) -> MacExportOptions {
-        let dir = savedDirectory() ?? MacExportPaths.downloads
+    /// 用户是否真的存过一组参数；没存过时仍按源片参数生成默认配置
+    static var hasSavedChoices: Bool {
+        UserDefaults.standard.object(forKey: qualityKey) != nil
+    }
+
+    /// 关闭「保存导出参数」时清空缓存，之后再打开也从未改动的默认值开始
+    static func clearSavedSettings() {
         let defaults = UserDefaults.standard
+        [qualityKey, frameRateKey, bitrateKey, customMbpsKey, formatKey, codecKey,
+         exportsVideoKey, exportsAudioKey, audioBitrateKey, audioSampleRateKey,
+         directoryKey, directoryBookmarkKey].forEach { defaults.removeObject(forKey: $0) }
+    }
+
+    static func defaultOptions(title: String) -> MacExportOptions {
+        let defaults = UserDefaults.standard
+        guard MacExportPrefs.savesSettings else {
+            return MacExportOptions(
+                title: title.isEmpty ? T("未命名项目") : title,
+                directory: MacExportPaths.downloads,
+                quality: MacExportResolution(ExportSettings.quality),
+                frameRate: .followSource,
+                bitrate: .recommended,
+                customMbps: 0,
+                format: .mp4,
+                codec: .h264,
+                exportsVideo: true,
+                exportsAudio: false,
+                audioFormat: .m4a,
+                audioBitrate: .k192,
+                audioSampleRate: .hz44100
+            )
+        }
+        let dir = savedDirectory() ?? MacExportPaths.downloads
         let quality = defaults.string(forKey: qualityKey).flatMap(MacExportResolution.init(rawValue:))
             ?? MacExportResolution(ExportSettings.quality)
         let fps = defaults.double(forKey: frameRateKey)

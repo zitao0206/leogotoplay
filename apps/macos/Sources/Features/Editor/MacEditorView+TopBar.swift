@@ -18,4 +18,12 @@ extension MacEditorView {
             model.isClipSelected = false
         }
     }
+
+    /// 选中素材时同步取消时间轴片段选中：素材与片段只能有一边处于选中态。
+    func selectMaterials(_ ids: Set<UUID>) {
+        selectedMaterialIDs = ids
+        if !ids.isEmpty, model.isClipSelected {
+            model.isClipSelected = false
+        }
+    }
 }

@@ -679,6 +679,9 @@ extension MacStrings {
     "启用此 Tab": "Diesen Tab aktivieren",
     "记住播放位置": "Wiedergabeposition merken",
     "隐藏文件扩展名": "Dateiendungen ausblenden",
+    "保存导出参数": "Exporteinstellungen merken",
+    "选择标题": "Titel auswählen",
+    "约 {1}": "ca. {1}",
     "关闭所有订阅": "Alle Abos deaktivieren",
     "已导出到 Library": "In Library exportiert",
     "正在导出到 Library {1} / {2}": "Exportiere {1} / {2} in die Library",
@@ -700,6 +703,8 @@ extension MacStrings {
         "M4A 只导出音轨，分辨率、帧率、码率与编码都不生效": "M4A exportiert nur die Tonspur – Auflösung, Bildrate, Bitrate und Codec gelten nicht.",
     "时间轴里没有可导出的音轨": "Auf der Timeline gibt es keine exportierbare Tonspur",
 "这条时间轴没有声音轨道，导出时只出视频": "Diese Timeline hat keine Tonspur – exportiert wird nur das Video",
+    "此时间轴没有声音轨道，勾选后，将导出静音音频文件。": "Diese Timeline hat keine Tonspur. Wenn aktiviert, wird eine stille Audiodatei exportiert.",
+    "正在导出静音音频…": "Stille Audiospur wird exportiert…",
         "正在导出音频…": "Audio wird exportiert…",
         "视频导出": "Videoexport",
         "音频导出": "Audioexport",
@@ -758,5 +763,8 @@ extension MacStrings {
     "当前版本尚未在 Mac App Store 上架，暂时无法检查更新。": "Diese Version ist noch nicht im Mac App Store verfügbar, daher kann noch nicht nach Updates gesucht werden.",
     "发现新版本 {1}，正在打开 App Store。": "Neue Version {1} verfügbar. Der App Store wird geöffnet.",
     "检查更新失败，请稍后再试。": "Update-Prüfung fehlgeschlagen. Bitte später erneut versuchen.",
+    "快进 5 秒": "5 Sekunden vor",
+    "后退 5 秒": "5 Sekunden zurück",
+    "音量 {1}%": "Lautstärke {1} %",
 ]
 }

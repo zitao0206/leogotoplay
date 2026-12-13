@@ -13,6 +13,8 @@ struct MacMineView: View {
     @AppStorage(MacPlaybackPrefs.rememberPositionKey) private var rememberPosition = false
     // 标题后是否显示真实文件扩展名，默认开
     @AppStorage(MacLibraryDisplayPrefs.hidesExtensionsKey) private var hidesFileExtensions = false
+    // Cut 导出标题右侧的素材名选择按钮，默认关闭
+    @AppStorage(MacExportPrefs.saveSettingsKey) private var saveExportSettings = true
 
     /// 本地缓存（缩略图目录）当前占用，进来后每 2 秒刷新一次
     @State private var cacheBytes: Int64 = 0
@@ -242,6 +244,21 @@ struct MacMineView: View {
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .disabled(!showLibrary)
+            }
+
+            Divider()
+
+            settingRow(T("保存导出参数")) {
+                Toggle("", isOn: Binding(
+                    get: { saveExportSettings },
+                    set: { newValue in
+                        saveExportSettings = newValue
+                        // 关闭即清掉旧缓存，避免下次重新打开时又冒出来
+                        if !newValue { MacExportOptions.clearSavedSettings() }
+                    }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
             }
 
             #if DEBUG
