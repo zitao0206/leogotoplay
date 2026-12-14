@@ -20,6 +20,8 @@ struct RootTabView: View {
 
     @AppStorage(TabPrefs.showListKey) private var showList = true
     @AppStorage(TabPrefs.showCutKey) private var showCut = true
+    /// 系统启动图交给 App 后，用同款黑底 + logo 盖住首帧过渡；这段时间状态栏保持隐藏。
+    @State private var showsLaunchCover = true
 
     /// 默认落在配置里的第一个 Tab；Debug 下可用 `-startTab list` 启动参数直达某个 Tab，方便调试。
     private static func initialTab() -> AppConfig.Tab {
@@ -85,6 +87,21 @@ struct RootTabView: View {
                   tabs.contains(tab) else { return }
             selection = tab
         }
+        .overlay {
+            if showsLaunchCover {
+                LaunchCoverView()
+                    .transition(.opacity)
+            }
+        }
+        // 系统启动图 + 首帧过渡期间都盖住状态栏，真正进入首页后再恢复
+        .statusBarHidden(showsLaunchCover)
+        .task {
+            guard showsLaunchCover else { return }
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            withAnimation(.easeOut(duration: 0.2)) {
+                showsLaunchCover = false
+            }
+        }
     }
 
     // MARK: - 自绘底部 Tab 栏
@@ -141,6 +158,19 @@ struct RootTabView: View {
         case .mine:
             NavigationStack { SettingsView() }
         }
+    }
+}
+
+/// 与系统 LaunchScreen 同款的黑底 + logo，用于遮住启动图切到首页的那一帧。
+private struct LaunchCoverView: View {
+    var body: some View {
+        ZStack {
+            Color.black
+            Image("LaunchImage")
+                .resizable()
+                .scaledToFill()
+        }
+        .ignoresSafeArea()
     }
 }
 
