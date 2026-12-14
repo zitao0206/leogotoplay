@@ -54,7 +54,8 @@ extension MacTextExtractView {
                 let res = try await MacTextExtractor.run(
                     url: url,
                     includeScreen: includeScreen,
-                    includeSpeech: includeSpeech
+                    includeSpeech: includeSpeech,
+                    dedupeText: dedupeText
                 ) { value, phase in
                     Task { @MainActor in
                         progress = value
@@ -63,6 +64,7 @@ extension MacTextExtractView {
                 }
                 await MainActor.run {
                     isProcessing = false
+                    selectedLineIDs.removeAll()
                     result = res
                 }
             } catch is CancellationError {

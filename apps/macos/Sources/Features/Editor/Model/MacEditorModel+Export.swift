@@ -398,6 +398,7 @@ extension MacEditorModel {
     func exportAudioOnly(composition: AVMutableComposition,
                          bitrate: MacAudioExportBitrate = .k192,
                          sampleRate: MacAudioExportSampleRate = .hz44100,
+                         format: MacAudioExportFormat = .m4a,
                          progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
         guard let track = composition.tracks(withMediaType: .audio).first else {
             throw ExportError.exportFailed(T("时间轴里没有可导出的音轨"))
@@ -465,13 +466,15 @@ extension MacEditorModel {
         guard writer.status == .completed else {
             throw writer.error ?? ExportError.exportFailed("音频导出失败")
         }
+        let finalURL = try await formattedAudioURL(fromM4A: outputURL, format: format)
         progress(1)
-        return outputURL
+        return finalURL
     }
 
     /// 只导音频（导出页「音频导出」单独勾选时走这里）：按用户选的码率 / 采样率重编码
     func exportAudio(bitrate: MacAudioExportBitrate,
-                     sampleRate: MacAudioExportSampleRate) async -> URL? {
+                     sampleRate: MacAudioExportSampleRate,
+                     format: MacAudioExportFormat = .m4a) async -> URL? {
         guard !clips.isEmpty else { return nil }
         isExporting = true
         exportCancelled = false
@@ -492,6 +495,7 @@ extension MacEditorModel {
                 composition: built.composition,
                 bitrate: bitrate,
                 sampleRate: sampleRate,
+                format: format,
                 progress: { [weak self] value in self?.exportProgress = value }
             )
             exportProgress = 1
@@ -509,7 +513,8 @@ extension MacEditorModel {
     /// 时间轴没有音轨时导出等长静音音频：直接写 AAC，不落巨大的 PCM 临时文件
     func exportSilentAudio(bitrate: MacAudioExportBitrate,
                            sampleRate: MacAudioExportSampleRate,
-                           duration: TimeInterval) async -> URL? {
+                           duration: TimeInterval,
+                           format: MacAudioExportFormat = .m4a) async -> URL? {
         guard !clips.isEmpty, duration > 0.1 else { return nil }
         isExporting = true
         exportCancelled = false
@@ -524,6 +529,7 @@ extension MacEditorModel {
             let url = try await writeSilentM4A(duration: duration,
                                                bitrate: bitrate,
                                                sampleRate: sampleRate,
+                                               exportFormat: format,
                                                progress: { [weak self] value in self?.exportProgress = value })
             exportProgress = 1
             return url
@@ -542,6 +548,7 @@ extension MacEditorModel {
     private func writeSilentM4A(duration: TimeInterval,
                                 bitrate: MacAudioExportBitrate,
                                 sampleRate: MacAudioExportSampleRate,
+                                exportFormat: MacAudioExportFormat,
                                 progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
         let sr = sampleRate.rawValue
         let outputURL = FileManager.default.temporaryDirectory
@@ -625,8 +632,126 @@ extension MacEditorModel {
         guard writer.status == .completed else {
             throw writer.error ?? ExportError.exportFailed("静音音频导出失败")
         }
+        let finalURL = try await formattedAudioURL(fromM4A: outputURL, format: exportFormat)
         progress(1)
-        return outputURL
+        return finalURL
+    }
+
+    /// 编码结果先落在 M4A 里（AVAssetWriter 只认这个容器）；用户选裸 AAC 时，
+    /// 再把 M4A 里的 AAC 包重新封成 ADTS，得到后缀 .aac 的通用音频文件。
+    private func formattedAudioURL(fromM4A m4a: URL,
+                                   format: MacAudioExportFormat) async throws -> URL {
+        guard format.usesADTS else { return m4a }
+        let aac = m4a.deletingPathExtension().appendingPathExtension("aac")
+        try? FileManager.default.removeItem(at: aac)
+        try await Task.detached(priority: .userInitiated) {
+            try Self.writeADTS(fromM4A: m4a, to: aac)
+        }.value
+        try? FileManager.default.removeItem(at: m4a)
+        return aac
+    }
+
+    /// M4A（AAC）→ ADTS（.aac）。只搬封装、不重编码，所以音质、码率都和 M4A 一致。
+    /// ADTS 每帧自带 7 字节头，帧长 = 头 + 原始 AAC 包长度。
+    nonisolated private static func writeADTS(fromM4A source: URL, to destination: URL) throws {
+        let asset = AVURLAsset(url: source)
+        guard let track = asset.tracks(withMediaType: .audio).first else {
+            throw ExportError.exportFailed("没有可转换的音轨")
+        }
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        output.alwaysCopiesSampleData = false
+        reader.add(output)
+        guard reader.startReading() else {
+            throw reader.error ?? ExportError.exportFailed("AAC 读取失败")
+        }
+
+        guard let rawFormat = track.formatDescriptions.first,
+              let asbdPointer = CMAudioFormatDescriptionGetStreamBasicDescription(rawFormat as! CMFormatDescription) else {
+            throw ExportError.exportFailed("AAC 格式信息不可用")
+        }
+        let asbd = asbdPointer.pointee
+        let sampleRate = Int(asbd.mSampleRate.rounded())
+        let channels = Int(asbd.mChannelsPerFrame)
+        let frequencyIndex = adtsFrequencyIndex(sampleRate)
+        guard let frequencyIndex else {
+            throw ExportError.exportFailed("这个采样率不支持 AAC 封装")
+        }
+
+        FileManager.default.createFile(atPath: destination.path, contents: nil)
+        guard let handle = try? FileHandle(forWritingTo: destination) else {
+            throw ExportError.exportFailed("无法写入 AAC 文件")
+        }
+        defer { try? handle.close() }
+
+        while let sample = output.copyNextSampleBuffer() {
+            guard let block = CMSampleBufferGetDataBuffer(sample) else { continue }
+            var lengthAtOffset = 0
+            var totalLength = 0
+            var pointer: UnsafeMutablePointer<Int8>?
+            let pointerStatus = CMBlockBufferGetDataPointer(block,
+                                                            atOffset: 0,
+                                                            lengthAtOffsetOut: &lengthAtOffset,
+                                                            totalLengthOut: &totalLength,
+                                                            dataPointerOut: &pointer)
+            guard pointerStatus == kCMBlockBufferNoErr, let pointer else {
+                throw ExportError.exportFailed("AAC 数据读取失败")
+            }
+
+            var sizeCount = 0
+            _ = CMSampleBufferGetSampleSizeArray(sample,
+                                                 entryCount: 0,
+                                                 arrayToFill: nil,
+                                                 entriesNeededOut: &sizeCount)
+            var sizes = [Int](repeating: 0, count: sizeCount)
+            if sizeCount > 0 {
+                _ = sizes.withUnsafeMutableBufferPointer { buffer in
+                    CMSampleBufferGetSampleSizeArray(sample,
+                                                     entryCount: sizeCount,
+                                                     arrayToFill: buffer.baseAddress,
+                                                     entriesNeededOut: &sizeCount)
+                }
+            } else {
+                sizes = [totalLength]
+            }
+
+            var offset = 0
+            for size in sizes.prefix(sizeCount > 0 ? sizeCount : 1) {
+                guard size > 0, offset + size <= totalLength else { break }
+                let header = adtsHeader(payloadLength: size,
+                                        frequencyIndex: frequencyIndex,
+                                        channels: channels)
+                try handle.write(contentsOf: header)
+                try handle.write(contentsOf: Data(bytes: pointer + offset, count: size))
+                offset += size
+            }
+        }
+
+        if reader.status == .failed {
+            throw reader.error ?? ExportError.exportFailed("AAC 读取失败")
+        }
+    }
+
+    nonisolated private static func adtsFrequencyIndex(_ sampleRate: Int) -> Int? {
+        [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350]
+            .firstIndex(of: sampleRate)
+    }
+
+    nonisolated private static func adtsHeader(payloadLength: Int,
+                                               frequencyIndex: Int,
+                                               channels: Int) -> Data {
+        let frameLength = payloadLength + 7
+        // MPEG-4 / Layer 0 / 无 CRC / AAC LC（profile = 1）
+        let profile = 1
+        var bytes = [UInt8](repeating: 0, count: 7)
+        bytes[0] = 0xFF
+        bytes[1] = 0xF1
+        bytes[2] = UInt8((profile << 6) | (frequencyIndex << 2) | ((channels >> 2) & 0x01))
+        bytes[3] = UInt8(((channels & 0x03) << 6) | ((frameLength >> 11) & 0x1F))
+        bytes[4] = UInt8((frameLength >> 3) & 0xFF)
+        bytes[5] = UInt8(((frameLength & 0x07) << 5) | 0x1F)
+        bytes[6] = 0xFC
+        return Data(bytes)
     }
 
     private func makeSilentSampleBuffer(format: CMAudioFormatDescription,
@@ -737,7 +862,7 @@ extension MacEditorModel {
             guard let self else { return }
             self.exportProgress = max(self.exportProgress, value)
         }
-        // 纯音频时间轴：没有视频轨，走「只导音频」的路径（.m4a），
+        // 纯音频时间轴：没有视频轨，走「只导音频」的路径（按用户选的容器），
         // 不去硬拼一段黑屏视频——那样既慢又白白占体积
         if built.composition.tracks(withMediaType: .video).isEmpty {
             do {
@@ -747,6 +872,7 @@ extension MacEditorModel {
                 }
                 let url = try await exportAudioOnly(
                     composition: built.composition,
+                    format: options?.audioFormat ?? .m4a,
                     progress: progress
                 )
                 if exportCancelToken.isCancelled {

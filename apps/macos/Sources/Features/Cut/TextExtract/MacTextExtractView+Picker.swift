@@ -61,7 +61,7 @@ extension MacTextExtractView {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                bullet(T("逐 0.5 秒抽帧，识别画面里出现的字幕与贴片文字"))
+                bullet(T("逐 1 秒抽帧，识别画面里出现的字幕与贴片文字"))
                 bullet(T("声音按 30 秒切片转写，分出句子并带上时间码"))
                 bullet(T("两种来源可以只取一种，也可以都要"))
             }
@@ -155,6 +155,18 @@ extension MacTextExtractView {
                     title: T("声音转文字"),
                     detail: T("把说话内容转写出来，带时间码"),
                     symbol: "waveform"
+                )
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.06))
+                    .frame(height: 1)
+                    .padding(.leading, 2)
+
+                optionRow(
+                    isOn: $dedupeText,
+                    title: T("文字去重"),
+                    detail: T("相同文字只保留第一次出现，避免重复片段"),
+                    symbol: "text.badge.minus"
                 )
             }
             .padding(.horizontal, 14)

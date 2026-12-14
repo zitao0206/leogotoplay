@@ -635,5 +635,14 @@ enum MacStrings {
     "快进 5 秒": "Forward 5 seconds",
     "后退 5 秒": "Back 5 seconds",
     "音量 {1}%": "Volume {1}%",
+    "文字去重": "Deduplicate text",
+    "相同文字只保留第一次出现，避免重复片段": "Keep only the first occurrence of identical text to avoid duplicates",
+    "删除所选": "Delete selected",
+    "删除勾选的文字条目": "Delete the checked text entries",
+    "勾选后可批量删除": "Check entries to delete them in bulk",
+    "已选择 {1} 条": "{1} selected",
+    "全选": "Select all",
+    "取消全选": "Deselect all",
+    "已删除 {1} 条文字": "Deleted {1} text entries",
 ]
 }

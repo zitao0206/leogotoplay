@@ -22,6 +22,9 @@ struct RootTabView: View {
     @AppStorage(TabPrefs.showCutKey) private var showCut = true
     /// 系统启动图交给 App 后，用同款黑底 + logo 盖住首帧过渡；这段时间状态栏保持隐藏。
     @State private var showsLaunchCover = true
+    /// 启动封面的计时从「App 真正 active」才开始，不能从视图创建就开始。
+    /// 视图可能已经在系统原生启动图背后渲染，提前计时会让状态栏在原生启动图上冒出来。
+    @State private var launchRevealStarted = false
 
     /// 默认落在配置里的第一个 Tab；Debug 下可用 `-startTab list` 启动参数直达某个 Tab，方便调试。
     private static func initialTab() -> AppConfig.Tab {
@@ -93,15 +96,35 @@ struct RootTabView: View {
                     .transition(.opacity)
             }
         }
-        // 系统启动图 + 首帧过渡期间都盖住状态栏，真正进入首页后再恢复
-        .statusBarHidden(showsLaunchCover)
+        // 系统启动图 + 首帧过渡期间都盖住状态栏，真正进入首页后再恢复。
+        // 状态栏由 AppStatusBar 全局控制，避免 SwiftUI 首帧布局时闪一下。
         .task {
-            guard showsLaunchCover else { return }
-            try? await Task.sleep(nanoseconds: 450_000_000)
-            withAnimation(.easeOut(duration: 0.2)) {
-                showsLaunchCover = false
+            // V6.51：视图可能在 App 还是 inactive 时就渲染了（系统原生启动图还在），
+            // 所以先等 UIApplication 真正 active 再开始封面计时；最多等 2 秒兜底，
+            // 避免个别启动路径一直收不到 active 回调而停在启动图。
+            var waited = 0
+            while UIApplication.shared.applicationState != .active, waited < 20 {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                waited += 1
             }
+            await startLaunchReveal()
         }
+    }
+
+    /// V6.51：只有在 App 已经 active、系统原生启动图已经交接后，才开始封面停留计时。
+    /// 否则 SwiftUI 视图会先于系统启动图消失而创建，计时提前跑完，状态栏会叠在黑底 Logo 上。
+    @MainActor
+    private func startLaunchReveal() async {
+        guard showsLaunchCover, !launchRevealStarted else { return }
+        launchRevealStarted = true
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        guard showsLaunchCover else { return }
+        withAnimation(.easeOut(duration: 0.25)) {
+            showsLaunchCover = false
+        }
+        // 等淡出彻底结束、覆盖层完全移除后再放状态栏，避免时间/状态栏叠在未退完的黑底上。
+        try? await Task.sleep(nanoseconds: 750_000_000)
+        AppStatusBar.setHidden(false)
     }
 
     // MARK: - 自绘底部 Tab 栏
@@ -163,14 +186,34 @@ struct RootTabView: View {
 
 /// 与系统 LaunchScreen 同款的黑底 + logo，用于遮住启动图切到首页的那一帧。
 private struct LaunchCoverView: View {
+    /// V6.51：系统启动图（UILaunchScreen）是把 LaunchImage 按原始 440×956 pt
+    /// 居中后裁切，不做缩放；SwiftUI 里用 scaledToFill 会按安全区宽度重新缩放，
+    /// 系统图和封面交接时 Logo 会突然变小、下移，看起来就是启动图“闪一下”。
+    /// 这里改成和系统完全一致：固定 440×956、按屏幕中心居中、超出屏幕部分裁掉。
+    private let designSize = CGSize(width: 440, height: 956)
+
     var body: some View {
         ZStack {
             Color.black
             Image("LaunchImage")
                 .resizable()
-                .scaledToFill()
+                .frame(width: designSize.width, height: designSize.height)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .offset(y: LaunchCoverView.screenCenterOffset)
         .ignoresSafeArea()
+    }
+
+    /// RootTabView 的 overlay 拿到的是去掉安全区的高度，中心比整屏中心低
+    /// (top - bottom) / 2；把它往左上抵消，才能和系统启动图完全重合。
+    private static var screenCenterOffset: CGFloat {
+        guard let window = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .flatMap({ $0.windows })
+            .first(where: { $0.isKeyWindow }) else { return 0 }
+        let insets = window.safeAreaInsets
+        return (insets.bottom - insets.top) / 2
     }
 }
 

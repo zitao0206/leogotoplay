@@ -140,7 +140,7 @@ struct TextExtractView: View {
             VStack(alignment: .leading, spacing: 6) {
                 bullet(L("把画面里出现的字幕、贴片文字逐帧识别出来"))
                 bullet(L("把视频里的说话内容转成文字，带时间码"))
-                bullet(L("可以只取其中一种，也可以两种一起要"))
+                bullet(L("iOS 能力有限，长视频或复杂字幕建议到 Mac 端处理"))
             }
         }
         .padding(16)

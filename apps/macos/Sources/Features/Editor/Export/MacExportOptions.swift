@@ -17,12 +17,25 @@ enum MacExportFormat: String, CaseIterable, Identifiable {
     var fileType: AVFileType { self == .mp4 ? .mp4 : .mov }
 }
 
-/// 音频导出格式：系统只能编 AAC，所以只有 m4a 这一个容器（MP3 编码器苹果不提供）
+/// 音频导出格式：编码固定为 AAC；容器可选 M4A（MP4 封装，兼容性最好）
+/// 或裸 AAC（ADTS 封装，文件后缀 .aac，很多音频工具和播放器直接认）。
+/// MP3 编码器苹果不提供，这里不做。
 enum MacAudioExportFormat: String, CaseIterable, Identifiable {
     case m4a
+    case aac
 
     var id: String { rawValue }
-    var title: String { "M4A" }
+
+    var title: String {
+        switch self {
+        case .m4a: return "M4A"
+        case .aac: return "AAC"
+        }
+    }
+
+    var fileExtension: String { rawValue }
+    /// 裸 AAC 用 ADTS 封装：AVAssetWriter 不支持直接写，需要编码后重新封一遍
+    var usesADTS: Bool { self == .aac }
 }
 
 /// 音频码率：下拉里直接写 kbps
@@ -190,6 +203,7 @@ struct MacExportOptions: Equatable {
     static let codecKey = "leogotoplay.mac.exportCodec"
     static let exportsVideoKey = "leogotoplay.mac.exportVideo"
     static let exportsAudioKey = "leogotoplay.mac.exportAudio"
+    static let audioFormatKey = "leogotoplay.mac.exportAudioFormat"
     static let audioBitrateKey = "leogotoplay.mac.exportAudioBitrate"
     static let audioSampleRateKey = "leogotoplay.mac.exportAudioSampleRate"
     /// 目录的 security-scoped bookmark：沙盒里只存路径，重启后就没有写权限了
@@ -244,6 +258,7 @@ struct MacExportOptions: Equatable {
         defaults.set(options.codec.rawValue, forKey: codecKey)
         defaults.set(options.exportsVideo, forKey: exportsVideoKey)
         defaults.set(options.exportsAudio, forKey: exportsAudioKey)
+        defaults.set(options.audioFormat.rawValue, forKey: audioFormatKey)
         defaults.set(options.audioBitrate.rawValue, forKey: audioBitrateKey)
         defaults.set(options.audioSampleRate.rawValue, forKey: audioSampleRateKey)
     }
@@ -266,7 +281,7 @@ struct MacExportOptions: Equatable {
     static func clearSavedSettings() {
         let defaults = UserDefaults.standard
         [qualityKey, frameRateKey, bitrateKey, customMbpsKey, formatKey, codecKey,
-         exportsVideoKey, exportsAudioKey, audioBitrateKey, audioSampleRateKey,
+         exportsVideoKey, exportsAudioKey, audioFormatKey, audioBitrateKey, audioSampleRateKey,
          directoryKey, directoryBookmarkKey].forEach { defaults.removeObject(forKey: $0) }
     }
 
@@ -298,6 +313,7 @@ struct MacExportOptions: Equatable {
         let codec = defaults.string(forKey: codecKey).flatMap(MacExportCodec.init(rawValue:)) ?? .h264
         let exportsAudio = defaults.object(forKey: exportsAudioKey) as? Bool ?? false
         let exportsVideo = defaults.object(forKey: exportsVideoKey) as? Bool ?? true
+        let audioFormat = defaults.string(forKey: audioFormatKey).flatMap(MacAudioExportFormat.init(rawValue:)) ?? .m4a
         let audioBitrate = (defaults.object(forKey: audioBitrateKey) as? Int)
             .flatMap(MacAudioExportBitrate.init(rawValue:)) ?? .k192
         let audioSampleRate = (defaults.object(forKey: audioSampleRateKey) as? Int)
@@ -313,7 +329,7 @@ struct MacExportOptions: Equatable {
             codec: codec,
             exportsVideo: exportsVideo,
             exportsAudio: exportsAudio,
-            audioFormat: .m4a,
+            audioFormat: audioFormat,
             audioBitrate: audioBitrate,
             audioSampleRate: audioSampleRate
         )
@@ -330,10 +346,11 @@ struct MacExportOptions: Equatable {
     /// 音频文件的落点：视频也导时加「-音频」后缀，避免和同名视频混淆
     var audioDestinationURL: URL {
         let fm = FileManager.default
-        var candidate = directory.appendingPathComponent("\(fileName)-音频.m4a")
+        let ext = audioFormat.fileExtension
+        var candidate = directory.appendingPathComponent("\(fileName)-音频.\(ext)")
         var index = 2
         while fm.fileExists(atPath: candidate.path) {
-            candidate = directory.appendingPathComponent("\(fileName)-音频-\(index).m4a")
+            candidate = directory.appendingPathComponent("\(fileName)-音频-\(index).\(ext)")
             index += 1
         }
         return candidate

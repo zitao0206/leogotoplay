@@ -12,6 +12,7 @@ struct MacTextExtractView: View {
 
     @AppStorage(MacTextExtractPrefs.framesKey) var includeScreen = true
     @AppStorage(MacTextExtractPrefs.speechKey) var includeSpeech = true
+    @AppStorage(MacTextExtractPrefs.dedupeKey) var dedupeText = false
 
     @State var sourceURL: URL?
     @State var isPreparing = false
@@ -22,6 +23,8 @@ struct MacTextExtractView: View {
     @State var progress: Double = 0
     @State var phaseText = T("准备中…")
     @State var result: MacTextExtractResult?
+    /// 结果页里被勾选、准备批量删除的文字条目
+    @State var selectedLineIDs: Set<UUID> = []
     @State var toast: String?
     @State var toastToken = 0
     @State var errorMessage: String?

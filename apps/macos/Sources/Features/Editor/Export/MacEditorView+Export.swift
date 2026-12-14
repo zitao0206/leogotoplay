@@ -127,11 +127,13 @@ extension MacEditorView {
             let audio: URL?
             if hasTimelineAudio {
                 audio = await model.exportAudio(bitrate: options.audioBitrate,
-                                                sampleRate: options.audioSampleRate)
+                                                sampleRate: options.audioSampleRate,
+                                                format: options.audioFormat)
             } else {
                 audio = await model.exportSilentAudio(bitrate: options.audioBitrate,
                                                       sampleRate: options.audioSampleRate,
-                                                      duration: model.outputDuration)
+                                                      duration: model.outputDuration,
+                                                      format: options.audioFormat)
             }
             guard let audio else {
                 if model.exportCancelled {
@@ -148,7 +150,7 @@ extension MacEditorView {
                 return
             }
             let destination = audioOnlyTimeline && model.exportedURL == nil
-                ? options.destinationURL.deletingPathExtension().appendingPathExtension("m4a")
+                ? options.destinationURL.deletingPathExtension().appendingPathExtension(options.audioFormat.fileExtension)
                 : options.audioDestinationURL
             do {
                 try moveExportWithScope(audio, to: destination, directory: options.directory)

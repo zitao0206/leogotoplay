@@ -94,10 +94,10 @@ struct VideoPlayerView: View {
                 .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea()
-        .statusBarHidden()
         // 生命周期挂在最外层：切横竖屏只是换布局分支，不能触发 onDisappear，
         // 否则会立刻把横屏状态清掉（表现为点一下横屏马上弹回竖屏）。
         .onAppear {
+            AppStatusBar.setHidden(true, animated: false)
             // V3.2.1：暂停态控制层常驻，只有播放中才 3 秒自动隐藏
             scheduleAutoHide()
             // V6.36：进场按 UserDefaults 结算一次 PiP（唯一真源在 PiPController.applySettings）。
@@ -118,6 +118,7 @@ struct VideoPlayerView: View {
             }
         }
         .onDisappear {
+            AppStatusBar.setHidden(false)
             autoHideTask?.cancel()
             // V6.49：退出前结束长按快进，避免下次进来还带着临时倍速
             cancelLongPressFastForward()

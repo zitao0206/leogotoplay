@@ -7,6 +7,16 @@ enum OrientationLock {
     static var mask: UIInterfaceOrientationMask = .portrait
 }
 
+/// V6.50：启动图和播放器要盖住/隐藏状态栏。
+/// 因为 SwiftUI 的 `.statusBarHidden` 在启动首帧要等一轮布局才生效，状态栏会闪一下
+/// （黑底启动图上先出现时间，再消失）。这里关掉 VC 决定状态栏、改用 UIApplication 全局控制，
+/// 配合 Info.plist 的 UIStatusBarHidden=true，让启动全程稳定隐藏，启动完成后再一次性显示。
+enum AppStatusBar {
+    static func setHidden(_ hidden: Bool, animated: Bool = true) {
+        UIApplication.shared.setStatusBarHidden(hidden, with: animated ? .fade : .none)
+    }
+}
+
 /// V6.8：全局音频会话。
 /// 之前工程里没有任何 AVAudioSession 配置，App 落在默认的 `.soloAmbient`：
 /// 手机静音拨片拨到静音位时整个 App 都会被静音（表现为「全程没有声音」），

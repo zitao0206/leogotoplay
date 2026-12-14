@@ -553,5 +553,6 @@ extension IOSStrings {
     "没有匹配的语种": "Keine passende Sprache",
     "没能判断出这段音频说的是哪种语言，可以在「语音语言」里手动选一个": "Die Sprache konnte nicht erkannt werden. Bitte manuell unter „Sprache der Sprachausgabe“ wählen.",
     "只按这个语种识别": "Nur diese Sprache erkennen",
+    "iOS 能力有限，长视频或复杂字幕建议到 Mac 端处理": "iOS ist begrenzt. Für lange Videos oder komplexe Untertitel die Mac-App nutzen.",
 ]
 }

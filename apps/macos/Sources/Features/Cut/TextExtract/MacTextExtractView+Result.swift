@@ -28,6 +28,14 @@ extension MacTextExtractView {
                         }
                         .buttonStyle(.bordered)
                         .disabled(result.lines.isEmpty)
+                        Button {
+                            deleteSelectedLines()
+                        } label: {
+                            Label(T("删除所选"), systemImage: "trash")
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(selectedLineIDs.isEmpty)
+                        .help(T("删除勾选的文字条目"))
                         Button(T("关闭")) { onClose() }
                             .buttonStyle(.bordered)
                     }
@@ -39,8 +47,22 @@ extension MacTextExtractView {
                 infoChip(icon: "textformat", text: T("画面 {1}", result.screenCount))
                 infoChip(icon: "waveform", text: T("语音 {1}", result.speechCount))
                 Spacer()
+                if !result.lines.isEmpty {
+                    Button(selectedLineIDs.count == result.lines.count ? T("取消全选") : T("全选")) {
+                        toggleSelectAll(result)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.footnote)
+                    .foregroundStyle(Color.white.opacity(0.6))
+                }
+                if !selectedLineIDs.isEmpty {
+                    Text(T("已选择 {1} 条", selectedLineIDs.count))
+                        .font(.footnote)
+                        .foregroundStyle(MacTheme.accent)
+                }
                 Button(T("再提一次")) {
                     self.result = nil
+                    selectedLineIDs.removeAll()
                     sourceURL = nil
                 }
                 .buttonStyle(.plain)
@@ -107,42 +129,88 @@ extension MacTextExtractView {
     }
 
     func lineRow(_ line: MacExtractedLine) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(line.timeLabel)
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(Color.white.opacity(0.45))
-                Text(line.source.title)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(line.source == .screen ? MacTheme.accent : Color(red: 0.45, green: 0.68, blue: 1))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(
-                        (line.source == .screen ? MacTheme.accent : Color(red: 0.45, green: 0.68, blue: 1)).opacity(0.14),
-                        in: Capsule()
-                    )
-                Spacer()
-                Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(line.text, forType: .string)
-                    showToast(T("已复制这一条"))
-                } label: {
-                    Image(systemName: "doc.on.doc")
-                        .font(.caption2)
-                        .foregroundStyle(Color.white.opacity(0.4))
-                }
-                .buttonStyle(.plain)
-                .help(T("复制这一条"))
+        let isSelected = selectedLineIDs.contains(line.id)
+        return HStack(alignment: .top, spacing: 9) {
+            Button {
+                toggleLineSelection(line.id)
+            } label: {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 16))
+                    .foregroundStyle(isSelected ? MacTheme.accent : Color.white.opacity(0.28))
             }
-            Text(line.text)
-                .font(.system(size: 13))
-                .foregroundStyle(Color.white.opacity(0.9))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+            .buttonStyle(.plain)
+            .padding(.top, 9)
+            .help(T("勾选后可批量删除"))
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Text(line.timeLabel)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(Color.white.opacity(0.45))
+                    Text(line.source.title)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(line.source == .screen ? MacTheme.accent : Color(red: 0.45, green: 0.68, blue: 1))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            (line.source == .screen ? MacTheme.accent : Color(red: 0.45, green: 0.68, blue: 1)).opacity(0.14),
+                            in: Capsule()
+                        )
+                    Spacer()
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(line.text, forType: .string)
+                        showToast(T("已复制这一条"))
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                            .font(.caption2)
+                            .foregroundStyle(Color.white.opacity(0.4))
+                    }
+                    .buttonStyle(.plain)
+                    .help(T("复制这一条"))
+                }
+                Text(line.text)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.white.opacity(0.9))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
         }
         .padding(11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(isSelected ? MacTheme.accent.opacity(0.1) : Color.white.opacity(0.04))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(isSelected ? MacTheme.accent.opacity(0.65) : Color.clear, lineWidth: 1)
+        )
+    }
+
+    func toggleLineSelection(_ id: UUID) {
+        if selectedLineIDs.contains(id) {
+            selectedLineIDs.remove(id)
+        } else {
+            selectedLineIDs.insert(id)
+        }
+    }
+
+    func toggleSelectAll(_ result: MacTextExtractResult) {
+        if selectedLineIDs.count == result.lines.count {
+            selectedLineIDs.removeAll()
+        } else {
+            selectedLineIDs = Set(result.lines.map(\.id))
+        }
+    }
+
+    func deleteSelectedLines() {
+        guard var current = result, !selectedLineIDs.isEmpty else { return }
+        let count = selectedLineIDs.count
+        current.lines.removeAll { selectedLineIDs.contains($0.id) }
+        result = current
+        selectedLineIDs.removeAll()
+        showToast(T("已删除 {1} 条文字", count))
     }
 }

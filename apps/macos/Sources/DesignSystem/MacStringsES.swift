@@ -769,5 +769,14 @@ extension MacStrings {
     "快进 5 秒": "Avanzar 5 s",
     "后退 5 秒": "Retroceder 5 s",
     "音量 {1}%": "Volumen {1} %",
+    "文字去重": "Eliminar textos duplicados",
+    "相同文字只保留第一次出现，避免重复片段": "Conservar solo la primera aparición de los textos idénticos para evitar duplicados",
+    "删除所选": "Eliminar seleccionados",
+    "删除勾选的文字条目": "Eliminar las entradas de texto marcadas",
+    "勾选后可批量删除": "Marca entradas para eliminarlas en bloque",
+    "已选择 {1} 条": "{1} seleccionados",
+    "全选": "Seleccionar todo",
+    "取消全选": "Deseleccionar todo",
+    "已删除 {1} 条文字": "Se eliminaron {1} entradas de texto",
 ]
 }
