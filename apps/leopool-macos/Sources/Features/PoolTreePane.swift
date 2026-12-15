@@ -20,6 +20,7 @@ struct PoolTreePane: View {
             ForEach(state.library.subdirectories, id: \.self) { name in
                 subdirectoryRow(name)
             }
+            incomingRow
             if state.timed.hasSealedItems {
                 timedRow
             }
@@ -65,7 +66,7 @@ struct PoolTreePane: View {
         let total = state.library.files(in: nil).count
         return TreeRow(
             icon: "folder",
-            title: "LeoCool 共享",
+            title: "LeoPool 共享",
             badge: total,
             selected: selected
         ) {
@@ -84,6 +85,23 @@ struct PoolTreePane: View {
             indented: true
         ) {
             state.select(folder: name)
+        }
+    }
+
+    /// 收件区：iPhone 推过来的东西都落在 `~/LeoPool/Accept`，不进池子本体。
+    private var incomingRow: some View {
+        let selected = state.selectedFolder == PoolAppState.incomingFolderKey
+        return TreeRow(
+            icon: "tray.and.arrow.down",
+            title: "收进来的",
+            badge: state.library.incoming.count,
+            selected: selected,
+            indented: true,
+            highlight: state.library.incoming.isEmpty == false
+        ) {
+            state.selectedFolder = PoolAppState.incomingFolderKey
+            state.scope = .pool
+            state.selectedFileID = nil
         }
     }
 

@@ -22,6 +22,9 @@ public final class PoolLibrary: ObservableObject {
     /// 局域网里见过的其他设备。
     @Published public private(set) var remoteDevices: [PoolDevice] = []
 
+    /// 接收根里的文件：从别的设备收进来的。
+    @Published public private(set) var incoming: [PoolFile] = []
+
     /// 正在传输的相对路径 → 进度。
     @Published public private(set) var transferProgress: [String: Double] = [:]
 
@@ -33,6 +36,8 @@ public final class PoolLibrary: ObservableObject {
     /// 远端清单，key 是 deviceID。
     private var remoteManifests: [String: PoolManifest] = [:]
     private var watcher: PoolDirectoryWatcher?
+    /// 收件根也要盯：对端把文件推进来之后，界面得自己亮起来。
+    private var incomingWatcher: PoolDirectoryWatcher?
     private var pendingAutoScan: Task<Void, Never>?
     private static let log = Logger(subsystem: "com.leogotocool.leopool", category: "library")
 
@@ -45,7 +50,7 @@ public final class PoolLibrary: ObservableObject {
             id: state.deviceID,
             name: state.deviceName,
             kind: .mac,
-            rootPath: "~/LeoCool",
+            rootPath: "~/LeoPool",
             isLocal: true,
             isOnline: true
         )
@@ -54,7 +59,7 @@ public final class PoolLibrary: ObservableObject {
             id: state.deviceID,
             name: state.deviceName,
             kind: .mac,
-            rootPath: "~/LeoCool",
+            rootPath: "~/LeoPool",
             isLocal: true,
             isOnline: true
         )
@@ -84,6 +89,12 @@ public final class PoolLibrary: ObservableObject {
         }
         watcher.start()
         self.watcher = watcher
+
+        let incomingWatcher = PoolDirectoryWatcher(root: paths.acceptRoot) { [weak self] in
+            self?.scheduleAutoScan()
+        }
+        incomingWatcher.start()
+        self.incomingWatcher = incomingWatcher
     }
 
     /// 合并短时间内的连续事件——拖进一个文件夹会连打几十次。
@@ -172,6 +183,27 @@ public final class PoolLibrary: ObservableObject {
         if merged.count != state.receipts.count {
             state.receipts = Array(merged)
             saveState()
+        }
+
+        await scanIncoming()
+    }
+
+    /// 扫接收根。别人送来的东西落在这里，和「我放出去的」分开列。
+    public func scanIncoming() async {
+        let root = paths.acceptRoot
+        let includeHidden = PoolSettingsStore.shared.value.syncHiddenFiles
+        let result = await Task.detached(priority: .utility) { () -> ScanResult in
+            Self.readDirectory(root: root, includeHidden: includeHidden)
+        }.value
+
+        incoming = result.entries.map { entry in
+            PoolFile(
+                relativePath: entry.relativePath,
+                name: entry.name,
+                byteCount: entry.byteCount,
+                modifiedAt: entry.modifiedAt,
+                status: .synced(deviceCount: 1)
+            )
         }
     }
 
@@ -356,7 +388,7 @@ public final class PoolLibrary: ObservableObject {
         byteCount: Int64,
         from deviceName: String = "另一台设备"
     ) throws -> String {
-        let destination = paths.url(forRelativePath: relativePath)
+        let destination = paths.acceptURL(forRelativePath: relativePath)
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
 
         var target = destination
@@ -366,7 +398,7 @@ public final class PoolLibrary: ObservableObject {
                 return relativePath
             }
             target = uniqueURL(for: destination, remoteDeviceName: deviceName)
-            if let copyRelative = paths.relativePath(for: target) {
+            if let copyRelative = paths.acceptRelativePath(for: target) {
                 registerConflict(
                     PoolConflict(
                         relativePath: relativePath,
@@ -378,16 +410,19 @@ public final class PoolLibrary: ObservableObject {
         }
 
         try data.write(to: target, options: .atomic)
-        if let relative = paths.relativePath(for: target), !state.receipts.contains(relative) {
-            state.receipts.append(relative)
+        let landed = paths.acceptRelativePath(for: target) ?? relativePath
+        if !state.receipts.contains(landed) {
+            state.receipts.append(landed)
             saveState()
         }
-        return paths.relativePath(for: target) ?? relativePath
+        return landed
     }
 
     /// 整文件删除。这是池内文件唯一允许的破坏性动作——不能编辑，只能删。
-    public func remove(_ file: PoolFile) throws {
-        let url = paths.url(forRelativePath: file.relativePath)
+    public func remove(_ file: PoolFile, fromIncoming: Bool = false) throws {
+        let url = fromIncoming
+            ? paths.acceptURL(forRelativePath: file.relativePath)
+            : paths.url(forRelativePath: file.relativePath)
         if fileManager.fileExists(atPath: url.path) {
             try fileManager.removeItem(at: url)
         }
@@ -399,8 +434,10 @@ public final class PoolLibrary: ObservableObject {
     }
 
     /// 移出池子：真的搬走，不是复制。
-    public func moveOut(_ file: PoolFile, to directory: URL) throws {
-        let source = paths.url(forRelativePath: file.relativePath)
+    public func moveOut(_ file: PoolFile, to directory: URL, fromIncoming: Bool = false) throws {
+        let source = fromIncoming
+            ? paths.acceptURL(forRelativePath: file.relativePath)
+            : paths.url(forRelativePath: file.relativePath)
         guard fileManager.fileExists(atPath: source.path) else {
             throw PoolActionError.fileMissing(file.name)
         }

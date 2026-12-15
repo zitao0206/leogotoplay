@@ -36,7 +36,9 @@ struct PoolFileListPane: View {
                 Text(scopeTitle)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                if let folder = state.selectedFolder, folder != PoolAppState.timedFolderKey {
+                if let folder = state.selectedFolder,
+                   folder != PoolAppState.timedFolderKey,
+                   folder != PoolAppState.incomingFolderKey {
                     Text("›").font(.system(size: 11)).foregroundStyle(.tertiary)
                     Text(folder).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
@@ -93,7 +95,7 @@ struct PoolFileListPane: View {
                 .font(.system(size: 11.5))
             Text(device?.name ?? "该设备")
                 .font(.system(size: 11.5, weight: .semibold))
-            Text(device?.rootPath ?? "/LeoCool")
+            Text(device?.rootPath ?? "/LeoPool/Share")
                 .font(.system(size: 11.5, design: .monospaced))
             Text("上的目录，与池子共用同一套相对路径")
                 .font(.system(size: 11.5))
@@ -174,18 +176,23 @@ struct PoolFileListPane: View {
         if let deviceID = state.scope.deviceID {
             return state.library.remoteDevices.first(where: { $0.id == deviceID })?.name ?? "设备"
         }
-        return "LeoCool 共享"
+        if state.selectedFolder == PoolAppState.incomingFolderKey { return "LeoPool 接收区" }
+        return "LeoPool 共享"
     }
 
     private var listTitle: String {
         if state.selectedFolder == PoolAppState.timedFolderKey { return "定时信箱" }
+        if state.selectedFolder == PoolAppState.incomingFolderKey { return "收进来的" }
         return state.selectedFolder ?? "全部文件"
     }
 
     private var localPathLine: String {
         // 定时信箱是池外目录，别把内部占位 key 漏到界面上。
         if state.selectedFolder == PoolAppState.timedFolderKey {
-            return "~/LeoCool/\(PoolPaths.timedFolderName)/"
+            return "~/LeoPool/\(PoolPaths.timedFolderName)/"
+        }
+        if state.selectedFolder == PoolAppState.incomingFolderKey {
+            return "~/LeoPool/Accept/"
         }
         if let deviceID = state.scope.deviceID,
            let device = state.library.remoteDevices.first(where: { $0.id == deviceID }) {
@@ -193,12 +200,13 @@ struct PoolFileListPane: View {
             if let folder = state.selectedFolder { return "\(base)/\(folder)/" }
             return base
         }
-        let base = "~/LeoCool"
+        let base = "~/LeoPool/Share"
         if let folder = state.selectedFolder { return "\(base)/\(folder)/" }
         return base
     }
 
     private var emptyTitle: String {
+        if state.selectedFolder == PoolAppState.incomingFolderKey { return "还没有收到东西" }
         if let folder = state.selectedFolder { return "\(folder) 里还没有东西" }
         return "池子是空的"
     }

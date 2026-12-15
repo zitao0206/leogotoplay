@@ -91,7 +91,7 @@ struct PoolSettingsView: View {
                             Button("更改…") { state.folderAccess.chooseFolder() }
                                 .controlSize(.small)
                         }
-                        Text("Mac 上真实存在的目录。同步的是相对路径，不是绝对路径——iPhone 只能在 App 沙盒里的 /LeoCool。改目录后需要重开 App。")
+                        Text("Mac 上真实存在的目录。同步的是相对路径，不是绝对路径——iPhone 只能在 App 沙盒里的 /LeoPool。改目录后需要重开 App。")
                             .font(.system(size: 10.5))
                             .foregroundStyle(.tertiary)
                             .fixedSize(horizontal: false, vertical: true)

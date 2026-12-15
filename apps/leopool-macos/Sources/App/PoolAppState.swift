@@ -64,6 +64,8 @@ final class PoolAppState: ObservableObject {
 
     /// 定时信箱在目录树里的伪路径。
     static let timedFolderKey = "__timed"
+    /// 收件区在目录树里的伪路径，指向 `~/LeoPool/Accept`。
+    static let incomingFolderKey = "__incoming"
 
     init() {
         let access = PoolFolderAccess()
@@ -135,7 +137,14 @@ final class PoolAppState: ObservableObject {
         timed.start()
         sync.start()
         sync.refreshBlockingReason()
-        selectDefaultFileIfNeeded()
+        // 联调/演示：直接落到收件区看对端推进来的东西。
+        if ProcessInfo.processInfo.arguments.contains("-openIncoming") {
+            selectedFolder = Self.incomingFolderKey
+            scope = .pool
+            selectedFileID = library.incoming.first?.id
+        } else {
+            selectDefaultFileIfNeeded()
+        }
     }
 
     // MARK: - 选中态
@@ -143,6 +152,9 @@ final class PoolAppState: ObservableObject {
     var filesInScope: [PoolFile] {
         if selectedFolder == Self.timedFolderKey {
             return []
+        }
+        if selectedFolder == Self.incomingFolderKey {
+            return library.incoming
         }
         if let deviceID = scope.deviceID {
             // 设备视角：显示该设备清单里有的东西，本机缺的标「本机无」。
@@ -205,8 +217,14 @@ final class PoolAppState: ObservableObject {
         }
     }
 
+    var isIncomingScope: Bool {
+        selectedFolder == Self.incomingFolderKey
+    }
+
     func reveal(_ file: PoolFile) {
-        let url = library.paths.url(forRelativePath: file.relativePath)
+        let url = isIncomingScope
+            ? library.paths.acceptURL(forRelativePath: file.relativePath)
+            : library.paths.url(forRelativePath: file.relativePath)
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
@@ -216,7 +234,7 @@ final class PoolAppState: ObservableObject {
 
     func delete(_ file: PoolFile) {
         do {
-            try library.remove(file)
+            try library.remove(file, fromIncoming: isIncomingScope)
             selectedFileID = filesInScope.first?.id
         } catch {
             toast = error.localizedDescription
@@ -232,7 +250,7 @@ final class PoolAppState: ObservableObject {
         panel.message = "文件会被真的搬出池子，不是复制。"
         guard panel.runModal() == .OK, let directory = panel.url else { return }
         do {
-            try library.moveOut(file, to: directory)
+            try library.moveOut(file, to: directory, fromIncoming: isIncomingScope)
             toast = "已移出到 \(directory.lastPathComponent)"
         } catch {
             toast = error.localizedDescription

@@ -159,7 +159,11 @@ struct PoolInspectorPane: View {
     }
 
     private func localPath(for file: PoolFile) -> String {
-        "~/LeoCool/\(file.relativePath)"
+        // 收件区的文件落在 Accept，池子本体在 Share，两边的真实路径不能混。
+        if state.isIncomingScope {
+            return "~/LeoPool/Accept/\(file.relativePath)"
+        }
+        return "~/LeoPool/Share/\(file.relativePath)"
     }
 
     private func sourceName(for file: PoolFile) -> String {

@@ -13,7 +13,7 @@ struct PoolTimedList: View {
                 Image(systemName: "clock.badge.checkmark")
                     .font(.system(size: 11))
                     .foregroundStyle(PoolTheme.accent)
-                Text("提前传，到点才揭示。密封期放在 ~/LeoCool/.timed/，Finder 里看不见。")
+                Text("提前传，到点才揭示。密封期放在 ~/LeoPool/.timed/，Finder 里看不见。")
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                 Spacer()

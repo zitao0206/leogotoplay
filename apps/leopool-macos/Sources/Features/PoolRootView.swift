@@ -54,7 +54,7 @@ struct PoolRootView: View {
                 Label("重新扫描", systemImage: "arrow.clockwise")
             }
             .keyboardShortcut("r", modifiers: .command)
-            .help("重新扫描 ~/LeoCool")
+            .help("重新扫描 ~/LeoPool/Share")
             .disabled(state.library.isScanning)
 
             Button {
@@ -175,7 +175,7 @@ struct PoolRail: View {
     }
 }
 
-/// 沙盒下拿不到 `~/LeoCool` 时的引导页。
+/// 沙盒下拿不到 `~/LeoPool/Share` 时的引导页。
 struct PoolFolderGate: View {
     @EnvironmentObject private var state: PoolAppState
 
@@ -196,7 +196,7 @@ struct PoolFolderGate: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            Text("选好之后需要重新打开一次窗口。Mac 上通常选 ~/LeoCool。")
+            Text("选好之后需要重新打开一次窗口。Mac 上通常选 ~/LeoPool/Share。")
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
         }

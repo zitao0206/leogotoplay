@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 import LeogotoPoolKit
@@ -33,6 +34,12 @@ struct PoolEntry: Identifiable, Hashable {
 
     var ext: String { (name as NSString).pathExtension.lowercased() }
 
+    /// 跨设备传输用的根内相对路径，不带 Share/Accept 前缀。
+    var transferPath: String {
+        let parts = relativePath.split(separator: "/", maxSplits: 1)
+        return parts.count == 2 ? String(parts[1]) : relativePath
+    }
+
     var sizeText: String {
         ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
     }
@@ -40,6 +47,8 @@ struct PoolEntry: Identifiable, Hashable {
 
 struct PoolPeer: Identifiable, Hashable, Codable {
     let id: String
+    /// 对端广播里的 deviceID，用来和发现结果对上。
+    var peerID: String?
     var name: String
     var fingerprint: String
     var pairedAt: Date
@@ -73,11 +82,22 @@ final class PoolAppModel: ObservableObject {
     @Published var onlySameLAN = true
 
     let roots: PoolRoots
+    /// 投递客户端：发现 + 把文件推到对端。
+    let pusher: PoolPushClient
+    private let deviceID: String
     private var watcher: PoolDirectoryWatcher?
+    private var cancellables = Set<AnyCancellable>()
+    private var didAutoSend = false
     private var started = false
 
     init(roots: PoolRoots = .makeDefault()) {
         self.roots = roots
+        let key = "leopool.deviceID.v1"
+        let existing = UserDefaults.standard.string(forKey: key)
+        let id = existing ?? UUID().uuidString
+        if existing == nil { UserDefaults.standard.set(id, forKey: key) }
+        self.deviceID = id
+        self.pusher = PoolPushClient(localDeviceID: id, localDeviceName: "iPhone")
     }
 
     // MARK: 生命周期
@@ -99,6 +119,7 @@ final class PoolAppModel: ObservableObject {
         seedPreviewDataIfNeeded()
         reload()
         watchDirectories()
+        startDiscovery()
     }
 
     func reload() {
@@ -254,38 +275,35 @@ final class PoolAppModel: ObservableObject {
 
     // MARK: 发送
 
-    /// 放进池子即自动开始。
-    ///
-    /// 目前只有一台真机，跨设备链路尚未接通：这里跑的是状态机，
-    /// 进度按文件大小估时推进。接入 Bonjour 传输后，把 `simulate` 换成
-    /// 真实 `PoolSyncEngine` 的回调即可，视图层不用改。
+    /// 放进池子即自动开始，走真实的 Bonjour 连接推给对端。
     func send(_ entry: PoolEntry) {
         guard entry.kind == .share else { return }
-        guard let peer = devices.first(where: { $0.isOnline }) else {
+        guard !entry.transfer.isBusy else { return }
+        guard let peer = devices.first(where: { $0.isOnline }), let peerID = peer.peerID else {
             update(entry.relativePath) { $0.transfer = .failed("没有在线设备") }
             return
         }
-        guard !entry.transfer.isBusy else { return }
 
         update(entry.relativePath) { $0.transfer = .sending(0) }
+        let path = entry.relativePath
         Task { [weak self] in
-            await self?.simulateSend(relativePath: entry.relativePath, size: entry.size, peer: peer)
+            await self?.push(path: path, to: peer, peerID: peerID)
         }
     }
 
-    private func simulateSend(relativePath: String, size: Int64, peer: PoolPeer) async {
-        // 按体积给一个大致时长：小文件 1.2 秒起，大文件封顶 6 秒（仅用于演示节奏）。
-        let megabytes = Double(size) / 1_048_576.0
-        let duration = min(max(1.2 + megabytes * 0.35, 1.2), 6.0)
-        let steps = 24
-        for step in 1...steps {
-            try? await Task.sleep(nanoseconds: UInt64(duration / Double(steps) * 1_000_000_000))
-            if Task.isCancelled { return }
-            let progress = Double(step) / Double(steps)
-            update(relativePath) { $0.transfer = .sending(progress) }
+    private func push(path: String, to peer: PoolPeer, peerID: String) async {
+        guard let entry = entries.first(where: { $0.relativePath == path }) else { return }
+        let fileURL = roots.url(forRelativePath: path)
+        do {
+            try await pusher.push(fileAt: fileURL, relativePath: entry.transferPath, to: peerID) { [weak self] progress in
+                self?.update(path) { $0.transfer = .sending(progress) }
+            }
+            update(path) { $0.transfer = .sent }
+            toast = "已发送到 \(shortName(peer.name))"
+        } catch {
+            let reason = error.localizedDescription
+            update(path) { $0.transfer = .failed(reason) }
         }
-        update(relativePath) { $0.transfer = .sent }
-        toast = "已发送到 \(shortName(peer.name))"
     }
 
     func retry(_ entry: PoolEntry) {
@@ -301,6 +319,93 @@ final class PoolAppModel: ObservableObject {
 
     func url(for entry: PoolEntry) -> URL {
         roots.url(forRelativePath: entry.relativePath)
+    }
+
+    // MARK: 发现
+
+    private func startDiscovery() {
+        // 联调/兜底：带 -peerHost 192.168.x.x -peerPort 58417 启动时直连，不依赖 mDNS。
+        if let host = launchValue("-peerHost"),
+           let portText = launchValue("-peerPort"),
+           let port = UInt16(portText) {
+            pusher.addManualPeer(id: "manual-mac", name: "MacBook Pro", host: host, port: port)
+        }
+        pusher.start()
+        pusher.$peers
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] peers in
+                self?.syncPeers(peers)
+            }
+            .store(in: &cancellables)
+        pusher.$lastError
+            .compactMap { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] message in
+                self?.toast = message
+            }
+            .store(in: &cancellables)
+    }
+
+    private func syncPeers(_ peers: [PoolPeerInfo]) {
+        let online = Set(peers.map(\.id))
+        for index in devices.indices {
+            if let peerID = devices[index].peerID {
+                devices[index].isOnline = online.contains(peerID)
+            } else {
+                devices[index].isOnline = false
+            }
+        }
+
+        let paired = Set(devices.compactMap(\.peerID))
+        nearbyCount = peers.filter { !paired.contains($0.id) }.count
+
+        // 联调参数：发现了就自动配一台，省去手输配对码。
+        if ProcessInfo.processInfo.arguments.contains("-autoPair"),
+           devices.isEmpty,
+           let first = peers.first {
+            devices = [PoolPeer(
+                id: "paired-\(first.id)",
+                peerID: first.id,
+                name: first.name,
+                fingerprint: Self.fingerprint(for: first.id),
+                pairedAt: Date(),
+                isOnline: true,
+                sharePath: first.rootPath
+            )]
+            saveDevices()
+            nearbyCount = max(0, nearbyCount - 1)
+            toast = "已配对：\(shortName(first.name))"
+        }
+
+        // 联调用：带着 -autoSendAll 启动时，把池子里的文件真发一遍。
+        if ProcessInfo.processInfo.arguments.contains("-autoSendAll"),
+           !didAutoSend,
+           devices.contains(where: \.isOnline) {
+            didAutoSend = true
+            for entry in entries where entry.kind == .share {
+                if case .idle = entry.transfer {
+                    send(entry)
+                }
+            }
+        }
+
+        // 之前因为没有在线设备而失败的，条件一变就补发。
+        if devices.contains(where: \.isOnline) {
+            for entry in entries where entry.kind == .share && isFailed(entry.transfer) {
+                send(entry)
+            }
+        }
+    }
+
+    private func launchValue(_ flag: String) -> String? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let index = args.firstIndex(of: flag), index + 1 < args.count else { return nil }
+        return args[index + 1]
+    }
+
+    static func fingerprint(for deviceID: String) -> String {
+        let cleaned = deviceID.replacingOccurrences(of: "-", with: "").uppercased()
+        return String(cleaned.prefix(4))
     }
 
     private func isFailed(_ state: TransferState) -> Bool {
@@ -332,15 +437,17 @@ final class PoolAppModel: ObservableObject {
 
     func completePairing(pin: String) -> Bool {
         guard pin == Self.demoPIN else { return false }
+        guard let discovered = pusher.peers.first else { return false }
         let peer = PoolPeer(
-            id: UUID().uuidString,
-            name: "lizitao 的 MacBook Pro",
-            fingerprint: "7F3A",
+            id: "paired-\(discovered.id)",
+            peerID: discovered.id,
+            name: discovered.name,
+            fingerprint: Self.fingerprint(for: discovered.id),
             pairedAt: Date(),
             isOnline: true,
-            sharePath: "~/LeoPool"
+            sharePath: discovered.rootPath
         )
-        if !devices.contains(where: { $0.fingerprint == peer.fingerprint }) {
+        if !devices.contains(where: { $0.peerID == discovered.id }) {
             devices.append(peer)
             saveDevices()
         }
@@ -370,20 +477,11 @@ final class PoolAppModel: ObservableObject {
 
     /// 首次启动放一条配对设备，让界面不是空的；用户解绑后不再回填。
     private func seedPreviewDataIfNeeded() {
-        nearbyCount = allowDiscovery ? 1 : 0
-        let key = "leopool.seeded.v1"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        UserDefaults.standard.set(true, forKey: key)
-        guard devices.isEmpty else { return }
-        devices = [PoolPeer(
-            id: "seed-mac",
-            name: "lizitao 的 MacBook Pro",
-            fingerprint: "7F3A",
-            pairedAt: Calendar.current.date(byAdding: .day, value: -3, to: Date()) ?? Date(),
-            isOnline: true,
-            sharePath: "~/LeoPool"
-        )]
-        saveDevices()
+        // 早先版本会伪造一台演示设备；现在设备只来自真实发现，见到就清掉。
+        if let index = devices.firstIndex(where: { $0.peerID == nil }) {
+            devices.remove(at: index)
+            saveDevices()
+        }
     }
 
     // MARK: 设备持久化

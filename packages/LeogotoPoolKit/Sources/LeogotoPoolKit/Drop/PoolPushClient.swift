@@ -1,0 +1,182 @@
+import Combine
+import Foundation
+import Network
+
+/// 局域网里发现到的一台设备（只有发现信息，不含信任关系）。
+public struct PoolPeerInfo: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+    public let kind: String
+    public let rootPath: String
+}
+
+/// 投递端的推送客户端。
+///
+/// iOS 这一侧只做一件事：把共享根里的文件推到对端。它不拉、不同步全量，
+/// 也不替用户判断该发什么——那是上层的事。协议和 `PoolSyncEngine` 共用同一套帧。
+@MainActor
+public final class PoolPushClient: ObservableObject {
+    public static let serviceType = "_leopool._tcp"
+
+    @Published public private(set) var peers: [PoolPeerInfo] = []
+    @Published public private(set) var isBrowsing = false
+    @Published public private(set) var lastError: String?
+
+    private var browser: NWBrowser?
+    private var endpoints: [String: NWEndpoint] = [:]
+    /// 手输地址或扫码得到的端点。mDNS 被路由器挡住时靠它兜底。
+    private var manualPeers: [String: PoolPeerInfo] = [:]
+    private var manualEndpoints: [String: NWEndpoint] = [:]
+    private var discovered: [PoolPeerInfo] = []
+    private let localDeviceID: String
+    private let localDeviceName: String
+
+    public init(localDeviceID: String, localDeviceName: String) {
+        self.localDeviceID = localDeviceID
+        self.localDeviceName = localDeviceName
+    }
+
+    // MARK: 发现
+
+    public func start() {
+        guard browser == nil else { return }
+        let browser = NWBrowser(for: .bonjour(type: Self.serviceType, domain: nil), using: .tcp)
+        browser.stateUpdateHandler = { [weak self] state in
+            Task { @MainActor in
+                guard let self else { return }
+                switch state {
+                case .ready:
+                    self.isBrowsing = true
+                case .failed(let error):
+                    self.isBrowsing = false
+                    self.lastError = "搜索设备失败：\(error.localizedDescription)"
+                case .cancelled:
+                    self.isBrowsing = false
+                default:
+                    break
+                }
+            }
+        }
+        browser.browseResultsChangedHandler = { [weak self] results, _ in
+            Task { @MainActor in
+                self?.apply(results)
+            }
+        }
+        browser.start(queue: .global(qos: .utility))
+        self.browser = browser
+    }
+
+    public func stop() {
+        browser?.cancel()
+        browser = nil
+        isBrowsing = false
+        discovered = []
+        endpoints = manualEndpoints
+        rebuildPeers()
+    }
+
+    private func apply(_ results: Set<NWBrowser.Result>) {
+        var found: [PoolPeerInfo] = []
+        var map: [String: NWEndpoint] = [:]
+
+        for result in results {
+            guard case .service = result.endpoint else { continue }
+            var deviceID: String?
+            var displayName = "另一台设备"
+            var kind = "mac"
+            var path = "~/LeoPool"
+
+            if case let .bonjour(txt) = result.metadata {
+                if let value = txt["deviceID"] { deviceID = value }
+                if let value = txt["name"] { displayName = value }
+                if let value = txt["kind"] { kind = value }
+                if let value = txt["path"] { path = value }
+            }
+
+            // 自己广播的自己不认，否则会把文件推给自己。
+            guard let deviceID, deviceID != localDeviceID else { continue }
+            map[deviceID] = result.endpoint
+            found.append(PoolPeerInfo(id: deviceID, name: displayName, kind: kind, rootPath: path))
+        }
+
+        discovered = found
+        for (id, endpoint) in manualEndpoints { map[id] = endpoint }
+        endpoints = map
+        rebuildPeers()
+    }
+
+    /// 直接加一台知道地址的设备，不依赖 mDNS。
+    public func addManualPeer(id: String, name: String, host: String, port: UInt16) {
+        guard let nwPort = NWEndpoint.Port(rawValue: port) else { return }
+        let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(host), port: nwPort)
+        manualEndpoints[id] = endpoint
+        manualPeers[id] = PoolPeerInfo(id: id, name: name, kind: "mac", rootPath: "~/LeoPool")
+        endpoints[id] = endpoint
+        rebuildPeers()
+    }
+
+    public func removeManualPeer(id: String) {
+        manualEndpoints[id] = nil
+        manualPeers[id] = nil
+        endpoints[id] = nil
+        rebuildPeers()
+    }
+
+    private func rebuildPeers() {
+        var merged = Dictionary(uniqueKeysWithValues: manualPeers.map { ($0.key, $0.value) })
+        for peer in discovered { merged[peer.id] = peer }
+        // 自己广播的自己不认。
+        merged[localDeviceID] = nil
+        peers = merged.values.sorted { $0.name < $1.name }
+    }
+
+    // MARK: 推送
+
+    /// 把单个文件推到对端。对端会把它落进自己的接收根。
+    public func push(
+        fileAt url: URL,
+        relativePath: String,
+        to peerID: String,
+        onProgress: @MainActor @escaping (Double) -> Void
+    ) async throws {
+        guard let endpoint = endpoints[peerID] else {
+            throw PoolActionError.transferFailed("对方不在线了")
+        }
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0
+        guard size > 0 else {
+            throw PoolActionError.transferFailed("文件是空的")
+        }
+
+        let connection = NWConnection(to: endpoint, using: .tcp)
+        let channel = FrameChannel(connection: connection)
+        try await channel.start()
+        defer { channel.close() }
+
+        try await channel.sendJSON(
+            SyncRequest(
+                method: SyncMethod.pushFile.rawValue,
+                path: relativePath,
+                byteCount: size,
+                deviceID: localDeviceID,
+                deviceName: localDeviceName
+            )
+        )
+
+        guard let handle = try? FileHandle(forReadingFrom: url) else {
+            throw PoolActionError.transferFailed("读不了这个文件")
+        }
+        defer { try? handle.close() }
+
+        var sent: Int64 = 0
+        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+            try await channel.send(chunk)
+            sent += Int64(chunk.count)
+            onProgress(min(1, Double(sent) / Double(size)))
+        }
+
+        let response = try await channel.receiveJSON(SyncResponse.self)
+        guard response.ok else {
+            throw PoolActionError.transferFailed(response.error ?? "对方没接收")
+        }
+    }
+}

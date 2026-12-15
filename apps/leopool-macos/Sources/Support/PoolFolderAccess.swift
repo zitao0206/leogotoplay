@@ -4,7 +4,7 @@ import LeogotoPoolKit
 
 /// 共享目录的访问授权。
 ///
-/// 非沙盒构建直接写 `~/LeoCool`；沙盒构建下这个目录不在容器里，
+/// 非沙盒构建直接写 `~/LeoPool/Share`；沙盒构建下这个目录不在容器里，
 /// 需要用户手动选一次，再用 security-scoped bookmark 跨启动记住。
 /// 两种情况都可能出现，所以这里先试默认目录，失败再引导选择。
 @MainActor
@@ -20,15 +20,21 @@ final class PoolFolderAccess: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.rootURL = PoolFolderAccess.defaultRoot()
-        if let restored = PoolFolderAccess.restoreBookmark(defaults: defaults) {
+        if let restored = PoolFolderAccess.restoreBookmark(defaults: defaults),
+           PoolFolderAccess.isAcceptable(restored) {
             rootURL = restored
         }
         probeUsability()
     }
 
     static func defaultRoot() -> URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(PoolPaths.rootFolderName, isDirectory: true)
+        PoolPaths.defaultRoot
+    }
+
+    /// 旧版本把根放在 `~/LeoCool`，那个位置已经不用了，读到就退回默认。
+    static func isAcceptable(_ url: URL) -> Bool {
+        let name = url.lastPathComponent
+        return name != "LeoCool" && name != PoolPaths.rootFolderName
     }
 
     /// 能不能在这个目录里建东西。沙盒下会失败，这时要引导用户选。
@@ -59,14 +65,14 @@ final class PoolFolderAccess: ObservableObject {
         }
     }
 
-    /// 让用户选一个目录（比如 `~/LeoCool`），并记住授权。
+    /// 让用户选一个目录（比如 `~/LeoPool/Share`），并记住授权。
     func chooseFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.prompt = "使用这个目录"
-        panel.message = "选一个作为池子根目录的文件夹。Mac 上通常是 ~/LeoCool。"
+        panel.message = "选一个作为池子根目录的文件夹。Mac 上通常是 ~/LeoPool/Share。"
         panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser
 
         guard panel.runModal() == .OK, let url = panel.url else { return }

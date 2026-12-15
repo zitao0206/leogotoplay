@@ -42,7 +42,7 @@ struct PoolDevicesPane: View {
             kind: .mac,
             presence: "本机",
             online: true,
-            path: "~/LeoCool",
+            path: "~/LeoPool/Share",
             // 只有本机一台时「n / n 一致」是自说自话，改成陈述目录结构。
             consistency: "目录 \(state.library.subdirectories.count) 个 · 相对路径共用",
             consistencyWarning: false,

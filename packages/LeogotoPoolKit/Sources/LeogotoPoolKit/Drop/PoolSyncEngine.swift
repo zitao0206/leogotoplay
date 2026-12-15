@@ -167,6 +167,34 @@ final class FrameChannel {
         return result
     }
 
+    /// 分块发文件内容：每块一个帧。
+    ///
+    /// 早先这里直接 `send(data)` 却让对端按裸字节读，会把 4 字节长度头当成内容，
+    /// 结果每个文件都错位 4 字节、尾部截断。内容和命令必须走同一套帧。
+    func sendFileBytes(_ data: Data, chunkSize: Int = 1 << 20) async throws {
+        var offset = data.startIndex
+        while offset < data.endIndex {
+            let end = min(offset + chunkSize, data.endIndex)
+            try await send(Data(data[offset..<end]))
+            offset = end
+        }
+    }
+
+    /// 按声明的字节数收齐所有分块。
+    func receiveFileBytes(count: Int64) async throws -> Data {
+        let target = Int(count)
+        var result = Data()
+        if target == 0 { return result }
+        while result.count < target {
+            let frame = try await receiveFrame()
+            if frame.isEmpty {
+                throw PoolActionError.transferFailed("文件内容没传完")
+            }
+            result.append(frame)
+        }
+        return result
+    }
+
     private func receiveChunk() async throws -> Data? {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data?, Error>) in
             connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
@@ -332,7 +360,7 @@ public final class PoolSyncEngine: ObservableObject {
             var deviceID: String?
             var displayName = "另一台设备"
             var kind = "mac"
-            var path = "/LeoCool"
+            var path = "/LeoPool"
 
             if case let .bonjour(txt) = result.metadata {
                 if let value = txt["deviceID"] { deviceID = value }
@@ -437,7 +465,7 @@ public final class PoolSyncEngine: ObservableObject {
                     try await channel.sendJSON(SyncResponse(ok: false, error: "缺路径或长度"))
                     continue
                 }
-                let data = try await channel.receiveBytes(count: byteCount)
+                let data = try await channel.receiveFileBytes(count: byteCount)
                 do {
                     try library.acceptIncomingFile(data, relativePath: path, byteCount: byteCount)
                     try await channel.sendJSON(SyncResponse(ok: true))
@@ -555,7 +583,7 @@ public final class PoolSyncEngine: ObservableObject {
                 guard header.ok, let size = header.byteCount else {
                     throw PoolActionError.transferFailed(header.error ?? "对方没发这个文件")
                 }
-                let data = try await channel.receiveBytes(count: size)
+                let data = try await channel.receiveFileBytes(count: size)
                 try library.acceptIncomingFile(data, relativePath: entry.relativePath, byteCount: size)
                 result.pulled += 1
             } catch {
@@ -578,7 +606,7 @@ public final class PoolSyncEngine: ObservableObject {
                     byteCount: Int64(data.count)
                 )
             )
-            try await channel.send(data)
+            try await channel.sendFileBytes(data)
             _ = try await channel.receiveJSON(SyncResponse.self)
             result.pushed += 1
         }
