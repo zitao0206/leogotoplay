@@ -7,7 +7,13 @@ struct PoolDevicesView: View {
     @State private var manualHost = ""
     @State private var manualPort = ""
     @State private var manualError: String?
+    /// 直连地址两个输入框共用一份焦点，键盘收不收得回来靠它。
+    @FocusState private var focusedField: ManualField?
     @Environment(\.openURL) private var openURL
+
+    private enum ManualField: Hashable {
+        case host, port
+    }
 
     var body: some View {
         NavigationStack {
@@ -38,6 +44,14 @@ struct PoolDevicesView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
                     .padding(.bottom, 120)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") { focusedField = nil }
+                        .font(.system(size: 15, weight: .medium))
                 }
             }
             .navigationTitle("设备")
@@ -83,6 +97,9 @@ struct PoolDevicesView: View {
 
                 HStack(spacing: 8) {
                     TextField("192.168.1.10", text: $manualHost)
+                        .focused($focusedField, equals: .host)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .port }
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.numbersAndPunctuation)
@@ -93,6 +110,7 @@ struct PoolDevicesView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                     TextField("端口", text: $manualPort)
+                        .focused($focusedField, equals: .port)
                         .keyboardType(.numberPad)
                         .font(.system(size: 14, design: .monospaced))
                         .multilineTextAlignment(.center)
@@ -102,6 +120,7 @@ struct PoolDevicesView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                     Button {
+                        focusedField = nil
                         if let error = model.addManualDevice(host: manualHost, port: manualPort) {
                             manualError = error
                         } else {
@@ -376,7 +395,12 @@ struct PoolPairingSheet: View {
             .padding(.horizontal, 20)
             .padding(.top, 24)
 
-            Text(errorText ?? "还剩 \(tries) 次机会")
+            HStack(spacing: 6) {
+                if isChecking {
+                    ProgressView().controlSize(.mini)
+                }
+                Text(isChecking ? "正在找设备并核对…" : (errorText ?? "还剩 \(tries) 次机会"))
+            }
                 .font(.system(size: 12))
                 .foregroundStyle(errorText == nil ? Color.poolInk3 : Color.poolRed)
                 .padding(.top, 12)
@@ -452,8 +476,13 @@ struct PoolPairingSheet: View {
             if ok {
                 finished = true
             } else {
-                tries -= 1
-                errorText = tries > 0 ? "配对码不对，再试一次" : "次数用完了"
+                // 真实原因要露出来：连不上和码不对不是一回事，别都写成“码不对”。
+                let reason = model.toast ?? "配对没成，再试一次"
+                errorText = reason
+                if reason.contains("配对码") {
+                    tries -= 1
+                    if tries <= 0 { errorText = "次数用完了" }
+                }
                 pin = ""
             }
         }

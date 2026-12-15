@@ -4,6 +4,8 @@ import LeogotoPoolKit
 struct PoolMessagesView: View {
     @EnvironmentObject private var model: PoolAppModel
     @State private var draft = ""
+    /// 发完/点空白就收键盘，别让键盘一直压着消息列表。
+    @FocusState private var isComposing: Bool
 
     var body: some View {
         NavigationStack {
@@ -34,6 +36,14 @@ struct PoolMessagesView: View {
                     composer
                 }
             }
+            .scrollDismissesKeyboard(.immediately)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") { isComposing = false }
+                        .font(.system(size: 15, weight: .medium))
+                }
+            }
             .navigationTitle("消息")
             .navigationBarTitleDisplayMode(.large)
             .toolbarBackground(Color.poolBg, for: .navigationBar)
@@ -59,19 +69,25 @@ struct PoolMessagesView: View {
         }
     }
 
+    private func sendDraft() {
+        model.sendMessage(draft)
+        draft = ""
+        isComposing = false
+    }
+
     private var composer: some View {
         HStack(spacing: 9) {
             TextField("留一句话", text: $draft)
+                .focused($isComposing)
+                .submitLabel(.send)
+                .onSubmit(sendDraft)
                 .font(.system(size: 14))
                 .padding(.horizontal, 13)
                 .padding(.vertical, 10)
                 .background(Color.poolCard)
                 .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
 
-            Button {
-                model.sendMessage(draft)
-                draft = ""
-            } label: {
+            Button(action: sendDraft) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)

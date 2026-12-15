@@ -581,37 +581,79 @@ final class PoolAppModel: ObservableObject {
         toast = "已解除与 \(shortName(peer.name)) 的配对"
     }
 
-    /// 配对：把码发给最近的一台设备，由它自己核验。核验通过两边各记一份。
+    /// 配对：把码发给一台设备，由它自己核验。核验通过两边各记一份。
+    ///
+    /// 附近列表经常只有「按地址直连」那几条，甚至一条都没有，
+    /// 所以不能只认第一条：先把候选排好，一个都不行就先扫一遍网段再试。
     func completePairing(pin: String) async -> Bool {
-        guard let discovered = pusher.peers.first else {
+        var candidates = pairingCandidates()
+        if candidates.isEmpty {
+            await runScan()
+            candidates = pairingCandidates()
+        }
+        guard !candidates.isEmpty else {
             toast = "附近没有设备。先扫一下局域网，或者按地址直连一台。"
             return false
         }
-        do {
-            let result = try await pusher.pair(peerID: discovered.id, code: pin)
-            let peer = PoolPeer(
-                id: "paired-\(result.deviceID)",
-                peerID: result.deviceID,
-                name: result.name,
-                fingerprint: Self.fingerprint(for: result.deviceID),
-                pairedAt: Date(),
-                isOnline: true,
-                sharePath: result.rootPath,
-                host: discovered.host,
-                port: discovered.port
-            )
-            // 之前按地址手输过的兜底条目，配对后合并成一条：端点改成真身份，
-            // 否则列表里会出现两台一样的机器，发送也可能走错 peerID。
-            if let host = discovered.host, let port = discovered.port {
-                pusher.addManualPeer(id: result.deviceID, name: result.name, host: host, port: port)
-                // 扫描登记的就是这个真身份时不能删，否则刚配好就把端点删了。
-                if discovered.id != result.deviceID {
-                    pusher.removeManualPeer(id: discovered.id)
-                }
-                devices.removeAll { $0.peerID?.hasPrefix("manual-") == true }
+
+        var lastMessage = "配对没成，再试一次"
+        for candidate in candidates {
+            do {
+                let result = try await pusher.pair(peerID: candidate.id, code: pin)
+                finishPairing(result: result, via: candidate)
+                return true
+            } catch {
+                lastMessage = error.localizedDescription
             }
+        }
+        toast = lastMessage
+        return false
+    }
+
+    /// 先试真身份（mDNS / 扫网段拿到的），再试手输地址的兜底端点。
+    private func pairingCandidates() -> [PoolPeerInfo] {
+        pusher.peers.sorted { lhs, rhs in
+            let lhsManual = lhs.id.hasPrefix("manual-")
+            let rhsManual = rhs.id.hasPrefix("manual-")
+            if lhsManual != rhsManual { return !lhsManual }
+            return lhs.name < rhs.name
+        }
+    }
+
+    private func finishPairing(
+        result: (deviceID: String, name: String, rootPath: String),
+        via discovered: PoolPeerInfo
+    ) {
+        let peer = PoolPeer(
+            id: "paired-\(result.deviceID)",
+            peerID: result.deviceID,
+            name: result.name,
+            fingerprint: Self.fingerprint(for: result.deviceID),
+            pairedAt: Date(),
+            isOnline: true,
+            sharePath: result.rootPath,
+            host: discovered.host,
+            port: discovered.port
+        )
+        // 之前按地址手输过的兜底条目，配对后合并成一条：端点改成真身份，
+        // 否则列表里会出现两台一样的机器，发送也可能走错 peerID。
+        if let host = discovered.host, let port = discovered.port {
+            pusher.addManualPeer(id: result.deviceID, name: result.name, host: host, port: port)
+            // 扫描登记的就是这个真身份时不能删，否则刚配好就把端点删了。
+            if discovered.id != result.deviceID {
+                pusher.removeManualPeer(id: discovered.id)
+            }
+            devices.removeAll { $0.peerID?.hasPrefix("manual-") == true }
+        }
         if !devices.contains(where: { $0.peerID == result.deviceID }) {
             devices.append(peer)
+            saveDevices()
+        } else if let index = devices.firstIndex(where: { $0.peerID == result.deviceID }) {
+            // 重复配对同一台：名字和地址跟着对端走，别留旧值。
+            devices[index].name = result.name
+            devices[index].isOnline = true
+            if let host = discovered.host { devices[index].host = host }
+            if let port = discovered.port { devices[index].port = port }
             saveDevices()
         }
         nearbyCount = max(0, nearbyCount - 1)
@@ -621,11 +663,6 @@ final class PoolAppModel: ObservableObject {
         for entry in entries where entry.kind == .share {
             if entry.transfer == .sent || entry.transfer.isBusy { continue }
             send(entry)
-        }
-        return true
-        } catch {
-            toast = error.localizedDescription
-            return false
         }
     }
 
