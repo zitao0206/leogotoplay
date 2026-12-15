@@ -138,12 +138,12 @@ public final class PoolMessageStore: ObservableObject {
         save()
     }
 
-    /// 归档：写成 `Docs/2026-12-15 1432 · iPhone 15 Pro.md`。
+    /// 归档：写成 `2026-12-15 1432 · iPhone 15 Pro.md`，直接落在共享根里。
     ///
     /// 首行就是正文，末尾只附一行来源注释。归档后这条消息不再受保留期清理。
     @discardableResult
-    public func archive(_ message: PoolMessage, into subdirectory: String = "Docs") throws -> String {
-        let directory = paths.root.appendingPathComponent(subdirectory, isDirectory: true)
+    public func archive(_ message: PoolMessage) throws -> String {
+        let directory = paths.root
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
         let formatter = DateFormatter()
@@ -169,7 +169,7 @@ public final class PoolMessageStore: ObservableObject {
             save()
         }
 
-        return "\(subdirectory)/\(fileName)"
+        return fileName
     }
 
     // MARK: - 保留策略

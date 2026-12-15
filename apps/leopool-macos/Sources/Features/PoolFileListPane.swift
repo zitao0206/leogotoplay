@@ -1,8 +1,10 @@
 import LeogotoPoolKit
 import SwiftUI
 
-/// 文件列表。顶部并列逻辑路径与本机路径，这是池子的核心表达：
-/// 同一个相对路径，在每台设备上落在不同的绝对位置。
+/// 文件列表。
+///
+/// 池子页从上往下是：**我的 Share**（能发出去的），然后一台设备一摞（它送来的）。
+/// 收件不在一个笼统的「收进来的」里，跟着设备走——"这是谁给的"比"这是收的"更有用。
 struct PoolFileListPane: View {
     @EnvironmentObject private var state: PoolAppState
 
@@ -16,7 +18,7 @@ struct PoolFileListPane: View {
                     deviceScopeBar(deviceID: deviceID)
                 }
                 columnHeader
-                rows
+                content
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -36,12 +38,6 @@ struct PoolFileListPane: View {
                 Text(scopeTitle)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                if let folder = state.selectedFolder,
-                   folder != PoolAppState.timedFolderKey,
-                   folder != PoolAppState.incomingFolderKey {
-                    Text("›").font(.system(size: 11)).foregroundStyle(.tertiary)
-                    Text(folder).font(.system(size: 11)).foregroundStyle(.secondary)
-                }
             }
 
             Text(listTitle)
@@ -97,7 +93,7 @@ struct PoolFileListPane: View {
                 .font(.system(size: 11.5, weight: .semibold))
             Text(device?.rootPath ?? "/LeoPool/Share")
                 .font(.system(size: 11.5, design: .monospaced))
-            Text("上的目录，与池子共用同一套相对路径")
+            Text("上的目录")
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
             Spacer()
@@ -126,22 +122,162 @@ struct PoolFileListPane: View {
         .overlay(alignment: .bottom) { Divider().opacity(0.5) }
     }
 
-    // MARK: - 行
+    // MARK: - 内容
 
-    private var rows: some View {
-        let files = state.filesInScope
+    @ViewBuilder
+    private var content: some View {
+        if isGroupedView {
+            groupedContent
+        } else {
+            plainList(state.filesInScope, emptyTitle: emptyTitle)
+        }
+    }
+
+    /// 只有「我的 Share」这一层是分组的；点进某一摞就只看那一摞。
+    private var isGroupedView: Bool {
+        state.scope == .pool && state.selectedFolder == nil
+    }
+
+    private var groupedContent: some View {
+        let shareFiles = state.library.files
+        let devices = state.library.remoteDevices.filter { !$0.isLocal }
+        let anything = !shareFiles.isEmpty || !state.library.incoming.isEmpty
         return Group {
-            if files.isEmpty {
+            if !anything {
                 emptyState
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        sectionHeader(
+                            icon: "paperplane.fill",
+                            title: "我的 Share",
+                            subtitle: "这台机器能发出去的",
+                            count: shareFiles.count,
+                            tone: PoolTheme.accent
+                        )
+                        if shareFiles.isEmpty {
+                            sectionEmpty("Share 还是空的。把文件拖进来，别的设备就能取。")
+                        } else {
+                            ForEach(shareFiles) { file in
+                                row(file)
+                            }
+                        }
+
+                        ForEach(devices) { device in
+                            let files = state.library.incomingFiles(from: device.id)
+                            sectionHeader(
+                                icon: device.kind.systemImage,
+                                title: device.name,
+                                subtitle: device.isOnline
+                                    ? "在线 · 它送来的"
+                                    : "\(device.presenceText()) · 它送来的",
+                                count: files.count,
+                                tone: device.isOnline ? PoolTheme.positive : Color.secondary
+                            )
+                            if files.isEmpty {
+                                sectionEmpty("还没有从这台设备收到东西。")
+                            } else {
+                                ForEach(files) { file in
+                                    row(file, inspectAsIncoming: true)
+                                }
+                            }
+                        }
+
+                        if !state.library.unassignedIncoming.isEmpty {
+                            sectionHeader(
+                                icon: "questionmark.folder",
+                                title: "来源不明",
+                                subtitle: "升级之前收下的，没记发送方",
+                                count: state.library.unassignedIncoming.count,
+                                tone: Color.secondary
+                            )
+                            ForEach(state.library.unassignedIncoming) { file in
+                                row(file, inspectAsIncoming: true)
+                            }
+                        }
+                    }
+                    .padding(.bottom, 14)
+                }
+            }
+        }
+    }
+
+    private func sectionHeader(
+        icon: String,
+        title: String,
+        subtitle: String,
+        count: Int,
+        tone: Color
+    ) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(tone)
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+            Text("· \(count)")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+            Text(subtitle)
+                .font(.system(size: 11))
+                .foregroundStyle(.tertiary)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 5)
+        .contentShape(Rectangle())
+    }
+
+    private func sectionEmpty(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11.5))
+            .foregroundStyle(.tertiary)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+    }
+
+    private func row(_ file: PoolFile, inspectAsIncoming: Bool = false) -> some View {
+        PoolFileRow(
+            file: file,
+            incoming: inspectAsIncoming,
+            selected: state.selectedFileID == file.id,
+            onSelect: {
+                state.selectedFileID = file.id
+                state.selectingIncoming = inspectAsIncoming
+            }
+        )
+    }
+
+    private func plainList(_ files: [PoolFile], emptyTitle: String) -> some View {
+        Group {
+            if files.isEmpty {
+                VStack(spacing: 9) {
+                    Image(systemName: "folder")
+                        .font(.system(size: 30, weight: .light))
+                        .foregroundStyle(.quaternary)
+                    Text(emptyTitle)
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("把文件拖进来，或从 Finder 拷入。")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                    Button("在 Finder 中打开") { state.revealRoot() }
+                        .controlSize(.regular)
+                        .padding(.top, 2)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(files) { file in
                             PoolFileRow(
                                 file: file,
-                                showFolderTag: state.selectedFolder == nil,
+                                incoming: state.isIncomingScope,
                                 selected: state.selectedFileID == file.id,
-                                onSelect: { state.selectedFileID = file.id }
+                                onSelect: {
+                                    state.selectedFileID = file.id
+                                    state.selectingIncoming = state.isIncomingScope
+                                }
                             )
                         }
                     }
@@ -156,13 +292,13 @@ struct PoolFileListPane: View {
             Image(systemName: "folder")
                 .font(.system(size: 30, weight: .light))
                 .foregroundStyle(.quaternary)
-            Text(emptyTitle)
+            Text("池子是空的")
                 .font(.system(size: 14, weight: .semibold))
-            Text("把文件拖进来，或从 Finder 拷入。其他设备上的同名目录会自动出现它们。")
+            Text("把文件放进 Share，就能发给配过的设备；别的设备送来的会挂在它名字下面。")
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 360)
+                .frame(maxWidth: 380)
             Button("在 Finder 中打开") { state.revealRoot() }
                 .controlSize(.regular)
                 .padding(.top, 2)
@@ -176,14 +312,19 @@ struct PoolFileListPane: View {
         if let deviceID = state.scope.deviceID {
             return state.library.remoteDevices.first(where: { $0.id == deviceID })?.name ?? "设备"
         }
-        if state.selectedFolder == PoolAppState.incomingFolderKey { return "LeoPool 接收区" }
+        if state.isIncomingScope { return "LeoPool 接收区" }
         return "LeoPool 共享"
     }
 
     private var listTitle: String {
         if state.selectedFolder == PoolAppState.timedFolderKey { return "定时信箱" }
-        if state.selectedFolder == PoolAppState.incomingFolderKey { return "收进来的" }
-        return state.selectedFolder ?? "全部文件"
+        if let folder = state.selectedFolder, folder.hasPrefix(PoolAppState.incomingPrefix) {
+            let id = String(folder.dropFirst(PoolAppState.incomingPrefix.count))
+            let device = state.library.remoteDevices.first(where: { $0.id == id })
+            return "\(device?.name ?? "这台设备") 送来的"
+        }
+        if state.selectedFolder == PoolAppState.unassignedIncomingKey { return "来源不明" }
+        return "池子"
     }
 
     private var localPathLine: String {
@@ -191,31 +332,27 @@ struct PoolFileListPane: View {
         if state.selectedFolder == PoolAppState.timedFolderKey {
             return "~/LeoPool/\(PoolPaths.timedFolderName)/"
         }
-        if state.selectedFolder == PoolAppState.incomingFolderKey {
+        if state.isIncomingScope {
             return "~/LeoPool/Accept/"
         }
         if let deviceID = state.scope.deviceID,
            let device = state.library.remoteDevices.first(where: { $0.id == deviceID }) {
-            let base = device.rootPath
-            if let folder = state.selectedFolder { return "\(base)/\(folder)/" }
-            return base
+            return device.rootPath
         }
-        let base = "~/LeoPool/Share"
-        if let folder = state.selectedFolder { return "\(base)/\(folder)/" }
-        return base
+        return "~/LeoPool/Share/"
     }
 
     private var emptyTitle: String {
-        if state.selectedFolder == PoolAppState.incomingFolderKey { return "还没有收到东西" }
-        if let folder = state.selectedFolder { return "\(folder) 里还没有东西" }
-        return "池子是空的"
+        if state.isIncomingScope { return "还没有收到东西" }
+        return "Share 里还没有东西"
     }
 }
 
 /// 一行文件。
 struct PoolFileRow: View {
     var file: PoolFile
-    var showFolderTag: Bool
+    /// 收进来的文件不参与「同步到几台」，状态列直接写「已收到」。
+    var incoming: Bool = false
     var selected: Bool
     var onSelect: () -> Void
 
@@ -231,16 +368,6 @@ struct PoolFileRow: View {
                         .font(.system(size: 12.5))
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    if showFolderTag {
-                        Text(file.subdirectory)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.tertiary)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(
-                                RoundedRectangle(cornerRadius: 3).fill(Color.secondary.opacity(0.10))
-                            )
-                    }
                     Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -255,8 +382,20 @@ struct PoolFileRow: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 96, alignment: .trailing)
 
-                PoolStatusCell(status: file.status)
+                if incoming {
+                    HStack(spacing: 4) {
+                        Image(systemName: "tray.and.arrow.down.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(PoolTheme.positive)
+                        Text("已收到")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
                     .frame(width: 132, alignment: .trailing)
+                } else {
+                    PoolStatusCell(status: file.status)
+                        .frame(width: 132, alignment: .trailing)
+                }
             }
             .padding(.horizontal, 16)
             .frame(height: PoolTheme.rowHeight)

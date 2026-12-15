@@ -92,7 +92,7 @@ struct PoolSettingsView: View {
                         caption: "关掉后同局域网任何人都能直接连，不建议"
                     )
                     divider
-                    valueRow(title: "配对码有效期", value: "60 秒")
+                    valueRow(title: "配对码有效期", value: "1 天")
                 }
             }
         }

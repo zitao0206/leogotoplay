@@ -58,14 +58,21 @@ final class PoolAppState: ObservableObject {
     @Published var selectedFolder: String?
     @Published var scope: PoolScope = .pool
     @Published var selectedFileID: String?
+    /// 当前选中的这一行来自 `Accept` 还是 `Share`。分组视图里两种行混在一屏，
+    /// 不能靠「当前在哪个目录」推断了，得跟着选中行走。
+    @Published var selectingIncoming = false
     @Published var draft = ""
     @Published var toast: String?
     @Published var showingPairing = false
 
     /// 定时信箱在目录树里的伪路径。
     static let timedFolderKey = "__timed"
-    /// 收件区在目录树里的伪路径，指向 `~/LeoPool/Accept`。
-    static let incomingFolderKey = "__incoming"
+    /// 收件区在目录树里的伪路径前缀，后面接 deviceID，指向 `~/LeoPool/Accept` 里那一台送来的。
+    static let incomingPrefix = "__incoming:"
+    /// 老版本收下、没记来源的那批。
+    static let unassignedIncomingKey = "__incoming"
+
+    static func incomingKey(deviceID: String) -> String { incomingPrefix + deviceID }
 
     init() {
         let access = PoolFolderAccess()
@@ -142,9 +149,10 @@ final class PoolAppState: ObservableObject {
         }
         // 联调/演示：直接落到收件区看对端推进来的东西。
         if ProcessInfo.processInfo.arguments.contains("-openIncoming") {
-            selectedFolder = Self.incomingFolderKey
+            selectedFolder = Self.unassignedIncomingKey
             scope = .pool
-            selectedFileID = library.incoming.first?.id
+            selectingIncoming = true
+            selectedFileID = library.unassignedIncoming.first?.id
         } else {
             selectDefaultFileIfNeeded()
         }
@@ -156,8 +164,12 @@ final class PoolAppState: ObservableObject {
         if selectedFolder == Self.timedFolderKey {
             return []
         }
-        if selectedFolder == Self.incomingFolderKey {
-            return library.incoming
+        if let folder = selectedFolder, folder.hasPrefix(Self.incomingPrefix) {
+            let id = String(folder.dropFirst(Self.incomingPrefix.count))
+            return id.isEmpty ? library.unassignedIncoming : library.incomingFiles(from: id)
+        }
+        if selectedFolder == Self.unassignedIncomingKey {
+            return library.unassignedIncoming
         }
         if let deviceID = scope.deviceID {
             // 设备视角：显示该设备清单里有的东西，本机缺的标「本机无」。
@@ -166,7 +178,7 @@ final class PoolAppState: ObservableObject {
                 return file.originDeviceID == nil
             }
         }
-        return library.files(in: selectedFolder)
+        return library.files
     }
 
     var selectedFile: PoolFile? {
@@ -179,17 +191,25 @@ final class PoolAppState: ObservableObject {
     func select(folder: String?) {
         selectedFolder = folder
         scope = .pool
+        selectingIncoming = looksIncoming(folder)
         selectedFileID = filesInScope.first?.id
+    }
+
+    private func looksIncoming(_ folder: String?) -> Bool {
+        guard let folder else { return false }
+        return folder.hasPrefix(Self.incomingPrefix) || folder == Self.unassignedIncomingKey
     }
 
     func select(deviceID: String) {
         scope = .device(deviceID)
         selectedFolder = nil
+        selectingIncoming = false
         selectedFileID = filesInScope.first?.id
     }
 
     func backToPool() {
         scope = .pool
+        selectingIncoming = looksIncoming(selectedFolder)
         selectedFileID = filesInScope.first?.id
     }
 
@@ -208,9 +228,8 @@ final class PoolAppState: ObservableObject {
         panel.allowsMultipleSelection = true
         panel.prompt = "放进池子"
         guard panel.runModal() == .OK else { return }
-        let target = selectedFolder == Self.timedFolderKey ? nil : selectedFolder
         Task {
-            let imported = await library.importFiles(panel.urls, subdirectory: target)
+            let imported = await library.importFiles(panel.urls)
             if imported.isEmpty, let error = library.errorMessage {
                 toast = error
             } else {
@@ -220,8 +239,9 @@ final class PoolAppState: ObservableObject {
         }
     }
 
+    /// 现在选中的文件在接收根里，删除/移出/显示都要走 Accept。
     var isIncomingScope: Bool {
-        selectedFolder == Self.incomingFolderKey
+        selectingIncoming
     }
 
     func reveal(_ file: PoolFile) {

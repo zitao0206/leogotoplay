@@ -48,11 +48,6 @@ struct PoolSettingsView: View {
                         binding: boolBinding(\.keepBothOnConflict)
                     )
                     row(
-                        title: "拖进来按类型自动归位",
-                        detail: "按后缀进 Images / Medias / Docs / Others，省一次整理。",
-                        binding: boolBinding(\.autoGroupByType)
-                    )
-                    row(
                         title: "同步隐藏文件与 .DS_Store",
                         detail: "一般不需要打开。",
                         binding: boolBinding(\.syncHiddenFiles)
@@ -103,21 +98,10 @@ struct PoolSettingsView: View {
                     }
                 }
 
-                group("默认结构") {
-                    HStack(spacing: 6) {
-                        ForEach(state.library.subdirectories, id: \.self) { name in
-                            Text(name)
-                                .font(.system(size: 11.5))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(
-                                    Capsule().fill(PoolTheme.accent.opacity(0.14))
-                                )
-                                .foregroundStyle(PoolTheme.accent)
-                        }
-                        Spacer()
-                    }
-                    Text("缺的目录会在下次连接时自动补建；结构不一致不阻塞同步。取消某个目录只是不再新建，已有内容不会被删。")
+                group("结构") {
+                    Text("Share 和 Accept 里都是平铺的文件，不再按类型分子目录。")
+                        .font(.system(size: 12))
+                    Text("老版本 Images / Medias / Docs / Others 里的文件，启动时会自动提到根上，空目录随后删掉。")
                         .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -160,12 +144,10 @@ struct PoolSettingsView: View {
                                 .font(.system(size: 10.5, design: .monospaced))
                                 .foregroundStyle(.tertiary)
                             Spacer()
-                            let consistency = state.library.directoryConsistency(on: device.id)
-                            Text(consistency.missing.isEmpty
-                                 ? "\(consistency.matched) / \(state.library.subdirectories.count) 一致"
-                                 : "\(consistency.matched) / \(state.library.subdirectories.count) 缺 \(consistency.missing.joined(separator: "、"))")
+                            let received = state.library.incomingFiles(from: device.id).count
+                            Text(received == 0 ? "还没收到东西" : "收过 \(received) 个文件")
                                 .font(.system(size: 10.5))
-                                .foregroundStyle(consistency.missing.isEmpty ? PoolTheme.positive : PoolTheme.warning)
+                                .foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 3)
                     }
@@ -175,7 +157,7 @@ struct PoolSettingsView: View {
                             .foregroundStyle(.tertiary)
                     }
                 }
-                Text("结构不一致不会阻塞同步，缺失的目录会在下次连接时自动补建；补建失败才会提示。")
+                Text("每台设备送来的文件在池子里按设备分组挂着，点设备名就能只那一摞。")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, embedded ? 18 : 0)

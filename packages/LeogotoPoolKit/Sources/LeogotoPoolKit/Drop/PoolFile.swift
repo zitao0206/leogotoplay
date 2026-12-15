@@ -5,7 +5,7 @@ import Foundation
 /// 池内文件是**只读快照**：App 不提供打开与编辑入口，只能整文件删除或移出。
 /// 不可变带来一个红利——同步永远不需要内容变更检测，也不需要冲突合并。
 public struct PoolFile: Identifiable, Hashable, Sendable {
-    /// 相对池根的路径，例如 `Medias/hero-shot-final.mp4`。跨设备唯一，所以直接当 id。
+    /// 相对池根的路径，也就是文件名本身。跨设备唯一，所以直接当 id。
     public var id: String { relativePath }
 
     public let relativePath: String
@@ -34,10 +34,6 @@ public struct PoolFile: Identifiable, Hashable, Sendable {
         self.fingerprint = fingerprint
         self.originDeviceID = originDeviceID
         self.status = status
-    }
-
-    public var subdirectory: String {
-        String(relativePath.split(separator: "/", maxSplits: 1).first ?? "")
     }
 
     public var fileExtension: String {

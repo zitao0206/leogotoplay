@@ -3,8 +3,9 @@ import SwiftUI
 
 /// 第二栏：196pt 目录树。只放目录，不放内容。
 ///
-/// 分两段：**池子**（跨设备共用的逻辑目录）和**设备目录**（每台的真实路径 + 在线点）。
-/// 点设备就切到「该设备视角」，面包屑变设备名、路径行变那台机器的真实路径。
+/// 分两段：
+/// - **池子**：`我的 Share`（我能发出去的），下面是每台配过的设备送来的一摞；
+/// - **设备目录**：每台的真实路径 + 在线点，点进去看它那边的目录。
 struct PoolTreePane: View {
     @EnvironmentObject private var state: PoolAppState
 
@@ -17,10 +18,12 @@ struct PoolTreePane: View {
             }
 
             poolRow
-            ForEach(state.library.subdirectories, id: \.self) { name in
-                subdirectoryRow(name)
+            ForEach(pairedDevices) { device in
+                incomingRow(device)
             }
-            incomingRow
+            if !state.library.unassignedIncoming.isEmpty {
+                unassignedRow
+            }
             if state.timed.hasSealedItems {
                 timedRow
             }
@@ -29,10 +32,10 @@ struct PoolTreePane: View {
                 state.showingPairing = true
             }
 
-            ForEach(state.library.remoteDevices.filter { !$0.isLocal }) { device in
+            ForEach(pairedDevices) { device in
                 deviceRow(device)
             }
-            if state.library.remoteDevices.filter({ !$0.isLocal }).isEmpty {
+            if pairedDevices.isEmpty {
                 Text("还没有配对的设备")
                     .font(.system(size: 11.5))
                     .foregroundStyle(.tertiary)
@@ -44,6 +47,10 @@ struct PoolTreePane: View {
         }
         .frame(width: PoolTheme.treeWidth)
         .background(PoolTheme.sidebarBackground)
+    }
+
+    private var pairedDevices: [PoolDevice] {
+        state.library.remoteDevices.filter { !$0.isLocal }
     }
 
     private var statusHeader: some View {
@@ -61,45 +68,48 @@ struct PoolTreePane: View {
         .padding(.bottom, 4)
     }
 
+    /// 我的 Share：这台机器能发出去的东西，永远排在最上面。
     private var poolRow: some View {
         let selected = state.scope == .pool && state.selectedFolder == nil
-        let total = state.library.files(in: nil).count
         return TreeRow(
-            icon: "folder",
-            title: "LeoPool 共享",
-            badge: total,
+            icon: "paperplane",
+            title: "我的 Share",
+            badge: state.library.files.count,
             selected: selected
         ) {
             state.select(folder: nil)
         }
     }
 
-    private func subdirectoryRow(_ name: String) -> some View {
-        let selected = state.scope == .pool && state.selectedFolder == name
-        let count = state.library.files(in: name).count
+    /// 某台设备送来的那一摞，挂在设备名下面。
+    private func incomingRow(_ device: PoolDevice) -> some View {
+        let key = PoolAppState.incomingKey(deviceID: device.id)
+        let selected = state.scope == .pool && state.selectedFolder == key
+        let files = state.library.incomingFiles(from: device.id)
         return TreeRow(
-            icon: "folder",
-            title: name,
-            badge: count,
+            icon: "tray.and.arrow.down",
+            title: device.name,
+            badge: files.count,
             selected: selected,
-            indented: true
+            indented: true,
+            highlight: files.isEmpty == false
         ) {
-            state.select(folder: name)
+            state.selectedFolder = key
+            state.scope = .pool
+            state.selectedFileID = nil
         }
     }
 
-    /// 收件区：iPhone 推过来的东西都落在 `~/LeoPool/Accept`，不进池子本体。
-    private var incomingRow: some View {
-        let selected = state.selectedFolder == PoolAppState.incomingFolderKey
+    private var unassignedRow: some View {
+        let selected = state.selectedFolder == PoolAppState.unassignedIncomingKey
         return TreeRow(
-            icon: "tray.and.arrow.down",
-            title: "收进来的",
-            badge: state.library.incoming.count,
+            icon: "questionmark.folder",
+            title: "来源不明",
+            badge: state.library.unassignedIncoming.count,
             selected: selected,
-            indented: true,
-            highlight: state.library.incoming.isEmpty == false
+            indented: true
         ) {
-            state.selectedFolder = PoolAppState.incomingFolderKey
+            state.selectedFolder = PoolAppState.unassignedIncomingKey
             state.scope = .pool
             state.selectedFileID = nil
         }

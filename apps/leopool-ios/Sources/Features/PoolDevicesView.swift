@@ -275,7 +275,6 @@ struct PoolPairingSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var pin = ""
-    @State private var remaining = 60
     @State private var tries = 5
     @State private var errorText: String?
     @State private var finished = false
@@ -289,15 +288,14 @@ struct PoolPairingSheet: View {
 
             if finished {
                 successView
-            } else if tries <= 0 || remaining <= 0 {
+            } else if tries <= 0 {
                 deadView
             } else {
                 keypadView
             }
         }
         .onReceive(timer) { _ in
-            guard !finished, tries > 0, remaining > 0 else { return }
-            remaining -= 1
+            guard !finished, tries > 0 else { return }
         }
     }
 
@@ -308,9 +306,9 @@ struct PoolPairingSheet: View {
                     .font(.system(size: 15))
                     .foregroundStyle(Color.poolInk2)
                 Spacer()
-                Text("\(remaining)s")
-                    .font(.system(size: 13, weight: .medium).monospacedDigit())
-                    .foregroundStyle(remaining > 15 ? Color.poolInk3 : Color.poolRed)
+                Text("当天有效")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.poolInk3)
             }
             .padding(.horizontal, 20)
             .padding(.top, 18)
@@ -470,10 +468,10 @@ struct PoolPairingSheet: View {
             Image(systemName: "lock.slash")
                 .font(.system(size: 46))
                 .foregroundStyle(Color.poolRed)
-            Text(tries <= 0 ? "配对码作废" : "配对码已过期")
+            Text("次数用完了")
                 .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(Color.poolInk)
-            Text("让对方的 App 重新生成一次配对码，再回来输入。")
+            Text("五次要都输错了。让对方在设备页点「换一个」，再回来输新的。")
                 .font(.system(size: 12.5))
                 .foregroundStyle(Color.poolInk3)
                 .multilineTextAlignment(.center)

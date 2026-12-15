@@ -34,16 +34,14 @@ struct PoolShareView: View {
                                 )
                             }
                         } else {
-                            ForEach(model.grouped(.share), id: \.0) { group in
-                                VStack(alignment: .leading, spacing: 7) {
-                                    PoolSectionTitle(text: "\(group.0) · \(group.1.count)")
-                                    ForEach(group.1) { entry in
-                                        PoolFileRow(entry: entry) {
-                                            model.retry(entry)
-                                        }
-                                        .contentShape(Rectangle())
-                                        .onTapGesture { detail = entry }
+                            VStack(alignment: .leading, spacing: 7) {
+                                PoolSectionTitle(text: "放进去的 · \(model.entries(for: .share).count)")
+                                ForEach(model.entries(for: .share)) { entry in
+                                    PoolFileRow(entry: entry) {
+                                        model.retry(entry)
                                     }
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { detail = entry }
                                 }
                             }
                         }

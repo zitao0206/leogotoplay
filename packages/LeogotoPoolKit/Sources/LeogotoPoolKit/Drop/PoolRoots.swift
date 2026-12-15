@@ -51,7 +51,8 @@ public struct PoolRoots: Sendable {
     public static let rootFolderName = "LeoPool"
     public static let shareFolderName = "Share"
     public static let acceptFolderName = "Accept"
-    public static let defaultSubdirectories = ["Images", "Medias", "Docs", "Others"]
+    /// 老版本按类型分的四个目录，只在升级时把文件提上来用一次。
+    public static let legacySubdirectories = ["Images", "Medias", "Docs", "Others"]
 
     public let root: URL
 
@@ -116,12 +117,9 @@ public struct PoolRoots: Sendable {
 
     // MARK: - 建目录
 
-    /// 建好根、两个方向目录和各自默认子目录。已存在的不动。
+    /// 建好根和两个方向目录。里面平铺，不再建 Images/Medias/Docs/Others。
     @discardableResult
-    public func prepare(
-        subdirectories: [String] = PoolRoots.defaultSubdirectories,
-        fileManager: FileManager = .default
-    ) throws -> [String] {
+    public func prepare(fileManager: FileManager = .default) throws -> [String] {
         try validate(fileManager: fileManager)
 
         var created: [String] = []
@@ -136,16 +134,40 @@ public struct PoolRoots: Sendable {
             }
         }
 
+        flattenLegacy(fileManager: fileManager)
+        return created
+    }
+
+    /// 把老版本四个分类目录里的文件提上来，空目录随后删掉。同名加序号，不覆盖。
+    public func flattenLegacy(fileManager: FileManager = .default) {
         for kind in PoolRootKind.allCases {
-            for name in subdirectories {
-                let url = directory(for: kind).appendingPathComponent(name, isDirectory: true)
-                if !fileManager.fileExists(atPath: url.path) {
-                    try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
-                    created.append("\(kind.folderName)/\(name)")
+            let base = directory(for: kind)
+            for name in Self.legacySubdirectories {
+                let legacy = base.appendingPathComponent(name, isDirectory: true)
+                var isDirectory: ObjCBool = false
+                guard fileManager.fileExists(atPath: legacy.path, isDirectory: &isDirectory),
+                      isDirectory.boolValue else { continue }
+                let children = (try? fileManager.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil)) ?? []
+                for child in children {
+                    var childIsDirectory: ObjCBool = false
+                    guard fileManager.fileExists(atPath: child.path, isDirectory: &childIsDirectory),
+                          !childIsDirectory.boolValue else { continue }
+                    var target = base.appendingPathComponent(child.lastPathComponent)
+                    var index = 2
+                    while fileManager.fileExists(atPath: target.path) {
+                        let stem = child.deletingPathExtension().lastPathComponent
+                        let ext = child.pathExtension
+                        let candidate = ext.isEmpty ? "\(stem) \(index)" : "\(stem) \(index).\(ext)"
+                        target = base.appendingPathComponent(candidate)
+                        index += 1
+                    }
+                    try? fileManager.moveItem(at: child, to: target)
+                }
+                if let left = try? fileManager.contentsOfDirectory(atPath: legacy.path), left.isEmpty {
+                    try? fileManager.removeItem(at: legacy)
                 }
             }
         }
-        return created
     }
 
     // MARK: - 路径换算
@@ -173,23 +195,4 @@ public struct PoolRoots: Sendable {
         return PoolRootKind.allCases.first { $0.folderName == first }
     }
 
-    /// 相对路径里的子目录名（`Images` / `Medias` / …），根下文件返回空串。
-    public func subdirectory(of relativePath: String) -> String {
-        let parts = relativePath.split(separator: "/").map(String.init)
-        return parts.count >= 3 ? parts[1] : ""
-    }
-
-    /// 按扩展名建议落位，对应 iOS 上「丢进来自动归档」。
-    public static func suggestedSubdirectory(forExtension ext: String) -> String {
-        switch ext.lowercased() {
-        case "jpg", "jpeg", "png", "heic", "gif", "webp", "tiff", "svg", "raw", "dng":
-            return "Images"
-        case "mp4", "mov", "m4v", "mkv", "avi", "mp3", "m4a", "wav", "aiff", "flac":
-            return "Medias"
-        case "pdf", "doc", "docx", "md", "txt", "rtf", "pages", "key", "numbers", "psd", "fig", "sketch":
-            return "Docs"
-        default:
-            return "Others"
-        }
-    }
 }

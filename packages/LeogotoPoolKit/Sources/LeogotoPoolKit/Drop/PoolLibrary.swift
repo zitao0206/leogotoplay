@@ -12,7 +12,6 @@ public final class PoolLibrary: ObservableObject {
     // MARK: - 对外状态
 
     @Published public private(set) var files: [PoolFile] = []
-    @Published public private(set) var subdirectories: [String] = PoolPaths.defaultSubdirectories
     @Published public private(set) var lastScanAt: Date?
     @Published public private(set) var errorMessage: String?
     @Published public private(set) var isScanning = false
@@ -131,10 +130,6 @@ public final class PoolLibrary: ObservableObject {
             errorMessage = nil
         }
 
-        subdirectories = result.subdirectories.isEmpty
-            ? PoolPaths.defaultSubdirectories
-            : result.subdirectories
-
         var rebuilt: [PoolFile] = []
         rebuilt.reserveCapacity(result.entries.count)
 
@@ -175,8 +170,7 @@ public final class PoolLibrary: ObservableObject {
         }
 
         files = rebuilt.sorted {
-            if $0.subdirectory != $1.subdirectory { return $0.subdirectory < $1.subdirectory }
-            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
         lastScanAt = Date()
         Self.log.notice("scan done files=\(self.files.count, privacy: .public)")
@@ -206,6 +200,7 @@ public final class PoolLibrary: ObservableObject {
                 name: entry.name,
                 byteCount: entry.byteCount,
                 modifiedAt: entry.modifiedAt,
+                originDeviceID: state.receivedFrom[entry.relativePath],
                 status: .synced(deviceCount: 1)
             )
         }
@@ -213,9 +208,18 @@ public final class PoolLibrary: ObservableObject {
 
     // MARK: - 查询
 
-    public func files(in subdirectory: String?) -> [PoolFile] {
-        guard let subdirectory else { return files }
-        return files.filter { $0.subdirectory == subdirectory }
+    /// 某台设备送来的文件，按时间倒序。列表按设备分组用它。
+    public func incomingFiles(from deviceID: String) -> [PoolFile] {
+        incoming
+            .filter { $0.originDeviceID == deviceID }
+            .sorted { $0.modifiedAt > $1.modifiedAt }
+    }
+
+    /// 来源不可考的老文件：升级之前收下的，没有发送方记录。
+    public var unassignedIncoming: [PoolFile] {
+        incoming
+            .filter { $0.originDeviceID == nil }
+            .sorted { $0.modifiedAt > $1.modifiedAt }
     }
 
     /// 待取：要么在远端清单里、本机还没有。
@@ -265,23 +269,6 @@ public final class PoolLibrary: ObservableObject {
         guard deviceID != localDevice.id else { return }
         remoteManifests[deviceID] = manifest
         Task { await scan() }
-    }
-
-    /// 那台设备的清单里出现过哪些子目录。用来算「目录一致数」。
-    public func subdirectoryNames(on deviceID: String) -> Set<String> {
-        guard let manifest = remoteManifests[deviceID] else { return [] }
-        return Set(manifest.entries.compactMap { entry in
-            let first = entry.relativePath.split(separator: "/", maxSplits: 1).first
-            return first.map(String.init)
-        })
-    }
-
-    /// 结构比对结果：一致几个、缺哪些。结构不一致不阻塞同步，缺的会自动补建。
-    public func directoryConsistency(on deviceID: String) -> (matched: Int, missing: [String]) {
-        let local = Set(subdirectories)
-        let remote = subdirectoryNames(on: deviceID)
-        let missing = local.subtracting(remote).sorted()
-        return (local.count - missing.count, missing)
     }
 
     // MARK: - 配对
@@ -389,8 +376,7 @@ public final class PoolLibrary: ObservableObject {
     ///
     /// **必须是真拷贝**，不能用硬链接或书签：否则删池内的那份会连带丢掉池外的原文件。
     @discardableResult
-    public func importFiles(_ urls: [URL], subdirectory: String?) async -> [String] {
-        let settings = PoolSettingsStore.shared.value
+    public func importFiles(_ urls: [URL]) async -> [String] {
         var imported: [String] = []
         var failures: [String] = []
 
@@ -401,11 +387,7 @@ public final class PoolLibrary: ObservableObject {
                 continue
             }
 
-            let targetDirectoryName = subdirectory
-                ?? (settings.autoGroupByType
-                    ? PoolPaths.suggestedSubdirectory(forExtension: source.pathExtension)
-                    : PoolPaths.defaultSubdirectories.first ?? "Others")
-            let targetDirectory = paths.root.appendingPathComponent(targetDirectoryName, isDirectory: true)
+            let targetDirectory = paths.root
 
             do {
                 try fileManager.createDirectory(at: targetDirectory, withIntermediateDirectories: true)
@@ -441,7 +423,8 @@ public final class PoolLibrary: ObservableObject {
         _ data: Data,
         relativePath: String,
         byteCount: Int64,
-        from deviceName: String = "另一台设备"
+        from deviceName: String = "另一台设备",
+        senderID: String? = nil
     ) throws -> String {
         let destination = paths.acceptURL(forRelativePath: relativePath)
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -468,8 +451,12 @@ public final class PoolLibrary: ObservableObject {
         let landed = paths.acceptRelativePath(for: target) ?? relativePath
         if !state.receipts.contains(landed) {
             state.receipts.append(landed)
-            saveState()
         }
+        // 记下是谁送来的：池子要按设备分组展示。
+        if let senderID {
+            state.receivedFrom[landed] = senderID
+        }
+        saveState()
         return landed
     }
 
@@ -613,17 +600,15 @@ public final class PoolLibrary: ObservableObject {
 
     struct ScanResult: Sendable {
         var entries: [ScanEntry]
-        var subdirectories: [String]
         var errorMessage: String?
     }
 
     nonisolated static func readDirectory(root: URL, includeHidden: Bool) -> ScanResult {
         let fileManager = FileManager.default
         var entries: [ScanEntry] = []
-        var subdirectories: [String] = []
 
         guard fileManager.fileExists(atPath: root.path) else {
-            return ScanResult(entries: [], subdirectories: [], errorMessage: "共享目录还不存在")
+            return ScanResult(entries: [], errorMessage: "共享目录还不存在")
         }
 
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
@@ -633,7 +618,7 @@ public final class PoolLibrary: ObservableObject {
             options: [.skipsPackageDescendants],
             errorHandler: { _, _ in true }
         ) else {
-            return ScanResult(entries: [], subdirectories: [], errorMessage: "读不动这个目录")
+            return ScanResult(entries: [], errorMessage: "读不动这个目录")
         }
 
         let rootPath = root.standardizedFileURL.path
@@ -659,14 +644,7 @@ public final class PoolLibrary: ObservableObject {
             var isDirectory: ObjCBool = false
             guard fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) else { continue }
 
-            if isDirectory.boolValue {
-                let relative = String(url.standardizedFileURL.path.dropFirst(rootPath.count))
-                    .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                if !relative.contains("/") {
-                    subdirectories.append(relative)
-                }
-                continue
-            }
+            if isDirectory.boolValue { continue }
 
             guard values?.isRegularFile == true else { continue }
 
@@ -684,8 +662,7 @@ public final class PoolLibrary: ObservableObject {
             )
         }
 
-        subdirectories = Array(Set(subdirectories)).sorted()
-        return ScanResult(entries: entries, subdirectories: subdirectories, errorMessage: nil)
+        return ScanResult(entries: entries, errorMessage: nil)
     }
 
     nonisolated static func quickFingerprint(byteCount: Int64, modifiedAt: Date) -> String {

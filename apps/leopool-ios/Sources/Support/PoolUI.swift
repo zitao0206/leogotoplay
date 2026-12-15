@@ -95,25 +95,35 @@ struct PoolFileRow: View {
     }
 
     private var iconName: String {
-        switch entry.subdirectory {
-        case "Images": return "photo"
-        case "Medias": return entry.ext == "mp3" || entry.ext == "m4a" ? "waveform" : "play.rectangle"
-        case "Docs": return "doc.text"
-        default: return "shippingbox"
+        switch entry.ext {
+        case "jpg", "jpeg", "png", "heic", "gif", "webp":
+            return "photo"
+        case "mp3", "m4a", "wav", "aiff", "flac":
+            return "waveform"
+        case "mp4", "mov", "m4v", "mkv", "avi":
+            return "play.rectangle"
+        case "pdf", "doc", "docx", "md", "txt", "rtf", "pages", "key", "numbers":
+            return "doc.text"
+        default:
+            return "shippingbox"
         }
     }
 
     private var iconColor: Color {
-        switch entry.subdirectory {
-        case "Images": return Color(red: 0.52, green: 0.39, blue: 0.75)
-        case "Medias": return Color(red: 0.20, green: 0.52, blue: 0.72)
-        case "Docs": return Color(red: 0.55, green: 0.42, blue: 0.22)
-        default: return Color.poolInk2
+        switch entry.ext {
+        case "jpg", "jpeg", "png", "heic", "gif", "webp":
+            return Color(red: 0.52, green: 0.39, blue: 0.75)
+        case "mp3", "m4a", "wav", "aiff", "flac", "mp4", "mov", "m4v", "mkv", "avi":
+            return Color(red: 0.20, green: 0.52, blue: 0.72)
+        case "pdf", "doc", "docx", "md", "txt", "rtf", "pages", "key", "numbers":
+            return Color(red: 0.55, green: 0.42, blue: 0.22)
+        default:
+            return Color.poolInk2
         }
     }
 
     private var metaLine: String {
-        "\(entry.ext.uppercased()) · \(entry.sizeText) · \(entry.subdirectory)"
+        "\(entry.ext.uppercased()) · \(entry.sizeText)"
     }
 
     @ViewBuilder

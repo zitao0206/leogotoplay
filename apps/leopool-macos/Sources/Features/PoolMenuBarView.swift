@@ -364,7 +364,7 @@ struct PoolComposeView: View {
 
         if let file = pendingFile {
             Task {
-                let imported = await state.library.importFiles([file], subdirectory: nil)
+                let imported = await state.library.importFiles([file])
                 if imported.isEmpty {
                     self.error = state.library.errorMessage ?? "没能放进池子"
                 } else {

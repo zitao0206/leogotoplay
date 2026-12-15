@@ -293,12 +293,12 @@ public final class PoolSyncEngine: ObservableObject {
         startListener()
         startBrowser()
         scheduleSubnetScan()
-        // 联调时可以把码固定住，省得 60 秒一轮把命令行里的码弄过期。
+        // 联调时可以把码固定住，省得命令行里的码和界面上的对不上。
         let args = ProcessInfo.processInfo.arguments
         if let index = args.firstIndex(of: "-pairingCode"), index + 1 < args.count {
             pairingCode = args[index + 1]
         } else {
-            rotatePairingCode()
+            loadPairingCode()
         }
     }
 
@@ -447,14 +447,59 @@ public final class PoolSyncEngine: ObservableObject {
         rebuildNearby()
     }
 
-    /// 换一个配对码。旧码立刻失效，避免被看到的人一直试。
+    // MARK: - 配对码
+
+    private static let pairingCodeKey = "leopool.pairing.code.v1"
+    private static let pairingCodeDayKey = "leopool.pairing.code.day.v1"
+
+    private static func todayStamp() -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.timeZone = .current
+        return formatter.string(from: Date())
+    }
+
+    /// 取今天的配对码：当天首次启动时生成一个，之后就一直是它，跨天自动换。
+    ///
+    /// 一天一个是为了「想配就得跑一趟机器前」和「配一次别老回机器前看」之间取平衡：
+    /// 换了号当天就作废，别人就算瞄到过一串数字，第二天也用不了。
+    public func loadPairingCode() {
+        let defaults = UserDefaults.standard
+        let today = Self.todayStamp()
+        if defaults.string(forKey: Self.pairingCodeDayKey) == today,
+           let cached = defaults.string(forKey: Self.pairingCodeKey),
+           cached.count == 6 {
+            pairingCode = cached
+        } else {
+            pairingCode = String(format: "%06d", Int.random(in: 0...999_999))
+            defaults.set(pairingCode, forKey: Self.pairingCodeKey)
+            defaults.set(today, forKey: Self.pairingCodeDayKey)
+        }
+        scheduleCodeRenewal()
+    }
+
+    /// 手动换一个：号码立刻换，但同样记进今天这个格子。
     public func rotatePairingCode() {
         pairingCode = String(format: "%06d", Int.random(in: 0...999_999))
+        let defaults = UserDefaults.standard
+        defaults.set(pairingCode, forKey: Self.pairingCodeKey)
+        defaults.set(Self.todayStamp(), forKey: Self.pairingCodeDayKey)
+        scheduleCodeRenewal()
+    }
+
+    /// 到明天零点自己换号，不用用户重启。
+    private func scheduleCodeRenewal() {
         pairingTimer?.cancel()
         pairingTimer = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 60_000_000_000)
-            guard !Task.isCancelled else { return }
-            await MainActor.run { self?.rotatePairingCode() }
+            while !Task.isCancelled {
+                let calendar = Calendar.current
+                let now = Date()
+                guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else { return }
+                let seconds = max(60, tomorrow.timeIntervalSince(now) + 5)
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                await MainActor.run { self?.loadPairingCode() }
+            }
         }
     }
 
@@ -596,7 +641,6 @@ public final class PoolSyncEngine: ObservableObject {
                     )
                 )
                 nearbyDevices.removeAll { $0.id == deviceID }
-                rotatePairingCode()
                 rebuildNearby()
                 var response = SyncResponse(ok: true)
                 response.manifest = library.manifest()
@@ -646,7 +690,13 @@ public final class PoolSyncEngine: ObservableObject {
                 }
                 let data = try await channel.receiveFileBytes(count: byteCount)
                 do {
-                    try library.acceptIncomingFile(data, relativePath: path, byteCount: byteCount)
+                    try library.acceptIncomingFile(
+                        data,
+                        relativePath: path,
+                        byteCount: byteCount,
+                        from: request.deviceName ?? library.deviceName(for: sender),
+                        senderID: sender
+                    )
                     try await channel.sendJSON(SyncResponse(ok: true))
                 } catch {
                     try await channel.sendJSON(SyncResponse(ok: false, error: error.localizedDescription))

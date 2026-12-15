@@ -46,7 +46,7 @@ struct PoolDevicesPane: View {
                 .foregroundStyle(PoolTheme.accent)
             Text(state.library.localDevice.name)
                 .font(.system(size: 11.5, weight: .medium))
-            Text("这台机器 · 共享 \(state.library.subdirectories.count) 个目录")
+            Text("这台机器 · 共享 ~/LeoPool/Share")
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
             Text(broadcastNote)
@@ -71,13 +71,10 @@ struct PoolDevicesPane: View {
     }
 
     private func remoteCard(_ device: PoolDevice) -> some View {
-        let consistency = state.library.directoryConsistency(on: device.id)
-        let hasMissing = !consistency.missing.isEmpty
-        let pending = state.library.awaitingPickupFiles.filter { $0.originDeviceID == device.id }.count
+        let received = state.library.incomingFiles(from: device.id).count
 
-        var noteParts: [String] = [device.presenceText()]
-        if pending > 0 { noteParts.append("待取 \(pending) 个") }
-        if hasMissing && device.isOnline { noteParts.append("缺 \(consistency.missing.joined(separator: "、"))") }
+        // 「收过几个」已经在中间那行写着，note 里不再重复一遍。
+        let noteParts: [String] = [device.presenceText()]
 
         return card(
             name: device.name,
@@ -85,13 +82,8 @@ struct PoolDevicesPane: View {
             presence: device.presenceText(),
             online: device.isOnline,
             path: device.rootPath,
-            // 离线时看不到它的目录，别摆一排「缺」吓人。
-            consistency: device.isOnline
-                ? (hasMissing
-                    ? "\(consistency.matched) / \(state.library.subdirectories.count) 缺 \(consistency.missing.joined(separator: "、"))"
-                    : "\(consistency.matched) / \(state.library.subdirectories.count) 一致")
-                : "离线，等它上线再看",
-            consistencyWarning: hasMissing,
+            consistency: received == 0 ? "还没收到东西" : "收过 \(received) 个",
+            consistencyWarning: false,
             note: noteParts.joined(separator: " · "),
             trailingButtons: [
                 ("同步", { state.syncNow() }),
@@ -110,7 +102,7 @@ struct PoolDevicesPane: View {
                     .textSelection(.enabled)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text("在 iPhone 上点「输入配对码」，把这串填进去。60 秒换一次。")
+                Text("在 iPhone 上点「输入配对码」，把这串填进去。一天一个，明天自动换。")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                 Text("没配对的人能看见这台机器，但推不进来。")

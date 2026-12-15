@@ -16,6 +16,8 @@ public struct PoolState: Codable, Sendable {
     public var archived: [String]
     public var conflicts: [PoolConflict]
     public var manifestVersion: Int
+    /// 接收根里的文件是谁送来的：相对路径 → deviceID。列表要按设备分组，靠它。
+    public var receivedFrom: [String: String]
 
     public init(
         deviceID: String,
@@ -23,7 +25,8 @@ public struct PoolState: Codable, Sendable {
         receipts: [String] = [],
         archived: [String] = [],
         conflicts: [PoolConflict] = [],
-        manifestVersion: Int = 0
+        manifestVersion: Int = 0,
+        receivedFrom: [String: String] = [:]
     ) {
         self.deviceID = deviceID
         self.deviceName = deviceName
@@ -31,6 +34,19 @@ public struct PoolState: Codable, Sendable {
         self.archived = archived
         self.conflicts = conflicts
         self.manifestVersion = manifestVersion
+        self.receivedFrom = receivedFrom
+    }
+
+    /// 老状态文件里没有 `receivedFrom`，缺字段不能当成坏文件。
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        deviceID = try container.decode(String.self, forKey: .deviceID)
+        deviceName = try container.decode(String.self, forKey: .deviceName)
+        receipts = try container.decodeIfPresent([String].self, forKey: .receipts) ?? []
+        archived = try container.decodeIfPresent([String].self, forKey: .archived) ?? []
+        conflicts = try container.decodeIfPresent([PoolConflict].self, forKey: .conflicts) ?? []
+        manifestVersion = try container.decodeIfPresent(Int.self, forKey: .manifestVersion) ?? 0
+        receivedFrom = try container.decodeIfPresent([String: String].self, forKey: .receivedFrom) ?? [:]
     }
 
     public static func makeFresh() -> PoolState {

@@ -20,7 +20,6 @@ enum TransferState: Equatable, Hashable {
 struct PoolEntry: Identifiable, Hashable {
     let relativePath: String
     let name: String
-    let subdirectory: String
     let kind: PoolRootKind
     let size: Int64
     let modified: Date
@@ -146,28 +145,24 @@ final class PoolAppModel: ObservableObject {
         let fm = FileManager.default
         for kind in PoolRootKind.allCases {
             let base = roots.directory(for: kind)
-            for sub in PoolRoots.defaultSubdirectories {
-                let dir = base.appendingPathComponent(sub, isDirectory: true)
-                let names = (try? fm.contentsOfDirectory(atPath: dir.path)) ?? []
-                for name in names where !name.hasPrefix(".") {
-                    let url = dir.appendingPathComponent(name)
-                    guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey]),
-                          values.isDirectory != true,
-                          let rel = roots.relativePath(for: url) else { continue }
-                    let previous = entries.first { $0.relativePath == rel }?.transfer ?? .idle
-                    if kind == .share, !entries.contains(where: { $0.relativePath == rel }) {
-                        discovered.append(rel)
-                    }
-                    found.append(PoolEntry(
-                        relativePath: rel,
-                        name: name,
-                        subdirectory: sub,
-                        kind: kind,
-                        size: Int64(values.fileSize ?? 0),
-                        modified: values.contentModificationDate ?? .distantPast,
-                        transfer: previous
-                    ))
+            let names = (try? fm.contentsOfDirectory(atPath: base.path)) ?? []
+            for name in names where !name.hasPrefix(".") {
+                let url = base.appendingPathComponent(name)
+                guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey]),
+                      values.isDirectory != true,
+                      let rel = roots.relativePath(for: url) else { continue }
+                let previous = entries.first { $0.relativePath == rel }?.transfer ?? .idle
+                if kind == .share, !entries.contains(where: { $0.relativePath == rel }) {
+                    discovered.append(rel)
                 }
+                found.append(PoolEntry(
+                    relativePath: rel,
+                    name: name,
+                    kind: kind,
+                    size: Int64(values.fileSize ?? 0),
+                    modified: values.contentModificationDate ?? .distantPast,
+                    transfer: previous
+                ))
             }
         }
         entries = found.sorted { $0.modified > $1.modified }
@@ -198,14 +193,6 @@ final class PoolAppModel: ObservableObject {
         entries.filter { $0.kind == kind }
     }
 
-    func grouped(_ kind: PoolRootKind) -> [(String, [PoolEntry])] {
-        let all = entries(for: kind)
-        return PoolRoots.defaultSubdirectories.compactMap { sub in
-            let items = all.filter { $0.subdirectory == sub }
-            return items.isEmpty ? nil : (sub, items)
-        }
-    }
-
     var shareCount: Int { entries.filter { $0.kind == .share }.count }
     var sentCount: Int { entries.filter { $0.kind == .share && $0.transfer == .sent }.count }
     var sendingCount: Int { entries.filter { $0.kind == .share && $0.transfer.isBusy }.count }
@@ -224,9 +211,8 @@ final class PoolAppModel: ObservableObject {
     /// 相册取回的数据落到 Share/Images 或 Share/Medias。
     @discardableResult
     func importPhotoData(_ data: Data, preferredName: String, isVideo: Bool) -> PoolEntry? {
-        let sub = isVideo ? "Medias" : "Images"
         let ext = isVideo ? "mov" : "jpg"
-        let dir = roots.shareDirectory.appendingPathComponent(sub, isDirectory: true)
+        let dir = roots.shareDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = uniqueURL(in: dir, name: preferredName, ext: ext)
         do {
@@ -250,8 +236,7 @@ final class PoolAppModel: ObservableObject {
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
 
         let ext = source.pathExtension
-        let sub = PoolRoots.suggestedSubdirectory(forExtension: ext)
-        let dir = roots.shareDirectory.appendingPathComponent(sub, isDirectory: true)
+        let dir = roots.shareDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
         let name = source.deletingPathExtension().lastPathComponent
