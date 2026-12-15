@@ -21,8 +21,12 @@ public struct PoolPaths: Sendable {
     }
 
     public static var defaultRoot: URL {
+        #if os(macOS)
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(rootFolderName, isDirectory: true)
+        #else
+        PoolRoots.defaultRoot().appendingPathComponent(rootFolderName, isDirectory: true)
+        #endif
     }
 
     public var timedDirectory: URL {

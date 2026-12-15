@@ -3,9 +3,13 @@ import LeogotoPoolKit
 
 @main
 struct LeoPoolApp: App {
+    @StateObject private var model = PoolAppModel()
+
     var body: some Scene {
         WindowGroup {
-            PoolHomeView()
+            PoolRootView()
+                .environmentObject(model)
+                .task { model.start() }
         }
     }
 }

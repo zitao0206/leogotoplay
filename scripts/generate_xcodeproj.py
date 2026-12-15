@@ -666,7 +666,7 @@ def main():
         project_dir=os.path.join(REPO_DIR, "apps", "leopool-ios"),
         sources_dir=os.path.join(REPO_DIR, "apps", "leopool-ios", "Sources"),
         bundle_id="com.leogotocool.leopool",
-        deployment_target="16.0",
+        deployment_target="17.0",
         platform="ios",
         plist_rel="Resources/Info.plist",
         infoplist_project_path="Sources/Resources/Info.plist",

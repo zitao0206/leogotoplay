@@ -1,3 +1,5 @@
+#if os(macOS)
+
 import CoreServices
 import Foundation
 import os
@@ -109,3 +111,93 @@ public final class PoolDirectoryWatcher: @unchecked Sendable {
         Task { @MainActor in handler() }
     }
 }
+
+#else
+
+import Foundation
+import os
+
+/// iOS 上的目录监听。
+///
+/// iOS 没有 FSEvents，`NSFilePresenter` 又要求文件在 iCloud/文档提供者的协调体系里，
+/// 对 App 自己的沙盒目录反而更绕。这里用 vnode source：给池子的每个目录各开一个 fd，
+/// 395ms 合并一次事件后回主线程——和 macOS 侧保持同一个对外 API。
+public final class PoolDirectoryWatcher: @unchecked Sendable {
+    private static let log = Logger(subsystem: "com.leogotocool.leopool", category: "watch")
+
+    private let root: URL
+    private let onChange: @MainActor () -> Void
+    private var sources: [DispatchSourceFileSystemObject] = []
+    private var pending: DispatchWorkItem?
+    private let lock = NSLock()
+
+    public init(root: URL, onChange: @escaping @MainActor () -> Void) {
+        self.root = root
+        self.onChange = onChange
+    }
+
+    deinit {
+        stop()
+    }
+
+    public func start() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard sources.isEmpty else { return }
+
+        for directory in Self.directories(under: root) {
+            let fd = open(directory.path, O_EVTONLY)
+            guard fd >= 0 else { continue }
+            let source = DispatchSource.makeFileSystemObjectSource(
+                fileDescriptor: fd,
+                eventMask: [.write, .delete, .rename, .extend, .attrib],
+                queue: DispatchQueue.global(qos: .utility)
+            )
+            source.setEventHandler { [weak self] in
+                self?.scheduleNotify()
+            }
+            source.setCancelHandler { close(fd) }
+            source.resume()
+            sources.append(source)
+        }
+    }
+
+    public func stop() {
+        lock.lock()
+        defer { lock.unlock() }
+        pending?.cancel()
+        pending = nil
+        sources.forEach { $0.cancel() }
+        sources.removeAll()
+    }
+
+    private func scheduleNotify() {
+        lock.lock()
+        pending?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            Task { @MainActor in self.onChange() }
+        }
+        pending = item
+        lock.unlock()
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.35, execute: item)
+    }
+
+    private static func directories(under root: URL) -> [URL] {
+        var result: [URL] = [root]
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return result }
+        for case let url as URL in enumerator {
+            if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                result.append(url)
+            }
+        }
+        return result
+    }
+}
+
+#endif

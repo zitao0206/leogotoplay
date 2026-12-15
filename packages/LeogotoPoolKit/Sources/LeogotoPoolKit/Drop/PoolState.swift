@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// 池子的持久状态。
 ///
@@ -31,7 +34,18 @@ public struct PoolState: Codable, Sendable {
     }
 
     public static func makeFresh() -> PoolState {
-        PoolState(deviceID: UUID().uuidString, deviceName: Host.current().localizedName ?? "Mac")
+        PoolState(deviceID: UUID().uuidString, deviceName: defaultDeviceName)
+    }
+
+    /// `Host` 只在 macOS 有；iOS 上退到系统给设备起的名字。
+    static var defaultDeviceName: String {
+        #if os(macOS)
+        Host.current().localizedName ?? "Mac"
+        #elseif canImport(UIKit)
+        UIDevice.current.name
+        #else
+        "Device"
+        #endif
     }
 }
 

@@ -26,6 +26,15 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_leopool._tcp</string>
+		<string>_leopool._udp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>在同一个 Wi-Fi 下发现并投递文件到已配对的设备。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>选择相册里的照片和视频放进池子。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -37,6 +46,8 @@
 	<true/>
 	<key>UILaunchScreen</key>
 	<dict/>
+	<key>UIRequiresFullScreen</key>
+	<false/>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

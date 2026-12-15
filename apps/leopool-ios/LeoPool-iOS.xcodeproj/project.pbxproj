@@ -8,7 +8,13 @@
 
 /* Begin PBXBuildFile section */
 		C606DC3D864BA0538498EAA4 /* LeoPoolApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BC8E5864E459F554AE35790 /* LeoPoolApp.swift */; };
-		FCEEB5D2103B8043498C4774 /* PoolHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60A37EE3AC2D48CFC2168C55 /* PoolHomeView.swift */; };
+		4EE00CAC08DB0E3710BE17A0 /* PoolAppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3183B90D0509E3F42D04A1D1 /* PoolAppModel.swift */; };
+		A72F7E42E2181B329FAA3227 /* PoolDevicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F5AFD3D3B9162477F7145D /* PoolDevicesView.swift */; };
+		E6B297323F704B3A158F132E /* PoolMessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9796DAE369D0099775EBF694 /* PoolMessagesView.swift */; };
+		63FB653E5CCF1F835786010C /* PoolRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CE9E2A36F5EF7865B24C4A7 /* PoolRootView.swift */; };
+		7939795CB7CBC2DF741FBD6A /* PoolSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED51F1C0E0F8B46DBD7DC82D /* PoolSettingsView.swift */; };
+		3767B47DB4F6E900C24861B8 /* PoolShareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 869BA9B67B9D2C1D0E159F1D /* PoolShareView.swift */; };
+		C96FC77C8131598303F12D11 /* PoolUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07C1F32E9A4F3C7679833BCC /* PoolUI.swift */; };
 		0F56184317D102A8AE63E075 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 94C41BB8685E37A07CA871EC /* Assets.xcassets */; };
 		E536EFDFA4E861BD609040A1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */; };
 		299DE427A22E1F1F459DDA7C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2C4F562BA1015C668674D31D /* Localizable.xcstrings */; };
@@ -17,7 +23,13 @@
 
 /* Begin PBXFileReference section */
 		0BC8E5864E459F554AE35790 /* LeoPoolApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoPoolApp.swift; sourceTree = "<group>"; };
-		60A37EE3AC2D48CFC2168C55 /* PoolHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolHomeView.swift; sourceTree = "<group>"; };
+		3183B90D0509E3F42D04A1D1 /* PoolAppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolAppModel.swift; sourceTree = "<group>"; };
+		A7F5AFD3D3B9162477F7145D /* PoolDevicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolDevicesView.swift; sourceTree = "<group>"; };
+		9796DAE369D0099775EBF694 /* PoolMessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolMessagesView.swift; sourceTree = "<group>"; };
+		0CE9E2A36F5EF7865B24C4A7 /* PoolRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolRootView.swift; sourceTree = "<group>"; };
+		ED51F1C0E0F8B46DBD7DC82D /* PoolSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolSettingsView.swift; sourceTree = "<group>"; };
+		869BA9B67B9D2C1D0E159F1D /* PoolShareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolShareView.swift; sourceTree = "<group>"; };
+		07C1F32E9A4F3C7679833BCC /* PoolUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolUI.swift; sourceTree = "<group>"; };
 		94C41BB8685E37A07CA871EC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = file; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		2C4F562BA1015C668674D31D /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -66,6 +78,7 @@
 			isa = PBXGroup;
 			children = (
 				0BC8E5864E459F554AE35790 /* child */,
+				3183B90D0509E3F42D04A1D1 /* child */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -73,7 +86,11 @@
 		7C7A721F283FB9E6C38F14B0 /* Features */ = {
 			isa = PBXGroup;
 			children = (
-				60A37EE3AC2D48CFC2168C55 /* child */,
+				A7F5AFD3D3B9162477F7145D /* child */,
+				9796DAE369D0099775EBF694 /* child */,
+				0CE9E2A36F5EF7865B24C4A7 /* child */,
+				ED51F1C0E0F8B46DBD7DC82D /* child */,
+				869BA9B67B9D2C1D0E159F1D /* child */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -89,12 +106,21 @@
 			path = Resources;
 			sourceTree = "<group>";
 		};
+		5A00C98DBCBDE6F7871DD3CA /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				07C1F32E9A4F3C7679833BCC /* child */,
+			);
+			path = Support;
+			sourceTree = "<group>";
+		};
 		2422CBF3B5C0EDF41BEAA05D /* Sources */ = {
 			isa = PBXGroup;
 			children = (
 				3157EC5F95B18969C1735541 /* child */,
 				7C7A721F283FB9E6C38F14B0 /* child */,
 				7085B9CE01D20BB440BF6471 /* child */,
+				5A00C98DBCBDE6F7871DD3CA /* child */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -181,7 +207,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				C606DC3D864BA0538498EAA4 /* LeoPoolApp.swift in Sources */,
-				FCEEB5D2103B8043498C4774 /* PoolHomeView.swift in Sources */,
+				4EE00CAC08DB0E3710BE17A0 /* PoolAppModel.swift in Sources */,
+				A72F7E42E2181B329FAA3227 /* PoolDevicesView.swift in Sources */,
+				E6B297323F704B3A158F132E /* PoolMessagesView.swift in Sources */,
+				63FB653E5CCF1F835786010C /* PoolRootView.swift in Sources */,
+				7939795CB7CBC2DF741FBD6A /* PoolSettingsView.swift in Sources */,
+				3767B47DB4F6E900C24861B8 /* PoolShareView.swift in Sources */,
+				C96FC77C8131598303F12D11 /* PoolUI.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -235,7 +267,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -292,7 +324,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;

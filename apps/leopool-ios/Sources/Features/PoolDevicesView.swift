@@ -1,0 +1,377 @@
+import SwiftUI
+import LeogotoPoolKit
+
+struct PoolDevicesView: View {
+    @EnvironmentObject private var model: PoolAppModel
+    @State private var showPairing = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color.poolBg.ignoresSafeArea()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if !model.devices.isEmpty {
+                            VStack(alignment: .leading, spacing: 7) {
+                                PoolSectionTitle(text: "已配对 · \(model.devices.count)")
+                                ForEach(model.devices) { peer in
+                                    peerCard(peer)
+                                }
+                            }
+                        }
+
+                        nearbyCard
+
+                        Text("配对是长期关系。对方能被发现，但只有输对了配对码才会进这个列表，之后才能收发。")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Color.poolInk3)
+                            .padding(.horizontal, 4)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 120)
+                }
+            }
+            .navigationTitle("设备")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbarBackground(Color.poolBg, for: .navigationBar)
+            .task {
+                if ProcessInfo.processInfo.arguments.contains("-openPairing") {
+                    showPairing = true
+                }
+            }
+            .sheet(isPresented: $showPairing) {
+                PoolPairingSheet()
+                    .environmentObject(model)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.hidden)
+            }
+        }
+    }
+
+    private func peerCard(_ peer: PoolPeer) -> some View {
+        PoolCard {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 11) {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(Color.poolAccent.opacity(0.12))
+                        .frame(width: 42, height: 42)
+                        .overlay(
+                            Image(systemName: "laptopcomputer")
+                                .font(.system(size: 17))
+                                .foregroundStyle(Color.poolAccent)
+                        )
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(model.shortName(peer.name))
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color.poolInk)
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(peer.isOnline ? Color.poolGreen : Color.poolInk3)
+                                .frame(width: 6, height: 6)
+                            Text(peer.isOnline ? "在线 · 同一局域网" : "离线")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color.poolInk3)
+                        }
+                    }
+                    Spacer()
+                }
+
+                HStack(spacing: 14) {
+                    Label {
+                        Text("指纹 \(peer.fingerprint)")
+                    } icon: {
+                        Image(systemName: "key.horizontal")
+                    }
+                    Label {
+                        Text("配对于 \(peer.pairedAt.formatted(.dateTime.month().day()))")
+                    } icon: {
+                        Image(systemName: "link")
+                    }
+                }
+                .font(.system(size: 11.5))
+                .foregroundStyle(Color.poolInk3)
+                .labelStyle(.titleAndIcon)
+
+                Button {
+                    model.unpair(peer)
+                } label: {
+                    Text("解除配对")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color.poolRed)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Color.poolRed.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var nearbyCard: some View {
+        PoolCard {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 11) {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(Color.poolAccent.opacity(0.12))
+                        .frame(width: 42, height: 42)
+                        .overlay(
+                            Image(systemName: "dot.radiowaves.left.and.right")
+                                .font(.system(size: 17))
+                                .foregroundStyle(Color.poolAccent)
+                        )
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(model.nearbyCount > 0 ? "附近有 \(model.nearbyCount) 台设备" : "附近没有发现设备")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color.poolInk)
+                        Text(model.nearbyCount > 0 ? "不认识的不显示名字，要靠配对码才认得" : "确认对方和你在同一个 Wi-Fi")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.poolInk3)
+                    }
+                    Spacer()
+                }
+
+                Button {
+                    showPairing = true
+                } label: {
+                    Text("输入配对码")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(Color.poolAccent)
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(model.nearbyCount == 0)
+                .opacity(model.nearbyCount == 0 ? 0.45 : 1)
+            }
+        }
+    }
+}
+
+// MARK: - 配对面板
+
+struct PoolPairingSheet: View {
+    @EnvironmentObject private var model: PoolAppModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var pin = ""
+    @State private var remaining = 60
+    @State private var tries = 5
+    @State private var errorText: String?
+    @State private var finished = false
+
+    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        ZStack {
+            Color.poolBg.ignoresSafeArea()
+
+            if finished {
+                successView
+            } else if tries <= 0 || remaining <= 0 {
+                deadView
+            } else {
+                keypadView
+            }
+        }
+        .onReceive(timer) { _ in
+            guard !finished, tries > 0, remaining > 0 else { return }
+            remaining -= 1
+        }
+    }
+
+    private var keypadView: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button("取消") { dismiss() }
+                    .font(.system(size: 15))
+                    .foregroundStyle(Color.poolInk2)
+                Spacer()
+                Text("\(remaining)s")
+                    .font(.system(size: 13, weight: .medium).monospacedDigit())
+                    .foregroundStyle(remaining > 15 ? Color.poolInk3 : Color.poolRed)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+
+            Spacer(minLength: 12)
+
+            VStack(spacing: 0) {
+            VStack(spacing: 10) {
+                Text("输入配对码")
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(Color.poolInk)
+                Text("在对方 App 的设备页上会显示 6 位码，输对就绑定成长期设备。")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Color.poolInk3)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
+            }
+            .padding(.top, 18)
+
+            HStack(spacing: 10) {
+                ForEach(0..<6, id: \.self) { index in
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.poolCard)
+                        .frame(height: 52)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(errorText == nil ? Color.poolLine : Color.poolRed, lineWidth: 1)
+                        )
+                        .overlay(
+                            Text(digit(at: index))
+                                .font(.system(size: 22, weight: .medium).monospacedDigit())
+                                .foregroundStyle(Color.poolInk)
+                        )
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 24)
+
+            Text(errorText ?? "还剩 \(tries) 次机会")
+                .font(.system(size: 12))
+                .foregroundStyle(errorText == nil ? Color.poolInk3 : Color.poolRed)
+                .padding(.top, 12)
+
+            keypad
+                .padding(.top, 26)
+            }
+
+            Spacer(minLength: 12)
+        }
+    }
+
+    private func digit(at index: Int) -> String {
+        let chars = Array(pin)
+        return index < chars.count ? String(chars[index]) : ""
+    }
+
+    private var keypad: some View {
+        VStack(spacing: 10) {
+            ForEach(0..<4, id: \.self) { row in
+                HStack(spacing: 10) {
+                    ForEach(0..<3, id: \.self) { col in
+                        key(at: row * 3 + col)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 24)
+    }
+
+    @ViewBuilder
+    private func key(at index: Int) -> some View {
+        if index == 9 {
+            Color.clear.frame(height: 56)
+        } else if index == 11 {
+            Button {
+                if !pin.isEmpty { pin.removeLast() }
+            } label: {
+                Image(systemName: "delete.left")
+                    .font(.system(size: 18))
+                    .foregroundStyle(Color.poolInk2)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 56)
+            }
+            .buttonStyle(.plain)
+        } else {
+            let label = index == 10 ? "0" : "\(index + 1)"
+            Button {
+                append(label)
+            } label: {
+                Text(label)
+                    .font(.system(size: 22, weight: .regular).monospacedDigit())
+                    .foregroundStyle(Color.poolInk)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 56)
+                    .background(Color.poolCard)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func append(_ value: String) {
+        guard pin.count < 6 else { return }
+        errorText = nil
+        pin += value
+        guard pin.count == 6 else { return }
+
+        if model.completePairing(pin: pin) {
+            finished = true
+        } else {
+            tries -= 1
+            errorText = tries > 0 ? "配对码不对，再试一次" : "次数用完了"
+            pin = ""
+        }
+    }
+
+    private var successView: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 52))
+                .foregroundStyle(Color.poolGreen)
+            Text("配对完成")
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(Color.poolInk)
+            Text("这台设备已进设备列表，之后往池子里放东西就会发过去。")
+                .font(.system(size: 12.5))
+                .foregroundStyle(Color.poolInk3)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 42)
+            Spacer()
+            Button {
+                dismiss()
+            } label: {
+                Text("完成")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .background(Color.poolAccent)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 28)
+        }
+    }
+
+    private var deadView: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            Image(systemName: "lock.slash")
+                .font(.system(size: 46))
+                .foregroundStyle(Color.poolRed)
+            Text(tries <= 0 ? "配对码作废" : "配对码已过期")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(Color.poolInk)
+            Text("让对方的 App 重新生成一次配对码，再回来输入。")
+                .font(.system(size: 12.5))
+                .foregroundStyle(Color.poolInk3)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 46)
+            Spacer()
+            Button {
+                dismiss()
+            } label: {
+                Text("知道了")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.poolInk)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .background(Color.poolCard)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 28)
+        }
+    }
+}
