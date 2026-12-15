@@ -5,8 +5,8 @@
 不依赖 XcodeGen：按目录扫描源码，生成稳定的 project.pbxproj、共享 scheme 与 workspace。
 结构约定（与本仓库目录保持一致）：
 
-    apps/ios/LeogotoPlay-iOS.xcodeproj      ← 源码 apps/ios/Sources
-    apps/macos/LeogotoPlay-macOS.xcodeproj  ← 源码 apps/macos/Sources
+    apps/ios/LeoCool-iOS.xcodeproj          ← 源码 apps/ios/Sources
+    apps/macos/LeoCool-macOS.xcodeproj      ← 源码 apps/macos/Sources
     packages/LeogotoPlayCore                ← 两端共享的 Swift Package
     LeogotoPlay.xcworkspace                 ← 平时只打开这个
 
@@ -55,7 +55,8 @@ def current_build_number():
         return "1"
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-APP_NAME = "LeogotoPlay"
+APP_NAME = "LeoCool"
+WORKSPACE_NAME = "LeogotoPlay"
 PRODUCT_NAME = APP_NAME
 PACKAGE_PRODUCT = "LeogotoPlayCore"
 PACKAGE_RELATIVE_PATH = "../../packages/LeogotoPlayCore"
@@ -607,7 +608,7 @@ def generate_project(project_dir, sources_dir, bundle_id, deployment_target, pla
 
 
 def generate_workspace(projects):
-    path = os.path.join(REPO_DIR, f"{APP_NAME}.xcworkspace")
+    path = os.path.join(REPO_DIR, f"{WORKSPACE_NAME}.xcworkspace")
     os.makedirs(path, exist_ok=True)
     refs = "".join(
         f'   <FileRef location = "group:{rel}"></FileRef>\n' for rel in projects
@@ -656,12 +657,12 @@ def main():
         },
     )
     generate_workspace([
-        "apps/ios/LeogotoPlay-iOS.xcodeproj",
-        "apps/macos/LeogotoPlay-macOS.xcodeproj",
+        "apps/ios/LeoCool-iOS.xcodeproj",
+        "apps/macos/LeoCool-macOS.xcodeproj",
     ])
     print(f"generated: {ios[0]} ({ios[1]} swift files)")
     print(f"generated: {mac[0]} ({mac[1]} swift files)")
-    print(f"generated: {APP_NAME}.xcworkspace")
+    print(f"generated: {WORKSPACE_NAME}.xcworkspace")
 
 
 if __name__ == "__main__":

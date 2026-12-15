@@ -62,12 +62,12 @@ fi
 echo "== 3/4 iOS 冒烟：${IOS_COUNT} 个页面 =="
 if [ "${SMOKE_SKIP_BUILD:-0}" != "1" ]; then
   (cd "$ROOT" && python3 scripts/generate_xcodeproj.py) >"$OUT/generate.log" 2>&1 || fail "生成 Xcode 工程"
-  xcodebuild -workspace "$ROOT/LeogotoPlay.xcworkspace" -scheme LeogotoPlay-iOS \
+  xcodebuild -workspace "$ROOT/LeogotoPlay.xcworkspace" -scheme LeoCool-iOS \
     -destination 'platform=iOS Simulator,name=iPhone 15 Pro Max' -configuration Debug \
     build CODE_SIGNING_ALLOWED=NO -derivedDataPath "$IOS_DERIVED" >"$OUT/build-ios.log" 2>&1 \
     || fail "iOS 构建"
 fi
-IOS_APP="$IOS_DERIVED/Build/Products/Debug-iphonesimulator/LeogotoPlay.app"
+IOS_APP="$IOS_DERIVED/Build/Products/Debug-iphonesimulator/LeoCool.app"
 if [ -d "$IOS_APP" ]; then
   xcrun simctl bootstatus "$UDID" -b >"$OUT/simulator-boot.log" 2>&1 || true
   xcrun simctl install "$UDID" "$IOS_APP" >"$OUT/install-ios.log" 2>&1 || fail "iOS 安装"
@@ -95,12 +95,12 @@ fi
 
 echo "== 4/4 macOS 冒烟：${MAC_COUNT} 个页面 =="
 if [ "${SMOKE_SKIP_BUILD:-0}" != "1" ]; then
-  xcodebuild -workspace "$ROOT/LeogotoPlay.xcworkspace" -scheme LeogotoPlay-macOS \
+  xcodebuild -workspace "$ROOT/LeogotoPlay.xcworkspace" -scheme LeoCool-macOS \
     -destination 'platform=macOS' -configuration Debug \
     build CODE_SIGNING_ALLOWED=NO -derivedDataPath "$MAC_DERIVED" >"$OUT/build-mac.log" 2>&1 \
     || fail "macOS 构建"
 fi
-MAC_APP="$MAC_DERIVED/Build/Products/Debug/LeogotoPlay.app/Contents/MacOS/LeogotoPlay"
+MAC_APP="$MAC_DERIVED/Build/Products/Debug/LeoCool.app/Contents/MacOS/LeoCool"
 WID_HELPER="$OUT/window-id"
 if [ "${SMOKE_SKIP_MAC:-0}" = "1" ]; then
   echo "  跳过 macOS（SMOKE_SKIP_MAC=1）"

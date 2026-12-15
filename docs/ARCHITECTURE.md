@@ -5,7 +5,7 @@
 ```
         ┌──────────────── LeogotoPlay.xcworkspace ────────────────┐
         │                                                        │
- apps/ios/LeogotoPlay-iOS         apps/macos/LeogotoPlay-macOS
+ apps/ios/LeoCool-iOS         apps/macos/LeoCool-macOS
  (SwiftUI + UIKit 桥接)            (SwiftUI + AppKit 桥接)
         │                                   │
         └──────────► packages/LeogotoPlayCore ◄──────────┘

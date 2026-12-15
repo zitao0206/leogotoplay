@@ -118,7 +118,7 @@
 		94C41BB8685E37A07CA871EC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = file; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		456C6728C1730902596DECE8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
-		281A836633285E5C491D227F /* LeogotoPlay.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LeogotoPlay.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		281A836633285E5C491D227F /* LeoCool.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LeoCool.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -145,7 +145,7 @@
 		33A2D0C45F35892202A1C357 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				281A836633285E5C491D227F /* LeogotoPlay.app */,
+				281A836633285E5C491D227F /* LeoCool.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -342,9 +342,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		663028B3900475681657A392 /* LeogotoPlay */ = {
+		663028B3900475681657A392 /* LeoCool */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 071B8083857C475E5E0A8704 /* Build configuration list for PBXNativeTarget "LeogotoPlay" */;
+			buildConfigurationList = 071B8083857C475E5E0A8704 /* Build configuration list for PBXNativeTarget "LeoCool" */;
 			buildPhases = (
 				4DB3BEE9FA7C708FEC99B9D3 /* Sources */,
 				A4AD4B18EE71176F4A989804 /* Frameworks */,
@@ -354,12 +354,12 @@
 			);
 			dependencies = (
 			);
-			name = LeogotoPlay;
+			name = LeoCool;
 			packageProductDependencies = (
 				3F5482F80C19C9FB50A2978D /* LeogotoPlayCore */,
 			);
-			productName = LeogotoPlay;
-			productReference = 281A836633285E5C491D227F /* LeogotoPlay.app */;
+			productName = LeoCool;
+			productReference = 281A836633285E5C491D227F /* LeoCool.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -377,7 +377,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 06E343E50A1EEBC2CB0EC695 /* Build configuration list for PBXProject "LeogotoPlay" */;
+			buildConfigurationList = 06E343E50A1EEBC2CB0EC695 /* Build configuration list for PBXProject "LeoCool" */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -393,7 +393,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				663028B3900475681657A392 /* LeogotoPlay */,
+				663028B3900475681657A392 /* LeoCool */,
 			);
 		};
 /* End PBXProject section */
@@ -599,7 +599,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Sources/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = LeogotoPlay;
+				INFOPLIST_KEY_CFBundleDisplayName = LeoCool;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
 				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.leogotocool.app;
@@ -621,7 +621,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Sources/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = LeogotoPlay;
+				INFOPLIST_KEY_CFBundleDisplayName = LeoCool;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
 				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.leogotocool.app;
@@ -635,7 +635,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		06E343E50A1EEBC2CB0EC695 /* Build configuration list for PBXProject "LeogotoPlay" */ = {
+		06E343E50A1EEBC2CB0EC695 /* Build configuration list for PBXProject "LeoCool" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				FD3E4026CB403C61D95BBCBE /* Debug */,
@@ -644,7 +644,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		071B8083857C475E5E0A8704 /* Build configuration list for PBXNativeTarget "LeogotoPlay" */ = {
+		071B8083857C475E5E0A8704 /* Build configuration list for PBXNativeTarget "LeoCool" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				3658A8E05371B39129D78883 /* Debug */,
