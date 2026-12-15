@@ -313,6 +313,19 @@ public final class PoolSyncEngine: ObservableObject {
         listeningPort = nil
     }
 
+    /// 改了本机名字之后重启一次广播，TXT 里的 name 才会换。
+    public func restartBroadcasting() {
+        listener?.cancel()
+        listener = nil
+        isBroadcasting = false
+        listeningPort = nil
+        // 固定端口刚释放就重绑会撞上 TIME_WAIT，等一下再起。
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            self?.startListener()
+        }
+    }
+
     /// 固定端口：手输过地址的设备下次还能找到这台机器。
     /// 被占用时退回随机端口，Bonjour 发现不受影响。
     public static let preferredPort: UInt16 = 59100

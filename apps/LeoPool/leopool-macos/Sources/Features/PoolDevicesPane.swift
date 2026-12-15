@@ -4,6 +4,8 @@ import SwiftUI
 /// 设备页：卡片网格。只列别的设备——这台机器自己是仓库，不占位置。
 struct PoolDevicesPane: View {
     @EnvironmentObject private var state: PoolAppState
+    @State private var showRename = false
+    @State private var nameDraft = ""
 
     var body: some View {
         ScrollView {
@@ -20,6 +22,13 @@ struct PoolDevicesPane: View {
                 nearbySection
             }
             .padding(18)
+        }
+        .alert("修改本机名称", isPresented: $showRename) {
+            TextField("设备名称", text: $nameDraft)
+            Button("取消", role: .cancel) {}
+            Button("保存") { state.renameLocalDevice(nameDraft) }
+        } message: {
+            Text("局域网里对外报的就是这个名字；iPhone 上按它给你建收件目录。")
         }
         .sheet(isPresented: $state.showingPairing) {
             PoolPairingSheet()
@@ -46,6 +55,15 @@ struct PoolDevicesPane: View {
                 .foregroundStyle(PoolTheme.accent)
             Text(state.library.localDevice.name)
                 .font(.system(size: 11.5, weight: .medium))
+            Button {
+                nameDraft = state.library.localDevice.name
+                showRename = true
+            } label: {
+                Image(systemName: "pencil")
+                    .font(.system(size: 10))
+            }
+            .buttonStyle(.plain)
+            .help("修改本机名称")
             Text("这台机器 · 共享 ~/LeoPool/Share")
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)

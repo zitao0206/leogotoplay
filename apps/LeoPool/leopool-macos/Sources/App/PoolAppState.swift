@@ -144,6 +144,13 @@ final class PoolAppState: ObservableObject {
         timed.start()
         sync.start()
         sync.refreshBlockingReason()
+        #if DEBUG
+        // 联调：-localName <名字> 等价于在设备页改一次本机名称。
+        let launchArgs = ProcessInfo.processInfo.arguments
+        if let index = launchArgs.firstIndex(of: "-localName"), index + 1 < launchArgs.count {
+            renameLocalDevice(launchArgs[index + 1])
+        }
+        #endif
         if ProcessInfo.processInfo.arguments.contains("-openDevices") {
             route = .devices
         }
@@ -263,6 +270,17 @@ final class PoolAppState: ObservableObject {
             ? library.paths.acceptURL(forRelativePath: file.relativePath)
             : library.paths.url(forRelativePath: file.relativePath)
         NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    /// 改本机名字：广播的 TXT 和池子里的署名一起换，对端下次发现就用新名字。
+    @discardableResult
+    func renameLocalDevice(_ name: String) -> Bool {
+        let before = library.localDevice.name
+        library.renameLocalDevice(name)
+        guard library.localDevice.name != before else { return false }
+        sync.restartBroadcasting()
+        toast = "本机名称改成 \(library.localDevice.name)"
+        return true
     }
 
     func revealRoot() {

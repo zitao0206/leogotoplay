@@ -42,11 +42,18 @@ public final class PoolPushClient: ObservableObject {
     private var manualEndpoints: [String: NWEndpoint] = [:]
     private var discovered: [PoolPeerInfo] = []
     private let localDeviceID: String
-    private let localDeviceName: String
+    private var localDeviceName: String
 
     public init(localDeviceID: String, localDeviceName: String) {
         self.localDeviceID = localDeviceID
         self.localDeviceName = localDeviceName
+    }
+
+    /// 改了本机名字之后，后续的配对/推送就用新名字。
+    public func updateLocalDeviceName(_ name: String) {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        localDeviceName = cleaned
     }
 
     // MARK: 发现

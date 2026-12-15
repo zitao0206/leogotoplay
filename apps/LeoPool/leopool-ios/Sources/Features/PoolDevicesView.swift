@@ -9,6 +9,8 @@ struct PoolDevicesView: View {
     @State private var manualError: String?
     /// 直连地址两个输入框共用一份焦点，键盘收不收得回来靠它。
     @FocusState private var focusedField: ManualField?
+    @State private var showRename = false
+    @State private var nameDraft = ""
     @Environment(\.openURL) private var openURL
 
     private enum ManualField: Hashable {
@@ -46,6 +48,13 @@ struct PoolDevicesView: View {
                     .padding(.bottom, 120)
                 }
                 .scrollDismissesKeyboard(.interactively)
+            }
+            .alert("修改设备名称", isPresented: $showRename) {
+                TextField("设备名称", text: $nameDraft)
+                Button("取消", role: .cancel) {}
+                Button("保存") { model.renameLocalDevice(nameDraft) }
+            } message: {
+                Text("Mac 上按这个名字建收件目录 Accept/<名字>/。默认取系统里的设备名。")
             }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
@@ -185,6 +194,16 @@ struct PoolDevicesView: View {
                         .lineLimit(2)
                 }
                 Spacer()
+
+                Button {
+                    nameDraft = model.localDeviceName
+                    showRename = true
+                } label: {
+                    Text("修改")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Color.poolAccent)
+                }
+                .buttonStyle(.plain)
             }
         }
     }

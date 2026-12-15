@@ -16,7 +16,7 @@ public final class PoolPresenceResponder: ObservableObject {
 
     private var listener: NWListener?
     private let deviceID: String
-    private let deviceName: String
+    private var deviceName: String
     private let kind: String
     private let rootPath: String
     private let preferredPort: UInt16
@@ -81,6 +81,16 @@ public final class PoolPresenceResponder: ObservableObject {
         } catch {
             isServing = false
         }
+    }
+
+    /// 改名后必须重开广播：Bonjour 的 TXT 是注册时写死的。
+    public func rename(_ name: String) {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, cleaned != deviceName else { return }
+        deviceName = cleaned
+        guard listener != nil else { return }
+        stop()
+        start()
     }
 
     public func stop() {

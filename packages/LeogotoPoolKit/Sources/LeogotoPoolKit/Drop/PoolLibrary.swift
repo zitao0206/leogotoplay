@@ -242,6 +242,19 @@ public final class PoolLibrary: ObservableObject {
         if pairedDeviceIDs.contains(deviceID) {
             persistPairedSnapshot()
         }
+        // 名字就是收件目录名：改名后立刻把已收到的挪进新目录，别等下次启动。
+        if reconcileIncomingLayout() > 0 {
+            Task { await scan() }
+        }
+    }
+
+    /// 改本机名字。局域网里对外报的就是它，Mac 上按它建 `Accept/<名字>/`。
+    public func renameLocalDevice(_ name: String) {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, cleaned.count <= 32, cleaned != localDevice.name else { return }
+        localDevice.name = cleaned
+        state.deviceName = cleaned
+        saveState()
     }
 
     /// 把接收根整理成「一台设备一个目录」：`Accept/<设备名>/<文件>`。

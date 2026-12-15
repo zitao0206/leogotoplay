@@ -89,8 +89,8 @@ final class PoolAppModel: ObservableObject {
     @Published var openInFilesApp = true
     @Published var onlySameLAN = true
 
-    /// 本机在局域网里报的名字，Mac 上按它建收件目录。
-    let localDeviceName: String
+    /// 本机在局域网里报的名字，Mac 上按它建收件目录。用户可改。
+    @Published private(set) var localDeviceName: String
     let roots: PoolRoots
     /// 投递客户端：发现 + 把文件推到对端。
     let pusher: PoolPushClient
@@ -124,6 +124,20 @@ final class PoolAppModel: ObservableObject {
 
     private static let deviceNameKey = "leopool.device.name.v1"
 
+    /// 改名：落盘 + 广播 + 后续推送一起换，Mac 下次发现/推送就按新名字建目录。
+    /// 返回是否真的改了。
+    @discardableResult
+    func renameLocalDevice(_ name: String) -> Bool {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, cleaned.count <= 32, cleaned != localDeviceName else { return false }
+        localDeviceName = cleaned
+        UserDefaults.standard.set(cleaned, forKey: Self.deviceNameKey)
+        pusher.updateLocalDeviceName(cleaned)
+        responder.rename(cleaned)
+        toast = "本机名称改成 \(cleaned)"
+        return true
+    }
+
     /// 设备名只取一次并落地：系统名改了就跟着改，用户改过的版本优先。
     /// 没申请 user-assigned-device-name 权限时 `UIDevice.current.name` 只会给
     /// 泛型 "iPhone"，这时补上 4 位设备 ID，免得两台手机撞成同一个名字。
@@ -150,6 +164,12 @@ final class PoolAppModel: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
+        // 联调用：带着 -deviceName <名字> 启动，等价于用户在设备页改一次名。
+        #if DEBUG
+        if let name = launchValue("-deviceName") {
+            renameLocalDevice(name)
+        }
+        #endif
         bootstrap()
     }
 
