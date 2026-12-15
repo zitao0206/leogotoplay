@@ -77,7 +77,7 @@ struct PoolDevicesPane: View {
 
         var noteParts: [String] = [device.presenceText()]
         if pending > 0 { noteParts.append("待取 \(pending) 个") }
-        if hasMissing { noteParts.append("缺 \(consistency.missing.joined(separator: "、"))") }
+        if hasMissing && device.isOnline { noteParts.append("缺 \(consistency.missing.joined(separator: "、"))") }
 
         return card(
             name: device.name,
