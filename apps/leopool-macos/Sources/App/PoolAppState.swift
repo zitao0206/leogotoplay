@@ -137,6 +137,9 @@ final class PoolAppState: ObservableObject {
         timed.start()
         sync.start()
         sync.refreshBlockingReason()
+        if ProcessInfo.processInfo.arguments.contains("-openDevices") {
+            route = .devices
+        }
         // 联调/演示：直接落到收件区看对端推进来的东西。
         if ProcessInfo.processInfo.arguments.contains("-openIncoming") {
             selectedFolder = Self.incomingFolderKey

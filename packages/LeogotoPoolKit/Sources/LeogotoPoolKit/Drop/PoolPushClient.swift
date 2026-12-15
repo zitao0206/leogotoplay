@@ -8,6 +8,19 @@ public struct PoolPeerInfo: Identifiable, Hashable, Sendable {
     public let name: String
     public let kind: String
     public let rootPath: String
+    /// 手动添加的设备才有地址；mDNS 认出来的靠端点解析。
+    public let host: String?
+    public let port: UInt16?
+
+    public init(id: String, name: String, kind: String, rootPath: String,
+                host: String? = nil, port: UInt16? = nil) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.rootPath = rootPath
+        self.host = host
+        self.port = port
+    }
 }
 
 /// 投递端的推送客户端。
@@ -110,7 +123,9 @@ public final class PoolPushClient: ObservableObject {
         guard let nwPort = NWEndpoint.Port(rawValue: port) else { return }
         let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(host), port: nwPort)
         manualEndpoints[id] = endpoint
-        manualPeers[id] = PoolPeerInfo(id: id, name: name, kind: "mac", rootPath: "~/LeoPool")
+        manualPeers[id] = PoolPeerInfo(
+            id: id, name: name, kind: "mac", rootPath: "~/LeoPool", host: host, port: port
+        )
         endpoints[id] = endpoint
         rebuildPeers()
     }

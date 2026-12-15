@@ -46,13 +46,22 @@ struct PoolDevicesPane: View {
             // 只有本机一台时「n / n 一致」是自说自话，改成陈述目录结构。
             consistency: "目录 \(state.library.subdirectories.count) 个 · 相对路径共用",
             consistencyWarning: false,
-            note: state.sync.isBroadcasting
-                ? "正在广播，端口 \(state.sync.listeningPort.map(String.init) ?? "—")"
-                : "没有广播：其他设备看不到这台机器",
+            note: broadcastNote,
             trailingButtons: [
                 ("在 Finder 中显示", { state.revealRoot() })
             ]
         )
+    }
+
+    /// 把地址和端口写出来，iPhone 发现不到时可以手输。
+    private var broadcastNote: String {
+        guard state.sync.isBroadcasting else {
+            return "没有广播：其他设备看不到这台机器"
+        }
+        guard let address = PoolHostAddress.hostPort(state.sync.listeningPort) else {
+            return "正在广播 · 端口 \(state.sync.listeningPort.map(String.init) ?? "—")"
+        }
+        return "正在广播 · \(address)"
     }
 
     private func remoteCard(_ device: PoolDevice) -> some View {

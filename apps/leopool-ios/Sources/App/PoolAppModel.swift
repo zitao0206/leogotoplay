@@ -54,6 +54,9 @@ struct PoolPeer: Identifiable, Hashable, Codable {
     var pairedAt: Date
     var isOnline: Bool
     var sharePath: String
+    /// 手动添加的直连地址。mDNS 认出设备时这两项为空。
+    var host: String? = nil
+    var port: UInt16? = nil
 }
 
 struct PoolNote: Identifiable, Hashable {
@@ -71,6 +74,8 @@ final class PoolAppModel: ObservableObject {
     @Published private(set) var entries: [PoolEntry] = []
     @Published private(set) var devices: [PoolPeer] = []
     @Published private(set) var nearbyCount: Int = 0
+    /// mDNS 是否在正常浏览。权限被拒时会一直是 false。
+    @Published private(set) var isBrowsing = false
     @Published private(set) var messages: [PoolNote] = []
 
     @Published var rootsError: String?
@@ -116,6 +121,7 @@ final class PoolAppModel: ObservableObject {
             rootsError = error.localizedDescription
         }
         loadDevices()
+        restoreManualPeers()
         seedPreviewDataIfNeeded()
         reload()
         watchDirectories()
@@ -323,6 +329,37 @@ final class PoolAppModel: ObservableObject {
 
     // MARK: 发现
 
+    #if DEBUG
+    /// 真机上没法看 console，把发现状态写进 Documents，拉回来就能判断卡在哪。
+    func writeDiagnostic(_ note: String) {
+        let line = "\(Date().formatted(.iso8601)) \(note)\n"
+        let url = roots.directory(for: .share)
+            .deletingLastPathComponent()
+            .appendingPathComponent("diag.log")
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(Data(line.utf8))
+            try? handle.close()
+        } else {
+            try? Data(line.utf8).write(to: url)
+        }
+    }
+
+    private func snapshotDiagnostics() {
+        Task { [weak self] in
+            for delay in [2, 6, 12] as [UInt64] {
+                try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
+                guard let self else { return }
+                let peers = self.pusher.peers.map { "\($0.name)/\($0.id)" }.joined(separator: ",")
+                self.writeDiagnostic(
+                    "browsing=\(self.isBrowsing) nearby=\(self.nearbyCount) peers=[\(peers)] " +
+                    "error=\(self.pusher.lastError ?? "-") devices=\(self.devices.count)"
+                )
+            }
+        }
+    }
+    #endif
+
     private func startDiscovery() {
         // 联调/兜底：带 -peerHost 192.168.x.x -peerPort 58417 启动时直连，不依赖 mDNS。
         if let host = launchValue("-peerHost"),
@@ -330,11 +367,24 @@ final class PoolAppModel: ObservableObject {
            let port = UInt16(portText) {
             pusher.addManualPeer(id: "manual-mac", name: "MacBook Pro", host: host, port: port)
         }
+        // 走一遍真实的「按地址添加」链路，用来验证持久化。
+        if let host = launchValue("-manualHost"), let portText = launchValue("-manualPort") {
+            _ = addManualDevice(host: host, port: portText)
+        }
         pusher.start()
+        #if DEBUG
+        snapshotDiagnostics()
+        #endif
         pusher.$peers
             .receive(on: DispatchQueue.main)
             .sink { [weak self] peers in
                 self?.syncPeers(peers)
+            }
+            .store(in: &cancellables)
+        pusher.$isBrowsing
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] browsing in
+                self?.isBrowsing = browsing
             }
             .store(in: &cancellables)
         pusher.$lastError
@@ -344,6 +394,8 @@ final class PoolAppModel: ObservableObject {
                 self?.toast = message
             }
             .store(in: &cancellables)
+        // 订阅之前加进来的设备（手输地址）不会收到发布事件，主动同步一次。
+        syncPeers(pusher.peers)
     }
 
     private func syncPeers(_ peers: [PoolPeerInfo]) {
@@ -370,7 +422,9 @@ final class PoolAppModel: ObservableObject {
                 fingerprint: Self.fingerprint(for: first.id),
                 pairedAt: Date(),
                 isOnline: true,
-                sharePath: first.rootPath
+                sharePath: first.rootPath,
+                host: first.host,
+                port: first.port
             )]
             saveDevices()
             nearbyCount = max(0, nearbyCount - 1)
@@ -485,6 +539,59 @@ final class PoolAppModel: ObservableObject {
     }
 
     // MARK: 设备持久化
+
+    // MARK: 直连地址
+
+    /// mDNS 被路由器隔离或权限未开时的活路：按地址连。
+    @discardableResult
+    func addManualDevice(host rawHost: String, port rawPort: String) -> String? {
+        let host = rawHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        let portText = rawPort.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !host.isEmpty else { return "地址不能空" }
+        guard let port = UInt16(portText), port > 0 else { return "端口不对" }
+
+        let peerID = Self.manualPeerID(host: host, port: port)
+        if devices.contains(where: { $0.peerID == peerID }) { return "这台已经加过了" }
+
+        pusher.addManualPeer(id: peerID, name: "Mac \(host)", host: host, port: port)
+        devices.append(
+            PoolPeer(
+                id: "paired-\(peerID)",
+                peerID: peerID,
+                name: "Mac \(host)",
+                fingerprint: Self.fingerprint(for: peerID),
+                pairedAt: Date(),
+                isOnline: true,
+                sharePath: "~/LeoPool",
+                host: host,
+                port: port
+            )
+        )
+        saveDevices()
+        nearbyCount = max(0, nearbyCount - 1)
+        retryFailed()
+        toast = "已按地址加好设备"
+        return nil
+    }
+
+    static func manualPeerID(host: String, port: UInt16) -> String {
+        "manual-\(host):\(port)"
+    }
+
+    private func restoreManualPeers() {
+        for peer in devices {
+            guard let host = peer.host, let port = peer.port, let peerID = peer.peerID else { continue }
+            pusher.addManualPeer(id: peerID, name: peer.name, host: host, port: port)
+        }
+    }
+
+    /// 条件一变就把之前失败的补发一次。
+    private func retryFailed() {
+        guard devices.contains(where: \.isOnline) else { return }
+        for entry in entries where entry.kind == .share && isFailed(entry.transfer) {
+            send(entry)
+        }
+    }
 
     private static let devicesKey = "leopool.devices.v1"
 

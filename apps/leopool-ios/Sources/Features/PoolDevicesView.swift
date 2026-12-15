@@ -4,6 +4,10 @@ import LeogotoPoolKit
 struct PoolDevicesView: View {
     @EnvironmentObject private var model: PoolAppModel
     @State private var showPairing = false
+    @State private var manualHost = ""
+    @State private var manualPort = ""
+    @State private var manualError: String?
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
@@ -22,6 +26,7 @@ struct PoolDevicesView: View {
                         }
 
                         nearbyCard
+                        manualCard
 
                         Text("配对是长期关系。对方能被发现，但只有输对了配对码才会进这个列表，之后才能收发。")
                             .font(.system(size: 11.5))
@@ -46,6 +51,92 @@ struct PoolDevicesView: View {
                     .environmentObject(model)
                     .presentationDetents([.large])
                     .presentationDragIndicator(.hidden)
+            }
+        }
+    }
+
+    /// mDNS 发现不到（路由器隔离了组播、或本地网络权限没开）时的直连入口。
+    private var manualCard: some View {
+        PoolCard {
+            VStack(alignment: .leading, spacing: 11) {
+                HStack(spacing: 11) {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(Color.poolInk.opacity(0.06))
+                        .frame(width: 42, height: 42)
+                        .overlay(
+                            Image(systemName: "point.3.connected.trianglepath.dotted")
+                                .font(.system(size: 15))
+                                .foregroundStyle(Color.poolInk2)
+                        )
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("按地址直接连")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color.poolInk)
+                        Text("同一个 Wi-Fi 却搜不到时用这个")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.poolInk3)
+                    }
+                    Spacer()
+                }
+
+                HStack(spacing: 8) {
+                    TextField("192.168.1.10", text: $manualHost)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.numbersAndPunctuation)
+                        .font(.system(size: 14, design: .monospaced))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 10)
+                        .background(Color.poolInk.opacity(0.05))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                    TextField("端口", text: $manualPort)
+                        .keyboardType(.numberPad)
+                        .font(.system(size: 14, design: .monospaced))
+                        .multilineTextAlignment(.center)
+                        .frame(width: 74)
+                        .padding(.vertical, 10)
+                        .background(Color.poolInk.opacity(0.05))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                    Button {
+                        if let error = model.addManualDevice(host: manualHost, port: manualPort) {
+                            manualError = error
+                        } else {
+                            manualError = nil
+                            manualHost = ""
+                            manualPort = ""
+                        }
+                    } label: {
+                        Text("添加")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(Color.poolAccent)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if let manualError {
+                    Text(manualError)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color.poolRed)
+                }
+
+                if !model.isBrowsing {
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            openURL(url)
+                        }
+                    } label: {
+                        Text("本地网络没开？去系统设置里允许")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Color.poolAccent)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
     }
@@ -127,7 +218,7 @@ struct PoolDevicesView: View {
                         Text(model.nearbyCount > 0 ? "附近有 \(model.nearbyCount) 台设备" : "附近没有发现设备")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Color.poolInk)
-                        Text(model.nearbyCount > 0 ? "不认识的不显示名字，要靠配对码才认得" : "确认对方和你在同一个 Wi-Fi")
+                        Text(model.nearbyCount > 0 ? "不认识的不显示名字，要靠配对码才认得" : "有些路由器会挡住广播，收不到就用下面的地址直连")
                             .font(.system(size: 12))
                             .foregroundStyle(Color.poolInk3)
                     }

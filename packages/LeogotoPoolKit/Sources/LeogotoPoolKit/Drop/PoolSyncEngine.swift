@@ -285,17 +285,29 @@ public final class PoolSyncEngine: ObservableObject {
         listeningPort = nil
     }
 
+    /// 固定端口：手输过地址的设备下次还能找到这台机器。
+    /// 被占用时退回随机端口，Bonjour 发现不受影响。
+    public static let preferredPort: UInt16 = 59100
+
     private func startListener() {
         do {
-            let listener = try NWListener(using: .tcp)
+            let listener: NWListener
+            if let port = NWEndpoint.Port(rawValue: Self.preferredPort),
+               let fixed = try? NWListener(using: .tcp, on: port) {
+                listener = fixed
+            } else {
+                listener = try NWListener(using: .tcp)
+            }
             var txt = NWTXTRecord()
             txt["deviceID"] = library.localDevice.id
             txt["name"] = library.localDevice.name
             txt["kind"] = "mac"
             txt["path"] = library.localDevice.rootPath
 
+            // 实例名只做兜底称呼：真实名字走 TXT。带空格/中文的实例名
+            // 在个别解析路径上会被转义搞坏，所以这里用一段稳定 ASCII。
             listener.service = NWListener.Service(
-                name: "LeoPool-\(library.localDevice.name)",
+                name: "LeoPool-" + String(library.localDevice.id.prefix(8)),
                 type: serviceType,
                 txtRecord: txt.data
             )
