@@ -498,7 +498,7 @@ enum MacStrings {
     "订阅规则": "Subscription terms",
     "年订阅（自动续期）": "Annual subscription (auto-renews)",
     "你的订阅是它前行的动力。": "Your subscription keeps it moving.",
-    "升级 LeoCool Pro，解锁全部工具。": "Go LeoCool Pro. Unlock every tool.",
+    "升级 LeoCool Pro，解锁全部工具。": "Go LeoCool Pro — unlock every tool.",
     "订阅解锁批量压缩、一键分割、人脸打码、人脸提取、文字提取，并可保存、导出或复制全部结果。": "A subscription unlocks Batch Compress, Split Video, Blur Faces, Extract Faces and Extract Text, plus saving, exporting and copying every result.",
     "订阅": "Subscribe",
     "订阅 LeoCool Pro": "Subscribe to LeoCool Pro",

@@ -42,7 +42,7 @@ extension MacStrings {
     "订阅": "Suscribirse",
     "管理订阅": "Gestionar suscripción",
     "你的订阅是它前行的动力。": "Tu suscripción lo mantiene en marcha.",
-    "升级 LeoCool Pro，解锁全部工具。": "Pasa a LeoCool Pro. Desbloquea todas las herramientas.",
+    "升级 LeoCool Pro，解锁全部工具。": "Pasa a LeoCool Pro — desbloquea todas las herramientas.",
     "订阅解锁批量压缩、一键分割、人脸打码、人脸提取、文字提取，并可保存、导出或复制全部结果。": "La suscripción desbloquea compresión por lotes, división, desenfoque y extracción de caras, extracción de texto, y permite guardar, exportar o copiar todos los resultados.",
     "LeoCool 已激活": "LeoCool está activo",
     "年订阅 · 下次续费 {1}": "Suscripción anual · próxima renovación {1}",
