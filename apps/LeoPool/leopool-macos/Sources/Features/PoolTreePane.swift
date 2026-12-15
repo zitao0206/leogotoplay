@@ -78,18 +78,20 @@ struct PoolTreePane: View {
         }
     }
 
+    /// 老收件不是一台设备，但它在树里和设备是同一层，也该长成同一副样子。
     private var unassignedRow: some View {
-        let selected = state.selectedFolder == PoolAppState.unassignedIncomingKey
-        return TreeRow(
+        senderRow(
             icon: "questionmark.folder",
             title: "来源不明",
-            badge: state.library.unassignedIncoming.count,
-            selected: selected,
-            indented: true
+            subtitle: "没记发送方",
+            count: state.library.unassignedIncoming.count,
+            selected: state.scope == .pool && state.selectedFolder == PoolAppState.unassignedIncomingKey,
+            online: nil
         ) {
             state.selectedFolder = PoolAppState.unassignedIncomingKey
             state.scope = .pool
-            state.selectedFileID = nil
+            state.selectingIncoming = true
+            state.selectedFileID = state.library.unassignedIncoming.first?.id
         }
     }
 
@@ -110,24 +112,44 @@ struct PoolTreePane: View {
     }
 
     private func deviceRow(_ device: PoolDevice) -> some View {
-        let selected = state.scope.deviceID == device.id
         let received = state.library.incomingFiles(from: device.id).count
-        return Button {
+        return senderRow(
+            icon: device.kind.systemImage,
+            title: device.name,
+            subtitle: received == 0 ? "还没发过东西" : "发来 \(received) 个",
+            count: received,
+            selected: state.scope.deviceID == device.id,
+            online: device.isOnline,
+            help: "\(device.name) 发过来的文件，落在 ~/LeoPool/Accept/\(PoolPaths.deviceFolderName(from: device.name))/"
+        ) {
             state.select(deviceID: device.id)
-        } label: {
+        }
+    }
+
+    /// 树里的「发送方」行：一台设备，或者那摞来源不明的老收件。
+    /// 两行的高度、缩进、徽标位置必须一致，否则一眼看去像上下级。
+    private func senderRow(
+        icon: String,
+        title: String,
+        subtitle: String,
+        count: Int,
+        selected: Bool,
+        online: Bool?,
+        help: String? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
             HStack(spacing: 7) {
-                Image(systemName: device.kind.systemImage)
+                Image(systemName: icon)
                     .font(.system(size: 13))
-                    .foregroundStyle(device.isOnline ? PoolTheme.accent : Color.secondary)
+                    .foregroundStyle(online == true ? PoolTheme.accent : Color.secondary)
                     .frame(width: 16)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(device.name)
+                    Text(title)
                         .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
                         .lineLimit(1)
-                    // 这里只谈"它发给我多少"，不显示它那边的 Share 路径——
-                    // 路径一露，方向就又混了。
-                    Text(received == 0 ? "还没发过东西" : "发来 \(received) 个")
+                    Text(subtitle)
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -135,10 +157,15 @@ struct PoolTreePane: View {
 
                 Spacer(minLength: 2)
 
-                if received > 0 {
-                    PoolBadge(count: received, highlighted: true)
+                if count > 0 {
+                    PoolBadge(count: count, highlighted: online != false)
                 }
-                PoolDot(tone: device.isOnline ? .online : .offline, size: 6)
+                if let online {
+                    PoolDot(tone: online ? .online : .offline, size: 6)
+                } else {
+                    // 没有在线点也要占掉同样的宽度，徽标才和设备的右边对齐。
+                    Color.clear.frame(width: 6, height: 6)
+                }
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
@@ -147,10 +174,10 @@ struct PoolTreePane: View {
                     .fill(selected ? PoolTheme.selectionFill : Color.clear)
             )
             .contentShape(Rectangle())
+            .help(help ?? "")
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
-        .help("\(device.name) 发过来的文件，落在 ~/LeoPool/Accept/\(PoolPaths.deviceFolderName(from: device.name))/")
     }
 }
 
