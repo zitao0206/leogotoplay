@@ -1,0 +1,625 @@
+import Combine
+import Foundation
+import Network
+
+// MARK: - 帧协议
+
+/// 极简帧：4 字节大端长度 + JSON 载荷。
+///
+/// 传文件时连发两帧：先一帧声明 byteCount，再一帧原始字节。
+/// 不引入 HTTP，是因为这里只需要「五条命令 + 一条流」，多一层协议只会多一处出错。
+struct SyncRequest: Codable, Sendable {
+    var method: String
+    var path: String?
+    var byteCount: Int64?
+    var text: String?
+    var sentAt: Date?
+    var deviceID: String?
+    var deviceName: String?
+    var since: Date?
+
+    init(method: String, path: String? = nil, byteCount: Int64? = nil, text: String? = nil,
+         sentAt: Date? = nil, deviceID: String? = nil, deviceName: String? = nil, since: Date? = nil) {
+        self.method = method
+        self.path = path
+        self.byteCount = byteCount
+        self.text = text
+        self.sentAt = sentAt
+        self.deviceID = deviceID
+        self.deviceName = deviceName
+        self.since = since
+    }
+}
+
+struct SyncResponse: Codable, Sendable {
+    var ok: Bool
+    var error: String?
+    var manifest: PoolManifest?
+    var byteCount: Int64?
+    var digest: String?
+    var messages: [PoolMessage]?
+}
+
+enum SyncMethod: String {
+    case hello
+    case manifest
+    case fetchFile
+    case pushFile
+    case pullMessages
+    case pushMessage
+}
+
+/// 保证 continuation 只被 resume 一次。状态回调可能在多个线程上重复触发。
+final class ResumeFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var used = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if used { return false }
+        used = true
+        return true
+    }
+
+    func release() {
+        lock.lock()
+        defer { lock.unlock() }
+        used = false
+    }
+}
+
+/// 一条连接的收发封装。所有读写都串行，不做并发发送。
+final class FrameChannel {
+    private let connection: NWConnection
+    private var buffer = Data()
+
+    init(connection: NWConnection) {
+        self.connection = connection
+    }
+
+    func start() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let flag = ResumeFlag()
+            connection.stateUpdateHandler = { state in
+                guard flag.claim() else { return }
+                switch state {
+                case .ready:
+                    continuation.resume()
+                case .failed(let error):
+                    continuation.resume(throwing: error)
+                case .cancelled:
+                    continuation.resume(throwing: PoolActionError.transferFailed("连接被取消"))
+                default:
+                    flag.release()
+                }
+            }
+            connection.start(queue: .global(qos: .userInitiated))
+        }
+    }
+
+    func close() {
+        connection.cancel()
+    }
+
+    func send(_ payload: Data) async throws {
+        var frame = Data()
+        var length = UInt32(payload.count).bigEndian
+        withUnsafeBytes(of: &length) { frame.append(contentsOf: $0) }
+        frame.append(payload)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            connection.send(content: frame, completion: .contentProcessed { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume()
+                }
+            })
+        }
+    }
+
+    func sendJSON<T: Encodable>(_ value: T) async throws {
+        try await send(try JSONEncoder.pool.encode(value))
+    }
+
+    func receiveFrame() async throws -> Data {
+        while buffer.count < 4 {
+            guard let chunk = try await receiveChunk() else {
+                throw PoolActionError.transferFailed("对端提前断开了连接")
+            }
+            buffer.append(chunk)
+        }
+        let length = buffer.prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+        while buffer.count < 4 + Int(length) {
+            guard let chunk = try await receiveChunk() else {
+                throw PoolActionError.transferFailed("数据没传完")
+            }
+            buffer.append(chunk)
+        }
+        let payload = buffer.subdata(in: 4..<(4 + Int(length)))
+        buffer.removeSubrange(0..<(4 + Int(length)))
+        return payload
+    }
+
+    func receiveJSON<T: Decodable>(_ type: T.Type) async throws -> T {
+        let payload = try await receiveFrame()
+        return try JSONDecoder.pool.decode(type, from: payload)
+    }
+
+    /// 直接读 N 个字节，用于接收文件内容。
+    func receiveBytes(count: Int64) async throws -> Data {
+        var result = Data()
+        if !buffer.isEmpty {
+            let take = min(Int64(buffer.count), count)
+            result.append(buffer.prefix(Int(take)))
+            buffer.removeSubrange(0..<Int(take))
+        }
+        while result.count < Int(count) {
+            guard let chunk = try await receiveChunk() else {
+                throw PoolActionError.transferFailed("文件内容没传完")
+            }
+            let need = Int(count) - result.count
+            result.append(chunk.prefix(need))
+            if chunk.count > need {
+                buffer.append(chunk.dropFirst(need))
+            }
+        }
+        return result
+    }
+
+    private func receiveChunk() async throws -> Data? {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data?, Error>) in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if let data, !data.isEmpty {
+                    continuation.resume(returning: data)
+                } else if isComplete {
+                    continuation.resume(returning: nil)
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 同步引擎
+
+/// 局域网同步引擎。
+///
+/// 核心决定：**手动触发**。接收端点「同步」才开始传输，不静默轮询、不后台推送。
+/// 一次点击拉所有来源的待取内容，部分成功优于整体失败。
+@MainActor
+public final class PoolSyncEngine: ObservableObject {
+    public enum Phase: Equatable {
+        case idle
+        case syncing(String)
+        case done(Date)
+        case failed(String)
+
+        public var isBusy: Bool {
+            if case .syncing = self { return true }
+            return false
+        }
+    }
+
+    @Published public private(set) var phase: Phase = .idle
+    @Published public private(set) var lastSummary: String?
+    @Published public private(set) var isBroadcasting = false
+    @Published public private(set) var listeningPort: UInt16?
+    @Published public private(set) var errorMessage: String?
+
+    /// 点同步前的可读原因。按钮置灰时直接显示这句。
+    @Published public private(set) var blockingReason: String?
+
+    private let library: PoolLibrary
+    private let messages: PoolMessageStore
+    private let serviceType = "_leopool._tcp"
+
+    private var listener: NWListener?
+    private var browser: NWBrowser?
+    private var peers: [String: NWEndpoint] = [:]
+    private var currentDeviceID: String = ""
+
+    public init(library: PoolLibrary, messages: PoolMessageStore) {
+        self.library = library
+        self.messages = messages
+    }
+
+    public var onlinePeerCount: Int {
+        library.remoteDevices.filter(\.isOnline).count
+    }
+
+    /// 双端开机 + 同一局域网。不满足时按钮要置灰并写明原因。
+    public func refreshBlockingReason() {
+        if onlinePeerCount == 0 {
+            blockingReason = "还没有设备在线。同步需要双端开机并在同一个局域网。"
+        } else {
+            blockingReason = nil
+        }
+    }
+
+    // MARK: - 广播与发现
+
+    public func start() {
+        currentDeviceID = library.localDevice.id
+        startListener()
+        startBrowser()
+    }
+
+    public func stop() {
+        listener?.cancel()
+        listener = nil
+        browser?.cancel()
+        browser = nil
+        isBroadcasting = false
+        listeningPort = nil
+    }
+
+    private func startListener() {
+        do {
+            let listener = try NWListener(using: .tcp)
+            var txt = NWTXTRecord()
+            txt["deviceID"] = library.localDevice.id
+            txt["name"] = library.localDevice.name
+            txt["kind"] = "mac"
+            txt["path"] = library.localDevice.rootPath
+
+            listener.service = NWListener.Service(
+                name: "LeoPool-\(library.localDevice.name)",
+                type: serviceType,
+                txtRecord: txt.data
+            )
+
+            listener.stateUpdateHandler = { [weak self] state in
+                Task { @MainActor in
+                    guard let self else { return }
+                    switch state {
+                    case .ready:
+                        self.isBroadcasting = true
+                        self.listeningPort = listener.port?.rawValue
+                    case .failed(let error):
+                        self.isBroadcasting = false
+                        self.errorMessage = "无法广播本机：\(error.localizedDescription)"
+                    default:
+                        break
+                    }
+                }
+            }
+
+            listener.newConnectionHandler = { [weak self] connection in
+                Task { @MainActor in
+                    self?.accept(connection)
+                }
+            }
+
+            listener.start(queue: .global(qos: .utility))
+            self.listener = listener
+        } catch {
+            errorMessage = "起不来监听端口：\(error.localizedDescription)"
+        }
+    }
+
+    private func startBrowser() {
+        let parameters = NWParameters.tcp
+        let browser = NWBrowser(for: .bonjour(type: serviceType, domain: nil), using: parameters)
+
+        browser.stateUpdateHandler = { [weak self] state in
+            Task { @MainActor in
+                if case .failed(let error) = state {
+                    self?.errorMessage = "找不到局域网里的其他设备：\(error.localizedDescription)"
+                }
+            }
+        }
+
+        browser.browseResultsChangedHandler = { [weak self] results, _ in
+            Task { @MainActor in
+                self?.handleBrowseResults(results)
+            }
+        }
+
+        browser.start(queue: .global(qos: .utility))
+        self.browser = browser
+    }
+
+    private func handleBrowseResults(_ results: Set<NWBrowser.Result>) {
+        var seen: [String: NWEndpoint] = [:]
+        var devices: [PoolDevice] = []
+
+        for result in results {
+            guard case .service = result.endpoint else { continue }
+            var deviceID: String?
+            var displayName = "另一台设备"
+            var kind = "mac"
+            var path = "/LeoCool"
+
+            if case let .bonjour(txt) = result.metadata {
+                if let value = txt["deviceID"] { deviceID = value }
+                if let value = txt["name"] { displayName = value }
+                if let value = txt["kind"] { kind = value }
+                if let value = txt["path"] { path = value }
+            }
+
+            guard let deviceID, deviceID != currentDeviceID else { continue }
+            seen[deviceID] = result.endpoint
+            devices.append(
+                PoolDevice(
+                    id: deviceID,
+                    name: displayName,
+                    kind: PoolDevice.Kind(rawValue: kind) ?? .mac,
+                    rootPath: path,
+                    isLocal: false,
+                    isOnline: true,
+                    lastSeenAt: Date()
+                )
+            )
+        }
+
+        peers = seen
+        for device in devices {
+            library.updateRemoteDevice(device)
+        }
+        // 广播消失的设备标成离线，不直接删——离线也要能显示「还有几条未取」。
+        for index in library.remoteDevices.indices where !library.remoteDevices[index].isLocal {
+            let id = library.remoteDevices[index].id
+            if seen[id] == nil {
+                var device = library.remoteDevices[index]
+                device.isOnline = false
+                library.updateRemoteDevice(device)
+            }
+        }
+        refreshBlockingReason()
+    }
+
+    // MARK: - 服务端
+
+    private func accept(_ connection: NWConnection) {
+        let channel = FrameChannel(connection: connection)
+        Task {
+            do {
+                try await channel.start()
+                try await serve(channel)
+            } catch {
+                // 单条连接失败不影响别的设备。
+            }
+            channel.close()
+        }
+    }
+
+    private func serve(_ channel: FrameChannel) async throws {
+        while true {
+            let payload: Data
+            do {
+                payload = try await channel.receiveFrame()
+            } catch {
+                return
+            }
+            guard let request = try? JSONDecoder.pool.decode(SyncRequest.self, from: payload) else {
+                try? await channel.sendJSON(SyncResponse(ok: false, error: "看不懂这条请求"))
+                continue
+            }
+
+            switch SyncMethod(rawValue: request.method) {
+            case .hello:
+                var response = SyncResponse(ok: true)
+                response.manifest = library.manifest()
+                try await channel.sendJSON(response)
+
+            case .manifest:
+                var response = SyncResponse(ok: true)
+                response.manifest = library.manifest()
+                try await channel.sendJSON(response)
+
+            case .fetchFile:
+                guard let path = request.path else {
+                    try await channel.sendJSON(SyncResponse(ok: false, error: "缺路径"))
+                    continue
+                }
+                let url = library.paths.url(forRelativePath: path)
+                guard FileManager.default.fileExists(atPath: url.path) else {
+                    try await channel.sendJSON(SyncResponse(ok: false, error: "本机没有这个文件"))
+                    continue
+                }
+                let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0
+                var header = SyncResponse(ok: true)
+                header.byteCount = size
+                try await channel.sendJSON(header)
+                if let handle = try? FileHandle(forReadingFrom: url) {
+                    defer { try? handle.close() }
+                    while let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+                        try await channel.send(chunk)
+                    }
+                }
+
+            case .pushFile:
+                guard let path = request.path, let byteCount = request.byteCount else {
+                    try await channel.sendJSON(SyncResponse(ok: false, error: "缺路径或长度"))
+                    continue
+                }
+                let data = try await channel.receiveBytes(count: byteCount)
+                do {
+                    try library.acceptIncomingFile(data, relativePath: path, byteCount: byteCount)
+                    try await channel.sendJSON(SyncResponse(ok: true))
+                } catch {
+                    try await channel.sendJSON(SyncResponse(ok: false, error: error.localizedDescription))
+                }
+
+            case .pullMessages:
+                var response = SyncResponse(ok: true)
+                response.messages = messages.messages.filter { !$0.isMine }
+                try await channel.sendJSON(response)
+
+            case .pushMessage:
+                if let text = request.text {
+                    messages.receive(
+                        text: text,
+                        from: request.deviceID ?? "unknown",
+                        deviceName: request.deviceName ?? "另一台设备",
+                        sentAt: request.sentAt ?? Date()
+                    )
+                }
+                try await channel.sendJSON(SyncResponse(ok: true))
+
+            default:
+                try await channel.sendJSON(SyncResponse(ok: false, error: "没有这个方法"))
+            }
+        }
+    }
+
+    // MARK: - 客户端：点一次，拉所有来源
+
+    public func syncNow() async {
+        guard !phase.isBusy else { return }
+        refreshBlockingReason()
+        if onlinePeerCount == 0 {
+            phase = .failed(blockingReason ?? "没有设备在线")
+            return
+        }
+
+        let targets = library.remoteDevices.filter { !$0.isLocal && $0.isOnline }
+        var pulled = 0
+        var pushed = 0
+        var offlineNotes: [String] = []
+        var failures: [String] = []
+
+        for (index, device) in targets.enumerated() {
+            phase = .syncing("正在和 \(device.name) 交换清单（\(index + 1)/\(targets.count)）")
+            guard let endpoint = peers[device.id] else {
+                offlineNotes.append("\(device.name) 离线")
+                continue
+            }
+            do {
+                let result = try await sync(with: device, endpoint: endpoint)
+                pulled += result.pulled
+                pushed += result.pushed
+            } catch {
+                failures.append("\(device.name)：\(error.localizedDescription)")
+            }
+        }
+
+        // 离线但有未取内容的，必须写清楚，不能只报成功。
+        for device in library.remoteDevices where !device.isOnline && !peers.keys.contains(device.id) {
+            let pending = library.awaitingPickupFiles.filter { $0.originDeviceID == device.id }.count
+            if pending > 0 {
+                offlineNotes.append("\(device.name) 离线，另有 \(pending) 个待取")
+            }
+        }
+
+        let summary = Self.summaryText(pulled: pulled, pushed: pushed, notes: offlineNotes, failures: failures)
+        lastSummary = summary
+
+        await library.scan()
+        if failures.isEmpty {
+            phase = .done(Date())
+        } else {
+            phase = .failed(failures.joined(separator: "；"))
+        }
+    }
+
+    private struct PeerResult {
+        var pulled = 0
+        var pushed = 0
+    }
+
+    private func sync(with device: PoolDevice, endpoint: NWEndpoint) async throws -> PeerResult {
+        let connection = NWConnection(to: endpoint, using: .tcp)
+        let channel = FrameChannel(connection: connection)
+        try await channel.start()
+        defer { channel.close() }
+
+        var result = PeerResult()
+
+        // 1 · 换清单
+        try await channel.sendJSON(SyncRequest(method: SyncMethod.manifest.rawValue, deviceID: library.localDevice.id))
+        let manifestResponse = try await channel.receiveJSON(SyncResponse.self)
+        guard manifestResponse.ok else {
+            throw PoolActionError.transferFailed(manifestResponse.error ?? "对方拒绝了清单请求")
+        }
+        if let remote = manifestResponse.manifest {
+            library.applyRemoteManifest(remote, from: device.id)
+        }
+
+        // 2 · 拉本机缺的
+        let remoteEntries = manifestResponse.manifest?.entries ?? []
+        let localPaths = library.localPaths
+        let missing = remoteEntries.filter { !localPaths.contains($0.relativePath) }
+        let total = max(missing.count, 1)
+
+        for (index, entry) in missing.enumerated() {
+            phase = .syncing("从 \(device.name) 取 \(entry.relativePath)")
+            library.setTransferProgress(Double(index) / Double(total), for: entry.relativePath)
+            do {
+                try await channel.sendJSON(SyncRequest(method: SyncMethod.fetchFile.rawValue, path: entry.relativePath))
+                let header = try await channel.receiveJSON(SyncResponse.self)
+                guard header.ok, let size = header.byteCount else {
+                    throw PoolActionError.transferFailed(header.error ?? "对方没发这个文件")
+                }
+                let data = try await channel.receiveBytes(count: size)
+                try library.acceptIncomingFile(data, relativePath: entry.relativePath, byteCount: size)
+                result.pulled += 1
+            } catch {
+                library.setTransferProgress(nil, for: entry.relativePath)
+                throw error
+            }
+            library.setTransferProgress(nil, for: entry.relativePath)
+        }
+
+        // 3 · 推对方没有的
+        let outgoing = library.entriesMissing(on: device.id)
+        for entry in outgoing {
+            phase = .syncing("把 \(entry.relativePath) 推给 \(device.name)")
+            let url = library.paths.url(forRelativePath: entry.relativePath)
+            guard let data = try? Data(contentsOf: url) else { continue }
+            try await channel.sendJSON(
+                SyncRequest(
+                    method: SyncMethod.pushFile.rawValue,
+                    path: entry.relativePath,
+                    byteCount: Int64(data.count)
+                )
+            )
+            try await channel.send(data)
+            _ = try await channel.receiveJSON(SyncResponse.self)
+            result.pushed += 1
+        }
+
+        // 4 · 消息：先拉对方的，再推本机发的
+        try await channel.sendJSON(SyncRequest(method: SyncMethod.pullMessages.rawValue))
+        if let response = try? await channel.receiveJSON(SyncResponse.self), let remoteMessages = response.messages {
+            let known = Set(messages.messages.map(\.id))
+            for remote in remoteMessages where !known.contains(remote.id) {
+                messages.receive(
+                    text: remote.text,
+                    from: remote.senderDeviceID,
+                    deviceName: remote.senderName,
+                    sentAt: remote.sentAt
+                )
+            }
+        }
+
+        for message in messages.messages where message.isMine && message.pendingDeviceNames.contains(device.name) {
+            try? await channel.sendJSON(
+                SyncRequest(
+                    method: SyncMethod.pushMessage.rawValue,
+                    text: message.text,
+                    sentAt: message.sentAt,
+                    deviceID: library.localDevice.id,
+                    deviceName: library.localDevice.name
+                )
+            )
+            _ = try? await channel.receiveJSON(SyncResponse.self)
+        }
+
+        return result
+    }
+
+    private static func summaryText(pulled: Int, pushed: Int, notes: [String], failures: [String]) -> String {
+        var parts: [String] = []
+        if pulled > 0 { parts.append("取回 \(pulled) 个文件") }
+        if pushed > 0 { parts.append("送出 \(pushed) 个文件") }
+        if pulled == 0 && pushed == 0 { parts.append("没有新内容") }
+        if !notes.isEmpty { parts.append(contentsOf: notes) }
+        if !failures.isEmpty { parts.append("失败 \(failures.count) 项") }
+        return parts.joined(separator: " · ")
+    }
+}

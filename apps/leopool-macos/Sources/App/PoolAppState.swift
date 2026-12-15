@@ -1,0 +1,325 @@
+import AppKit
+import Combine
+import Foundation
+import LeogotoPoolKit
+import SwiftUI
+
+/// 主窗口的四个模块。对应 64pt 左侧模块栏。
+enum PoolRoute: String, CaseIterable, Identifiable {
+    case pool
+    case messages
+    case devices
+    case settings
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .pool: return "池子"
+        case .messages: return "消息"
+        case .devices: return "设备"
+        case .settings: return "设置"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .pool: return "folder"
+        case .messages: return "tray"
+        case .devices: return "laptopcomputer"
+        case .settings: return "gearshape"
+        }
+    }
+}
+
+/// 列表当前看的是池子，还是某台设备的目录视角。
+enum PoolScope: Hashable {
+    case pool
+    case device(String)
+
+    var deviceID: String? {
+        if case .device(let id) = self { return id }
+        return nil
+    }
+}
+
+/// 应用组合根：把目录、消息、定时、同步四块接起来，并持有界面选中态。
+@MainActor
+final class PoolAppState: ObservableObject {
+    let folderAccess: PoolFolderAccess
+    let library: PoolLibrary
+    let messages: PoolMessageStore
+    let timed: PoolTimedQueue
+    let sync: PoolSyncEngine
+    let settings: PoolSettingsStore
+
+    @Published var route: PoolRoute = .pool
+    /// nil 表示「全部文件」。
+    @Published var selectedFolder: String?
+    @Published var scope: PoolScope = .pool
+    @Published var selectedFileID: String?
+    @Published var draft = ""
+    @Published var toast: String?
+    @Published var showingPairing = false
+
+    /// 定时信箱在目录树里的伪路径。
+    static let timedFolderKey = "__timed"
+
+    init() {
+        let access = PoolFolderAccess()
+        let paths = PoolPaths(root: access.rootURL)
+        let library = PoolLibrary(paths: paths)
+        let messages = PoolMessageStore(
+            paths: paths,
+            deviceID: library.localDevice.id,
+            deviceName: library.localDevice.name
+        )
+        let timed = PoolTimedQueue(paths: paths)
+        let sync = PoolSyncEngine(library: library, messages: messages)
+
+        self.folderAccess = access
+        self.library = library
+        self.messages = messages
+        self.timed = timed
+        self.sync = sync
+        self.settings = PoolSettingsStore.shared
+
+        // 到点揭示后发通知；迟到的不补发，只把文件放进去。
+        timed.onReveal = { item, wasLate in
+            guard !wasLate else { return }
+            PoolNotifier.shared.notify(
+                title: "定时投递到了",
+                body: "“\(item.name)” 已经放进池子。"
+            )
+        }
+
+        forwardNestedChanges()
+    }
+
+    // MARK: - 嵌套状态转发
+
+    /// `library` / `messages` / `timed` 都是独立的 `ObservableObject`，
+    /// 被本类持有。SwiftUI 不会替我们穿透这层持有关系——只观察 `PoolAppState`
+    /// 的视图收不到它们的更新（表现为文件列表停在旧行数）。
+    /// 这里把它们的 `objectWillChange` 转成自身的，界面才会跟着扫描结果刷新。
+    private var nestedObservers: [AnyCancellable] = []
+
+    private func forwardNestedChanges() {
+        let publishers = [
+            library.objectWillChange,
+            messages.objectWillChange,
+            timed.objectWillChange,
+        ]
+        for publisher in publishers {
+            publisher
+                .sink { [weak self] _ in
+                    Task { @MainActor in self?.objectWillChange.send() }
+                }
+                .store(in: &nestedObservers)
+        }
+    }
+
+    // MARK: - 启动
+
+    private var hasStarted = false
+
+    /// 幂等：主窗口和菜单栏弹层都会调，只真正启动一次。
+    func start() async {
+        guard !hasStarted else { return }
+        hasStarted = true
+        guard !folderAccess.needsAuthorization else {
+            route = .pool
+            return
+        }
+        await library.start()
+        timed.start()
+        sync.start()
+        sync.refreshBlockingReason()
+        selectDefaultFileIfNeeded()
+    }
+
+    // MARK: - 选中态
+
+    var filesInScope: [PoolFile] {
+        if selectedFolder == Self.timedFolderKey {
+            return []
+        }
+        if let deviceID = scope.deviceID {
+            // 设备视角：显示该设备清单里有的东西，本机缺的标「本机无」。
+            return library.files.filter { file in
+                if let origin = file.originDeviceID, origin == deviceID { return true }
+                return file.originDeviceID == nil
+            }
+        }
+        return library.files(in: selectedFolder)
+    }
+
+    var selectedFile: PoolFile? {
+        if let id = selectedFileID, let match = filesInScope.first(where: { $0.id == id }) {
+            return match
+        }
+        return filesInScope.first
+    }
+
+    func select(folder: String?) {
+        selectedFolder = folder
+        scope = .pool
+        selectedFileID = filesInScope.first?.id
+    }
+
+    func select(deviceID: String) {
+        scope = .device(deviceID)
+        selectedFolder = nil
+        selectedFileID = filesInScope.first?.id
+    }
+
+    func backToPool() {
+        scope = .pool
+        selectedFileID = filesInScope.first?.id
+    }
+
+    private func selectDefaultFileIfNeeded() {
+        if selectedFileID == nil || selectedFile == nil {
+            selectedFileID = filesInScope.first?.id
+        }
+    }
+
+    // MARK: - 动作
+
+    func importViaPanel() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = "放进池子"
+        guard panel.runModal() == .OK else { return }
+        let target = selectedFolder == Self.timedFolderKey ? nil : selectedFolder
+        Task {
+            let imported = await library.importFiles(panel.urls, subdirectory: target)
+            if imported.isEmpty, let error = library.errorMessage {
+                toast = error
+            } else {
+                toast = "放进池子 \(imported.count) 个文件"
+            }
+            await library.scan()
+        }
+    }
+
+    func reveal(_ file: PoolFile) {
+        let url = library.paths.url(forRelativePath: file.relativePath)
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    func revealRoot() {
+        NSWorkspace.shared.open(library.paths.root)
+    }
+
+    func delete(_ file: PoolFile) {
+        do {
+            try library.remove(file)
+            selectedFileID = filesInScope.first?.id
+        } catch {
+            toast = error.localizedDescription
+        }
+    }
+
+    /// 移出池子：选一个目录，真的搬走。
+    func moveOut(_ file: PoolFile) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.prompt = "移到这里"
+        panel.message = "文件会被真的搬出池子，不是复制。"
+        guard panel.runModal() == .OK, let directory = panel.url else { return }
+        do {
+            try library.moveOut(file, to: directory)
+            toast = "已移出到 \(directory.lastPathComponent)"
+        } catch {
+            toast = error.localizedDescription
+        }
+    }
+
+    /// 发送端删本机原件时，若还没被任何设备取走，要拦一下。
+    func deleteConfirmingPickup(_ file: PoolFile) {
+        let holders = library.holderCount(for: file.relativePath, localHasFile: true)
+        if holders <= 1 {
+            let alert = NSAlert()
+            alert.messageText = "还没有任何设备取走这份文件"
+            alert.informativeText = "删掉之后池子里就没有这一份了，别的设备也取不到。要删吗？"
+            alert.addButton(withTitle: "仍然删除")
+            alert.addButton(withTitle: "取消")
+            alert.alertStyle = .warning
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        delete(file)
+    }
+
+    func sendDraft(pendingDeviceNames: [String] = []) {
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let offline = library.remoteDevices.filter { !$0.isOnline }.map(\.name)
+        messages.send(trimmed, pendingDeviceNames: pendingDeviceNames.isEmpty ? offline : pendingDeviceNames)
+        draft = ""
+
+        if settings.value.autoArchiveMessages, let last = messages.messages.last {
+            _ = try? messages.archive(last)
+            Task { await library.scan() }
+        }
+    }
+
+    func archive(_ message: PoolMessage) {
+        do {
+            let relative = try messages.archive(message)
+            library.markArchived(relative)
+            toast = "已归档到 \(relative)"
+            Task { await library.scan() }
+        } catch {
+            toast = error.localizedDescription
+        }
+    }
+
+    func syncNow() {
+        Task {
+            await sync.syncNow()
+            if let summary = sync.lastSummary {
+                toast = summary
+            }
+            if let error = sync.errorMessage {
+                toast = error
+            }
+        }
+    }
+
+    func revealTimedDirectory() {
+        NSWorkspace.shared.open(library.paths.timedDirectory)
+    }
+
+    // MARK: - 角标
+
+    var messageBadge: Int {
+        messages.incomingCount
+    }
+
+    var awaitingCount: Int {
+        library.awaitingPickupFiles.count
+    }
+
+    var statusText: String {
+        if folderAccess.needsAuthorization { return "需要指定目录" }
+        if sync.phase.isBusy { return "同步中" }
+        if library.isScanning { return "扫描中" }
+        if case .done = sync.phase { return "已同步" }
+        if library.remoteDevices.isEmpty { return "只在本地" }
+        return "等待同步"
+    }
+
+    var statusDetail: String {
+        if case .done(let date) = sync.phase {
+            return PoolFormat.clock(date)
+        }
+        if let last = library.lastScanAt {
+            return "扫描于 \(PoolFormat.clock(last))"
+        }
+        return "还没扫描"
+    }
+}

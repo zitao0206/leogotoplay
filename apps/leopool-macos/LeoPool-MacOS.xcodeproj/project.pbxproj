@@ -8,7 +8,21 @@
 
 /* Begin PBXBuildFile section */
 		9D10A3872D68F9BE11B4F781 /* LeoPoolMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4591F8978833430638FAE5A2 /* LeoPoolMacApp.swift */; };
-		3158B586111CFB152A53F84A /* PoolMacView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8F8D20E5D91BA411366F433 /* PoolMacView.swift */; };
+		8D0E522112F3765E0A3EECDA /* PoolAppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2213920FE67A7B26424D78E4 /* PoolAppState.swift */; };
+		EE54B6C6AB55B5F379090B33 /* PoolDevicesPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF14F7197933D1D1E0F512F /* PoolDevicesPane.swift */; };
+		92AD6ED174FC976B30511C27 /* PoolFileListPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3F92BB29C2895BA36101EAD /* PoolFileListPane.swift */; };
+		F665C661ACDB0ABAB600BDB8 /* PoolInspectorPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05300BE54511D790628B320C /* PoolInspectorPane.swift */; };
+		BE5D5B568B345BC985C99C97 /* PoolMenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9A72AC8A18AB8B607852156 /* PoolMenuBarView.swift */; };
+		917EC918595DC17200FEB5FA /* PoolMessagesPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B994AA709F150CBD1052111 /* PoolMessagesPane.swift */; };
+		0D8906C23E07F42415A0A769 /* PoolRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 122154EEC38232D9CD253FF0 /* PoolRootView.swift */; };
+		BFC8811623B5F515B3F6A134 /* PoolSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6654D35A10CE1F1C03A34E8 /* PoolSettingsView.swift */; };
+		B148311E8053B2B7799EF7D3 /* PoolTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDCEE9A623FD8F2D741A03A5 /* PoolTheme.swift */; };
+		45FE4C40FB2A66A0CC5E6E01 /* PoolTimedList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E4CF4619E9EED681DD5E8EA /* PoolTimedList.swift */; };
+		89BF6A7B62C56C2AA96E57FC /* PoolTreePane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4079268DBC7BB70D6EFA0C5A /* PoolTreePane.swift */; };
+		501F6CE472480A657AA93B65 /* PoolFolderAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E1395CFFC4C5C32549637A0 /* PoolFolderAccess.swift */; };
+		BB204E002A97931253F2FD9F /* PoolFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72831B853041000709E5F9EC /* PoolFormat.swift */; };
+		9D7329FEE6AA186CFAD5DA3B /* PoolNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26343A4E778D2EC2E6598BAD /* PoolNotifier.swift */; };
+		96BDEC24CB28CBCB718821CB /* PoolWindowConfigurator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5C7394322E2CF4C995DAB26 /* PoolWindowConfigurator.swift */; };
 		585ADB2D851F4FD17B07603E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 51954C3BCAD20053A982900B /* Assets.xcassets */; };
 		9803A2916B43AB90F5C74878 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 3A92FC5D2C6104136CE8D094 /* PrivacyInfo.xcprivacy */; };
 		FE4F51801EAF3FCDD3975E5C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 9A49C5F898659C478047FE20 /* Localizable.xcstrings */; };
@@ -17,7 +31,21 @@
 
 /* Begin PBXFileReference section */
 		4591F8978833430638FAE5A2 /* LeoPoolMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoPoolMacApp.swift; sourceTree = "<group>"; };
-		D8F8D20E5D91BA411366F433 /* PoolMacView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolMacView.swift; sourceTree = "<group>"; };
+		2213920FE67A7B26424D78E4 /* PoolAppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolAppState.swift; sourceTree = "<group>"; };
+		4EF14F7197933D1D1E0F512F /* PoolDevicesPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolDevicesPane.swift; sourceTree = "<group>"; };
+		E3F92BB29C2895BA36101EAD /* PoolFileListPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolFileListPane.swift; sourceTree = "<group>"; };
+		05300BE54511D790628B320C /* PoolInspectorPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolInspectorPane.swift; sourceTree = "<group>"; };
+		F9A72AC8A18AB8B607852156 /* PoolMenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolMenuBarView.swift; sourceTree = "<group>"; };
+		2B994AA709F150CBD1052111 /* PoolMessagesPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolMessagesPane.swift; sourceTree = "<group>"; };
+		122154EEC38232D9CD253FF0 /* PoolRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolRootView.swift; sourceTree = "<group>"; };
+		E6654D35A10CE1F1C03A34E8 /* PoolSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolSettingsView.swift; sourceTree = "<group>"; };
+		FDCEE9A623FD8F2D741A03A5 /* PoolTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolTheme.swift; sourceTree = "<group>"; };
+		0E4CF4619E9EED681DD5E8EA /* PoolTimedList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolTimedList.swift; sourceTree = "<group>"; };
+		4079268DBC7BB70D6EFA0C5A /* PoolTreePane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolTreePane.swift; sourceTree = "<group>"; };
+		3E1395CFFC4C5C32549637A0 /* PoolFolderAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolFolderAccess.swift; sourceTree = "<group>"; };
+		72831B853041000709E5F9EC /* PoolFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolFormat.swift; sourceTree = "<group>"; };
+		26343A4E778D2EC2E6598BAD /* PoolNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolNotifier.swift; sourceTree = "<group>"; };
+		F5C7394322E2CF4C995DAB26 /* PoolWindowConfigurator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolWindowConfigurator.swift; sourceTree = "<group>"; };
 		51954C3BCAD20053A982900B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		3A92FC5D2C6104136CE8D094 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = file; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		9A49C5F898659C478047FE20 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -66,6 +94,7 @@
 			isa = PBXGroup;
 			children = (
 				4591F8978833430638FAE5A2 /* child */,
+				2213920FE67A7B26424D78E4 /* child */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -73,7 +102,16 @@
 		A10A5F08072090AA1B5B24E4 /* Features */ = {
 			isa = PBXGroup;
 			children = (
-				D8F8D20E5D91BA411366F433 /* child */,
+				4EF14F7197933D1D1E0F512F /* child */,
+				E3F92BB29C2895BA36101EAD /* child */,
+				05300BE54511D790628B320C /* child */,
+				F9A72AC8A18AB8B607852156 /* child */,
+				2B994AA709F150CBD1052111 /* child */,
+				122154EEC38232D9CD253FF0 /* child */,
+				E6654D35A10CE1F1C03A34E8 /* child */,
+				FDCEE9A623FD8F2D741A03A5 /* child */,
+				0E4CF4619E9EED681DD5E8EA /* child */,
+				4079268DBC7BB70D6EFA0C5A /* child */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -89,12 +127,24 @@
 			path = Resources;
 			sourceTree = "<group>";
 		};
+		90BFDAB4978B9D344B94EB35 /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				3E1395CFFC4C5C32549637A0 /* child */,
+				72831B853041000709E5F9EC /* child */,
+				26343A4E778D2EC2E6598BAD /* child */,
+				F5C7394322E2CF4C995DAB26 /* child */,
+			);
+			path = Support;
+			sourceTree = "<group>";
+		};
 		A97C77C2781D66A3D65C9046 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
 				9D20FC05DC8BB9A6C0B7DC71 /* child */,
 				A10A5F08072090AA1B5B24E4 /* child */,
 				5EBBEE526B11DC67252D741E /* child */,
+				90BFDAB4978B9D344B94EB35 /* child */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -181,7 +231,21 @@
 			buildActionMask = 2147483647;
 			files = (
 				9D10A3872D68F9BE11B4F781 /* LeoPoolMacApp.swift in Sources */,
-				3158B586111CFB152A53F84A /* PoolMacView.swift in Sources */,
+				8D0E522112F3765E0A3EECDA /* PoolAppState.swift in Sources */,
+				EE54B6C6AB55B5F379090B33 /* PoolDevicesPane.swift in Sources */,
+				92AD6ED174FC976B30511C27 /* PoolFileListPane.swift in Sources */,
+				F665C661ACDB0ABAB600BDB8 /* PoolInspectorPane.swift in Sources */,
+				BE5D5B568B345BC985C99C97 /* PoolMenuBarView.swift in Sources */,
+				917EC918595DC17200FEB5FA /* PoolMessagesPane.swift in Sources */,
+				0D8906C23E07F42415A0A769 /* PoolRootView.swift in Sources */,
+				BFC8811623B5F515B3F6A134 /* PoolSettingsView.swift in Sources */,
+				B148311E8053B2B7799EF7D3 /* PoolTheme.swift in Sources */,
+				45FE4C40FB2A66A0CC5E6E01 /* PoolTimedList.swift in Sources */,
+				89BF6A7B62C56C2AA96E57FC /* PoolTreePane.swift in Sources */,
+				501F6CE472480A657AA93B65 /* PoolFolderAccess.swift in Sources */,
+				BB204E002A97931253F2FD9F /* PoolFormat.swift in Sources */,
+				9D7329FEE6AA186CFAD5DA3B /* PoolNotifier.swift in Sources */,
+				96BDEC24CB28CBCB718821CB /* PoolWindowConfigurator.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

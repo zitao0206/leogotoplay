@@ -1,0 +1,253 @@
+import AppKit
+import LeogotoPoolKit
+import SwiftUI
+
+/// 消息页。文字只进这条流，不落成 .md、不进目录树。
+struct PoolMessagesPane: View {
+    @EnvironmentObject private var state: PoolAppState
+    @State private var draft = ""
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                header
+                Divider().opacity(0.5)
+                thread
+                Divider().opacity(0.5)
+                composer
+            }
+            Divider().opacity(0.5)
+            sideNote
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("收件").font(.system(size: 11)).foregroundStyle(.secondary)
+            Text("消息").font(.system(size: 19, weight: .semibold))
+            Text("\(max(state.library.remoteDevices.count + 1, 1)) 台设备共用这一条流 · 谁发的都在这里，不建文件")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+    }
+
+    private var thread: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                if state.messages.messages.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "tray")
+                            .font(.system(size: 26, weight: .light))
+                            .foregroundStyle(.quaternary)
+                        Text("还没有消息")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("随手一两句就发，不命名、不建文件。点同步时才会从别的设备拉回来。")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 60)
+                } else {
+                    ForEach(state.messages.messages) { message in
+                        PoolMessageBubble(message: message)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+        }
+    }
+
+    private var composer: some View {
+        VStack(spacing: 6) {
+            TextEditor(text: $draft)
+                .font(.system(size: 13))
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: 46, maxHeight: 90)
+                .padding(6)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.primary.opacity(0.05))
+                )
+                .overlay(alignment: .topLeading) {
+                    if draft.isEmpty {
+                        Text("回一句，或把 Mac 上的东西发给 iPhone…")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.tertiary)
+                            .padding(.leading, 11)
+                            .padding(.top, 14)
+                            .allowsHitTesting(false)
+                    }
+                }
+
+            HStack {
+                Text("⌘↩ 发送 · 文字只存本地，不生成文件")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+                Spacer()
+                Button {
+                    send()
+                } label: {
+                    Text("发送")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private var sideNote: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("这是消息，不是文件")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+
+                note(
+                    title: "① 直接发（默认）",
+                    body: "只进这条流，保留 30 天 / 500 条。验证码、临时片段用这条。"
+                )
+                note(
+                    title: "② 值得留的，再归档",
+                    body: "hover 消息点归档图标，才写成 Docs/ 下的 .md 文件，参与文件同步。"
+                )
+                note(
+                    title: "③ 不做已读回执",
+                    body: "谁读了不告诉你。这类工具里，回执只会制造压力。"
+                )
+
+                Text("送达情况")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, 4)
+
+                HStack {
+                    Text(state.library.localDevice.name).font(.system(size: 11.5))
+                    Spacer()
+                    Text("本机").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                ForEach(state.library.remoteDevices.filter { !$0.isLocal }) { device in
+                    HStack {
+                        Text(device.name).font(.system(size: 11.5))
+                        Spacer()
+                        Text(device.isOnline ? "在线 · 点同步才拉取" : "离线")
+                            .font(.system(size: 11))
+                            .foregroundStyle(device.isOnline ? Color.secondary : PoolTheme.warning)
+                    }
+                }
+
+                Text("消息不自动推送：点一次「同步」才拉所有来源的待取消息。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(width: PoolTheme.inspectorWidth)
+        .background(PoolTheme.inspectorBackground)
+    }
+
+    private func note(title: String, body: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+            Text(body)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func send() {
+        let offline = state.library.remoteDevices.filter { !$0.isOnline }.map(\.name)
+        state.messages.send(draft, pendingDeviceNames: offline)
+        draft = ""
+    }
+}
+
+/// 一条消息气泡。
+struct PoolMessageBubble: View {
+    @EnvironmentObject private var state: PoolAppState
+    var message: PoolMessage
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            if message.isMine { Spacer(minLength: 40) }
+
+            Image(systemName: message.isMine ? "laptopcomputer" : "iphone")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .frame(width: 16, height: 16)
+                .padding(.top, 3)
+
+            VStack(alignment: message.isMine ? .trailing : .leading, spacing: 3) {
+                Text(message.text)
+                    .font(.system(size: 12.5))
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(message.isMine ? PoolTheme.accent.opacity(0.14) : Color.primary.opacity(0.06))
+                    )
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 6) {
+                    Text("\(message.isMine ? "我" : message.senderName) · \(message.timeText)")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+
+                    if hovering {
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(message.text, forType: .string)
+                        } label: {
+                            Image(systemName: "doc.on.doc").font(.system(size: 9))
+                        }
+                        .buttonStyle(.plain)
+                        .help("复制")
+
+                        Button {
+                            state.archive(message)
+                        } label: {
+                            Image(systemName: "archivebox").font(.system(size: 9))
+                        }
+                        .buttonStyle(.plain)
+                        .help("归档成 Docs/ 下的 .md")
+
+                        Button {
+                            state.messages.delete(message)
+                        } label: {
+                            Image(systemName: "xmark").font(.system(size: 9))
+                        }
+                        .buttonStyle(.plain)
+                        .help("删除")
+                    }
+
+                    if message.isArchived {
+                        Text("已归档").font(.system(size: 10)).foregroundStyle(.tertiary)
+                    }
+                    if !message.pendingDeviceNames.isEmpty {
+                        Text("\(message.pendingDeviceNames.count) 台离线，回网补发")
+                            .font(.system(size: 10))
+                            .foregroundStyle(PoolTheme.warning)
+                    }
+                }
+            }
+
+            if !message.isMine { Spacer(minLength: 40) }
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+    }
+}
