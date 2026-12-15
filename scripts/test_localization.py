@@ -22,8 +22,8 @@ PLACEHOLDER_RE = re.compile(r"\{\d+\}")
 HAN_RE = re.compile(r"[\u3400-\u9fff]")
 
 TARGETS = [
-    ("iOS", "apps/ios/Sources", "IOSStrings"),
-    ("macOS", "apps/macos/Sources", "MacStrings"),
+    ("iOS", "apps/leocool-ios/Sources", "IOSStrings"),
+    ("macOS", "apps/leocool-macos/Sources", "MacStrings"),
 ]
 LOCALES = ("en", "de", "fr", "es")
 

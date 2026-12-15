@@ -15,7 +15,7 @@ xcuserdata/
 # Swift Package Manager
 .build/
 # 注意：不要再写 Packages/。macOS 大小写不敏感，这条会把仓库里的 packages/
-# （共享包 LeogotoPlayCore）一起忽略，新增文件默认进不了提交，必须 git add -f。
+# （共享包 LeogotoCoolKit）一起忽略，新增文件默认进不了提交，必须 git add -f。
 
 # Swift Package / workspace
 packages/*/.build/

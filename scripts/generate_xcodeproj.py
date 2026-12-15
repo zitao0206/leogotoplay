@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """
-生成 iOS / macOS 两个 Xcode 工程 + 一个 workspace。
+生成 LeoCool / LeoPool 的 iOS、macOS Xcode 工程 + 一个 workspace。
 
 不依赖 XcodeGen：按目录扫描源码，生成稳定的 project.pbxproj、共享 scheme 与 workspace。
 结构约定（与本仓库目录保持一致）：
 
-    apps/ios/LeoCool-iOS.xcodeproj          ← 源码 apps/ios/Sources
-    apps/macos/LeoCool-macOS.xcodeproj      ← 源码 apps/macos/Sources
-    packages/LeogotoPlayCore                ← 两端共享的 Swift Package
-    LeogotoPlay.xcworkspace                 ← 平时只打开这个
+    apps/leocool-ios/LeoCool-iOS.xcodeproj          ← 源码 apps/leocool-ios/Sources
+    apps/leocool-macos/LeoCool-MacOS.xcodeproj      ← 源码 apps/leocool-macos/Sources
+    apps/leopool-ios/LeoPool-iOS.xcodeproj  ← 源码 apps/leopool-ios/Sources
+    apps/leopool-macos/LeoPool-MacOS.xcodeproj ← 源码 apps/leopool-macos/Sources
+    packages/LeogotoCoolKit                ← LeoCool 共享包
+    packages/LeoCore                       ← 全家族公共核心
+    packages/LeogotoPoolKit                ← LeoPool 业务包
+    LeogotoPlay.xcworkspace                ← 平时只打开这个
 
 新增 / 删除 Swift 文件后重新执行 `python3 scripts/generate_xcodeproj.py` 即可。
 """
@@ -55,21 +59,7 @@ def current_build_number():
         return "1"
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-APP_NAME = "LeoCool"
 WORKSPACE_NAME = "LeogotoPlay"
-PRODUCT_NAME = APP_NAME
-PACKAGE_PRODUCT = "LeogotoPlayCore"
-PACKAGE_RELATIVE_PATH = "../../packages/LeogotoPlayCore"
-CORE_SOURCES = ["Models/Models.swift",
-                "Store/LibraryStore.swift",
-                "Store/AuthStore.swift",
-                "Services/VideoFileStore.swift",
-                "Services/VideoImporter.swift",
-                "Services/VideoExporter.swift",
-                "Services/ThumbnailService.swift",
-                "Services/KeychainStore.swift",
-                "Services/AuthService.swift",
-                "Services/ExportSettings.swift"]
 
 
 def uid(kind, key):
@@ -176,8 +166,14 @@ COMMON_PROJECT_RELEASE.pop("SWIFT_ACTIVE_COMPILATION_CONDITIONS", None)
 
 
 def generate_project(project_dir, sources_dir, bundle_id, deployment_target, platform,
-                     plist_rel, infoplist_project_path, resource_files, extra_target_settings):
+                     plist_rel, infoplist_project_path, resource_files, extra_target_settings,
+                     app_name, project_name, product_name, package_product,
+                     package_relative_path, known_regions=None):
     """生成一个单 target 的 App 工程。"""
+    APP_NAME = app_name
+    PRODUCT_NAME = product_name
+    PACKAGE_PRODUCT = package_product
+    PACKAGE_RELATIVE_PATH = package_relative_path
     swift_files = collect_swift(sources_dir)
 
     project_debug = dict(COMMON_PROJECT_DEBUG)
@@ -245,7 +241,7 @@ def generate_project(project_dir, sources_dir, bundle_id, deployment_target, pla
     PKG_PRODUCT = uid(platform + "-pkgproduct", PACKAGE_PRODUCT)
     PKG_BUILD_FILE = uid(platform + "-build", "package")
     SOURCES_GROUP_ID = sources_group
-    PACKAGE_FILE_GROUP = uid(platform + "-group", "LeogotoPlayCore-files")
+    PACKAGE_FILE_GROUP = uid(platform + "-group", "LeogotoCoolKit-files")
 
     # ---------- PBXBuildFile / PBXFileReference ----------
     build_files = []
@@ -273,7 +269,12 @@ def generate_project(project_dir, sources_dir, bundle_id, deployment_target, pla
         bid = uid(platform + "-build", rel)
         resource_build_ids.append(bid)
         name = os.path.basename(rel)
-        kind = "folder.assetcatalog" if name.endswith(".xcassets") else "file"
+        if name.endswith(".xcassets"):
+            kind = "folder.assetcatalog"
+        elif name.endswith(".xcstrings"):
+            kind = "text.json.xcstrings"
+        else:
+            kind = "file"
         build_files.append(
             f"\t\t{bid} /* {name} in Resources */ = "
             f"{{isa = PBXBuildFile; fileRef = {fid} /* {name} */; }};\n"
@@ -436,9 +437,8 @@ def generate_project(project_dir, sources_dir, bundle_id, deployment_target, pla
         "\t\t\tdevelopmentRegion = en;\n"
         "\t\t\thasScannedForEncodings = 0;\n"
         "\t\t\tknownRegions = (\n"
-        "\t\t\t\ten,\n"
-        "\t\t\t\tBase,\n"
-        "\t\t\t);\n"
+        + "".join(f"\t\t\t\t{region},\n" for region in (known_regions or ["en", "Base"]))
+        + "\t\t\t);\n"
         f"\t\t\tmainGroup = {MAIN_GROUP};\n"
         "\t\t\tpackageReferences = (\n"
         f"\t\t\t\t{PKG_REF} /* XCLocalSwiftPackageReference \"{PACKAGE_RELATIVE_PATH}\" */,\n"
@@ -574,7 +574,7 @@ def generate_project(project_dir, sources_dir, bundle_id, deployment_target, pla
         "}\n"
     )
 
-    proj_name = f"{APP_NAME}-{'iOS' if platform == 'ios' else 'macOS'}"
+    proj_name = project_name
     project_bundle = f"{proj_name}.xcodeproj"
     os.makedirs(os.path.join(project_dir, project_bundle, "xcshareddata", "xcschemes"), exist_ok=True)
     with open(os.path.join(project_dir, project_bundle, "project.pbxproj"), "w", encoding="utf-8") as fh:
@@ -626,42 +626,97 @@ def generate_workspace(projects):
 
 def main():
     ios = generate_project(
-        project_dir=os.path.join(REPO_DIR, "apps", "ios"),
-        sources_dir=os.path.join(REPO_DIR, "apps", "ios", "Sources"),
+        project_dir=os.path.join(REPO_DIR, "apps", "leocool-ios"),
+        sources_dir=os.path.join(REPO_DIR, "apps", "leocool-ios", "Sources"),
         bundle_id="com.leogotocool.app",
         deployment_target="16.0",
         platform="ios",
         plist_rel="Resources/Info.plist",
         infoplist_project_path="Sources/Resources/Info.plist",
         resource_files=["Resources/Assets.xcassets", "Resources/PrivacyInfo.xcprivacy"],
-        extra_target_settings={
-            "TARGETED_DEVICE_FAMILY": "1,2",
-        },
+        extra_target_settings={"TARGETED_DEVICE_FAMILY": "1,2"},
+        app_name="LeoCool",
+        project_name="LeoCool-iOS",
+        product_name="LeoCool",
+        package_product="LeogotoCoolKit",
+        package_relative_path="../../packages/LeogotoCoolKit",
     )
     mac = generate_project(
-        project_dir=os.path.join(REPO_DIR, "apps", "macos"),
-        sources_dir=os.path.join(REPO_DIR, "apps", "macos", "Sources"),
+        project_dir=os.path.join(REPO_DIR, "apps", "leocool-macos"),
+        sources_dir=os.path.join(REPO_DIR, "apps", "leocool-macos", "Sources"),
         bundle_id="com.leogotocool.app",
         deployment_target="13.0",
         platform="macos",
         plist_rel="Resources/Info.plist",
         infoplist_project_path="Sources/Resources/Info.plist",
-        # 资源目录必须进 Resources 阶段，否则 actool 不跑：App 没有 Assets.car，
-        # Dock / 访达里就是那个「蓝色网格」的通用占位图标
-        resource_files=["Resources/Assets.xcassets", "Resources/PrivacyInfo.xcprivacy"],
+        resource_files=["Resources/Assets.xcassets", "Resources/PrivacyInfo.xcprivacy", "Resources/zh-Hans.lproj/InfoPlist.strings"],
         extra_target_settings={
             "CODE_SIGN_STYLE": "Automatic",
             "CODE_SIGN_ENTITLEMENTS": "LeogotoPlay.entitlements",
             "ENABLE_HARDENED_RUNTIME": "YES",
             "COMBINE_HIDPI_IMAGES": "YES",
         },
+        app_name="LeoCool",
+        project_name="LeoCool-MacOS",
+        product_name="LeoCool",
+        package_product="LeogotoCoolKit",
+        package_relative_path="../../packages/LeogotoCoolKit",
+    )
+    pool_ios = generate_project(
+        project_dir=os.path.join(REPO_DIR, "apps", "leopool-ios"),
+        sources_dir=os.path.join(REPO_DIR, "apps", "leopool-ios", "Sources"),
+        bundle_id="com.leogotocool.leopool",
+        deployment_target="16.0",
+        platform="ios",
+        plist_rel="Resources/Info.plist",
+        infoplist_project_path="Sources/Resources/Info.plist",
+        resource_files=[
+            "Resources/Assets.xcassets",
+            "Resources/PrivacyInfo.xcprivacy",
+            "Resources/Localizable.xcstrings",
+        ],
+        extra_target_settings={"TARGETED_DEVICE_FAMILY": "1,2"},
+        app_name="LeoPool",
+        project_name="LeoPool-iOS",
+        product_name="LeoPool",
+        package_product="LeogotoPoolKit",
+        package_relative_path="../../packages/LeogotoPoolKit",
+        known_regions=["en", "Base", "zh-Hans", "de", "fr", "es"],
+    )
+    pool_mac = generate_project(
+        project_dir=os.path.join(REPO_DIR, "apps", "leopool-macos"),
+        sources_dir=os.path.join(REPO_DIR, "apps", "leopool-macos", "Sources"),
+        bundle_id="com.leogotocool.leopool",
+        deployment_target="13.0",
+        platform="macos",
+        plist_rel="Resources/Info.plist",
+        infoplist_project_path="Sources/Resources/Info.plist",
+        resource_files=[
+            "Resources/Assets.xcassets",
+            "Resources/PrivacyInfo.xcprivacy",
+            "Resources/Localizable.xcstrings",
+        ],
+        extra_target_settings={
+            "CODE_SIGN_STYLE": "Automatic",
+            "CODE_SIGN_ENTITLEMENTS": "LeoPool.entitlements",
+            "ENABLE_HARDENED_RUNTIME": "YES",
+            "COMBINE_HIDPI_IMAGES": "YES",
+        },
+        app_name="LeoPool",
+        project_name="LeoPool-MacOS",
+        product_name="LeoPool",
+        package_product="LeogotoPoolKit",
+        package_relative_path="../../packages/LeogotoPoolKit",
+        known_regions=["en", "Base", "zh-Hans", "de", "fr", "es"],
     )
     generate_workspace([
-        "apps/ios/LeoCool-iOS.xcodeproj",
-        "apps/macos/LeoCool-macOS.xcodeproj",
+        "apps/leocool-ios/LeoCool-iOS.xcodeproj",
+        "apps/leocool-macos/LeoCool-MacOS.xcodeproj",
+        "apps/leopool-ios/LeoPool-iOS.xcodeproj",
+        "apps/leopool-macos/LeoPool-MacOS.xcodeproj",
     ])
-    print(f"generated: {ios[0]} ({ios[1]} swift files)")
-    print(f"generated: {mac[0]} ({mac[1]} swift files)")
+    for name, count in (ios, mac, pool_ios, pool_mac):
+        print(f"generated: {name} ({count} swift files)")
     print(f"generated: {WORKSPACE_NAME}.xcworkspace")
 
 

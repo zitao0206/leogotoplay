@@ -1,12 +1,3 @@
 # LeogotoPlay
 
-`LeogotoPlay` 是一个视频工具 App 的双端工程：**iOS 版 + macOS 版**，共用一层端无关的 `LeogotoPlayCore`（Swift Package）。
-
-两边都是同一套产品能力：
-
-1. **视频库管理**：根目录直接导入 / 展示视频（与文件夹同一套列表 cell，含缩略图、名称.mp4、大小、添加日期、时长）→ 文件夹收纳（V1.0.3 支持多级子文件夹，V1.0.4 固定列表视图）→ 搜索 / 排序 / 移动 / 重命名 / 删除
-2. **播放器**：进度拖动、倍速、循环、画面填充
-3. **基础剪辑**：相簿 / 视频库视频 → 裁剪（时间轴双手柄）、静音 → 存回相簿或存入视频库，也可导出到用户指定的位置
-4. **账号体系**：登录 / 注册 / 登录态持久化（本地演示实现，接口已抽象，方便接后端）
-
-iOS 首页是 `Cut / List / Mine` 三个 Tab，结构由 `AppConfig` 驱动，可增删改序；macOS 用侧栏对应同样三个入口。
+Leo 家族的多端工程：LeoCool 的 iOS / macOS App、LeoPool 的 iOS / macOS App，以及共享的 `LeoCore`、`LeogotoCoolKit`、`LeogotoPoolKit` Swift Package。

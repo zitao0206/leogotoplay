@@ -44,7 +44,7 @@ validate_shot() {
 }
 
 echo "== 1/4 Core 单元测试 =="
-if (cd "$ROOT/packages/LeogotoPlayCore" && swift test 2>&1 | tee "$OUT/core-tests.log" | tail -6); then
+if (cd "$ROOT/packages/LeogotoCoolKit" && swift test 2>&1 | tee "$OUT/core-tests.log" | tail -6); then
   CORE_OK=1
   pass "Core 单元测试"
 else
@@ -95,7 +95,7 @@ fi
 
 echo "== 4/4 macOS 冒烟：${MAC_COUNT} 个页面 =="
 if [ "${SMOKE_SKIP_BUILD:-0}" != "1" ]; then
-  xcodebuild -workspace "$ROOT/LeogotoPlay.xcworkspace" -scheme LeoCool-macOS \
+  xcodebuild -workspace "$ROOT/LeogotoPlay.xcworkspace" -scheme LeoCool-MacOS \
     -destination 'platform=macOS' -configuration Debug \
     build CODE_SIGNING_ALLOWED=NO -derivedDataPath "$MAC_DERIVED" >"$OUT/build-mac.log" 2>&1 \
     || fail "macOS 构建"

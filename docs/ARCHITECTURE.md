@@ -1,22 +1,30 @@
-# LeogotoPlay 架构说明
+# Leo 家族架构说明
 
-## 双端一个内核
+## 四个 App，三个 Swift Package
 
 ```
-        ┌──────────────── LeogotoPlay.xcworkspace ────────────────┐
-        │                                                        │
- apps/ios/LeoCool-iOS         apps/macos/LeoCool-macOS
- (SwiftUI + UIKit 桥接)            (SwiftUI + AppKit 桥接)
-        │                                   │
-        └──────────► packages/LeogotoPlayCore ◄──────────┘
-                     Models / Store / Services
+                LeogotoPlay.xcworkspace
+        ┌──────────────────┴──────────────────┐
+ apps/leocool-ios/LeoCool-iOS                 apps/leopool-ios/LeoPool-iOS
+ apps/leocool-macos/LeoCool-MacOS             apps/leopool-macos/LeoPool-MacOS
+        │                                      │
+        ▼                                      ▼
+ packages/LeogotoCoolKit              packages/LeogotoPoolKit
+ (LeoCool 业务域)                      (LeoPool 业务域)
+        │                                      │
+        └──────────────────┬──────────────────┘
+                           ▼
+                    packages/LeoCore
+        通用工具 / Keychain / 可配置订阅引擎
 ```
 
-- **Core（Swift Package）**：纯 Swift，不 import UIKit / AppKit。放模型、状态、文件与媒体处理。iOS 与 macOS 各自链接这一个包。
-- **apps/ios**：只做 iOS 外壳——Tab 导航、`UIViewRepresentable` 播放画面、`UIImage` 缩略图缓存、`PhotosPicker`。
-- **apps/macos**：只做 macOS 外壳——`NavigationSplitView` 侧栏、`NSViewRepresentable` 的 `AVPlayerLayer` 画面、`NSImage` 缓存、`NSOpenPanel` / `NSSavePanel` / `NSWorkspace`。
+- **LeoCore**：全家族公共核心。只放端无关、与具体 App 无关的能力：`AppLanguage`、`DateText`、`TextTemplate`、按 service 配置的 `KeychainStore`、以及由 `SubscriptionConfiguration` 注入商品与文案的 `SubscriptionStore`。这里不出现 LeoCool / LeoPool 的商品 ID、Bundle ID 或业务文案。
+- **LeogotoCoolKit**：LeoCool 的共享实现。现有视频模型、LibraryStore、导入/导出/缩略图、账号等仍在这里；后续可按 `LeoMedia` 等边界继续下沉。它依赖 LeoCore，并把 LeoCore 的公共类型 re-export 给 App。
+- **LeogotoPoolKit**：LeoPool 的素材池域。`PoolItem` + `PoolStore` 负责本地索引与文件副本，不依赖 LeoCool。
+- **apps/leocool-ios、apps/leocool-macos**：LeoCool 的平台外壳。
+- **apps/leopool-ios、apps/leopool-macos**：LeoPool 的平台外壳，只做文件选择、列表、删除与 Finder/分享等平台交互。
 
-判断一段代码该放哪：**它需要平台 UI 类型吗？** 需要就留在 App，不需要就进 Core。Core 里出现 `UIImage`、`NSColor`、`Color(uiColor:)` 都算破线。
+判断新代码放哪：**只服务一个 App 的进它的 Kit；所有 Leo App 都能用的才进 LeoCore。** LeoCore 里出现某个 App 的商品 ID、目录名或业务中文文案，都算破线。
 
 ## 分层
 
@@ -120,11 +128,12 @@ macOS：`MacSection`（`cut / library / mine`）驱动 `NavigationSplitView` 侧
 
 ## 工程文件是生成的
 
-两个 `.xcodeproj` 和一个 `.xcworkspace` 都由 `scripts/generate_xcodeproj.py` 生成：它扫目录拿到源文件清单，写 `PBXBuildFile` / `XCLocalSwiftPackageReference`（相对路径 `../../packages/LeogotoPlayCore`）/ 共享 scheme，再拼出把两端挂进同一 workspace 的 `contents.xcworkspacedata`。
+四个 `.xcodeproj` 和一个 `.xcworkspace` 都由 `scripts/generate_xcodeproj.py` 生成：它扫目录拿到源文件清单，按 App 写入各自的 `PBXBuildFile` / `XCLocalSwiftPackageReference` / 共享 scheme，再拼出把四个工程挂进同一 workspace 的 `contents.xcworkspacedata`。
 
 - 好处：不用手点 Xcode 加文件，也没有 pbxproj 合并冲突。
 - 代价：**新增 / 重命名 / 删除源文件后必须重跑脚本**，否则新文件不进编译。
-- 本地包的引用有三个字段必须成组出现：`PBXProject.packageReferences` 里的 `XCLocalSwiftPackageReference`、target 的 `packageProductDependencies`、以及 `XCSwiftPackageProductDependency` 里的 `package = <本地包引用 id>`。少最后一个字段时命令行 `xcodebuild` 仍能构建，但 Xcode 会报 `Missing package product 'LeogotoPlayCore'`。
+- 本地包的引用有三个字段必须成组出现：`PBXProject.packageReferences` 里的 `XCLocalSwiftPackageReference`、target 的 `packageProductDependencies`、以及 `XCSwiftPackageProductDependency` 里的 `package = <本地包引用 id>`。少最后一个字段时命令行 `xcodebuild` 仍能构建，但 Xcode 会报 `Missing package product`。
+- `.xcstrings` 的文件类型必须写成 `text.json.xcstrings`，否则 Xcode 只会把原始 JSON 拷进 App，不会编译成各语言的 `Localizable.strings`。
 - 以后若要换成 XcodeGen / Tuist，把脚本里的 `project.yml` / `Project.swift` 描述迁移过去即可。
 
 ## 并发与线程
