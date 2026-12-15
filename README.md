@@ -1,3 +1,6 @@
 # LeogotoPlay
 
-Leo 家族的多端工程：LeoCool 的 iOS / macOS App、LeoPool 的 iOS / macOS App，以及共享的 `LeoCore`、`LeogotoCoolKit`、`LeogotoPoolKit` Swift Package。
+LeogotoPlay is the umbrella shell for the Leo family of cross-platform products. It currently includes two apps, with shared Swift packages behind them.
+
+- **LeoCool** — a cross-platform video toolkit for iOS and macOS. It covers local video library management, playback, timeline trimming, basic editing, and export.
+- **LeoPool** — a cross-platform media asset pool for iOS and macOS. It focuses on collecting, organizing, and managing local media files in one place.
