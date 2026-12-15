@@ -50,33 +50,59 @@ struct PoolInspectorPane: View {
                 keyValue("逻辑路径", value: PoolFormat.path(file.relativePath))
                 keyValue("本机路径", value: localPath(for: file))
                 keyValue("来源", value: sourceName(for: file))
-                keyValue("状态", value: file.status.label)
+                keyValue("状态", value: state.isIncomingScope ? "已收到" : file.status.label)
 
                 Divider().padding(.vertical, 12)
 
-                Text("谁手上有这一份")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-                    .padding(.bottom, 6)
-
-                let holders = state.library.holders(of: file.relativePath)
-                if holders.isEmpty {
-                    Text("这台设备上没有，其他设备也没声明持有。")
+                if let sender = incomingSender(for: file) {
+                    Text("谁发来的")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                        .padding(.bottom, 6)
+                    HStack(spacing: 6) {
+                        Image(systemName: sender.kind.systemImage)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 14)
+                        Text(sender.name)
+                            .font(.system(size: 11.5))
+                        Spacer()
+                        PoolDot(tone: sender.isOnline ? .online : .offline, size: 6)
+                    }
+                    .padding(.vertical, 3)
+                } else if state.isIncomingScope {
+                    Text("谁发来的")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                        .padding(.bottom, 6)
+                    Text("升级前收下的，没记发送方。")
                         .font(.system(size: 11.5))
-                        .foregroundStyle(PoolTheme.warning)
+                        .foregroundStyle(.secondary)
                 } else {
-                    ForEach(holders) { device in
-                        HStack(spacing: 6) {
-                            Image(systemName: device.kind.systemImage)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 14)
-                            Text(device.name)
-                                .font(.system(size: 11.5))
-                            Spacer()
-                            PoolDot(tone: device.isOnline ? .online : .offline, size: 6)
+                    Text("谁手上有这一份")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                        .padding(.bottom, 6)
+
+                    let holders = state.library.holders(of: file.relativePath)
+                    if holders.isEmpty {
+                        Text("这台设备上没有，其他设备也没声明持有。")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(PoolTheme.warning)
+                    } else {
+                        ForEach(holders) { device in
+                            HStack(spacing: 6) {
+                                Image(systemName: device.kind.systemImage)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 14)
+                                Text(device.name)
+                                    .font(.system(size: 11.5))
+                                Spacer()
+                                PoolDot(tone: device.isOnline ? .online : .offline, size: 6)
+                            }
+                            .padding(.vertical, 3)
                         }
-                        .padding(.vertical, 3)
                     }
                 }
 
@@ -85,7 +111,7 @@ struct PoolInspectorPane: View {
                 Divider().padding(.vertical, 12)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    if file.originDeviceID == nil {
+                    if state.isIncomingScope || file.originDeviceID == nil {
                         Button {
                             state.reveal(file)
                         } label: {
@@ -102,7 +128,14 @@ struct PoolInspectorPane: View {
                         .disabled(state.sync.onlinePeerCount == 0)
                     }
 
-                    if file.originDeviceID == nil {
+                    if state.isIncomingScope {
+                        Button(role: .destructive) {
+                            state.deleteConfirmingPickup(file)
+                        } label: {
+                            Label("删除", systemImage: "trash")
+                                .frame(maxWidth: .infinity)
+                        }
+                    } else if file.originDeviceID == nil {
                         Button {
                             state.moveOut(file)
                         } label: {
@@ -167,10 +200,22 @@ struct PoolInspectorPane: View {
     }
 
     private func sourceName(for file: PoolFile) -> String {
-        if let origin = file.originDeviceID {
-            return state.library.deviceName(for: origin)
+        if let sender = incomingSender(for: file) {
+            return sender.name
         }
+        if state.isIncomingScope { return "来源不明" }
         return state.library.localDevice.name
+    }
+
+    /// 收件行对应的发送方：要么当前正停在某台设备，要么按目录里的记录反查。
+    private func incomingSender(for file: PoolFile) -> PoolDevice? {
+        guard state.isIncomingScope else { return nil }
+        let devices = state.library.remoteDevices
+        if let deviceID = state.scope.deviceID {
+            return devices.first(where: { $0.id == deviceID })
+        }
+        guard let senderID = file.originDeviceID else { return nil }
+        return devices.first(where: { $0.id == senderID })
     }
 
     private func conflictNote(for file: PoolFile) -> String? {

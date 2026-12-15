@@ -177,7 +177,7 @@
 			);
 			mainGroup = 8F801C834D9E675469D2B87E;
 			packageReferences = (
-				92B19188BD366EBC6229BCDF /* XCLocalSwiftPackageReference "../../packages/LeogotoPoolKit" */,
+				30A86DAB756C13C9583A995E /* XCLocalSwiftPackageReference "../../../packages/LeogotoPoolKit" */,
 			);
 			productRefGroup = 33A2D0C45F35892202A1C357 /* Products */;
 			projectDirPath = "";
@@ -404,9 +404,9 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		92B19188BD366EBC6229BCDF /* XCLocalSwiftPackageReference "../../packages/LeogotoPoolKit" */ = {
+		30A86DAB756C13C9583A995E /* XCLocalSwiftPackageReference "../../../packages/LeogotoPoolKit" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = ../../packages/LeogotoPoolKit;
+			relativePath = ../../../packages/LeogotoPoolKit;
 		};
 /* End XCLocalSwiftPackageReference section */
 
@@ -414,7 +414,7 @@
 		3751306B83791336079107CB /* LeogotoPoolKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LeogotoPoolKit;
-			package = 92B19188BD366EBC6229BCDF /* XCLocalSwiftPackageReference "../../packages/LeogotoPoolKit" */;
+			package = 30A86DAB756C13C9583A995E /* XCLocalSwiftPackageReference "../../../packages/LeogotoPoolKit" */;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

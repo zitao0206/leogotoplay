@@ -3,9 +3,9 @@ import SwiftUI
 
 /// 第二栏：196pt 目录树。只放目录，不放内容。
 ///
-/// 分两段：
-/// - **池子**：`我的 Share`（我能发出去的），下面是每台配过的设备送来的一摞；
-/// - **设备目录**：每台的真实路径 + 在线点，点进去看它那边的目录。
+/// 两段的方向必须一眼分清：
+/// - **池子**：只有 `我的 Share`——"我要分享给别人的"，加上本机的定时信箱；
+/// - **设备目录**：每台设备一行，清单一律是"它发给我的"，加一摞老收件 `来源不明`。
 struct PoolTreePane: View {
     @EnvironmentObject private var state: PoolAppState
 
@@ -18,12 +18,6 @@ struct PoolTreePane: View {
             }
 
             poolRow
-            ForEach(pairedDevices) { device in
-                incomingRow(device)
-            }
-            if !state.library.unassignedIncoming.isEmpty {
-                unassignedRow
-            }
             if state.timed.hasSealedItems {
                 timedRow
             }
@@ -32,10 +26,13 @@ struct PoolTreePane: View {
                 state.showingPairing = true
             }
 
+            if !state.library.unassignedIncoming.isEmpty {
+                unassignedRow
+            }
             ForEach(pairedDevices) { device in
                 deviceRow(device)
             }
-            if pairedDevices.isEmpty {
+            if pairedDevices.isEmpty, state.library.unassignedIncoming.isEmpty {
                 Text("还没有配对的设备")
                     .font(.system(size: 11.5))
                     .foregroundStyle(.tertiary)
@@ -81,25 +78,6 @@ struct PoolTreePane: View {
         }
     }
 
-    /// 某台设备送来的那一摞，挂在设备名下面。
-    private func incomingRow(_ device: PoolDevice) -> some View {
-        let key = PoolAppState.incomingKey(deviceID: device.id)
-        let selected = state.scope == .pool && state.selectedFolder == key
-        let files = state.library.incomingFiles(from: device.id)
-        return TreeRow(
-            icon: "tray.and.arrow.down",
-            title: device.name,
-            badge: files.count,
-            selected: selected,
-            indented: true,
-            highlight: files.isEmpty == false
-        ) {
-            state.selectedFolder = key
-            state.scope = .pool
-            state.selectedFileID = nil
-        }
-    }
-
     private var unassignedRow: some View {
         let selected = state.selectedFolder == PoolAppState.unassignedIncomingKey
         return TreeRow(
@@ -133,6 +111,7 @@ struct PoolTreePane: View {
 
     private func deviceRow(_ device: PoolDevice) -> some View {
         let selected = state.scope.deviceID == device.id
+        let received = state.library.incomingFiles(from: device.id).count
         return Button {
             state.select(deviceID: device.id)
         } label: {
@@ -146,7 +125,9 @@ struct PoolTreePane: View {
                     Text(device.name)
                         .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
                         .lineLimit(1)
-                    Text(device.rootPath)
+                    // 这里只谈"它发给我多少"，不显示它那边的 Share 路径——
+                    // 路径一露，方向就又混了。
+                    Text(received == 0 ? "还没发过东西" : "发来 \(received) 个")
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -154,6 +135,9 @@ struct PoolTreePane: View {
 
                 Spacer(minLength: 2)
 
+                if received > 0 {
+                    PoolBadge(count: received, highlighted: true)
+                }
                 PoolDot(tone: device.isOnline ? .online : .offline, size: 6)
             }
             .padding(.horizontal, 9)
@@ -166,7 +150,7 @@ struct PoolTreePane: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
-        .help("\(device.name) 的真实路径：\(device.rootPath)")
+        .help("\(device.name) 发过来的文件，落在 ~/LeoPool/Accept")
     }
 }
 

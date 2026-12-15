@@ -5,10 +5,10 @@
 不依赖 XcodeGen：按目录扫描源码，生成稳定的 project.pbxproj、共享 scheme 与 workspace。
 结构约定（与本仓库目录保持一致）：
 
-    apps/leocool-ios/LeoCool-iOS.xcodeproj          ← 源码 apps/leocool-ios/Sources
-    apps/leocool-macos/LeoCool-MacOS.xcodeproj      ← 源码 apps/leocool-macos/Sources
-    apps/leopool-ios/LeoPool-iOS.xcodeproj  ← 源码 apps/leopool-ios/Sources
-    apps/leopool-macos/LeoPool-MacOS.xcodeproj ← 源码 apps/leopool-macos/Sources
+    apps/LeoCool/leocool-ios/LeoCool-iOS.xcodeproj      ← 源码 apps/LeoCool/leocool-ios/Sources
+    apps/LeoCool/leocool-macos/LeoCool-MacOS.xcodeproj  ← 源码 apps/LeoCool/leocool-macos/Sources
+    apps/LeoPool/leopool-ios/LeoPool-iOS.xcodeproj      ← 源码 apps/LeoPool/leopool-ios/Sources
+    apps/LeoPool/leopool-macos/LeoPool-MacOS.xcodeproj  ← 源码 apps/LeoPool/leopool-macos/Sources
     packages/LeogotoCoolKit                ← LeoCool 共享包
     packages/LeoCore                       ← 全家族公共核心
     packages/LeogotoPoolKit                ← LeoPool 业务包
@@ -626,8 +626,8 @@ def generate_workspace(projects):
 
 def main():
     ios = generate_project(
-        project_dir=os.path.join(REPO_DIR, "apps", "leocool-ios"),
-        sources_dir=os.path.join(REPO_DIR, "apps", "leocool-ios", "Sources"),
+        project_dir=os.path.join(REPO_DIR, "apps", "LeoCool", "leocool-ios"),
+        sources_dir=os.path.join(REPO_DIR, "apps", "LeoCool", "leocool-ios", "Sources"),
         bundle_id="com.leogotocool.app",
         deployment_target="16.0",
         platform="ios",
@@ -639,11 +639,11 @@ def main():
         project_name="LeoCool-iOS",
         product_name="LeoCool",
         package_product="LeogotoCoolKit",
-        package_relative_path="../../packages/LeogotoCoolKit",
+        package_relative_path="../../../packages/LeogotoCoolKit",
     )
     mac = generate_project(
-        project_dir=os.path.join(REPO_DIR, "apps", "leocool-macos"),
-        sources_dir=os.path.join(REPO_DIR, "apps", "leocool-macos", "Sources"),
+        project_dir=os.path.join(REPO_DIR, "apps", "LeoCool", "leocool-macos"),
+        sources_dir=os.path.join(REPO_DIR, "apps", "LeoCool", "leocool-macos", "Sources"),
         bundle_id="com.leogotocool.app",
         deployment_target="13.0",
         platform="macos",
@@ -660,11 +660,11 @@ def main():
         project_name="LeoCool-MacOS",
         product_name="LeoCool",
         package_product="LeogotoCoolKit",
-        package_relative_path="../../packages/LeogotoCoolKit",
+        package_relative_path="../../../packages/LeogotoCoolKit",
     )
     pool_ios = generate_project(
-        project_dir=os.path.join(REPO_DIR, "apps", "leopool-ios"),
-        sources_dir=os.path.join(REPO_DIR, "apps", "leopool-ios", "Sources"),
+        project_dir=os.path.join(REPO_DIR, "apps", "LeoPool", "leopool-ios"),
+        sources_dir=os.path.join(REPO_DIR, "apps", "LeoPool", "leopool-ios", "Sources"),
         bundle_id="com.leogotocool.leopool",
         deployment_target="17.0",
         platform="ios",
@@ -680,12 +680,12 @@ def main():
         project_name="LeoPool-iOS",
         product_name="LeoPool",
         package_product="LeogotoPoolKit",
-        package_relative_path="../../packages/LeogotoPoolKit",
+        package_relative_path="../../../packages/LeogotoPoolKit",
         known_regions=["en", "Base", "zh-Hans", "de", "fr", "es"],
     )
     pool_mac = generate_project(
-        project_dir=os.path.join(REPO_DIR, "apps", "leopool-macos"),
-        sources_dir=os.path.join(REPO_DIR, "apps", "leopool-macos", "Sources"),
+        project_dir=os.path.join(REPO_DIR, "apps", "LeoPool", "leopool-macos"),
+        sources_dir=os.path.join(REPO_DIR, "apps", "LeoPool", "leopool-macos", "Sources"),
         bundle_id="com.leogotocool.leopool",
         deployment_target="13.0",
         platform="macos",
@@ -706,14 +706,14 @@ def main():
         project_name="LeoPool-MacOS",
         product_name="LeoPool",
         package_product="LeogotoPoolKit",
-        package_relative_path="../../packages/LeogotoPoolKit",
+        package_relative_path="../../../packages/LeogotoPoolKit",
         known_regions=["en", "Base", "zh-Hans", "de", "fr", "es"],
     )
     generate_workspace([
-        "apps/leocool-ios/LeoCool-iOS.xcodeproj",
-        "apps/leocool-macos/LeoCool-MacOS.xcodeproj",
-        "apps/leopool-ios/LeoPool-iOS.xcodeproj",
-        "apps/leopool-macos/LeoPool-MacOS.xcodeproj",
+        "apps/LeoCool/leocool-ios/LeoCool-iOS.xcodeproj",
+        "apps/LeoCool/leocool-macos/LeoCool-MacOS.xcodeproj",
+        "apps/LeoPool/leopool-ios/LeoPool-iOS.xcodeproj",
+        "apps/LeoPool/leopool-macos/LeoPool-MacOS.xcodeproj",
     ])
     for name, count in (ios, mac, pool_ios, pool_mac):
         print(f"generated: {name} ({count} swift files)")

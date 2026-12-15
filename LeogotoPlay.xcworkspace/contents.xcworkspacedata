@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Workspace
    version = "1.0">
-   <FileRef location = "group:apps/leocool-ios/LeoCool-iOS.xcodeproj"></FileRef>
-   <FileRef location = "group:apps/leocool-macos/LeoCool-MacOS.xcodeproj"></FileRef>
-   <FileRef location = "group:apps/leopool-ios/LeoPool-iOS.xcodeproj"></FileRef>
-   <FileRef location = "group:apps/leopool-macos/LeoPool-MacOS.xcodeproj"></FileRef>
+   <FileRef location = "group:apps/LeoCool/leocool-ios/LeoCool-iOS.xcodeproj"></FileRef>
+   <FileRef location = "group:apps/LeoCool/leocool-macos/LeoCool-MacOS.xcodeproj"></FileRef>
+   <FileRef location = "group:apps/LeoPool/leopool-ios/LeoPool-iOS.xcodeproj"></FileRef>
+   <FileRef location = "group:apps/LeoPool/leopool-macos/LeoPool-MacOS.xcodeproj"></FileRef>
 </Workspace>

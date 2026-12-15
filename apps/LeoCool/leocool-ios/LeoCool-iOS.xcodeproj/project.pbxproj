@@ -387,7 +387,7 @@
 			);
 			mainGroup = 8F801C834D9E675469D2B87E;
 			packageReferences = (
-				7B6A54A579E860B9C4C0442D /* XCLocalSwiftPackageReference "../../packages/LeogotoCoolKit" */,
+				F1714D1318BA6BA3D06131CD /* XCLocalSwiftPackageReference "../../../packages/LeogotoCoolKit" */,
 			);
 			productRefGroup = 33A2D0C45F35892202A1C357 /* Products */;
 			projectDirPath = "";
@@ -656,9 +656,9 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		7B6A54A579E860B9C4C0442D /* XCLocalSwiftPackageReference "../../packages/LeogotoCoolKit" */ = {
+		F1714D1318BA6BA3D06131CD /* XCLocalSwiftPackageReference "../../../packages/LeogotoCoolKit" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = ../../packages/LeogotoCoolKit;
+			relativePath = ../../../packages/LeogotoCoolKit;
 		};
 /* End XCLocalSwiftPackageReference section */
 
@@ -666,7 +666,7 @@
 		C6C0588329975A6774370CB8 /* LeogotoCoolKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LeogotoCoolKit;
-			package = 7B6A54A579E860B9C4C0442D /* XCLocalSwiftPackageReference "../../packages/LeogotoCoolKit" */;
+			package = F1714D1318BA6BA3D06131CD /* XCLocalSwiftPackageReference "../../../packages/LeogotoCoolKit" */;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

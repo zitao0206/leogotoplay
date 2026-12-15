@@ -3,8 +3,10 @@ import SwiftUI
 
 /// 文件列表。
 ///
-/// 池子页从上往下是：**我的 Share**（能发出去的），然后一台设备一摞（它送来的）。
-/// 收件不在一个笼统的「收进来的」里，跟着设备走——"这是谁给的"比"这是收的"更有用。
+/// 方向只有两个：
+/// - **我的 Share**：我要分享给别人的，池子顶层只有这一部分；
+/// - **设备目录 / 某台设备**：它发给我的，落在 `Accept` 里，按发送方分开。
+/// 点设备进来看的就是"它发了什么过来"，绝不会混进我自己的 Share。
 struct PoolFileListPane: View {
     @EnvironmentObject private var state: PoolAppState
 
@@ -14,9 +16,6 @@ struct PoolFileListPane: View {
             if state.selectedFolder == PoolAppState.timedFolderKey {
                 PoolTimedList()
             } else {
-                if let deviceID = state.scope.deviceID {
-                    deviceScopeBar(deviceID: deviceID)
-                }
                 columnHeader
                 content
             }
@@ -49,11 +48,6 @@ struct PoolFileListPane: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                if state.scope.deviceID != nil {
-                    Text("· 该设备上的副本")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
-                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -62,6 +56,15 @@ struct PoolFileListPane: View {
         .padding(.bottom, 8)
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 6) {
+                if state.scope.deviceID != nil {
+                    Button {
+                        state.backToPool()
+                    } label: {
+                        Label("回到池子", systemImage: "chevron.backward")
+                    }
+                    .controlSize(.small)
+                }
+
                 Button {
                     state.revealRoot()
                 } label: {
@@ -79,32 +82,6 @@ struct PoolFileListPane: View {
             .padding(.trailing, 14)
             .padding(.top, 14)
         }
-    }
-
-    private func deviceScopeBar(deviceID: String) -> some View {
-        let device = state.library.remoteDevices.first(where: { $0.id == deviceID })
-        return HStack(spacing: 7) {
-            Image(systemName: "wifi")
-                .font(.system(size: 11))
-                .foregroundStyle(PoolTheme.warning)
-            Text("正在看")
-                .font(.system(size: 11.5))
-            Text(device?.name ?? "该设备")
-                .font(.system(size: 11.5, weight: .semibold))
-            Text(device?.rootPath ?? "/LeoPool/Share")
-                .font(.system(size: 11.5, design: .monospaced))
-            Text("上的目录")
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-            Spacer()
-            Button("回到池子") { state.backToPool() }
-                .controlSize(.small)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(PoolTheme.warning.opacity(0.10))
-        .overlay(alignment: .top) { Divider().opacity(0.4) }
-        .overlay(alignment: .bottom) { Divider().opacity(0.4) }
     }
 
     private var columnHeader: some View {
@@ -309,9 +286,7 @@ struct PoolFileListPane: View {
     // MARK: - 文案
 
     private var scopeTitle: String {
-        if let deviceID = state.scope.deviceID {
-            return state.library.remoteDevices.first(where: { $0.id == deviceID })?.name ?? "设备"
-        }
+        if state.scope.deviceID != nil { return "设备目录" }
         if state.isIncomingScope { return "LeoPool 接收区" }
         return "LeoPool 共享"
     }
@@ -324,6 +299,10 @@ struct PoolFileListPane: View {
             return "\(device?.name ?? "这台设备") 送来的"
         }
         if state.selectedFolder == PoolAppState.unassignedIncomingKey { return "来源不明" }
+        if let deviceID = state.scope.deviceID {
+            let device = state.library.remoteDevices.first(where: { $0.id == deviceID })
+            return "\(device?.name ?? "这台设备") 发来的"
+        }
         return "池子"
     }
 
@@ -335,14 +314,14 @@ struct PoolFileListPane: View {
         if state.isIncomingScope {
             return "~/LeoPool/Accept/"
         }
-        if let deviceID = state.scope.deviceID,
-           let device = state.library.remoteDevices.first(where: { $0.id == deviceID }) {
-            return device.rootPath
+        if state.scope.deviceID != nil {
+            return "~/LeoPool/Accept/"
         }
         return "~/LeoPool/Share/"
     }
 
     private var emptyTitle: String {
+        if state.scope.deviceID != nil { return "这台设备还没发东西过来" }
         if state.isIncomingScope { return "还没有收到东西" }
         return "Share 里还没有东西"
     }

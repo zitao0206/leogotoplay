@@ -153,9 +153,24 @@ final class PoolAppState: ObservableObject {
             scope = .pool
             selectingIncoming = true
             selectedFileID = library.unassignedIncoming.first?.id
+        } else if let deviceID = launchDeviceArgument() {
+            // 联调/演示：直接看某台设备发过来的东西。
+            select(deviceID: deviceID)
         } else {
             selectDefaultFileIfNeeded()
         }
+    }
+
+    /// `-openDevice <deviceID>` 或 `-openFirstDevice`，只用于联调和截图。
+    private func launchDeviceArgument() -> String? {
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "-openDevice"), index + 1 < args.count {
+            return args[index + 1]
+        }
+        if args.contains("-openFirstDevice") {
+            return library.remoteDevices.first(where: { !$0.isLocal })?.id
+        }
+        return nil
     }
 
     // MARK: - 选中态
@@ -172,11 +187,9 @@ final class PoolAppState: ObservableObject {
             return library.unassignedIncoming
         }
         if let deviceID = scope.deviceID {
-            // 设备视角：显示该设备清单里有的东西，本机缺的标「本机无」。
-            return library.files.filter { file in
-                if let origin = file.originDeviceID, origin == deviceID { return true }
-                return file.originDeviceID == nil
-            }
+            // 设备视角是「它发过来的」，不是「我这边的 Share」。
+            // 方向别混：Share 永远是我发出去的，Accept 里分设备存的才是设备送来的。
+            return library.incomingFiles(from: deviceID)
         }
         return library.files
     }
@@ -203,7 +216,8 @@ final class PoolAppState: ObservableObject {
     func select(deviceID: String) {
         scope = .device(deviceID)
         selectedFolder = nil
-        selectingIncoming = false
+        // 设备视角看到的是 Accept 里那台送来的文件，检查器要按收件读。
+        selectingIncoming = true
         selectedFileID = filesInScope.first?.id
     }
 
