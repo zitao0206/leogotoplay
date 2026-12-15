@@ -293,26 +293,43 @@ public final class PoolLibrary: ObservableObject {
     /// 配对：记住这台设备，并把它放进设备列表。
     public func pair(_ device: PoolDevice) {
         pairedDeviceIDs.insert(device.id)
-        persistPairedDevices()
         var fresh = device
         fresh.isLocal = false
         updateRemoteDevice(fresh)
+        persistPairedDevices()
     }
 
     public func unpair(id: String) {
         pairedDeviceIDs.remove(id)
-        persistPairedDevices()
         removeRemoteDevice(id: id)
+        persistPairedDevices()
     }
 
     private static let pairedStorageKey = "leopool.paired.devices.v1"
+    private static let pairedSnapshotKey = "leopool.paired.snapshots.v1"
 
     private func loadPairedDevices() {
         pairedDeviceIDs = Set(UserDefaults.standard.stringArray(forKey: Self.pairedStorageKey) ?? [])
+        // 设备信息也要落地：只记 ID 的话，重启后列表是空的，配对过的东西看着像丢了。
+        guard let data = UserDefaults.standard.data(forKey: Self.pairedSnapshotKey),
+              let saved = try? JSONDecoder().decode([PoolDevice].self, from: data) else { return }
+        for var device in saved {
+            device.isOnline = false
+            if !remoteDevices.contains(where: { $0.id == device.id }) {
+                remoteDevices.append(device)
+            }
+        }
     }
 
     private func persistPairedDevices() {
         UserDefaults.standard.set(Array(pairedDeviceIDs), forKey: Self.pairedStorageKey)
+        persistPairedSnapshot()
+    }
+
+    private func persistPairedSnapshot() {
+        let paired = remoteDevices.filter { pairedDeviceIDs.contains($0.id) }
+        guard let data = try? JSONEncoder().encode(paired) else { return }
+        UserDefaults.standard.set(data, forKey: Self.pairedSnapshotKey)
     }
 
     public func updateRemoteDevice(_ device: PoolDevice) {
@@ -320,6 +337,9 @@ public final class PoolLibrary: ObservableObject {
             remoteDevices[index] = device
         } else {
             remoteDevices.append(device)
+        }
+        if pairedDeviceIDs.contains(device.id) {
+            persistPairedSnapshot()
         }
     }
 

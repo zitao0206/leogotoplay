@@ -1,7 +1,7 @@
 import LeogotoPoolKit
 import SwiftUI
 
-/// 设备页：卡片网格。在线状态、本机路径、目录一致数都要写清楚。
+/// 设备页：卡片网格。只列别的设备——这台机器自己是仓库，不占位置。
 struct PoolDevicesPane: View {
     @EnvironmentObject private var state: PoolAppState
 
@@ -10,8 +10,8 @@ struct PoolDevicesPane: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 pairingCodeCard
+                localStatusBar
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 12) {
-                    localCard
                     ForEach(state.library.remoteDevices.filter { !$0.isLocal }) { device in
                         remoteCard(device)
                     }
@@ -30,29 +30,33 @@ struct PoolDevicesPane: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("设备").font(.system(size: 11)).foregroundStyle(.secondary)
-            Text("\(state.library.remoteDevices.count + 1) 台设备")
+            Text("\(state.library.remoteDevices.filter { !$0.isLocal }.count) 台设备")
                 .font(.system(size: 19, weight: .semibold))
-            Text("每台各有一个真实目录，共用一个池子的相对路径。谁的都在这。")
+            Text("这里只列别的设备。这台机器自己是仓库，东西落进 ~/LeoPool/Accept。")
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
         }
     }
 
-    private var localCard: some View {
-        card(
-            name: state.library.localDevice.name,
-            kind: .mac,
-            presence: "本机",
-            online: true,
-            path: "~/LeoPool/Share",
-            // 只有本机一台时「n / n 一致」是自说自话，改成陈述目录结构。
-            consistency: "目录 \(state.library.subdirectories.count) 个 · 相对路径共用",
-            consistencyWarning: false,
-            note: broadcastNote,
-            trailingButtons: [
-                ("在 Finder 中显示", { state.revealRoot() })
-            ]
-        )
+    /// 自己是哪台、广播在哪个地址，压成一行就够了，不必占一张设备卡。
+    private var localStatusBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "laptopcomputer")
+                .font(.system(size: 11))
+                .foregroundStyle(PoolTheme.accent)
+            Text(state.library.localDevice.name)
+                .font(.system(size: 11.5, weight: .medium))
+            Text("这台机器 · 共享 \(state.library.subdirectories.count) 个目录")
+                .font(.system(size: 11))
+                .foregroundStyle(.tertiary)
+            Text(broadcastNote)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Button("在 Finder 中显示") { state.revealRoot() }
+                .controlSize(.small)
+        }
+        .padding(.horizontal, 2)
     }
 
     /// 把地址和端口写出来，iPhone 发现不到时可以手输。
@@ -81,9 +85,12 @@ struct PoolDevicesPane: View {
             presence: device.presenceText(),
             online: device.isOnline,
             path: device.rootPath,
-            consistency: hasMissing
-                ? "\(consistency.matched) / \(state.library.subdirectories.count) 缺 \(consistency.missing.joined(separator: "、"))"
-                : "\(consistency.matched) / \(state.library.subdirectories.count) 一致",
+            // 离线时看不到它的目录，别摆一排「缺」吓人。
+            consistency: device.isOnline
+                ? (hasMissing
+                    ? "\(consistency.matched) / \(state.library.subdirectories.count) 缺 \(consistency.missing.joined(separator: "、"))"
+                    : "\(consistency.matched) / \(state.library.subdirectories.count) 一致")
+                : "离线，等它上线再看",
             consistencyWarning: hasMissing,
             note: noteParts.joined(separator: " · "),
             trailingButtons: [
@@ -203,7 +210,7 @@ struct PoolDevicesPane: View {
             }
 
             HStack(spacing: 6) {
-                Text("本机路径")
+                Text("它的路径")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
                 Text(path)
