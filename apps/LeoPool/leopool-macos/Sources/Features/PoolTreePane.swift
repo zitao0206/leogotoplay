@@ -150,7 +150,7 @@ struct PoolTreePane: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
-        .help("\(device.name) 发过来的文件，落在 ~/LeoPool/Accept")
+        .help("\(device.name) 发过来的文件，落在 ~/LeoPool/Accept/\(PoolPaths.deviceFolderName(from: device.name))/")
     }
 }
 

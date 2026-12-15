@@ -80,6 +80,7 @@ public final class PoolLibrary: ObservableObject {
         } catch {
             errorMessage = "无法创建共享目录：\(error.localizedDescription)"
         }
+        reconcileIncomingLayout(fileManager: fileManager)
         startWatching()
         await scan()
     }
@@ -200,13 +201,120 @@ public final class PoolLibrary: ObservableObject {
                 name: entry.name,
                 byteCount: entry.byteCount,
                 modifiedAt: entry.modifiedAt,
-                originDeviceID: state.receivedFrom[entry.relativePath],
+                originDeviceID: state.receivedFrom[entry.relativePath]
+                    ?? deviceID(forSenderFolderOf: entry.relativePath),
                 status: .synced(deviceCount: 1)
             )
         }
+        Self.log.notice("incoming scan entries=\(result.entries.count, privacy: .public) unassigned=\(self.unassignedIncoming.count, privacy: .public)")
     }
 
     // MARK: - 查询
+
+    /// 接收根第一层目录名 → 设备 ID。Finder 里手动挪进来的也算。
+    private func deviceID(forSenderFolderOf relativePath: String) -> String? {
+        guard let folder = PoolPaths.senderFolder(ofIncoming: relativePath) else { return nil }
+        return remoteDevices.first {
+            PoolPaths.deviceFolderName(from: $0.name) == folder && !$0.isLocal
+        }?.id
+    }
+
+    /// 把接收根整理成「一台设备一个目录」：`Accept/<设备名>/<文件>`。
+    ///
+    /// 处理三种历史遗留：平铺在接收根上的、按老结构落在「来源不明」里但其实记了发送方的、
+    /// 目录名和当前设备名对不上的。整理完 `receivedFrom` 的键也统一成新相对路径。
+    @discardableResult
+    public func reconcileIncomingLayout(fileManager: FileManager = .default) -> Int {
+        let base = paths.acceptRoot
+
+        // 接收根只有两层：`Accept/<设备名>/<文件>`，手动递归比遍历器好推理。
+        func regularFiles(in directory: URL) -> [URL] {
+            let children = (try? fileManager.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [.isRegularFileKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            var found: [URL] = []
+            for child in children {
+                let isDirectory = (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+                if isDirectory {
+                    found.append(contentsOf: regularFiles(in: child))
+                } else {
+                    found.append(child)
+                }
+            }
+            return found
+        }
+
+        let files = regularFiles(in: base)
+
+        var moved = 0
+        for url in files {
+            guard let current = paths.acceptRelativePath(for: url) else { continue }
+            let baseName = (current as NSString).lastPathComponent
+
+            let senderID = state.receivedFrom[current]
+                ?? state.receivedFrom[baseName]
+                ?? deviceID(forSenderFolderOf: current)
+
+            let folder: String
+            if let senderID {
+                folder = PoolPaths.deviceFolderName(from: deviceName(for: senderID))
+            } else {
+                folder = PoolPaths.unknownSenderFolderName
+            }
+
+            let desired = folder + "/" + baseName
+            guard desired != current else {
+                if let senderID { state.receivedFrom[desired] = senderID }
+                continue
+            }
+
+            let destination = paths.acceptURL(forRelativePath: desired)
+            try? fileManager.createDirectory(
+                at: destination.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            guard !fileManager.fileExists(atPath: destination.path) else { continue }
+            guard (try? fileManager.moveItem(at: url, to: destination)) != nil else { continue }
+            moved += 1
+
+            state.receivedFrom.removeValue(forKey: current)
+            if let senderID {
+                state.receivedFrom[desired] = senderID
+            }
+            if state.receipts.contains(current) {
+                state.receipts.removeAll { $0 == current }
+                state.receipts.append(desired)
+            }
+        }
+
+        // 清掉搬空的目录（接收根本身除外）。
+        if let dirs = try? fileManager.contentsOfDirectory(
+            at: base,
+            includingPropertiesForKeys: [.isDirectoryKey]
+        ) {
+            for dir in dirs {
+                let isDir = (try? dir.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+                guard isDir else { continue }
+                if let left = try? fileManager.contentsOfDirectory(atPath: dir.path), left.isEmpty {
+                    try? fileManager.removeItem(at: dir)
+                }
+            }
+        }
+
+        // 老键（平铺时代的相对路径）已经没有对应文件了，留着只会越攒越乱。
+        let existing = Set(regularFiles(in: base).compactMap { paths.acceptRelativePath(for: $0) })
+        let pruned = state.receivedFrom.filter { existing.contains($0.key) }
+        if pruned.count != state.receivedFrom.count {
+            state.receivedFrom = pruned
+            saveState()
+        }
+
+        Self.log.notice("reconcile incoming moved=\(moved, privacy: .public)")
+        if moved > 0 { saveState() }
+        return moved
+    }
 
     /// 某台设备送来的文件，按时间倒序。列表按设备分组用它。
     public func incomingFiles(from deviceID: String) -> [PoolFile] {
@@ -426,20 +534,23 @@ public final class PoolLibrary: ObservableObject {
         from deviceName: String = "另一台设备",
         senderID: String? = nil
     ) throws -> String {
-        let destination = paths.acceptURL(forRelativePath: relativePath)
+        // 收件按发送方分区：`Accept/<设备名>/<文件名>`。
+        let folder = PoolPaths.deviceFolderName(from: deviceName)
+        let nestedPath = folder + "/" + relativePath
+        let destination = paths.acceptURL(forRelativePath: nestedPath)
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
 
         var target = destination
         if fileManager.fileExists(atPath: destination.path) {
             let existingSize = (try? fileManager.attributesOfItem(atPath: destination.path)[.size] as? Int64) ?? 0
             if existingSize == byteCount {
-                return relativePath
+                return nestedPath
             }
             target = uniqueURL(for: destination, remoteDeviceName: deviceName)
             if let copyRelative = paths.acceptRelativePath(for: target) {
                 registerConflict(
                     PoolConflict(
-                        relativePath: relativePath,
+                        relativePath: nestedPath,
                         copyRelativePath: copyRelative,
                         remoteDeviceID: deviceName
                     )
@@ -448,11 +559,11 @@ public final class PoolLibrary: ObservableObject {
         }
 
         try data.write(to: target, options: .atomic)
-        let landed = paths.acceptRelativePath(for: target) ?? relativePath
+        let landed = paths.acceptRelativePath(for: target) ?? nestedPath
         if !state.receipts.contains(landed) {
             state.receipts.append(landed)
         }
-        // 记下是谁送来的：池子要按设备分组展示。
+        // 再记一份映射，老目录结构升级上来的也能对上设备。
         if let senderID {
             state.receivedFrom[landed] = senderID
         }
@@ -467,6 +578,10 @@ public final class PoolLibrary: ObservableObject {
             : paths.url(forRelativePath: file.relativePath)
         if fileManager.fileExists(atPath: url.path) {
             try fileManager.removeItem(at: url)
+        }
+        // 删空了就把发送方目录收掉，Finder 里不留空壳。
+        if fromIncoming {
+            pruneEmptySenderFolder(containing: url)
         }
         state.receipts.removeAll { $0 == file.relativePath }
         state.archived.removeAll { $0 == file.relativePath }
@@ -489,9 +604,21 @@ public final class PoolLibrary: ObservableObject {
             remoteDeviceName: nil
         )
         try fileManager.moveItem(at: source, to: destination)
+        if fromIncoming {
+            pruneEmptySenderFolder(containing: source)
+        }
         state.receipts.removeAll { $0 == file.relativePath }
         saveState()
         Task { await scan() }
+    }
+
+    /// 发送方目录空了就删掉；接收根本身永远留着。
+    private func pruneEmptySenderFolder(containing url: URL, fileManager: FileManager = .default) {
+        let folder = url.deletingLastPathComponent()
+        let acceptPath = paths.acceptRoot.standardizedFileURL.path
+        guard folder.standardizedFileURL.path != acceptPath else { return }
+        guard let left = try? fileManager.contentsOfDirectory(atPath: folder.path), left.isEmpty else { return }
+        try? fileManager.removeItem(at: folder)
     }
 
     /// 冲突文件名。永远不会覆盖原文件。
@@ -626,25 +753,20 @@ public final class PoolLibrary: ObservableObject {
         for case let url as URL in enumerator {
             let name = url.lastPathComponent
 
-            // 密封期目录不进池，Finder 也不该看见。
-            if name == PoolPaths.timedFolderName {
-                enumerator.skipDescendants()
-                continue
-            }
-            if name == ".DS_Store" || name == ".pool-state.json" {
-                enumerator.skipDescendants()
-                continue
-            }
-            if name.hasPrefix(".") && !includeHidden {
-                enumerator.skipDescendants()
-                continue
-            }
-
             let values = try? url.resourceValues(forKeys: Set(keys))
             var isDirectory: ObjCBool = false
             guard fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) else { continue }
 
-            if isDirectory.boolValue { continue }
+            // `skipDescendants()` 只能对目录调用：对文件调会连带跳过同一层的后面几个兄弟节点，
+            // 曾经因此把「来源不明」整个目录漏掉。所以先判类型，再决定要不要剪枝。
+            if isDirectory.boolValue {
+                if name == PoolPaths.timedFolderName || (name.hasPrefix(".") && !includeHidden) {
+                    enumerator.skipDescendants()
+                }
+                continue
+            }
+            if name == ".DS_Store" || name == ".pool-state.json" { continue }
+            if name.hasPrefix(".") && !includeHidden { continue }
 
             guard values?.isRegularFile == true else { continue }
 

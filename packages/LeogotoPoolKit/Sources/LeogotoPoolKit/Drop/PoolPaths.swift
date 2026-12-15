@@ -7,9 +7,10 @@ import Foundation
 /// - Mac：`~/LeoPool/Share` / `~/LeoPool/Accept`
 /// - iOS：`Documents/LeoPool/Share` / `Documents/LeoPool/Accept`
 ///
-/// 两个根里都是**平铺的文件**，不再分 Images/Medias/Docs/Others：
-/// 分一层目录只是多一次点击，传过来还要在两台机器上对齐同一套目录名。
-/// 打开目录看到的就是文件本身，找什么按名字、按时间、按大小都行。
+/// **共享根里是平铺的文件**——自己放进去的东西不再分 Images/Medias/Docs/Others。
+/// **接收根里按发送方分一层子目录**：`Accept/<设备名>/<文件>`。
+/// 一是 Finder 里一眼能看出"这是谁给的"，二是不用另存一份映射表也能对上设备；
+/// 共享根不跟着分，是因为发出去的文件是对所有人可见的，没有"收件人"这一层。
 public struct PoolPaths: Sendable {
     public static let rootFolderName = "LeoPool"
     public static let shareFolderName = "Share"
@@ -20,6 +21,9 @@ public struct PoolPaths: Sendable {
 
     /// 定时投递的密封期目录，放在共享根里但被隐藏。
     public static let timedFolderName = ".timed"
+
+    /// 老版本收下、没记发送方的文件，统一挪进接收根的这个目录。
+    public static let unknownSenderFolderName = "来源不明"
 
     /// 共享根：本机放出去的内容。
     public let root: URL
@@ -53,6 +57,29 @@ public struct PoolPaths: Sendable {
 
     public var timedDirectory: URL {
         root.appendingPathComponent(Self.timedFolderName, isDirectory: true)
+    }
+
+    // MARK: - 接收根分区
+
+    /// 设备显示名 → 接收根里的目录名。只做最小清洗：去掉路径分隔符和首尾空白。
+    public static func deviceFolderName(from deviceName: String) -> String {
+        let cleaned = deviceName
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? "未知设备" : cleaned
+    }
+
+    /// 某台设备发来的东西落在 `Accept/<设备名>/`。
+    public func incomingDirectory(forDeviceName deviceName: String) -> URL {
+        acceptRoot.appendingPathComponent(Self.deviceFolderName(from: deviceName), isDirectory: true)
+    }
+
+    /// 接收根相对路径里的第一层目录名，也就是发送方目录。
+    public static func senderFolder(ofIncoming relativePath: String) -> String? {
+        let parts = relativePath.split(separator: "/", omittingEmptySubsequences: true)
+        guard parts.count > 1 else { return nil }
+        return String(parts[0])
     }
 
     /// 建好共享根、接收根和密封目录。已存在的不动。
