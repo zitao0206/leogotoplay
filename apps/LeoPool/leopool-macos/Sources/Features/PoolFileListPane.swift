@@ -3,10 +3,11 @@ import SwiftUI
 
 /// 文件列表。
 ///
-/// 方向只有两个：
-/// - **我的 Share**：我要分享给别人的，池子顶层只有这一部分；
-/// - **设备目录 / 某台设备**：它发给我的，落在 `Accept` 里，按发送方分开。
-/// 点设备进来看的就是"它发了什么过来"，绝不会混进我自己的 Share。
+/// 一次只看一处，不混排：
+/// - 点 **我的 Share**：只列 `~/LeoPool/Share` 里的东西，我要分享给别人的；
+/// - 点 **某台设备**：只列它发给我的，落在 `Accept/<设备名>`；
+/// - 点 **来源不明**：只列升级前收下、没记发送方的那些。
+/// 想一次看全部就别指望这一栏——左边点了谁，这里就只回答谁。
 struct PoolFileListPane: View {
     @EnvironmentObject private var state: PoolAppState
 
@@ -103,115 +104,11 @@ struct PoolFileListPane: View {
 
     @ViewBuilder
     private var content: some View {
-        if isGroupedView {
-            groupedContent
+        if state.filesInScope.isEmpty, state.scope == .pool, state.selectedFolder == nil {
+            emptyState
         } else {
             plainList(state.filesInScope, emptyTitle: emptyTitle)
         }
-    }
-
-    /// 只有「我的 Share」这一层是分组的；点进某一摞就只看那一摞。
-    private var isGroupedView: Bool {
-        state.scope == .pool && state.selectedFolder == nil
-    }
-
-    private var groupedContent: some View {
-        let shareFiles = state.library.files
-        let devices = state.library.remoteDevices.filter { !$0.isLocal }
-        let anything = !shareFiles.isEmpty || !state.library.incoming.isEmpty
-        return Group {
-            if !anything {
-                emptyState
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        sectionHeader(
-                            icon: "paperplane.fill",
-                            title: "我的 Share",
-                            subtitle: "这台机器能发出去的",
-                            count: shareFiles.count,
-                            tone: PoolTheme.accent
-                        )
-                        if shareFiles.isEmpty {
-                            sectionEmpty("Share 还是空的。把文件拖进来，别的设备就能取。")
-                        } else {
-                            ForEach(shareFiles) { file in
-                                row(file)
-                            }
-                        }
-
-                        ForEach(devices) { device in
-                            let files = state.library.incomingFiles(from: device.id)
-                            sectionHeader(
-                                icon: device.kind.systemImage,
-                                title: device.name,
-                                subtitle: device.isOnline
-                                    ? "在线 · 它送来的"
-                                    : "\(device.presenceText()) · 它送来的",
-                                count: files.count,
-                                tone: device.isOnline ? PoolTheme.positive : Color.secondary
-                            )
-                            if files.isEmpty {
-                                sectionEmpty("还没有从这台设备收到东西。")
-                            } else {
-                                ForEach(files) { file in
-                                    row(file, inspectAsIncoming: true)
-                                }
-                            }
-                        }
-
-                        if !state.library.unassignedIncoming.isEmpty {
-                            sectionHeader(
-                                icon: "questionmark.folder",
-                                title: "来源不明",
-                                subtitle: "升级之前收下的，没记发送方",
-                                count: state.library.unassignedIncoming.count,
-                                tone: Color.secondary
-                            )
-                            ForEach(state.library.unassignedIncoming) { file in
-                                row(file, inspectAsIncoming: true)
-                            }
-                        }
-                    }
-                    .padding(.bottom, 14)
-                }
-            }
-        }
-    }
-
-    private func sectionHeader(
-        icon: String,
-        title: String,
-        subtitle: String,
-        count: Int,
-        tone: Color
-    ) -> some View {
-        HStack(spacing: 7) {
-            Image(systemName: icon)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(tone)
-            Text(title)
-                .font(.system(size: 12, weight: .semibold))
-            Text("· \(count)")
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-            Text(subtitle)
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 5)
-        .contentShape(Rectangle())
-    }
-
-    private func sectionEmpty(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 11.5))
-            .foregroundStyle(.tertiary)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
     }
 
     private func row(_ file: PoolFile, inspectAsIncoming: Bool = false) -> some View {
@@ -303,7 +200,7 @@ struct PoolFileListPane: View {
             let device = state.library.remoteDevices.first(where: { $0.id == deviceID })
             return "\(device?.name ?? "这台设备") 发来的"
         }
-        return "池子"
+        return "我的 Share"
     }
 
     private var localPathLine: String {
