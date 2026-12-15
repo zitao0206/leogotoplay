@@ -76,6 +76,9 @@ final class PoolAppModel: ObservableObject {
     @Published private(set) var nearbyCount: Int = 0
     /// mDNS 是否在正常浏览。权限被拒时会一直是 false。
     @Published private(set) var isBrowsing = false
+    /// 正在扫网段。mDNS 被挡时靠它发现设备。
+    @Published private(set) var isScanning = false
+    @Published private(set) var lastScanNote: String?
     @Published private(set) var messages: [PoolNote] = []
 
     @Published var rootsError: String?
@@ -89,10 +92,13 @@ final class PoolAppModel: ObservableObject {
     let roots: PoolRoots
     /// 投递客户端：发现 + 把文件推到对端。
     let pusher: PoolPushClient
+    /// 让 iPhone 也能被敲门发现，否则 Mac 永远看不到它。
+    let responder: PoolPresenceResponder
     private let deviceID: String
     private var watcher: PoolDirectoryWatcher?
     private var cancellables = Set<AnyCancellable>()
     private var didAutoSend = false
+    private var didAutoPairCode = false
     private var started = false
 
     init(roots: PoolRoots = .makeDefault()) {
@@ -103,6 +109,11 @@ final class PoolAppModel: ObservableObject {
         if existing == nil { UserDefaults.standard.set(id, forKey: key) }
         self.deviceID = id
         self.pusher = PoolPushClient(localDeviceID: id, localDeviceName: "iPhone")
+        self.responder = PoolPresenceResponder(
+            deviceID: id,
+            deviceName: "iPhone",
+            rootPath: "Documents/LeoPool"
+        )
     }
 
     // MARK: 生命周期
@@ -125,6 +136,7 @@ final class PoolAppModel: ObservableObject {
         seedPreviewDataIfNeeded()
         reload()
         watchDirectories()
+        responder.start()
         startDiscovery()
     }
 
@@ -396,7 +408,64 @@ final class PoolAppModel: ObservableObject {
             .store(in: &cancellables)
         // 订阅之前加进来的设备（手输地址）不会收到发布事件，主动同步一次。
         syncPeers(pusher.peers)
+        scheduleSubnetScan()
+        autoScanIfRequested()
     }
+
+    // MARK: 扫网段
+
+    /// 路由器挡掉 mDNS 时唯一的自动发现路径。
+    func scanNearby() {
+        Task { await runScan() }
+    }
+
+    /// 联调用：带着 -scanNow 启动，直接扫一次网段，把结果写进日志。
+    func autoScanIfRequested() {
+        guard ProcessInfo.processInfo.arguments.contains("-scanNow") else { return }
+        scanNearby()
+    }
+
+    private func scheduleSubnetScan() {
+        Task { [weak self] in
+            for attempt in 0..<3 {
+                if attempt > 0 {
+                    try? await Task.sleep(nanoseconds: 6_000_000_000)
+                }
+                guard let self else { return }
+                if !self.pusher.peers.isEmpty { return }
+                await self.runScan()
+                if !self.pusher.peers.isEmpty { return }
+            }
+        }
+    }
+
+    private func runScan() async {
+        guard !isScanning else { return }
+        isScanning = true
+        defer { isScanning = false }
+
+        let found = await PoolSubnetScanner.scan(
+            port: PoolSyncEngine.preferredPort,
+            localDeviceID: deviceID
+        )
+        for item in found {
+            // 用对端的真身份登记，配对之后不用再换一次端点。
+            pusher.addManualPeer(id: item.deviceID, name: item.name, host: item.host, port: item.port)
+        }
+        lastScanNote = found.isEmpty
+            ? "扫了一遍，这个网段里没有其他 LeoPool"
+            : "扫到 \(found.count) 台"
+        let base = PoolHostAddress.primaryIPv4() ?? "-"
+        writeDiagnosticIfNeeded("scan base=\(base) found=\(found.count) peers=\(pusher.peers.count)")
+    }
+
+    #if DEBUG
+    private func writeDiagnosticIfNeeded(_ note: String) {
+        writeDiagnostic(note)
+    }
+    #else
+    private func writeDiagnosticIfNeeded(_ note: String) {}
+    #endif
 
     private func syncPeers(_ peers: [PoolPeerInfo]) {
         let online = Set(peers.map(\.id))
@@ -429,6 +498,17 @@ final class PoolAppModel: ObservableObject {
             saveDevices()
             nearbyCount = max(0, nearbyCount - 1)
             toast = "已配对：\(shortName(first.name))"
+        }
+
+        // 联调用：带着 -pairCode <码> 启动时，发现到设备就用这个码真配一次。
+        if let code = launchValue("-pairCode"),
+           !didAutoPairCode,
+           !peers.isEmpty {
+            didAutoPairCode = true
+            Task {
+                let ok = await self.completePairing(pin: code)
+                self.writeDiagnosticIfNeeded("pair ok=\(ok) code=\(code) toast=\(self.toast ?? "-")")
+            }
         }
 
         // 联调用：带着 -autoSendAll 启动时，把池子里的文件真发一遍。
@@ -486,33 +566,52 @@ final class PoolAppModel: ObservableObject {
         toast = "已解除与 \(shortName(peer.name)) 的配对"
     }
 
-    /// 配对码校验。真机接入后由对端生成并核验，这里用演示码顶上。
-    static let demoPIN = "482913"
-
-    func completePairing(pin: String) -> Bool {
-        guard pin == Self.demoPIN else { return false }
-        guard let discovered = pusher.peers.first else { return false }
-        let peer = PoolPeer(
-            id: "paired-\(discovered.id)",
-            peerID: discovered.id,
-            name: discovered.name,
-            fingerprint: Self.fingerprint(for: discovered.id),
-            pairedAt: Date(),
-            isOnline: true,
-            sharePath: discovered.rootPath
-        )
-        if !devices.contains(where: { $0.peerID == discovered.id }) {
+    /// 配对：把码发给最近的一台设备，由它自己核验。核验通过两边各记一份。
+    func completePairing(pin: String) async -> Bool {
+        guard let discovered = pusher.peers.first else {
+            toast = "附近没有设备。先扫一下局域网，或者按地址直连一台。"
+            return false
+        }
+        do {
+            let result = try await pusher.pair(peerID: discovered.id, code: pin)
+            let peer = PoolPeer(
+                id: "paired-\(result.deviceID)",
+                peerID: result.deviceID,
+                name: result.name,
+                fingerprint: Self.fingerprint(for: result.deviceID),
+                pairedAt: Date(),
+                isOnline: true,
+                sharePath: result.rootPath,
+                host: discovered.host,
+                port: discovered.port
+            )
+            // 之前按地址手输过的兜底条目，配对后合并成一条：端点改成真身份，
+            // 否则列表里会出现两台一样的机器，发送也可能走错 peerID。
+            if let host = discovered.host, let port = discovered.port {
+                pusher.addManualPeer(id: result.deviceID, name: result.name, host: host, port: port)
+                // 扫描登记的就是这个真身份时不能删，否则刚配好就把端点删了。
+                if discovered.id != result.deviceID {
+                    pusher.removeManualPeer(id: discovered.id)
+                }
+                devices.removeAll { $0.peerID?.hasPrefix("manual-") == true }
+            }
+        if !devices.contains(where: { $0.peerID == result.deviceID }) {
             devices.append(peer)
             saveDevices()
         }
         nearbyCount = max(0, nearbyCount - 1)
         toast = "配对完成：\(shortName(peer.name))"
 
-        // 之前因为没设备而失败的那些，现在有条件发了。
-        for entry in entries.filter({ $0.kind == .share && isFailed($0.transfer) }) {
+        // 刚配上：之前卡住的、还没动的，都补发一次。
+        for entry in entries where entry.kind == .share {
+            if entry.transfer == .sent || entry.transfer.isBusy { continue }
             send(entry)
         }
         return true
+        } catch {
+            toast = error.localizedDescription
+            return false
+        }
     }
 
     func sendMessage(_ body: String) {

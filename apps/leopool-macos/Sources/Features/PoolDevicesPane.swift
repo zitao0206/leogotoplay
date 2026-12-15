@@ -9,6 +9,7 @@ struct PoolDevicesPane: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
+                pairingCodeCard
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 12) {
                     localCard
                     ForEach(state.library.remoteDevices.filter { !$0.isLocal }) { device in
@@ -16,6 +17,7 @@ struct PoolDevicesPane: View {
                     }
                     addCard
                 }
+                nearbySection
             }
             .padding(18)
         }
@@ -86,9 +88,75 @@ struct PoolDevicesPane: View {
             note: noteParts.joined(separator: " · "),
             trailingButtons: [
                 ("同步", { state.syncNow() }),
-                ("移除", { state.library.removeRemoteDevice(id: device.id) })
+                ("解除配对", { state.library.unpair(id: device.id) })
             ]
         )
+    }
+
+    /// 配对码：别人看见这台机器不算数，得有这串数字才能进来。
+    private var pairingCodeCard: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("配对码").font(.system(size: 10.5)).foregroundStyle(.tertiary)
+                Text(state.sync.pairingCode.isEmpty ? "—" : state.sync.pairingCode)
+                    .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                    .textSelection(.enabled)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("在 iPhone 上点「输入配对码」，把这串填进去。60 秒换一次。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Text("没配对的人能看见这台机器，但推不进来。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+            }
+            Spacer()
+            Button("换一个") { state.sync.rotatePairingCode() }
+                .controlSize(.small)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(PoolTheme.accent.opacity(0.06))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(PoolTheme.accent.opacity(0.2), lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private var nearbySection: some View {
+        if !state.sync.nearbyDevices.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("附近看到的设备")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Text("看见不等于能用。配对之后才进上面的列表；只有配对过的设备能往这台机器推文件。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 12) {
+                    ForEach(state.sync.nearbyDevices) { device in
+                        card(
+                            name: device.name,
+                            kind: device.kind,
+                            presence: "未配对",
+                            online: true,
+                            path: device.rootPath,
+                            consistency: "还没配对，看不到目录",
+                            consistencyWarning: false,
+                            note: "在同一个局域网里。点配对把它加进来。",
+                            trailingButtons: [
+                                ("配对", { state.sync.pairNearby(id: device.id) })
+                            ]
+                        )
+                    }
+                }
+            }
+            .padding(.top, 4)
+        }
     }
 
     private var addCard: some View {
@@ -193,7 +261,7 @@ struct PoolPairingSheet: View {
             Text("添加设备")
                 .font(.system(size: 16, weight: .semibold))
 
-            Text("不需要配对码。两台设备开机、在同一个局域网里，就会互相看见。")
+            Text("这台机器的配对码：\(state.sync.pairingCode)。在 iPhone 上点「输入配对码」填进去，配对完就在设备列表里。")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

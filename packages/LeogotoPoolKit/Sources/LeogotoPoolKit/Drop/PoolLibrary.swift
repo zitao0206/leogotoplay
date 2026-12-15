@@ -22,6 +22,9 @@ public final class PoolLibrary: ObservableObject {
     /// 局域网里见过的其他设备。
     @Published public private(set) var remoteDevices: [PoolDevice] = []
 
+    /// 配对过的设备。发现是所有人都能看到的，配对才是许可：只有这里面的人能往本机推文件。
+    @Published public private(set) var pairedDeviceIDs: Set<String> = []
+
     /// 接收根里的文件：从别的设备收进来的。
     @Published public private(set) var incoming: [PoolFile] = []
 
@@ -55,6 +58,7 @@ public final class PoolLibrary: ObservableObject {
             isOnline: true
         )
         loadState()
+        loadPairedDevices()
         localDevice = PoolDevice(
             id: state.deviceID,
             name: state.deviceName,
@@ -278,6 +282,37 @@ public final class PoolLibrary: ObservableObject {
         let remote = subdirectoryNames(on: deviceID)
         let missing = local.subtracting(remote).sorted()
         return (local.count - missing.count, missing)
+    }
+
+    // MARK: - 配对
+
+    public func isPaired(_ deviceID: String) -> Bool {
+        pairedDeviceIDs.contains(deviceID)
+    }
+
+    /// 配对：记住这台设备，并把它放进设备列表。
+    public func pair(_ device: PoolDevice) {
+        pairedDeviceIDs.insert(device.id)
+        persistPairedDevices()
+        var fresh = device
+        fresh.isLocal = false
+        updateRemoteDevice(fresh)
+    }
+
+    public func unpair(id: String) {
+        pairedDeviceIDs.remove(id)
+        persistPairedDevices()
+        removeRemoteDevice(id: id)
+    }
+
+    private static let pairedStorageKey = "leopool.paired.devices.v1"
+
+    private func loadPairedDevices() {
+        pairedDeviceIDs = Set(UserDefaults.standard.stringArray(forKey: Self.pairedStorageKey) ?? [])
+    }
+
+    private func persistPairedDevices() {
+        UserDefaults.standard.set(Array(pairedDeviceIDs), forKey: Self.pairedStorageKey)
     }
 
     public func updateRemoteDevice(_ device: PoolDevice) {

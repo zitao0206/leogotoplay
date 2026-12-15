@@ -38,6 +38,11 @@ struct SyncResponse: Codable, Sendable {
     var byteCount: Int64?
     var digest: String?
     var messages: [PoolMessage]?
+    /// 应答方身份。扫描网段时靠这几个字段判断对面是不是 LeoPool。
+    var deviceID: String?
+    var deviceName: String?
+    var kind: String?
+    var rootPath: String?
 }
 
 enum SyncMethod: String {
@@ -47,6 +52,7 @@ enum SyncMethod: String {
     case pushFile
     case pullMessages
     case pushMessage
+    case pair
 }
 
 /// 保证 continuation 只被 resume 一次。状态回调可能在多个线程上重复触发。
@@ -249,6 +255,18 @@ public final class PoolSyncEngine: ObservableObject {
     private var browser: NWBrowser?
     private var peers: [String: NWEndpoint] = [:]
     private var currentDeviceID: String = ""
+    /// 扫网段扫到的设备。它们不在 Bonjour 结果里，不能被当成「消失了」。
+    private var scannedDevices: Set<String> = []
+    private var scanTask: Task<Void, Never>?
+    @Published public private(set) var isScanning = false
+
+    /// 附近能看见、但还没配对的设备。看见 ≠ 能连：配对才是许可。
+    @Published public private(set) var nearbyDevices: [PoolDevice] = []
+    /// 本机当前的配对码，别的设备拿它来换配对。
+    @Published public private(set) var pairingCode: String = ""
+    private var browsedDevices: [String: PoolDevice] = [:]
+    private var scannedDeviceMap: [String: PoolDevice] = [:]
+    private var pairingTimer: Task<Void, Never>?
 
     public init(library: PoolLibrary, messages: PoolMessageStore) {
         self.library = library
@@ -274,9 +292,19 @@ public final class PoolSyncEngine: ObservableObject {
         currentDeviceID = library.localDevice.id
         startListener()
         startBrowser()
+        scheduleSubnetScan()
+        // 联调时可以把码固定住，省得 60 秒一轮把命令行里的码弄过期。
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "-pairingCode"), index + 1 < args.count {
+            pairingCode = args[index + 1]
+        } else {
+            rotatePairingCode()
+        }
     }
 
     public func stop() {
+        pairingTimer?.cancel()
+        scanTask?.cancel()
         listener?.cancel()
         listener = nil
         browser?.cancel()
@@ -363,9 +391,118 @@ public final class PoolSyncEngine: ObservableObject {
         self.browser = browser
     }
 
+    // MARK: - 网段扫描
+
+    /// mDNS 被路由器挡住时的兜底：按固定端口挨个敲门，回话的才算一台。
+    public func rescanSubnet() {
+        scanTask?.cancel()
+        scanTask = Task { [weak self] in
+            await self?.scanSubnet()
+        }
+    }
+
+    /// 开张后试几轮，发现到东西就停手，避免一直扫。
+    private func scheduleSubnetScan() {
+        scanTask?.cancel()
+        scanTask = Task { [weak self] in
+            for attempt in 0..<3 {
+                if attempt > 0 {
+                    try? await Task.sleep(nanoseconds: 8_000_000_000)
+                }
+                guard !Task.isCancelled, let self else { return }
+                await self.scanSubnet()
+                if !self.scannedDevices.isEmpty { return }
+            }
+        }
+    }
+
+    private func scanSubnet() async {
+        guard !isScanning else { return }
+        isScanning = true
+        defer { isScanning = false }
+
+        let found = await PoolSubnetScanner.scan(
+            port: PoolSyncEngine.preferredPort,
+            localDeviceID: currentDeviceID
+        )
+        guard !found.isEmpty else { return }
+
+        for item in found {
+            guard item.deviceID != currentDeviceID else { continue }
+            let paired = library.isPaired(item.deviceID)
+            if paired, let port = NWEndpoint.Port(rawValue: item.port) {
+                peers[item.deviceID] = .hostPort(host: NWEndpoint.Host(item.host), port: port)
+                scannedDevices.insert(item.deviceID)
+            }
+            scannedDeviceMap[item.deviceID] = PoolDevice(
+                id: item.deviceID,
+                name: item.name,
+                kind: PoolDevice.Kind(rawValue: item.kind) ?? .mac,
+                rootPath: item.rootPath,
+                isLocal: false,
+                isOnline: true,
+                lastSeenAt: Date()
+            )
+        }
+        rebuildNearby()
+    }
+
+    /// 换一个配对码。旧码立刻失效，避免被看到的人一直试。
+    public func rotatePairingCode() {
+        pairingCode = String(format: "%06d", Int.random(in: 0...999_999))
+        pairingTimer?.cancel()
+        pairingTimer = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run { self?.rotatePairingCode() }
+        }
+    }
+
+    /// 本机主动信任一台附近设备（Mac 上点「配对」）。对方的码走 `pair` 请求。
+    public func pairNearby(id: String) {
+        guard let device = nearbyDevices.first(where: { $0.id == id }) else { return }
+        library.pair(device)
+        nearbyDevices.removeAll { $0.id == id }
+        refreshBlockingReason()
+    }
+
+    /// 把「浏览器看到的」和「扫网段敲到的」合成一张附近列表；已配对的更新在线状态。
+    private func rebuildNearby() {
+        var all: [String: PoolDevice] = [:]
+        for (id, device) in browsedDevices { all[id] = device }
+        for (id, device) in scannedDeviceMap where all[id] == nil { all[id] = device }
+
+        let now = Date()
+        nearbyDevices = all.values
+            .filter { !library.isPaired($0.id) }
+            .filter { device in
+                guard let last = device.lastSeenAt else { return true }
+                return now.timeIntervalSince(last) < 120
+            }
+            .sorted { $0.name < $1.name }
+
+        for (id, device) in all where library.isPaired(id) {
+            var fresh = device
+            fresh.isOnline = true
+            fresh.lastSeenAt = now
+            library.updateRemoteDevice(fresh)
+        }
+
+        for index in library.remoteDevices.indices where !library.remoteDevices[index].isLocal {
+            let id = library.remoteDevices[index].id
+            if all[id] == nil {
+                guard let last = library.remoteDevices[index].lastSeenAt,
+                      now.timeIntervalSince(last) > 120 else { continue }
+                var offline = library.remoteDevices[index]
+                offline.isOnline = false
+                library.updateRemoteDevice(offline)
+            }
+        }
+        refreshBlockingReason()
+    }
+
     private func handleBrowseResults(_ results: Set<NWBrowser.Result>) {
-        var seen: [String: NWEndpoint] = [:]
-        var devices: [PoolDevice] = []
+        var browsed: [String: PoolDevice] = [:]
 
         for result in results {
             guard case .service = result.endpoint else { continue }
@@ -382,34 +519,22 @@ public final class PoolSyncEngine: ObservableObject {
             }
 
             guard let deviceID, deviceID != currentDeviceID else { continue }
-            seen[deviceID] = result.endpoint
-            devices.append(
-                PoolDevice(
-                    id: deviceID,
-                    name: displayName,
-                    kind: PoolDevice.Kind(rawValue: kind) ?? .mac,
-                    rootPath: path,
-                    isLocal: false,
-                    isOnline: true,
-                    lastSeenAt: Date()
-                )
+            if library.isPaired(deviceID) {
+                peers[deviceID] = result.endpoint
+            }
+            browsed[deviceID] = PoolDevice(
+                id: deviceID,
+                name: displayName,
+                kind: PoolDevice.Kind(rawValue: kind) ?? .mac,
+                rootPath: path,
+                isLocal: false,
+                isOnline: true,
+                lastSeenAt: Date()
             )
         }
 
-        peers = seen
-        for device in devices {
-            library.updateRemoteDevice(device)
-        }
-        // 广播消失的设备标成离线，不直接删——离线也要能显示「还有几条未取」。
-        for index in library.remoteDevices.indices where !library.remoteDevices[index].isLocal {
-            let id = library.remoteDevices[index].id
-            if seen[id] == nil {
-                var device = library.remoteDevices[index]
-                device.isOnline = false
-                library.updateRemoteDevice(device)
-            }
-        }
-        refreshBlockingReason()
+        browsedDevices = browsed
+        rebuildNearby()
     }
 
     // MARK: - 服务端
@@ -444,6 +569,41 @@ public final class PoolSyncEngine: ObservableObject {
             case .hello:
                 var response = SyncResponse(ok: true)
                 response.manifest = library.manifest()
+                response.deviceID = library.localDevice.id
+                response.deviceName = library.localDevice.name
+                response.kind = "mac"
+                response.rootPath = library.localDevice.rootPath
+                try await channel.sendJSON(response)
+
+            case .pair:
+                guard let deviceID = request.deviceID, !deviceID.isEmpty else {
+                    try await channel.sendJSON(SyncResponse(ok: false, error: "缺设备身份"))
+                    continue
+                }
+                guard let code = request.text, code == pairingCode else {
+                    try await channel.sendJSON(SyncResponse(ok: false, error: "配对码不对，或者已经过期"))
+                    continue
+                }
+                library.pair(
+                    PoolDevice(
+                        id: deviceID,
+                        name: request.deviceName ?? "另一台设备",
+                        kind: PoolDevice.Kind(rawValue: "phone") ?? .phone,
+                        rootPath: request.path ?? "/LeoPool",
+                        isLocal: false,
+                        isOnline: true,
+                        lastSeenAt: Date()
+                    )
+                )
+                nearbyDevices.removeAll { $0.id == deviceID }
+                rotatePairingCode()
+                rebuildNearby()
+                var response = SyncResponse(ok: true)
+                response.manifest = library.manifest()
+                response.deviceID = library.localDevice.id
+                response.deviceName = library.localDevice.name
+                response.kind = "mac"
+                response.rootPath = library.localDevice.rootPath
                 try await channel.sendJSON(response)
 
             case .manifest:
@@ -473,6 +633,13 @@ public final class PoolSyncEngine: ObservableObject {
                 }
 
             case .pushFile:
+                // 门禁：发现是公开的，收东西只认已配对的人。
+                guard let sender = request.deviceID, library.isPaired(sender) else {
+                    try await channel.sendJSON(
+                        SyncResponse(ok: false, error: "还没配对：请在对方的设备页用配对码配对后再发")
+                    )
+                    return
+                }
                 guard let path = request.path, let byteCount = request.byteCount else {
                     try await channel.sendJSON(SyncResponse(ok: false, error: "缺路径或长度"))
                     continue

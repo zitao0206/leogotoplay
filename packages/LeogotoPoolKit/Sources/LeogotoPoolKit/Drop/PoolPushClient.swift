@@ -145,6 +145,39 @@ public final class PoolPushClient: ObservableObject {
         peers = merged.values.sorted { $0.name < $1.name }
     }
 
+    // MARK: 配对
+
+    /// 用配对码换信任。对端核验通过才会把本机写进白名单，之后才允许推文件。
+    public func pair(
+        peerID: String,
+        code: String
+    ) async throws -> (deviceID: String, name: String, rootPath: String) {
+        guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID] else {
+            throw PoolActionError.transferFailed("这台设备已经不在附近了，重新扫一次")
+        }
+        let connection = NWConnection(to: endpoint, using: .tcp)
+        let channel = FrameChannel(connection: connection)
+        try await channel.start()
+        defer { channel.close() }
+
+        try await channel.sendJSON(
+            SyncRequest(
+                method: SyncMethod.pair.rawValue,
+                text: code,
+                deviceID: localDeviceID,
+                deviceName: localDeviceName
+            )
+        )
+        let response = try await channel.receiveJSON(SyncResponse.self)
+        guard response.ok else {
+            throw PoolActionError.transferFailed(response.error ?? "配对没成")
+        }
+        guard let deviceID = response.deviceID else {
+            throw PoolActionError.transferFailed("对端没有回身份")
+        }
+        return (deviceID, response.deviceName ?? "另一台设备", response.rootPath ?? "/LeoPool")
+    }
+
     // MARK: 推送
 
     /// 把单个文件推到对端。对端会把它落进自己的接收根。

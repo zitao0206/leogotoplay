@@ -239,6 +239,30 @@ struct PoolDevicesView: View {
                 .buttonStyle(.plain)
                 .disabled(model.nearbyCount == 0)
                 .opacity(model.nearbyCount == 0 ? 0.45 : 1)
+
+                Button {
+                    model.scanNearby()
+                } label: {
+                    HStack(spacing: 6) {
+                        if model.isScanning {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            Image(systemName: "antenna.radiowaves.left.and.right")
+                                .font(.system(size: 11))
+                        }
+                        Text(model.isScanning ? "正在扫这个网段…" : "扫描局域网")
+                            .font(.system(size: 12.5, weight: .medium))
+                    }
+                    .foregroundStyle(Color.poolAccent)
+                }
+                .buttonStyle(.plain)
+                .disabled(model.isScanning)
+
+                if let note = model.lastScanNote, !model.isScanning {
+                    Text(note)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.poolInk3)
+                }
             }
         }
     }
@@ -255,6 +279,7 @@ struct PoolPairingSheet: View {
     @State private var tries = 5
     @State private var errorText: String?
     @State private var finished = false
+    @State private var isChecking = false
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -393,12 +418,17 @@ struct PoolPairingSheet: View {
         pin += value
         guard pin.count == 6 else { return }
 
-        if model.completePairing(pin: pin) {
-            finished = true
-        } else {
-            tries -= 1
-            errorText = tries > 0 ? "配对码不对，再试一次" : "次数用完了"
-            pin = ""
+        isChecking = true
+        Task {
+            let ok = await model.completePairing(pin: pin)
+            isChecking = false
+            if ok {
+                finished = true
+            } else {
+                tries -= 1
+                errorText = tries > 0 ? "配对码不对，再试一次" : "次数用完了"
+                pin = ""
+            }
         }
     }
 
