@@ -115,14 +115,22 @@ struct PoolTreePane: View {
         let received = state.library.incomingFiles(from: device.id).count
         return senderRow(
             icon: device.kind.systemImage,
-            title: device.name,
+            title: device.displayName,
             subtitle: received == 0 ? "还没发过东西" : "发来 \(received) 个",
             count: received,
             selected: state.scope.deviceID == device.id,
             online: device.isOnline,
-            help: "\(device.name) 发过来的文件，落在 ~/LeoPool/Accept/\(state.library.incomingFolderName(for: device.id))/"
+            help: "\(device.displayName) 发过来的文件，落在 ~/LeoPool/Accept/\(state.library.incomingFolderName(for: device.id))/"
         ) {
             state.select(deviceID: device.id)
+        }
+        .contextMenu {
+            Button("重命名…") { state.beginRenameDevice(device) }
+            Button("在 Finder 中显示") {
+                NSWorkspace.shared.activateFileViewerSelecting(
+                    [state.library.paths.acceptURL(forRelativePath: "")]
+                )
+            }
         }
     }
 

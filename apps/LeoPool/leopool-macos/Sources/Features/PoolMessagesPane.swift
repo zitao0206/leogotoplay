@@ -136,7 +136,7 @@ struct PoolMessagesPane: View {
                 }
                 ForEach(state.library.remoteDevices.filter { !$0.isLocal }) { device in
                     HStack {
-                        Text(device.name).font(.system(size: 11.5))
+                        Text(device.displayName).font(.system(size: 11.5))
                         Spacer()
                         Text(device.isOnline ? "在线 · 点同步才拉取" : "离线")
                             .font(.system(size: 11))
@@ -168,7 +168,7 @@ struct PoolMessagesPane: View {
     }
 
     private func send() {
-        let offline = state.library.remoteDevices.filter { !$0.isOnline }.map(\.name)
+        let offline = state.library.remoteDevices.filter { !$0.isOnline }.map(\.displayName)
         state.messages.send(draft, pendingDeviceNames: offline)
         draft = ""
     }

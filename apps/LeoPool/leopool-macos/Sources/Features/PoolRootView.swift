@@ -22,6 +22,16 @@ struct PoolRootView: View {
         .toolbar { toolbarItems }
         .task { await state.start() }
         .overlay(alignment: .bottom) { toastView }
+        .alert("给设备改名", isPresented: Binding(
+            get: { state.renamingDeviceID != nil },
+            set: { if !$0 { state.renamingDeviceID = nil } }
+        )) {
+            TextField("设备名称", text: $state.renameDeviceDraft)
+            Button("取消", role: .cancel) { state.renamingDeviceID = nil }
+            Button("保存") { state.commitRenameDevice() }
+        } message: {
+            Text("只在本机生效：列表里显示新名字，它发来的文件会落在 Accept/<新名字>/，对端自己改名也盖不掉。")
+        }
     }
 
     @ViewBuilder

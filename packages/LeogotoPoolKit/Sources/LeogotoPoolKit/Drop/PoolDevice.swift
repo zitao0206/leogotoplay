@@ -24,6 +24,9 @@ public struct PoolDevice: Identifiable, Codable, Hashable, Sendable {
     public var isLocal: Bool
     public var isOnline: Bool
     public var lastSeenAt: Date?
+    /// 本机给这台设备起的备注名。对端自报的名字叫 `name`，会随对方改名而变；
+    /// 备注名只在本机生效，不会被对端覆盖。
+    public var localName: String?
     /// 与本机相对路径结构的匹配情况，例如 `4 / 4 一致` 或 `3 / 4 缺 Docs`。
     public var directorySummary: String
 
@@ -35,7 +38,8 @@ public struct PoolDevice: Identifiable, Codable, Hashable, Sendable {
         isLocal: Bool = false,
         isOnline: Bool = false,
         lastSeenAt: Date? = nil,
-        directorySummary: String = ""
+        directorySummary: String = "",
+        localName: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -45,6 +49,16 @@ public struct PoolDevice: Identifiable, Codable, Hashable, Sendable {
         self.isOnline = isOnline
         self.lastSeenAt = lastSeenAt
         self.directorySummary = directorySummary
+        self.localName = localName
+    }
+
+    /// 界面和目录名用这个：有备注名就用备注名，否则用对端自报的名字。
+    public var displayName: String {
+        if let localName = localName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !localName.isEmpty {
+            return localName
+        }
+        return name
     }
 
     /// 在线状态文案。离线要写清「什么时候见过」，别只写灰色圆点。

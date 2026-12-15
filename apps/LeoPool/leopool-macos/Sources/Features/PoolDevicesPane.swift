@@ -95,7 +95,7 @@ struct PoolDevicesPane: View {
         let noteParts: [String] = [device.presenceText()]
 
         return card(
-            name: device.name,
+            name: device.displayName,
             kind: device.kind,
             presence: device.presenceText(),
             online: device.isOnline,
@@ -105,6 +105,7 @@ struct PoolDevicesPane: View {
             note: noteParts.joined(separator: " · "),
             trailingButtons: [
                 ("同步", { state.syncNow() }),
+                ("重命名", { state.beginRenameDevice(device) }),
                 ("解除配对", { state.library.unpair(id: device.id) })
             ]
         )
@@ -157,7 +158,7 @@ struct PoolDevicesPane: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 12) {
                     ForEach(state.sync.nearbyDevices) { device in
                         card(
-                            name: device.name,
+                            name: device.displayName,
                             kind: device.kind,
                             presence: "未配对",
                             online: true,
@@ -308,7 +309,7 @@ struct PoolPairingSheet: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .frame(width: 14)
-                        Text(device.name).font(.system(size: 12))
+                        Text(device.displayName).font(.system(size: 12))
                         Text(device.rootPath)
                             .font(.system(size: 10.5, design: .monospaced))
                             .foregroundStyle(.tertiary)

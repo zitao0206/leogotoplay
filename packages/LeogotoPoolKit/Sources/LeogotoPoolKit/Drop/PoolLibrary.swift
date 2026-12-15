@@ -405,7 +405,28 @@ public final class PoolLibrary: ObservableObject {
 
     public func deviceName(for deviceID: String) -> String {
         if deviceID == localDevice.id { return localDevice.name }
-        return remoteDevices.first(where: { $0.id == deviceID })?.name ?? "另一台设备"
+        return remoteDevices.first(where: { $0.id == deviceID })?.displayName ?? "另一台设备"
+    }
+
+    /// 本机给一台设备起备注名，只影响这一端：列表、接收目录名都跟着换；
+    /// 对端之后自报真名也不会把它盖掉。传空串等于清除备注，回到对端自报的名字。
+    public func renameDevice(id deviceID: String, to name: String) {
+        guard deviceID != localDevice.id,
+              let index = remoteDevices.firstIndex(where: { $0.id == deviceID }) else { return }
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.isEmpty || cleaned == remoteDevices[index].name {
+            remoteDevices[index].localName = nil
+        } else {
+            guard cleaned.count <= 32 else { return }
+            remoteDevices[index].localName = cleaned
+        }
+        if pairedDeviceIDs.contains(deviceID) {
+            persistPairedSnapshot()
+        }
+        // 名字就是收件目录名：改完备注就地把已有文件挪过去。
+        if reconcileIncomingLayout() > 0 {
+            Task { await scan() }
+        }
     }
 
     /// 哪几台设备持有这一份。删除前要据此判断「是不是还没人取走」。
@@ -481,7 +502,10 @@ public final class PoolLibrary: ObservableObject {
 
     public func updateRemoteDevice(_ device: PoolDevice) {
         if let index = remoteDevices.firstIndex(where: { $0.id == device.id }) {
-            remoteDevices[index] = device
+            var merged = device
+            // 发现/配对刷新的是对端自报的信息，本机起的备注名不能被冲掉。
+            merged.localName = device.localName ?? remoteDevices[index].localName
+            remoteDevices[index] = merged
         } else {
             remoteDevices.append(device)
         }

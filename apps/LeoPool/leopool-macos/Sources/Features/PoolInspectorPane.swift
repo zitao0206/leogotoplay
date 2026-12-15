@@ -64,7 +64,7 @@ struct PoolInspectorPane: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .frame(width: 14)
-                        Text(sender.name)
+                        Text(sender.displayName)
                             .font(.system(size: 11.5))
                         Spacer()
                         PoolDot(tone: sender.isOnline ? .online : .offline, size: 6)
@@ -96,7 +96,7 @@ struct PoolInspectorPane: View {
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                                     .frame(width: 14)
-                                Text(device.name)
+                                Text(device.displayName)
                                     .font(.system(size: 11.5))
                                 Spacer()
                                 PoolDot(tone: device.isOnline ? .online : .offline, size: 6)
@@ -201,7 +201,7 @@ struct PoolInspectorPane: View {
 
     private func sourceName(for file: PoolFile) -> String {
         if let sender = incomingSender(for: file) {
-            return sender.name
+            return sender.displayName
         }
         if state.isIncomingScope { return "来源不明" }
         return state.library.localDevice.name

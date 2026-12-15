@@ -132,7 +132,7 @@ struct PoolSettingsView: View {
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                                 .frame(width: 14)
-                            Text(device.name).font(.system(size: 12))
+                            Text(device.displayName).font(.system(size: 12))
                             if device.isLocal {
                                 Text("本机")
                                     .font(.system(size: 9.5))

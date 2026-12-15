@@ -64,6 +64,9 @@ final class PoolAppState: ObservableObject {
     @Published var draft = ""
     @Published var toast: String?
     @Published var showingPairing = false
+    /// 给某台远端设备起备注名。只在这一端生效，接收目录会跟着改。
+    @Published var renamingDeviceID: String?
+    @Published var renameDeviceDraft = ""
 
     /// 定时信箱在目录树里的伪路径。
     static let timedFolderKey = "__timed"
@@ -149,6 +152,13 @@ final class PoolAppState: ObservableObject {
         let launchArgs = ProcessInfo.processInfo.arguments
         if let index = launchArgs.firstIndex(of: "-localName"), index + 1 < launchArgs.count {
             renameLocalDevice(launchArgs[index + 1])
+        }
+        // 联调：-aliasFirstDevice=<名字> 等价于在设备卡上给第一台设备改名。
+        // 用等号写法，避免 open --args 把后面的值当成待打开的文件。
+        if let alias = launchArgs.first(where: { $0.hasPrefix("-aliasFirstDevice=") })?
+            .dropFirst("-aliasFirstDevice=".count),
+           let device = library.remoteDevices.first(where: { !$0.isLocal }) {
+            library.renameDevice(id: device.id, to: String(alias))
         }
         #endif
         if ProcessInfo.processInfo.arguments.contains("-openDevices") {
@@ -270,6 +280,18 @@ final class PoolAppState: ObservableObject {
             ? library.paths.acceptURL(forRelativePath: file.relativePath)
             : library.paths.url(forRelativePath: file.relativePath)
         NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    /// 打开「给设备改名」弹窗，草稿先填当前显示名。
+    func beginRenameDevice(_ device: PoolDevice) {
+        renameDeviceDraft = device.displayName
+        renamingDeviceID = device.id
+    }
+
+    func commitRenameDevice() {
+        guard let id = renamingDeviceID else { return }
+        library.renameDevice(id: id, to: renameDeviceDraft)
+        renamingDeviceID = nil
     }
 
     /// 改本机名字：广播的 TXT 和池子里的署名一起换，对端下次发现就用新名字。

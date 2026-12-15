@@ -193,12 +193,12 @@ struct PoolFileListPane: View {
         if let folder = state.selectedFolder, folder.hasPrefix(PoolAppState.incomingPrefix) {
             let id = String(folder.dropFirst(PoolAppState.incomingPrefix.count))
             let device = state.library.remoteDevices.first(where: { $0.id == id })
-            return "\(device?.name ?? "这台设备") 送来的"
+            return "\(device?.displayName ?? "这台设备") 送来的"
         }
         if state.selectedFolder == PoolAppState.unassignedIncomingKey { return "来源不明" }
         if let deviceID = state.scope.deviceID {
             let device = state.library.remoteDevices.first(where: { $0.id == deviceID })
-            return "\(device?.name ?? "这台设备") 发来的"
+            return "\(device?.displayName ?? "这台设备") 发来的"
         }
         return "我的 Share"
     }
