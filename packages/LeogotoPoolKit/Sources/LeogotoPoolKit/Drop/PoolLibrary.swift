@@ -211,12 +211,37 @@ public final class PoolLibrary: ObservableObject {
 
     // MARK: - 查询
 
+    /// 某台设备的收件目录名：`Accept/<设备名>/`。两台设备同名时后面补 4 位 ID，
+    /// 否则两个手机的文件会混进同一个目录，"谁的"这件事就丢了。
+    public func incomingFolderName(for deviceID: String) -> String {
+        let base = PoolPaths.deviceFolderName(from: deviceName(for: deviceID))
+        let clash = remoteDevices.contains {
+            !$0.isLocal && $0.id != deviceID && PoolPaths.deviceFolderName(from: $0.name) == base
+        }
+        guard clash else { return base }
+        return base + " " + String(deviceID.prefix(4)).uppercased()
+    }
+
     /// 接收根第一层目录名 → 设备 ID。Finder 里手动挪进来的也算。
+    private func deviceID(forIncomingFolder folder: String) -> String? {
+        remoteDevices.first { !$0.isLocal && incomingFolderName(for: $0.id) == folder }?.id
+    }
+
     private func deviceID(forSenderFolderOf relativePath: String) -> String? {
         guard let folder = PoolPaths.senderFolder(ofIncoming: relativePath) else { return nil }
-        return remoteDevices.first {
-            PoolPaths.deviceFolderName(from: $0.name) == folder && !$0.isLocal
-        }?.id
+        return deviceID(forIncomingFolder: folder)
+    }
+
+    /// 对端报了自己的名字就跟着更新，别一直挂着配对那天的旧名。
+    public func rememberName(_ name: String, for deviceID: String) {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty,
+              let index = remoteDevices.firstIndex(where: { $0.id == deviceID }),
+              remoteDevices[index].name != cleaned else { return }
+        remoteDevices[index].name = cleaned
+        if pairedDeviceIDs.contains(deviceID) {
+            persistPairedSnapshot()
+        }
     }
 
     /// 把接收根整理成「一台设备一个目录」：`Accept/<设备名>/<文件>`。
@@ -259,7 +284,7 @@ public final class PoolLibrary: ObservableObject {
 
             let folder: String
             if let senderID {
-                folder = PoolPaths.deviceFolderName(from: deviceName(for: senderID))
+                folder = incomingFolderName(for: senderID)
             } else {
                 folder = PoolPaths.unknownSenderFolderName
             }
@@ -275,7 +300,21 @@ public final class PoolLibrary: ObservableObject {
                 at: destination.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            guard !fileManager.fileExists(atPath: destination.path) else { continue }
+            if fileManager.fileExists(atPath: destination.path) {
+                // 同一台设备把同一份文件落在了新旧两个目录里：大小一致就当重复，留一份。
+                let oldSize = (try? fileManager.attributesOfItem(atPath: url.path)[.size]) as? Int64
+                let newSize = (try? fileManager.attributesOfItem(atPath: destination.path)[.size]) as? Int64
+                if oldSize == newSize {
+                    try? fileManager.removeItem(at: url)
+                    state.receivedFrom.removeValue(forKey: current)
+                    if let senderID { state.receivedFrom[desired] = senderID }
+                    if state.receipts.contains(current) {
+                        state.receipts.removeAll { $0 == current }
+                        state.receipts.append(desired)
+                    }
+                }
+                continue
+            }
             guard (try? fileManager.moveItem(at: url, to: destination)) != nil else { continue }
             moved += 1
 
@@ -534,8 +573,10 @@ public final class PoolLibrary: ObservableObject {
         from deviceName: String = "另一台设备",
         senderID: String? = nil
     ) throws -> String {
-        // 收件按发送方分区：`Accept/<设备名>/<文件名>`。
-        let folder = PoolPaths.deviceFolderName(from: deviceName)
+        // 收件按发送方分区：`Accept/<设备名>/<文件名>`；
+        // 同名设备在这里会自动带上短 ID，不会共用一个目录。
+        let folder = senderID.map { incomingFolderName(for: $0) }
+            ?? PoolPaths.deviceFolderName(from: deviceName)
         let nestedPath = folder + "/" + relativePath
         let destination = paths.acceptURL(forRelativePath: nestedPath)
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)

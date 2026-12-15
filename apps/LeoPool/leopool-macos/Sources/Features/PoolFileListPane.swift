@@ -208,10 +208,11 @@ struct PoolFileListPane: View {
         if state.selectedFolder == PoolAppState.timedFolderKey {
             return "~/LeoPool/\(PoolPaths.timedFolderName)/"
         }
-        if state.isIncomingScope {
-            return "~/LeoPool/Accept/"
+        // 设备视角要落到具体目录上，否则多台设备看到的都是同一个 Accept/。
+        if let deviceID = state.scope.deviceID {
+            return "~/LeoPool/Accept/\(state.library.incomingFolderName(for: deviceID))/"
         }
-        if state.scope.deviceID != nil {
+        if state.isIncomingScope {
             return "~/LeoPool/Accept/"
         }
         return "~/LeoPool/Share/"

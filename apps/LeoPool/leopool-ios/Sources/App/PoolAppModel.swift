@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import SwiftUI
+import UIKit
 import LeogotoPoolKit
 
 // MARK: - 值类型
@@ -88,6 +89,8 @@ final class PoolAppModel: ObservableObject {
     @Published var openInFilesApp = true
     @Published var onlySameLAN = true
 
+    /// 本机在局域网里报的名字，Mac 上按它建收件目录。
+    let localDeviceName: String
     let roots: PoolRoots
     /// 投递客户端：发现 + 把文件推到对端。
     let pusher: PoolPushClient
@@ -107,12 +110,39 @@ final class PoolAppModel: ObservableObject {
         let id = existing ?? UUID().uuidString
         if existing == nil { UserDefaults.standard.set(id, forKey: key) }
         self.deviceID = id
-        self.pusher = PoolPushClient(localDeviceID: id, localDeviceName: "iPhone")
+        // 设备名要能区分"这是谁的手机"：写死 iPhone 的话，
+        // 两台手机在 Mac 上会撞成同一个收件目录、同一张设备卡。
+        let name = Self.resolveDeviceName(deviceID: id)
+        self.localDeviceName = name
+        self.pusher = PoolPushClient(localDeviceID: id, localDeviceName: name)
         self.responder = PoolPresenceResponder(
             deviceID: id,
-            deviceName: "iPhone",
+            deviceName: name,
             rootPath: "Documents/LeoPool"
         )
+    }
+
+    private static let deviceNameKey = "leopool.device.name.v1"
+
+    /// 设备名只取一次并落地：系统名改了就跟着改，用户改过的版本优先。
+    /// 没申请 user-assigned-device-name 权限时 `UIDevice.current.name` 只会给
+    /// 泛型 "iPhone"，这时补上 4 位设备 ID，免得两台手机撞成同一个名字。
+    static func resolveDeviceName(deviceID: String) -> String {
+        let defaults = UserDefaults.standard
+        if let saved = defaults.string(forKey: deviceNameKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !saved.isEmpty {
+            return saved
+        }
+        let system = UIDevice.current.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let generic: Set<String> = ["iPhone", "iPad", "iPod touch", "iPhone 手机"]
+        let name: String
+        if system.isEmpty || generic.contains(system) {
+            name = "iPhone " + String(deviceID.prefix(4)).uppercased()
+        } else {
+            name = system
+        }
+        defaults.set(name, forKey: deviceNameKey)
+        return name
     }
 
     // MARK: 生命周期

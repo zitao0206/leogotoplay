@@ -120,7 +120,7 @@ struct PoolTreePane: View {
             count: received,
             selected: state.scope.deviceID == device.id,
             online: device.isOnline,
-            help: "\(device.name) 发过来的文件，落在 ~/LeoPool/Accept/\(PoolPaths.deviceFolderName(from: device.name))/"
+            help: "\(device.name) 发过来的文件，落在 ~/LeoPool/Accept/\(state.library.incomingFolderName(for: device.id))/"
         ) {
             state.select(deviceID: device.id)
         }

@@ -16,6 +16,8 @@ struct PoolDevicesView: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        localCard
+
                         if !model.devices.isEmpty {
                             VStack(alignment: .leading, spacing: 7) {
                                 PoolSectionTitle(text: "已配对 · \(model.devices.count)")
@@ -137,6 +139,33 @@ struct PoolDevicesView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
+        }
+    }
+
+    /// 本机在局域网里报的名字。多台手机同名时，Mac 上还是靠它区分收件目录。
+    private var localCard: some View {
+        PoolCard {
+            HStack(spacing: 11) {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(Color.poolAccent.opacity(0.12))
+                    .frame(width: 42, height: 42)
+                    .overlay(
+                        Image(systemName: "iphone")
+                            .font(.system(size: 17))
+                            .foregroundStyle(Color.poolAccent)
+                    )
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("本机 · \(model.localDeviceName)")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.poolInk)
+                    Text("Mac 上按这个名字建收件目录 Accept/\(model.localDeviceName)/")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color.poolInk3)
+                        .lineLimit(2)
+                }
+                Spacer()
             }
         }
     }

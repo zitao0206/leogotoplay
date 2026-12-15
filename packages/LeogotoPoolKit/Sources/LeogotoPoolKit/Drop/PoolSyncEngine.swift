@@ -640,6 +640,9 @@ public final class PoolSyncEngine: ObservableObject {
                         lastSeenAt: Date()
                     )
                 )
+                if let reported = request.deviceName {
+                    library.rememberName(reported, for: deviceID)
+                }
                 nearbyDevices.removeAll { $0.id == deviceID }
                 rebuildNearby()
                 var response = SyncResponse(ok: true)
@@ -690,11 +693,15 @@ public final class PoolSyncEngine: ObservableObject {
                 }
                 let data = try await channel.receiveFileBytes(count: byteCount)
                 do {
+                    // 每次推文件都顺手把名字对齐，改名后不用重新配对。
+                    if let reported = request.deviceName {
+                        library.rememberName(reported, for: sender)
+                    }
                     try library.acceptIncomingFile(
                         data,
                         relativePath: path,
                         byteCount: byteCount,
-                        from: request.deviceName ?? library.deviceName(for: sender),
+                        from: library.deviceName(for: sender),
                         senderID: sender
                     )
                     try await channel.sendJSON(SyncResponse(ok: true))
