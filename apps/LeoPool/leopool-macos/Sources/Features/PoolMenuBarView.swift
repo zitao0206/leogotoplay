@@ -220,7 +220,7 @@ struct PoolMenuBarView: View {
             state.settings.value.autoArchiveMessages = true
         }
         state.draft = text
-        state.sendDraft()
+        state.sendDraft(text)
         if autoArchive {
             state.settings.value.autoArchiveMessages = false
         }
@@ -376,7 +376,7 @@ struct PoolComposeView: View {
 
         if !trimmed.isEmpty {
             state.draft = trimmed
-            state.sendDraft()
+            state.sendDraft(trimmed)
             dismiss()
         }
     }

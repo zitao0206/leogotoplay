@@ -171,7 +171,7 @@ final class PoolAppState: ObservableObject {
         if let text = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-sendMessage=") })?
             .dropFirst("-sendMessage=".count) {
             draft = String(text)
-            sendDraft()
+            sendDraft(String(text))
         }
         // 联调/演示：直接落到收件区看对端推进来的东西。
         if ProcessInfo.processInfo.arguments.contains("-openIncoming") {
@@ -358,8 +358,9 @@ final class PoolAppState: ObservableObject {
         delete(file)
     }
 
-    func sendDraft() {
-        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// 消息页的输入框是视图自己的本地状态，所以文字从外面传进来，别再读 `draft`。
+    func sendDraft(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         // 所有已配对设备都算待发，在线的发完立刻摘掉，离线的留着回网补发。
         let targets = library.remoteDevices.filter { !$0.isLocal }.map(\.id)

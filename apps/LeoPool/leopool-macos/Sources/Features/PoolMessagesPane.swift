@@ -168,7 +168,8 @@ struct PoolMessagesPane: View {
     }
 
     private func send() {
-        state.sendDraft()
+        state.sendDraft(draft)
+        draft = ""
     }
 }
 
