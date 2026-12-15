@@ -13,7 +13,7 @@ public final class SubscriptionStore: ObservableObject {
     public static let shared = SubscriptionStore()
 
     /// App Store Connect 里建的同款自动续期订阅商品 ID
-    public static let productID = "com.leogotoplay.leocool.pro.yearly"
+    public static let productID = "com.leogotoplay.pro.yearly"
 
     /// 上一次已校验通过的权益快照。只用于首屏占位，最终仍以 currentEntitlements 为准。
     private static let cachedActiveKey = "subscription.cached.isActive"
