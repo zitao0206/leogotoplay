@@ -44,6 +44,7 @@ struct PoolMessagesView: View {
                         .font(.system(size: 15, weight: .medium))
                 }
             }
+            .task { model.refreshMessages() }
             .navigationTitle("消息")
             .navigationBarTitleDisplayMode(.large)
             .toolbarBackground(Color.poolBg, for: .navigationBar)

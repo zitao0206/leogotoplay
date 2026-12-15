@@ -168,9 +168,7 @@ struct PoolMessagesPane: View {
     }
 
     private func send() {
-        let offline = state.library.remoteDevices.filter { !$0.isOnline }.map(\.displayName)
-        state.messages.send(draft, pendingDeviceNames: offline)
-        draft = ""
+        state.sendDraft()
     }
 }
 
@@ -237,8 +235,8 @@ struct PoolMessageBubble: View {
                     if message.isArchived {
                         Text("已归档").font(.system(size: 10)).foregroundStyle(.tertiary)
                     }
-                    if !message.pendingDeviceNames.isEmpty {
-                        Text("\(message.pendingDeviceNames.count) 台离线，回网补发")
+                    if !message.pendingDeviceIDs.isEmpty {
+                        Text("\(message.pendingDeviceIDs.count) 台离线，回网补发")
                             .font(.system(size: 10))
                             .foregroundStyle(PoolTheme.warning)
                     }

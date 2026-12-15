@@ -233,6 +233,24 @@ public final class PoolLibrary: ObservableObject {
     }
 
     /// 对端报了自己的名字就跟着更新，别一直挂着配对那天的旧名。
+    /// 对端来敲过门：记下它自报的监听端口和这条连接的来源地址，之后回推不用再靠 mDNS。
+    public func noteContact(deviceID: String, host: String?, port: UInt16?) {
+        guard let index = remoteDevices.firstIndex(where: { $0.id == deviceID }) else { return }
+        var changed = !remoteDevices[index].isOnline
+        if remoteDevices[index].lastKnownHost != host, let host {
+            remoteDevices[index].lastKnownHost = host
+            changed = true
+        }
+        if remoteDevices[index].lastKnownPort != port, let port {
+            remoteDevices[index].lastKnownPort = port
+            changed = true
+        }
+        remoteDevices[index].isOnline = true
+        remoteDevices[index].lastSeenAt = Date()
+        guard changed, pairedDeviceIDs.contains(deviceID) else { return }
+        persistPairedSnapshot()
+    }
+
     public func rememberName(_ name: String, for deviceID: String) {
         let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty,

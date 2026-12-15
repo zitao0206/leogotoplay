@@ -59,7 +59,7 @@ struct PoolPeer: Identifiable, Hashable, Codable {
     var port: UInt16? = nil
 }
 
-struct PoolNote: Identifiable, Hashable {
+struct PoolNote: Identifiable, Hashable, Codable {
     let id: String
     var body: String
     var isMine: Bool
@@ -171,6 +171,15 @@ final class PoolAppModel: ObservableObject {
         }
         #endif
         bootstrap()
+        #if DEBUG
+        // 联调：-sendMessage <文字>，等监听端口就绪再发一条。
+        if let text = launchValue("-sendMessage") {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                self?.sendMessage(text)
+            }
+        }
+        #endif
     }
 
     private func bootstrap() {
@@ -181,12 +190,28 @@ final class PoolAppModel: ObservableObject {
             rootsError = error.localizedDescription
         }
         loadDevices()
+        loadMessages()
         restoreManualPeers()
         seedPreviewDataIfNeeded()
         reload()
         watchDirectories()
+        // 配对过的设备才能推消息进来；收到就直接落进消息流。
+        responder.acceptsSender = { [weak self] senderID in
+            guard let self else { return false }
+            return self.devices.contains { $0.peerID == senderID }
+        }
+        responder.onMessage = { [weak self] incoming in
+            self?.receiveMessage(incoming)
+        }
+        responder.$listeningPort
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] port in
+                self?.pusher.localListenPort = port
+            }
+            .store(in: &cancellables)
         responder.start()
         startDiscovery()
+        refreshMessages()
     }
 
     func reload() {
@@ -678,6 +703,7 @@ final class PoolAppModel: ObservableObject {
         }
         nearbyCount = max(0, nearbyCount - 1)
         toast = "配对完成：\(shortName(peer.name))"
+        refreshMessages()
 
         // 刚配上：之前卡住的、还没动的，都补发一次。
         for entry in entries where entry.kind == .share {
@@ -689,13 +715,96 @@ final class PoolAppModel: ObservableObject {
     func sendMessage(_ body: String) {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        messages.append(PoolNote(
+        let note = PoolNote(
             id: UUID().uuidString,
             body: trimmed,
             isMine: true,
             at: Date(),
             peerName: devices.first?.name ?? "未配对设备"
+        )
+        messages.append(note)
+        saveMessages()
+
+        let targets = messagePeerIDs()
+        guard !targets.isEmpty else {
+            toast = "先在设备页配对一台设备"
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            var failed = 0
+            for peerID in targets {
+                do {
+                    try await pusher.pushMessage(id: note.id, text: note.body, sentAt: note.at, to: peerID)
+                    writeDiagnosticIfNeeded("message sent to \(peerID)")
+                } catch {
+                    failed += 1
+                    writeDiagnosticIfNeeded("message failed \(peerID): \(error.localizedDescription)")
+                }
+            }
+            if failed > 0 { toast = "有 \(failed) 台没送到，稍后再试" }
+        }
+    }
+
+    /// 还没配对的直连设备不算投递目标。
+    private func messagePeerIDs() -> [String] {
+        devices.compactMap { $0.peerID }
+    }
+
+    /// 拉一次对方的消息。Mac 那边能发的它自己发，我们只补拉。
+    func refreshMessages() {
+        let targets = messagePeerIDs()
+        guard !targets.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            for peerID in targets {
+                guard let incoming = try? await pusher.pullMessages(from: peerID) else { continue }
+                var added = false
+                for remote in incoming where !messages.contains(where: { $0.id == remote.id.uuidString }) {
+                    messages.append(PoolNote(
+                        id: remote.id.uuidString,
+                        body: remote.text,
+                        isMine: false,
+                        at: remote.sentAt,
+                        peerName: remote.senderName
+                    ))
+                    added = true
+                }
+                if added {
+                    saveMessages()
+                }
+            }
+        }
+    }
+
+    /// 对端推进来的一条（Mac 发完立刻推，不用等我们拉）。
+    func receiveMessage(_ incoming: PoolIncomingMessage) {
+        guard !messages.contains(where: { $0.id == incoming.id.uuidString }) else { return }
+        messages.append(PoolNote(
+            id: incoming.id.uuidString,
+            body: incoming.text,
+            isMine: false,
+            at: incoming.sentAt,
+            peerName: incoming.senderName
         ))
+        saveMessages()
+    }
+
+    private static let messagesKey = "leopool.messages.v1"
+
+    private func saveMessages() {
+        // 只留最近 200 条，别让偏好文件无限长。
+        if messages.count > 200 {
+            messages.removeFirst(messages.count - 200)
+        }
+        guard let data = try? JSONEncoder().encode(messages) else { return }
+        UserDefaults.standard.set(data, forKey: Self.messagesKey)
+    }
+
+    private func loadMessages() {
+        guard let data = UserDefaults.standard.data(forKey: Self.messagesKey),
+              let decoded = try? JSONDecoder().decode([PoolNote].self, from: data) else { return }
+        messages = decoded
     }
 
     // MARK: 演示数据

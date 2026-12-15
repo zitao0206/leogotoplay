@@ -29,6 +29,9 @@ public struct PoolDevice: Identifiable, Codable, Hashable, Sendable {
     public var localName: String?
     /// 与本机相对路径结构的匹配情况，例如 `4 / 4 一致` 或 `3 / 4 缺 Docs`。
     public var directorySummary: String
+    /// 最近一次由对端自己报上来的地址。mDNS 被路由器挡住时，回推就靠它。
+    public var lastKnownHost: String?
+    public var lastKnownPort: UInt16?
 
     public init(
         id: String,
@@ -39,7 +42,9 @@ public struct PoolDevice: Identifiable, Codable, Hashable, Sendable {
         isOnline: Bool = false,
         lastSeenAt: Date? = nil,
         directorySummary: String = "",
-        localName: String? = nil
+        localName: String? = nil,
+        lastKnownHost: String? = nil,
+        lastKnownPort: UInt16? = nil
     ) {
         self.id = id
         self.name = name
@@ -50,6 +55,8 @@ public struct PoolDevice: Identifiable, Codable, Hashable, Sendable {
         self.lastSeenAt = lastSeenAt
         self.directorySummary = directorySummary
         self.localName = localName
+        self.lastKnownHost = lastKnownHost
+        self.lastKnownPort = lastKnownPort
     }
 
     /// 界面和目录名用这个：有备注名就用备注名，否则用对端自报的名字。

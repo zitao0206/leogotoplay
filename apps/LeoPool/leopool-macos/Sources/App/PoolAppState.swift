@@ -164,6 +164,15 @@ final class PoolAppState: ObservableObject {
         if ProcessInfo.processInfo.arguments.contains("-openDevices") {
             route = .devices
         }
+        if ProcessInfo.processInfo.arguments.contains("-openMessages") {
+            route = .messages
+        }
+        // 联调：-sendMessage=<文字> 等价于在消息页敲一条发出去。
+        if let text = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-sendMessage=") })?
+            .dropFirst("-sendMessage=".count) {
+            draft = String(text)
+            sendDraft()
+        }
         // 联调/演示：直接落到收件区看对端推进来的东西。
         if ProcessInfo.processInfo.arguments.contains("-openIncoming") {
             selectedFolder = Self.unassignedIncomingKey
@@ -349,16 +358,23 @@ final class PoolAppState: ObservableObject {
         delete(file)
     }
 
-    func sendDraft(pendingDeviceNames: [String] = []) {
+    func sendDraft() {
         let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let offline = library.remoteDevices.filter { !$0.isOnline }.map(\.name)
-        messages.send(trimmed, pendingDeviceNames: pendingDeviceNames.isEmpty ? offline : pendingDeviceNames)
+        // 所有已配对设备都算待发，在线的发完立刻摘掉，离线的留着回网补发。
+        let targets = library.remoteDevices.filter { !$0.isLocal }.map(\.id)
+        messages.send(trimmed, pendingDeviceIDs: targets)
         draft = ""
 
         if settings.value.autoArchiveMessages, let last = messages.messages.last {
             _ = try? messages.archive(last)
             Task { await library.scan() }
+        }
+        // 不等用户点同步：手一松就往外推。刚启动时对端可能还没登记地址，稍后再补一次。
+        Task {
+            await sync.flushMessages()
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            await sync.flushMessages()
         }
     }
 

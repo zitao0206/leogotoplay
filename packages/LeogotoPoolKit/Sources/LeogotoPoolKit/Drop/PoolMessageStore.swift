@@ -16,8 +16,10 @@ public struct PoolMessage: Identifiable, Codable, Hashable, Sendable {
     public var isArchived: Bool
     /// 已确认收到的设备数（不含本机）。
     public var deliveredCount: Int
-    /// 还没拿到这条的设备名，用于「1 台离线，回网补发」。
-    public var pendingDeviceNames: [String]
+    /// 还没拿到这条的设备 ID，用于「离线，回网补发」。
+    public var pendingDeviceIDs: [String]
+    /// 已经确认收到的设备 ID，避免重复推同一条。
+    public var deliveredDeviceIDs: [String]
 
     public init(
         id: UUID = UUID(),
@@ -28,7 +30,8 @@ public struct PoolMessage: Identifiable, Codable, Hashable, Sendable {
         sentAt: Date = Date(),
         isArchived: Bool = false,
         deliveredCount: Int = 0,
-        pendingDeviceNames: [String] = []
+        pendingDeviceIDs: [String] = [],
+        deliveredDeviceIDs: [String] = []
     ) {
         self.id = id
         self.text = text
@@ -38,7 +41,42 @@ public struct PoolMessage: Identifiable, Codable, Hashable, Sendable {
         self.sentAt = sentAt
         self.isArchived = isArchived
         self.deliveredCount = deliveredCount
-        self.pendingDeviceNames = pendingDeviceNames
+        self.pendingDeviceIDs = pendingDeviceIDs
+        self.deliveredDeviceIDs = deliveredDeviceIDs
+    }
+
+    /// 老文件里没有这两个字段，缺就按空处理；`pendingDeviceNames` 是旧名，忽略。
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        text = try container.decode(String.self, forKey: .text)
+        senderDeviceID = try container.decodeIfPresent(String.self, forKey: .senderDeviceID) ?? ""
+        senderName = try container.decodeIfPresent(String.self, forKey: .senderName) ?? "另一台设备"
+        isMine = try container.decodeIfPresent(Bool.self, forKey: .isMine) ?? false
+        sentAt = try container.decodeIfPresent(Date.self, forKey: .sentAt) ?? Date()
+        isArchived = try container.decodeIfPresent(Bool.self, forKey: .isArchived) ?? false
+        deliveredDeviceIDs = try container.decodeIfPresent([String].self, forKey: .deliveredDeviceIDs) ?? []
+        pendingDeviceIDs = try container.decodeIfPresent([String].self, forKey: .pendingDeviceIDs) ?? []
+        deliveredCount = deliveredDeviceIDs.count
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, text, senderDeviceID, senderName, isMine, sentAt, isArchived
+        case deliveredCount, pendingDeviceIDs, deliveredDeviceIDs
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(text, forKey: .text)
+        try container.encode(senderDeviceID, forKey: .senderDeviceID)
+        try container.encode(senderName, forKey: .senderName)
+        try container.encode(isMine, forKey: .isMine)
+        try container.encode(sentAt, forKey: .sentAt)
+        try container.encode(isArchived, forKey: .isArchived)
+        try container.encode(deliveredDeviceIDs, forKey: .deliveredDeviceIDs)
+        try container.encode(pendingDeviceIDs, forKey: .pendingDeviceIDs)
+        try container.encode(deliveredCount, forKey: .deliveredCount)
     }
 
     public var timeText: String {
@@ -95,7 +133,7 @@ public final class PoolMessageStore: ObservableObject {
 
     /// 发一条。发送零动作：打开就是输入框，回车即发。
     @discardableResult
-    public func send(_ text: String, pendingDeviceNames: [String] = []) -> PoolMessage? {
+    public func send(_ text: String, pendingDeviceIDs: [String] = []) -> PoolMessage? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         let message = PoolMessage(
@@ -103,7 +141,7 @@ public final class PoolMessageStore: ObservableObject {
             senderDeviceID: deviceID,
             senderName: deviceName,
             isMine: true,
-            pendingDeviceNames: pendingDeviceNames
+            pendingDeviceIDs: pendingDeviceIDs
         )
         messages.append(message)
         trim()
@@ -111,12 +149,13 @@ public final class PoolMessageStore: ObservableObject {
         return message
     }
 
-    /// 收到对方发来的一条。
-    public func receive(text: String, from deviceID: String, deviceName: String, sentAt: Date) {
+    /// 收到对方发来的一条。带原消息 ID，重复拉取不会变成两条。
+    public func receive(id: UUID, text: String, from deviceID: String, deviceName: String, sentAt: Date) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, !messages.contains(where: { $0.id == id }) else { return }
         messages.append(
             PoolMessage(
+                id: id,
                 text: trimmed,
                 senderDeviceID: deviceID,
                 senderName: deviceName,
@@ -126,6 +165,26 @@ public final class PoolMessageStore: ObservableObject {
         )
         trim()
         save()
+    }
+
+    /// 对端确认收到：从待发里摘掉，记进已送达。
+    public func markDelivered(_ messageID: UUID, to deviceID: String) {
+        guard let index = messages.firstIndex(where: { $0.id == messageID }) else { return }
+        messages[index].pendingDeviceIDs.removeAll { $0 == deviceID }
+        if !messages[index].deliveredDeviceIDs.contains(deviceID) {
+            messages[index].deliveredDeviceIDs.append(deviceID)
+            messages[index].deliveredCount = messages[index].deliveredDeviceIDs.count
+        }
+        save()
+    }
+
+    /// 还没有送达某台设备的、我自己发的消息。
+    public func messagesPending(for deviceID: String) -> [PoolMessage] {
+        messages.filter { $0.isMine && !$0.isArchived && $0.pendingDeviceIDs.contains(deviceID) }
+    }
+
+    public func contains(id: UUID) -> Bool {
+        messages.contains { $0.id == id }
     }
 
     public func delete(_ message: PoolMessage) {

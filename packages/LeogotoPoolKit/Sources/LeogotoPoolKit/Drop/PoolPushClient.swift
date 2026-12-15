@@ -43,6 +43,8 @@ public final class PoolPushClient: ObservableObject {
     private var discovered: [PoolPeerInfo] = []
     private let localDeviceID: String
     private var localDeviceName: String
+    /// 本机监听端口。每次请求都带上，对端才能反过来找到我们。
+    public var localListenPort: UInt16?
 
     public init(localDeviceID: String, localDeviceName: String) {
         self.localDeviceID = localDeviceID
@@ -172,7 +174,8 @@ public final class PoolPushClient: ObservableObject {
                 method: SyncMethod.pair.rawValue,
                 text: code,
                 deviceID: localDeviceID,
-                deviceName: localDeviceName
+                deviceName: localDeviceName,
+                listenPort: localListenPort
             )
         )
         let response = try await channel.receiveJSON(SyncResponse.self)
@@ -183,6 +186,55 @@ public final class PoolPushClient: ObservableObject {
             throw PoolActionError.transferFailed("对端没有回身份")
         }
         return (deviceID, response.deviceName ?? "另一台设备", response.rootPath ?? "/LeoPool")
+    }
+
+    // MARK: 消息
+
+    /// 推一条消息。对端存下来就点头；重复推同一条不会变成两条（按 ID 去重）。
+    public func pushMessage(id: String, text: String, sentAt: Date, to peerID: String) async throws {
+        guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID] else {
+            throw PoolActionError.transferFailed("对方不在线了")
+        }
+        let connection = NWConnection(to: endpoint, using: .tcp)
+        let channel = FrameChannel(connection: connection)
+        try await channel.start()
+        defer { channel.close() }
+
+        try await channel.sendJSON(
+            SyncRequest(
+                method: SyncMethod.pushMessage.rawValue,
+                text: text,
+                sentAt: sentAt,
+                deviceID: localDeviceID,
+                deviceName: localDeviceName,
+                messageID: id,
+                listenPort: localListenPort
+            )
+        )
+        let response = try await channel.receiveJSON(SyncResponse.self)
+        guard response.ok else {
+            throw PoolActionError.transferFailed(response.error ?? "对方没接收这条消息")
+        }
+    }
+
+    /// 拉对方的非本机消息。Mac 里的消息只有它自己能发，拉回来就能看到。
+    public func pullMessages(from peerID: String) async throws -> [PoolMessage] {
+        guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID] else {
+            throw PoolActionError.transferFailed("对方不在线了")
+        }
+        let connection = NWConnection(to: endpoint, using: .tcp)
+        let channel = FrameChannel(connection: connection)
+        try await channel.start()
+        defer { channel.close() }
+
+        try await channel.sendJSON(
+            SyncRequest(method: SyncMethod.pullMessages.rawValue, deviceID: localDeviceID)
+        )
+        let response = try await channel.receiveJSON(SyncResponse.self)
+        guard response.ok else {
+            throw PoolActionError.transferFailed(response.error ?? "拉不到消息")
+        }
+        return response.messages ?? []
     }
 
     // MARK: 推送
@@ -213,7 +265,8 @@ public final class PoolPushClient: ObservableObject {
                 path: relativePath,
                 byteCount: size,
                 deviceID: localDeviceID,
-                deviceName: localDeviceName
+                deviceName: localDeviceName,
+                listenPort: localListenPort
             )
         )
 

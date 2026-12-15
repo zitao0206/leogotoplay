@@ -17,9 +17,14 @@ struct SyncRequest: Codable, Sendable {
     var deviceID: String?
     var deviceName: String?
     var since: Date?
+    /// 消息的原 ID：两端认同一条，重复拉取不会变成两条。
+    var messageID: String?
+    /// 发送方自己的监听端口。Mac 记下来，回推时不用再指望 mDNS。
+    var listenPort: UInt16?
 
     init(method: String, path: String? = nil, byteCount: Int64? = nil, text: String? = nil,
-         sentAt: Date? = nil, deviceID: String? = nil, deviceName: String? = nil, since: Date? = nil) {
+         sentAt: Date? = nil, deviceID: String? = nil, deviceName: String? = nil, since: Date? = nil,
+         messageID: String? = nil, listenPort: UInt16? = nil) {
         self.method = method
         self.path = path
         self.byteCount = byteCount
@@ -28,6 +33,8 @@ struct SyncRequest: Codable, Sendable {
         self.deviceID = deviceID
         self.deviceName = deviceName
         self.since = since
+        self.messageID = messageID
+        self.listenPort = listenPort
     }
 }
 
@@ -106,6 +113,11 @@ final class FrameChannel {
 
     func close() {
         connection.cancel()
+    }
+
+    /// 这条连进来的对方是从哪个地址来的。
+    var remoteEndpoint: NWEndpoint? {
+        connection.currentPath?.remoteEndpoint
     }
 
     func send(_ payload: Data) async throws {
@@ -623,6 +635,19 @@ public final class PoolSyncEngine: ObservableObject {
                 continue
             }
 
+            // 谁来敲过门，就顺手记下它的地址和监听端口，回推不用再等 mDNS。
+            if let sender = request.deviceID, !sender.isEmpty, sender != library.localDevice.id {
+                var host: String?
+                if case let .hostPort(remoteHost, _)? = channel.remoteEndpoint {
+                    host = "\(remoteHost)"
+                }
+                library.noteContact(deviceID: sender, host: host, port: request.listenPort)
+                if let host, let port = request.listenPort, let endpointPort = NWEndpoint.Port(rawValue: port) {
+                    peers[sender] = .hostPort(host: NWEndpoint.Host(host), port: endpointPort)
+                }
+                rebuildNearby()
+            }
+
             switch SyncMethod(rawValue: request.method) {
             case .hello:
                 var response = SyncResponse(ok: true)
@@ -724,15 +749,21 @@ public final class PoolSyncEngine: ObservableObject {
 
             case .pullMessages:
                 var response = SyncResponse(ok: true)
-                response.messages = messages.messages.filter { !$0.isMine }
+                // 只回它没有的：本机发出去的那些，加上别处发来的；对方自己发的原件不回。
+                response.messages = messages.messages.filter {
+                    $0.senderDeviceID != (request.deviceID ?? "")
+                }
                 try await channel.sendJSON(response)
 
             case .pushMessage:
                 if let text = request.text {
+                    let incoming = request.messageID.flatMap(UUID.init(uuidString:)) ?? UUID()
                     messages.receive(
+                        id: incoming,
                         text: text,
                         from: request.deviceID ?? "unknown",
-                        deviceName: request.deviceName ?? "另一台设备",
+                        deviceName: request.deviceID.map { library.deviceName(for: $0) }
+                            ?? request.deviceName ?? "另一台设备",
                         sentAt: request.sentAt ?? Date()
                     )
                 }
@@ -754,7 +785,9 @@ public final class PoolSyncEngine: ObservableObject {
             return
         }
 
-        let targets = library.remoteDevices.filter { !$0.isLocal && $0.isOnline }
+        let targets = library.remoteDevices.filter {
+            !$0.isLocal && ($0.isOnline || $0.lastKnownPort != nil)
+        }
         var pulled = 0
         var pushed = 0
         var offlineNotes: [String] = []
@@ -762,7 +795,7 @@ public final class PoolSyncEngine: ObservableObject {
 
         for (index, device) in targets.enumerated() {
             phase = .syncing("正在和 \(device.name) 交换清单（\(index + 1)/\(targets.count)）")
-            guard let endpoint = peers[device.id] else {
+            guard let endpoint = endpoint(for: device) else {
                 offlineNotes.append("\(device.name) 离线")
                 continue
             }
@@ -860,12 +893,17 @@ public final class PoolSyncEngine: ObservableObject {
             result.pushed += 1
         }
 
-        // 4 · 消息：先拉对方的，再推本机发的
-        try await channel.sendJSON(SyncRequest(method: SyncMethod.pullMessages.rawValue))
+        // 4 · 消息：先拉对方的，再推本机发但还没送到的
+        try await channel.sendJSON(
+            SyncRequest(
+                method: SyncMethod.pullMessages.rawValue,
+                deviceID: library.localDevice.id
+            )
+        )
         if let response = try? await channel.receiveJSON(SyncResponse.self), let remoteMessages = response.messages {
-            let known = Set(messages.messages.map(\.id))
-            for remote in remoteMessages where !known.contains(remote.id) {
+            for remote in remoteMessages where !messages.contains(id: remote.id) {
                 messages.receive(
+                    id: remote.id,
                     text: remote.text,
                     from: remote.senderDeviceID,
                     deviceName: remote.senderName,
@@ -874,20 +912,84 @@ public final class PoolSyncEngine: ObservableObject {
             }
         }
 
-        for message in messages.messages where message.isMine && message.pendingDeviceNames.contains(device.name) {
-            try? await channel.sendJSON(
-                SyncRequest(
-                    method: SyncMethod.pushMessage.rawValue,
-                    text: message.text,
-                    sentAt: message.sentAt,
-                    deviceID: library.localDevice.id,
-                    deviceName: library.localDevice.name
-                )
-            )
-            _ = try? await channel.receiveJSON(SyncResponse.self)
+        for message in messages.messagesPending(for: device.id) {
+            try? await push(message: message, over: channel, to: device.id)
         }
 
         return result
+    }
+
+    /// 发完消息立刻推一次，不用等用户点同步。离线的那几台留在待发里。
+    public func flushMessages() async {
+        let targets = library.remoteDevices.filter {
+            !$0.isLocal && ($0.isOnline || $0.lastKnownPort != nil)
+        }
+        for device in targets {
+            let pending = messages.messagesPending(for: device.id)
+            guard !pending.isEmpty, let endpoint = endpoint(for: device) else { continue }
+            // 对端一条连接只处理一条请求，所以一条消息开一条连接，别复用。
+            for message in pending {
+                let connection = NWConnection(to: endpoint, using: .tcp)
+                let channel = FrameChannel(connection: connection)
+                do {
+                    try await channel.start()
+                    try await push(message: message, over: channel, to: device.id)
+                } catch {
+                    #if DEBUG
+                    logFlush("push \(message.id) to \(device.id) failed: \(error)")
+                    #endif
+                    channel.close()
+                    break
+                }
+                channel.close()
+            }
+        }
+    }
+
+    #if DEBUG
+    /// 联调期把消息投递的每一步写下来，出问题能直接看到断在哪。
+    private func logFlush(_ text: String) {
+        let line = "\(Date()) \(text)\n"
+        guard let data = line.data(using: .utf8) else { return }
+        let url = URL(fileURLWithPath: "/tmp/leopool-flush.log")
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(data)
+            try? handle.close()
+        } else {
+            try? data.write(to: url)
+        }
+    }
+    #endif
+
+    /// 能连到这台设备的端点：优先用 mDNS 认到的，其次用它上次自己报的地址。
+    private func endpoint(for device: PoolDevice) -> NWEndpoint? {
+        if let endpoint = peers[device.id] {
+            return endpoint
+        }
+        if let host = device.lastKnownHost, let port = device.lastKnownPort,
+           let endpointPort = NWEndpoint.Port(rawValue: port) {
+            return .hostPort(host: NWEndpoint.Host(host), port: endpointPort)
+        }
+        return nil
+    }
+
+    /// 一条消息走一次 pushMessage；对方点头就把这条从待发里摘掉。
+    private func push(message: PoolMessage, over channel: FrameChannel, to deviceID: String) async throws {
+        try await channel.sendJSON(
+            SyncRequest(
+                method: SyncMethod.pushMessage.rawValue,
+                text: message.text,
+                sentAt: message.sentAt,
+                deviceID: library.localDevice.id,
+                deviceName: library.localDevice.name,
+                messageID: message.id.uuidString
+            )
+        )
+        guard let response = try? await channel.receiveJSON(SyncResponse.self), response.ok else {
+            throw PoolActionError.transferFailed("对方没接收这条消息")
+        }
+        messages.markDelivered(message.id, to: deviceID)
     }
 
     private static func summaryText(pulled: Int, pushed: Int, notes: [String], failures: [String]) -> String {
