@@ -5,10 +5,35 @@ import SwiftUI
 enum PoolLegalText {
     static var isEnglish: Bool { PoolLanguageStore.shared.current == .en }
 
-    static var privacyTitle: String { isEnglish ? "Privacy Policy" : "隐私政策" }
-    static var termsTitle: String { isEnglish ? "Terms of Use" : "用户协议" }
+    private static var language: PoolLanguage { PoolLanguageStore.shared.current }
+
+    static var privacyTitle: String {
+        switch language {
+        case .en: return "Privacy Policy"
+        case .de: return "Datenschutz"
+        case .fr: return "Politique de confidentialité"
+        case .es: return "Política de privacidad"
+        case .zh: return "隐私政策"
+        }
+    }
+
+    static var termsTitle: String {
+        switch language {
+        case .en: return "Terms of Use"
+        case .de: return "Nutzungsbedingungen"
+        case .fr: return "Conditions d’utilisation"
+        case .es: return "Condiciones de uso"
+        case .zh: return "用户协议"
+        }
+    }
 
     static var privacy: String {
+        switch language {
+        case .de: return dePrivacy
+        case .fr: return frPrivacy
+        case .es: return esPrivacy
+        default: break
+        }
         if isEnglish {
             return """
             LeoPool is a local-network delivery tool. It does not require an account and does not send your files, messages, device names, or folder paths to any server.
@@ -52,6 +77,12 @@ enum PoolLegalText {
     }
 
     static var terms: String {
+        switch language {
+        case .de: return deTerms
+        case .fr: return frTerms
+        case .es: return esTerms
+        default: break
+        }
         if isEnglish {
             return """
             LeoPool delivers files and short messages between devices you have paired on the same local network.
@@ -96,6 +127,154 @@ enum PoolLegalText {
         这些条款可能随 App 更新。继续使用即表示接受当前版本。
 
         联系
+        leogotocool@qq.com
+        """
+    }
+
+
+    // MARK: - 德语
+
+    private static var dePrivacy: String {
+        """
+        LeoPool ist ein Zustellwerkzeug für das lokale Netzwerk. Es braucht kein Konto und überträgt weder Dateien noch Nachrichten, Gerätenamen oder Ordnerpfade an einen Server.
+
+        Was auf diesem Mac bleibt
+        · Der gewählte Ordner, die Dateien in Share und Accept sowie gesendete Nachrichten liegen nur auf diesem Mac.
+        · Kopplungseinträge, Geräte-Aliase, der aktuelle Kopplungscode und die Sprachwahl werden in den lokalen Einstellungen der App gespeichert.
+        · Die App meldet einen Bonjour-Dienst im lokalen Netz an, damit gekoppelte Geräte sie finden. Gemeldet werden nur Gerätename und Port.
+
+        Netzwerkzugriff
+        · Übertragungen laufen direkt zwischen Geräten im selben lokalen Netz über TCP.
+        · Es gibt keinen Cloud-Relay, kein Analyse-SDK, kein Werbe-SDK und keinen Absturzberichtsdienst.
+        · Die App fragt keinen Zugriff auf Kontakte, Fotos, Mikrofon oder Kamera an.
+
+        Daten löschen
+        · Dateien lassen sich im Finder oder in der App löschen. Werden App und Einstellungen entfernt, werden auch Kopplungseinträge und Einstellungen gelöscht.
+
+        Kontakt
+        Fragen zum Datenschutz an leogotocool@qq.com.
+        """
+    }
+
+    private static var deTerms: String {
+        """
+        LeoPool stellt Dateien und kurze Nachrichten zwischen Geräten zu, die du im selben lokalen Netzwerk gekoppelt hast.
+
+        Deine Verantwortung
+        · Koppele nur Geräte, die du kontrollierst oder denen du vertraust.
+        · Du bist für die gesendeten Dateien und Nachrichten verantwortlich und solltest wichtige Inhalte selbst sichern.
+        · Nutze die App nicht, um Inhalte zu verbreiten, die du nicht teilen darfst.
+
+        So funktioniert es
+        · Dateien in Share sind für gekoppelte Geräte sichtbar. Von einem Gerät empfangene Dateien liegen unter Accept/<Gerätename>/.
+        · Für die Übertragung müssen beide Geräte an, online und im selben lokalen Netzwerk sein.
+        · Dateien im Pool sind schreibgeschützte Momentaufnahmen: Sie lassen sich löschen oder verschieben, aber nicht direkt bearbeiten.
+
+        Keine Gewährleistung
+        LeoPool wird ohne jegliche ausdrückliche oder stillschweigende Gewährleistung bereitgestellt. Der Autor haftet nicht für Datenverlust, Übertragungsfehler oder Schäden aus der Nutzung der App.
+
+        Änderungen
+        Diese Bedingungen können mit App-Updates angepasst werden. Die weitere Nutzung gilt als Zustimmung zur aktuellen Fassung.
+
+        Kontakt
+        leogotocool@qq.com
+        """
+    }
+
+    // MARK: - 法语
+
+    private static var frPrivacy: String {
+        """
+        LeoPool est un outil de livraison sur réseau local. Il ne demande aucun compte et n’envoie ni fichiers, ni messages, ni noms d’appareils, ni chemins de dossiers vers un serveur.
+
+        Ce qui reste sur ce Mac
+        · Le dossier choisi, les fichiers de Share et Accept et les messages envoyés restent uniquement sur ce Mac.
+        · Les appairages, alias d’appareils, le code d’appairage actuel et la langue choisie sont enregistrés dans les préférences locales de l’app.
+        · L’app annonce un service Bonjour sur le réseau local pour que les appareils appairés la trouvent. L’annonce contient seulement le nom de l’appareil et le port.
+
+        Accès réseau
+        · Les transferts passent directement entre appareils du même réseau local via TCP.
+        · Aucun relais cloud, SDK d’analyse, SDK publicitaire ou service de rapport de plantage n’est inclus.
+        · L’app ne demande pas l’accès aux contacts, aux photos, au microphone ni à la caméra.
+
+        Supprimer les données
+        · Les fichiers se suppriment dans le Finder ou dans l’app. Supprimer l’app et ses préférences efface aussi les appairages et les réglages.
+
+        Contact
+        Pour toute question sur la confidentialité : leogotocool@qq.com.
+        """
+    }
+
+    private static var frTerms: String {
+        """
+        LeoPool livre des fichiers et de courts messages entre les appareils que vous avez appairés sur le même réseau local.
+
+        Vos responsabilités
+        · N’appairez que des appareils que vous contrôlez ou auxquels vous faites confiance.
+        · Vous êtes responsable des fichiers et messages envoyés, et de sauvegarder ce qui compte.
+        · N’utilisez pas l’app pour diffuser des contenus que vous n’avez pas le droit de partager.
+
+        Fonctionnement
+        · Les fichiers placés dans Share sont visibles des appareils appairés. Les fichiers reçus d’un appareil sont stockés dans Accept/<nom de l’appareil>/.
+        · Le transfert exige que les deux appareils soient allumés, en ligne et sur le même réseau local.
+        · Les fichiers du Pool sont des instantanés en lecture seule : ils peuvent être supprimés ou déplacés, pas modifiés sur place.
+
+        Absence de garantie
+        LeoPool est fourni en l’état, sans garantie d’aucune sorte. L’auteur n’est pas responsable des pertes de données, des échecs de transfert ou des dommages liés à l’utilisation de l’app.
+
+        Modifications
+        Ces conditions peuvent évoluer avec l’app. Continuer à l’utiliser vaut acceptation de la version en vigueur.
+
+        Contact
+        leogotocool@qq.com
+        """
+    }
+
+    // MARK: - 西班牙语
+
+    private static var esPrivacy: String {
+        """
+        LeoPool es una herramienta de entrega en red local. No necesita cuenta y no envía archivos, mensajes, nombres de dispositivos ni rutas de carpetas a ningún servidor.
+
+        Lo que se queda en este Mac
+        · La carpeta elegida, los archivos de Share y Accept y los mensajes enviados solo existen en este Mac.
+        · Los emparejamientos, alias de dispositivos, el código de emparejamiento actual y el idioma elegido se guardan en las preferencias locales de la app.
+        · La app anuncia un servicio Bonjour en la red local para que los dispositivos emparejados la encuentren. El anuncio solo contiene el nombre del dispositivo y el puerto.
+
+        Acceso a la red
+        · Las transferencias van directamente entre dispositivos de la misma red local por TCP.
+        · No hay relé en la nube, SDK de analítica, SDK de publicidad ni servicio de informes de fallos.
+        · La app no solicita acceso a contactos, fotos, micrófono ni cámara.
+
+        Borrar datos
+        · Los archivos se pueden borrar en Finder o dentro de la app. Al borrar la app y sus preferencias se eliminan también los emparejamientos y los ajustes.
+
+        Contacto
+        Para dudas de privacidad: leogotocool@qq.com.
+        """
+    }
+
+    private static var esTerms: String {
+        """
+        LeoPool entrega archivos y mensajes cortos entre los dispositivos que hayas emparejado en la misma red local.
+
+        Tu responsabilidad
+        · Empareja solo dispositivos que controles o en los que confíes.
+        · Eres responsable de los archivos y mensajes que envíes, y de hacer copias de lo importante.
+        · No uses la app para distribuir contenido que no tengas derecho a compartir.
+
+        Cómo funciona
+        · Los archivos de Share son visibles para los dispositivos emparejados. Los recibidos de un dispositivo se guardan en Accept/<nombre del dispositivo>/.
+        · La transferencia requiere que ambos dispositivos estén encendidos, en línea y en la misma red local.
+        · Los archivos del Pool son instantáneas de solo lectura: se pueden borrar o mover, pero no editar en el sitio.
+
+        Sin garantía
+        LeoPool se ofrece tal cual, sin garantía de ningún tipo. El autor no responde de pérdidas de datos, fallos de transferencia ni daños derivados del uso de la app.
+
+        Cambios
+        Estas condiciones pueden actualizarse con la app. Seguir usándola implica aceptar la versión vigente.
+
+        Contacto
         leogotocool@qq.com
         """
     }

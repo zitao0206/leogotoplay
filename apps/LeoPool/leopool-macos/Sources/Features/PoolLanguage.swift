@@ -3,8 +3,11 @@ import SwiftUI
 
 /// 界面语言。文案以中文为源 key，`Localizable.xcstrings` 里补英文。
 enum PoolLanguage: String, CaseIterable, Identifiable {
-    case zh
     case en
+    case de
+    case fr
+    case es
+    case zh
 
     var id: String { rawValue }
 
@@ -12,6 +15,9 @@ enum PoolLanguage: String, CaseIterable, Identifiable {
         switch self {
         case .zh: return Locale(identifier: "zh-Hans")
         case .en: return Locale(identifier: "en")
+        case .de: return Locale(identifier: "de")
+        case .fr: return Locale(identifier: "fr")
+        case .es: return Locale(identifier: "es")
         }
     }
 
@@ -19,6 +25,9 @@ enum PoolLanguage: String, CaseIterable, Identifiable {
         switch self {
         case .zh: return "中文"
         case .en: return "English"
+        case .de: return "Deutsch"
+        case .fr: return "Français"
+        case .es: return "Español"
         }
     }
 
@@ -26,11 +35,14 @@ enum PoolLanguage: String, CaseIterable, Identifiable {
         switch self {
         case .zh: return "zh-Hans"
         case .en: return "en"
+        case .de: return "de"
+        case .fr: return "fr"
+        case .es: return "es"
         }
     }
 }
 
-/// 语言选择落在本机，默认跟随系统：英文系统进英文，其余进中文。
+/// 语言选择落在本机，默认英文。
 final class PoolLanguageStore: ObservableObject {
     static let shared = PoolLanguageStore()
 
@@ -43,8 +55,7 @@ final class PoolLanguageStore: ObservableObject {
            let saved = PoolLanguage(rawValue: raw) {
             current = saved
         } else {
-            let preferred = Locale.preferredLanguages.first ?? "zh"
-            current = preferred.hasPrefix("en") ? .en : .zh
+            current = .en
         }
     }
 
@@ -61,10 +72,11 @@ extension Notification.Name {
 }
 
 /// 给 `Text(String)`、标题、按钮等非 LocalizedStringKey 场景用。
-/// 中文直接返回 key；英文从编译后的 en.lproj 取。
+/// 中文直接返回 key；其他语言从对应 lproj 取。
 func PoolL(_ key: String) -> String {
-    guard PoolLanguageStore.shared.current == .en else { return key }
-    guard let path = Bundle.main.path(forResource: "en", ofType: "lproj"),
+    let code = PoolLanguageStore.shared.current.bundleCode
+    guard code != "zh-Hans" else { return key }
+    guard let path = Bundle.main.path(forResource: code, ofType: "lproj"),
           let bundle = Bundle(path: path) else { return key }
     return bundle.localizedString(forKey: key, value: key, table: nil)
 }
@@ -165,7 +177,7 @@ struct PoolLanguageSheet: View {
         }
         .padding(.horizontal, 18)
         .padding(.bottom, 18)
-        .frame(width: 360, height: 240)
+        .frame(width: 360, height: 344)
         .background(PoolTheme.canvas)
     }
 }

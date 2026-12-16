@@ -136,7 +136,7 @@ struct PoolSettingsView: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
-                .frame(width: 180)
+                .frame(width: 240)
                 .onChange(of: retentionRaw) { _ in
                     Task { await state.library.scan() }
                 }
