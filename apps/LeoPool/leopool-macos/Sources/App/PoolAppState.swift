@@ -115,6 +115,15 @@ final class PoolAppState: ObservableObject {
         }
 
         forwardNestedChanges()
+        folderAccess.$acceptURL
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] url in
+                Task { @MainActor [weak self] in
+                    await self?.library.updateAcceptRoot(url)
+                }
+            }
+            .store(in: &nestedObservers)
     }
 
     // MARK: - 嵌套状态转发

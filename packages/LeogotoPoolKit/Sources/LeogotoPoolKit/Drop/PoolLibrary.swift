@@ -30,7 +30,7 @@ public final class PoolLibrary: ObservableObject {
     /// 正在传输的相对路径 → 进度。
     @Published public private(set) var transferProgress: [String: Double] = [:]
 
-    public let paths: PoolPaths
+    @Published public private(set) var paths: PoolPaths
     public private(set) var state: PoolState
 
     private let fileManager: FileManager
@@ -118,11 +118,28 @@ public final class PoolLibrary: ObservableObject {
         watcher.start()
         self.watcher = watcher
 
-        let incomingWatcher = PoolDirectoryWatcher(root: paths.acceptRoot) { [weak self] in
+        restartIncomingWatcher()
+    }
+
+    /// 设置里换了接收目录后，不等重启：库里的 paths、Accept 监听和文件索引一起切过去。
+    public func updateAcceptRoot(_ url: URL) async {
+        incomingWatcher?.stop()
+        incomingWatcher = nil
+        paths = PoolPaths(shareRoot: paths.root, acceptRoot: url)
+        _ = try? paths.prepare(fileManager: fileManager)
+        reconcileIncomingLayout(fileManager: fileManager)
+        ensureIncomingFolders(fileManager: fileManager)
+        restartIncomingWatcher()
+        await scan()
+    }
+
+    private func restartIncomingWatcher() {
+        incomingWatcher?.stop()
+        let watcher = PoolDirectoryWatcher(root: paths.acceptRoot) { [weak self] in
             self?.scheduleAutoScan()
         }
-        incomingWatcher.start()
-        self.incomingWatcher = incomingWatcher
+        watcher.start()
+        incomingWatcher = watcher
     }
 
     /// 合并短时间内的连续事件——拖进一个文件夹会连打几十次。
