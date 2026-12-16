@@ -282,6 +282,9 @@ public final class PoolSyncEngine: ObservableObject {
 
     /// 附近能看见、但还没配对的设备。看见 ≠ 能连：配对才是许可。
     @Published public private(set) var nearbyDevices: [PoolDevice] = []
+    /// 局域网里扫到/看到的全部设备，含已配对的。设备页拿它列「局域网里的设备」，
+    /// 已配对的标「已连接」，没配对的给个配对入口。
+    @Published public private(set) var lanDevices: [PoolDevice] = []
     /// 本机当前的配对码，别的设备拿它来换配对。
     @Published public private(set) var pairingCode: String = ""
     /// 这个码什么时候自动换。UI 用它写「还剩几天」。
@@ -478,7 +481,9 @@ public final class PoolSyncEngine: ObservableObject {
                 rootPath: item.rootPath,
                 isLocal: false,
                 isOnline: true,
-                lastSeenAt: Date()
+                lastSeenAt: Date(),
+                lastKnownHost: item.host,
+                lastKnownPort: item.port
             )
         }
         rebuildNearby()
@@ -561,13 +566,26 @@ public final class PoolSyncEngine: ObservableObject {
         for (id, device) in scannedDeviceMap where all[id] == nil { all[id] = device }
 
         let now = Date()
-        nearbyDevices = all.values
-            .filter { !library.isPaired($0.id) }
-            .filter { device in
-                guard let last = device.lastSeenAt else { return true }
-                return now.timeIntervalSince(last) < 120
+        var fresh = all.values.filter { device in
+            guard let last = device.lastSeenAt else { return true }
+            return now.timeIntervalSince(last) < 120
+        }
+        // 组播/扫网段都不通时，只要对方敲过门（noteContact 已标在线），
+        // 也把它算进局域网清单，界面上就不会一片空白。
+        for device in library.remoteDevices where !device.isLocal && device.isOnline {
+            if !fresh.contains(where: { $0.id == device.id }) {
+                fresh.append(device)
             }
+        }
+        nearbyDevices = fresh
+            .filter { !library.isPaired($0.id) }
             .sorted { $0.name < $1.name }
+        lanDevices = fresh.sorted { left, right in
+            let leftPaired = library.isPaired(left.id)
+            let rightPaired = library.isPaired(right.id)
+            if leftPaired != rightPaired { return leftPaired }
+            return left.name.localizedStandardCompare(right.name) == .orderedAscending
+        }
 
         for (id, device) in all where library.isPaired(id) {
             var fresh = device

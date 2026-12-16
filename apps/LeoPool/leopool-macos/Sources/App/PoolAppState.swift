@@ -110,7 +110,7 @@ final class PoolAppState: ObservableObject {
 
     // MARK: - 嵌套状态转发
 
-    /// `library` / `messages` / `timed` 都是独立的 `ObservableObject`，
+    /// `library` / `sync` / `messages` / `timed` 都是独立的 `ObservableObject`，
     /// 被本类持有。SwiftUI 不会替我们穿透这层持有关系——只观察 `PoolAppState`
     /// 的视图收不到它们的更新（表现为文件列表停在旧行数）。
     /// 这里把它们的 `objectWillChange` 转成自身的，界面才会跟着扫描结果刷新。
@@ -119,6 +119,7 @@ final class PoolAppState: ObservableObject {
     private func forwardNestedChanges() {
         let publishers = [
             library.objectWillChange,
+            sync.objectWillChange,
             messages.objectWillChange,
             timed.objectWillChange,
         ]
@@ -247,12 +248,6 @@ final class PoolAppState: ObservableObject {
         selectedFileID = filesInScope.first?.id
     }
 
-    func backToPool() {
-        scope = .pool
-        selectingIncoming = looksIncoming(selectedFolder)
-        selectedFileID = filesInScope.first?.id
-    }
-
     private func selectDefaultFileIfNeeded() {
         if selectedFileID == nil || selectedFile == nil {
             selectedFileID = filesInScope.first?.id
@@ -329,6 +324,19 @@ final class PoolAppState: ObservableObject {
 
     func revealRoot() {
         NSWorkspace.shared.open(library.paths.root)
+    }
+
+    /// 头部那个「在 Finder 中显示」按当前视角走：收件（某台设备 / 来源不明）进
+    /// `Accept/<设备名>/`，池子才进 Share 根。
+    func revealScopeFolder() {
+        if let deviceID = scope.deviceID {
+            let folder = library.incomingFolderName(for: deviceID)
+            NSWorkspace.shared.open(library.paths.acceptRoot.appendingPathComponent(folder))
+        } else if isIncomingScope || looksIncoming(selectedFolder) {
+            NSWorkspace.shared.open(library.paths.acceptRoot)
+        } else {
+            NSWorkspace.shared.open(library.paths.root)
+        }
     }
 
     func delete(_ file: PoolFile) {

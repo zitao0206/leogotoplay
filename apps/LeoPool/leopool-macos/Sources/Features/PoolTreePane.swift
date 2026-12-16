@@ -121,6 +121,7 @@ struct PoolTreePane: View {
             count: received,
             selected: state.scope.deviceID == device.id,
             online: device.isOnline,
+            pinned: device.isPinned,
             help: "\(device.displayName) 发过来的文件，落在 ~/LeoPool/Accept/\(state.library.incomingFolderName(for: device.id))/"
         ) {
             state.select(deviceID: device.id)
@@ -145,6 +146,7 @@ struct PoolTreePane: View {
         count: Int,
         selected: Bool,
         online: Bool?,
+        pinned: Bool = false,
         help: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
@@ -156,9 +158,12 @@ struct PoolTreePane: View {
                     .frame(width: 16)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
-                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        if pinned { PoolPinBadge() }
+                        Text(title)
+                            .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+                            .lineLimit(1)
+                    }
                     Text(subtitle)
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)

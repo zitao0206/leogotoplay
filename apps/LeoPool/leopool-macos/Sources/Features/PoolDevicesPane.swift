@@ -149,37 +149,76 @@ struct PoolDevicesPane: View {
         )
     }
 
+    /// 扫描/发现到的局域网设备全列出来，含已经配对连上的；
+    /// 已连接的标绿，没配对的直接给配对按钮。
     @ViewBuilder
     private var nearbySection: some View {
-        if !state.sync.nearbyDevices.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("附近看到的设备")
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("局域网里的设备")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                Text("看见不等于能用。配对之后才进上面的列表；只有配对过的设备能往这台机器推文件。")
+                if state.sync.isScanning {
+                    Text("扫描中…").font(.system(size: 10.5)).foregroundStyle(PoolTheme.accent)
+                }
+                Spacer()
+            }
+            if state.sync.lanDevices.isEmpty {
+                Text("还没有扫到别的设备。双端都开机、连同一个 Wi-Fi 就会出现在这里。")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 12) {
-                    ForEach(state.sync.nearbyDevices) { device in
-                        card(
-                            name: device.displayName,
-                            kind: device.kind,
-                            presence: "未配对",
-                            online: true,
-                            path: device.rootPath,
-                            consistency: "还没配对，看不到目录",
-                            consistencyWarning: false,
-                            note: "在同一个局域网里。点配对把它加进来。",
-                            trailingButtons: [
-                                ("配对", { state.sync.pairNearby(id: device.id) })
-                            ]
-                        )
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(state.sync.lanDevices) { device in
+                        lanRow(device)
+                        if device.id != state.sync.lanDevices.last?.id {
+                            Divider().opacity(0.4)
+                        }
                     }
                 }
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(0.03))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(PoolTheme.hairline, lineWidth: 1)
+                )
             }
-            .padding(.top, 4)
         }
+        .padding(.top, 4)
+    }
+
+    private func lanRow(_ device: PoolDevice) -> some View {
+        let connected = state.library.isPaired(device.id)
+        return HStack(spacing: 8) {
+            Image(systemName: device.kind.systemImage)
+                .font(.system(size: 12))
+                .foregroundStyle(connected ? PoolTheme.positive : Color.secondary)
+                .frame(width: 16)
+            Text(device.displayName)
+                .font(.system(size: 12.5, weight: connected ? .medium : .regular))
+                .lineLimit(1)
+            if let host = device.lastKnownHost {
+                Text(host)
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+            }
+            Spacer(minLength: 8)
+            if connected {
+                HStack(spacing: 4) {
+                    PoolDot(tone: .online, size: 6)
+                    Text("已连接")
+                        .font(.system(size: 11))
+                        .foregroundStyle(PoolTheme.positive)
+                }
+            } else {
+                Button("配对") { state.sync.pairNearby(id: device.id) }
+                    .controlSize(.small)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
     }
 
     private var addCard: some View {
@@ -222,12 +261,7 @@ struct PoolDevicesPane: View {
                 Text(name)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
-                if pinned {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: 9))
-                        .foregroundStyle(PoolTheme.accent)
-                        .help("已手动置顶")
-                }
+                if pinned { PoolPinBadge() }
                 Spacer()
                 HStack(spacing: 4) {
                     PoolDot(tone: online ? .online : .offline, size: 6)

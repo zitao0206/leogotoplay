@@ -57,17 +57,8 @@ struct PoolFileListPane: View {
         .padding(.bottom, 8)
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 6) {
-                if state.scope.deviceID != nil {
-                    Button {
-                        state.backToPool()
-                    } label: {
-                        Label("回到池子", systemImage: "chevron.backward")
-                    }
-                    .controlSize(.small)
-                }
-
                 Button {
-                    state.revealRoot()
+                    state.revealScopeFolder()
                 } label: {
                     Label("在 Finder 中显示", systemImage: "folder")
                 }
