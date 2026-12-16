@@ -163,9 +163,9 @@ struct PoolFileListPane: View {
     private var columnHeader: some View {
         HStack(spacing: 8) {
             Text("名称").frame(maxWidth: .infinity, alignment: .leading)
-            Text("大小").frame(width: 74, alignment: .trailing)
-            Text("修改时间").frame(width: 96, alignment: .trailing)
-            Text("状态").frame(width: 132, alignment: .trailing)
+            Text("大小").frame(width: 64, alignment: .trailing)
+            Text("修改时间").frame(width: 84, alignment: .trailing)
+            Text("状态").frame(width: 104, alignment: .trailing)
         }
         .font(.system(size: 11))
         .foregroundStyle(.tertiary)
@@ -330,7 +330,7 @@ struct PoolFileRow: View {
 
     var body: some View {
         Button(action: onSelect) {
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 HStack(spacing: 7) {
                     PoolFileThumbnail(
                         url: url,
@@ -350,12 +350,12 @@ struct PoolFileRow: View {
                 Text(PoolFormat.bytes(file.byteCount))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
-                    .frame(width: 74, alignment: .trailing)
+                    .frame(width: 64, alignment: .trailing)
 
                 Text(PoolFormat.listTime(file.modifiedAt))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
-                    .frame(width: 96, alignment: .trailing)
+                    .frame(width: 84, alignment: .trailing)
 
                 if incoming {
                     HStack(spacing: 4) {
@@ -366,10 +366,10 @@ struct PoolFileRow: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
-                    .frame(width: 132, alignment: .trailing)
+                    .frame(width: 104, alignment: .trailing)
                 } else {
                     PoolStatusCell(status: file.status)
-                        .frame(width: 132, alignment: .trailing)
+                        .frame(width: 104, alignment: .trailing)
                 }
 
                 if selecting {
@@ -379,7 +379,7 @@ struct PoolFileRow: View {
                         .frame(width: 18)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 12)
             .frame(height: PoolTheme.rowHeight)
             .background(selected ? PoolTheme.selectionFill : Color.clear)
             .contentShape(Rectangle())

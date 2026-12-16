@@ -18,7 +18,8 @@ struct PoolRootView: View {
                 }
             }
         }
-        .frame(minWidth: 1_020, minHeight: 660)
+        .frame(minWidth: 1_150, minHeight: 680)
+        .navigationTitle(state.route.title)
         .task { await state.start() }
         .overlay(alignment: .bottom) { toastView }
         .alert("给设备改名", isPresented: Binding(
@@ -41,8 +42,11 @@ struct PoolRootView: View {
                 PoolTreePane()
                 Divider().opacity(0.5)
                 PoolFileListPane()
-                Divider().opacity(0.5)
-                PoolInspectorPane()
+                // 没选文件时不常驻空检查器，把宽度让给文件名。
+                if state.selectedFileID != nil {
+                    Divider().opacity(0.5)
+                    PoolInspectorPane()
+                }
             }
         case .messages:
             PoolMessagesPane()
@@ -71,17 +75,19 @@ struct PoolRootView: View {
     }
 }
 
-/// 最左的 64pt 模块栏。
+/// 最左的模块栏，结构对齐 LeoCool：顶部应用名，下面是带图标和文字的整行入口。
 struct PoolRail: View {
     @EnvironmentObject private var state: PoolAppState
 
     var body: some View {
-        VStack(spacing: 4) {
-            Image(systemName: "tray.and.arrow.down.fill")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(PoolTheme.accent)
-                .frame(height: 34)
-                .padding(.top, 10)
+        VStack(alignment: .leading, spacing: 2) {
+            Text("LEOPOOL")
+                .font(.system(size: 11, weight: .bold))
+                .kerning(0.5)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .padding(.top, 16)
+                .padding(.bottom, 6)
 
             ForEach(PoolRoute.allCases) { route in
                 railButton(route)
@@ -89,15 +95,18 @@ struct PoolRail: View {
 
             Spacer(minLength: 8)
 
-            VStack(spacing: 3) {
+            HStack(spacing: 6) {
                 PoolDot(tone: state.sync.onlinePeerCount > 0 ? .online : .offline, size: 6)
-                Text("\(state.library.remoteDevices.filter(\.isOnline).count) 台")
-                    .font(.system(size: 9))
+                Text("\(state.library.remoteDevices.filter(\.isOnline).count) 台在线")
+                    .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
+                Spacer(minLength: 0)
             }
-            .padding(.bottom, 10)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 14)
         }
         .frame(width: PoolTheme.railWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(PoolTheme.sidebarBackground)
     }
 
@@ -106,34 +115,37 @@ struct PoolRail: View {
         return Button {
             state.route = route
         } label: {
-            VStack(spacing: 3) {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: route.systemImage)
-                        .font(.system(size: 16, weight: selected ? .semibold : .regular))
-                        .frame(width: 22, height: 18)
-                    if route == .messages && state.messageBadge > 0 {
-                        Text("\(state.messageBadge)")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 3)
-                            .frame(minWidth: 13, minHeight: 13)
-                            .background(Capsule().fill(PoolTheme.danger))
-                            .offset(x: 9, y: -6)
-                    }
-                }
+            HStack(spacing: 9) {
+                Image(systemName: route.systemImage)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(selected ? Color.primary : PoolTheme.accent)
+                    .frame(width: 20)
                 Text(route.title)
-                    .font(.system(size: 10))
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 0)
+                if route == .messages && state.messageBadge > 0 {
+                    Text("\(state.messageBadge)")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .frame(minWidth: 16, minHeight: 16)
+                        .background(Capsule().fill(PoolTheme.danger))
+                }
             }
-            .foregroundStyle(selected ? PoolTheme.accent : Color.secondary)
-            .frame(width: 48, height: 44)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(selected ? PoolTheme.selectionFill : Color.clear)
+                    .fill(selected
+                          ? Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
+                          : Color.clear)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(route.title)
+        .padding(.horizontal, 6)
     }
 }
 

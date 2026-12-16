@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// 视觉规范。数值直接对应设计稿：64 / 196 / 280。
+/// 视觉规范。侧栏对齐 LeoCool：200 / 196 / 280。
 enum PoolTheme {
-    static let railWidth: CGFloat = 64
+    static let railWidth: CGFloat = 200
     static let treeWidth: CGFloat = 196
-    static let inspectorWidth: CGFloat = 280
+    static let inspectorWidth: CGFloat = 240
     static let rowHeight: CGFloat = 29
     static let headerHeight: CGFloat = 52
 

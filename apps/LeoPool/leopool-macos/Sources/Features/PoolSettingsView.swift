@@ -14,8 +14,8 @@ struct PoolSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                header
                 syncCard
-                conflictCard
                 textCard
                 retentionCard
                 foldersCard
@@ -27,6 +27,19 @@ struct PoolSettingsView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: embedded ? 560 : 640, minHeight: embedded ? 460 : 560)
+    }
+
+    // MARK: - 页头
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("设置")
+                .font(.system(size: 26, weight: .bold))
+            Text("同步、目录与发送池策略")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.bottom, 2)
     }
 
     // MARK: - 同步
@@ -56,27 +69,6 @@ struct PoolSettingsView: View {
                 detail: "对应 background session。大文件搬到一半锁屏不该前功尽弃。"
             ) {
                 Toggle("", isOn: boolBinding(\.continueInBackground))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-            }
-        }
-    }
-
-    // MARK: - 冲突
-
-    private var conflictCard: some View {
-        settingsCard("冲突与归位") {
-            settingRow(
-                "冲突时保留两份",
-                detail: "同名但内容不同，永不覆盖，两份都留、标冲突副本。关掉则会用较新的一份覆盖。"
-            ) {
-                Toggle("", isOn: boolBinding(\.keepBothOnConflict))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-            }
-            Divider()
-            settingRow("同步隐藏文件与 .DS_Store", detail: "一般不需要打开。") {
-                Toggle("", isOn: boolBinding(\.syncHiddenFiles))
                     .labelsHidden()
                     .toggleStyle(.switch)
             }
@@ -264,7 +256,7 @@ struct PoolSettingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.primary.opacity(0.045))
+                    .fill(Color.primary.opacity(0.05))
             )
             .padding(.top, 2)
         }
@@ -279,10 +271,10 @@ struct PoolSettingsView: View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 13))
+                    .font(.system(size: 14))
                 if let detail {
                     Text(detail)
-                        .font(.system(size: 11))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -290,7 +282,7 @@ struct PoolSettingsView: View {
             Spacer(minLength: 12)
             accessory()
         }
-        .frame(minHeight: 26)
-        .padding(.vertical, 7)
+        .frame(minHeight: 28)
+        .padding(.vertical, 8)
     }
 }

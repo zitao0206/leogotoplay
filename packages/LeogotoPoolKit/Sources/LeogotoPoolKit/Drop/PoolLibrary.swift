@@ -672,8 +672,7 @@ public final class PoolLibrary: ObservableObject {
             do {
                 try fileManager.createDirectory(at: targetDirectory, withIntermediateDirectories: true)
                 let destination = uniqueURL(
-                    for: targetDirectory.appendingPathComponent(source.lastPathComponent),
-                    remoteDeviceName: nil
+                    for: targetDirectory.appendingPathComponent(source.lastPathComponent)
                 )
                 try fileManager.copyItem(at: source, to: destination)
                 if let relative = paths.relativePath(for: destination) {
@@ -714,14 +713,13 @@ public final class PoolLibrary: ObservableObject {
         let destination = paths.acceptURL(forRelativePath: nestedPath)
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
 
+        // 同名一律存成「名字（1）.扩展名」，不覆盖、也不静默丢掉重复的一份。
         var target = destination
         if fileManager.fileExists(atPath: destination.path) {
             let existingSize = (try? fileManager.attributesOfItem(atPath: destination.path)[.size] as? Int64) ?? 0
-            if existingSize == byteCount {
-                return nestedPath
-            }
-            target = uniqueURL(for: destination, remoteDeviceName: deviceName)
-            if let copyRelative = paths.acceptRelativePath(for: target) {
+            target = uniqueURL(for: destination)
+            // 同名但大小不同才算真冲突，界面要提示；大小一致只是重复投递，安静留一份副本。
+            if existingSize != byteCount, let copyRelative = paths.acceptRelativePath(for: target) {
                 registerConflict(
                     PoolConflict(
                         relativePath: nestedPath,
@@ -772,8 +770,7 @@ public final class PoolLibrary: ObservableObject {
         }
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         let destination = uniqueURL(
-            for: directory.appendingPathComponent(file.name),
-            remoteDeviceName: nil
+            for: directory.appendingPathComponent(file.name)
         )
         try fileManager.moveItem(at: source, to: destination)
         state.sharedAt.removeValue(forKey: file.relativePath)
@@ -796,8 +793,8 @@ public final class PoolLibrary: ObservableObject {
         let url = URL(fileURLWithPath: name)
         let base = url.deletingPathExtension().lastPathComponent
         let ext = url.pathExtension
-        let suffix = "(\(deviceName) 冲突)"
-        return ext.isEmpty ? "\(base) \(suffix)" : "\(base) \(suffix).\(ext)"
+        let numbered = "\(base)（1）"
+        return ext.isEmpty ? numbered : "\(numbered).\(ext)"
     }
 
     public func registerConflict(_ conflict: PoolConflict) {
@@ -866,20 +863,16 @@ public final class PoolLibrary: ObservableObject {
         return .synced(deviceCount: holders)
     }
 
-    private func uniqueURL(for url: URL, remoteDeviceName: String?) -> URL {
+    /// 同名文件不覆盖：第二个叫「名字（1）.扩展名」，第三个「名字（2）」。
+    private func uniqueURL(for url: URL) -> URL {
         guard fileManager.fileExists(atPath: url.path) else { return url }
         let directory = url.deletingLastPathComponent()
         let base = url.deletingPathExtension().lastPathComponent
         let ext = url.pathExtension
-        var index = 2
+        var index = 1
         while true {
-            let candidateName: String
-            if let remoteDeviceName {
-                let suffix = index == 2 ? "(\(remoteDeviceName) 冲突)" : "(\(remoteDeviceName) 冲突 \(index))"
-                candidateName = ext.isEmpty ? "\(base) \(suffix)" : "\(base) \(suffix).\(ext)"
-            } else {
-                candidateName = ext.isEmpty ? "\(base) \(index)" : "\(base) \(index).\(ext)"
-            }
+            let numbered = "\(base)（\(index)）"
+            let candidateName = ext.isEmpty ? numbered : "\(numbered).\(ext)"
             let candidate = directory.appendingPathComponent(candidateName)
             if !fileManager.fileExists(atPath: candidate.path) { return candidate }
             index += 1
