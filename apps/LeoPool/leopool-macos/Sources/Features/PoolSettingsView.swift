@@ -151,19 +151,11 @@ struct PoolSettingsView: View {
                 }
             }
             Divider()
-            settingRow(
-                PoolL("Share 与 Accept 自动生成"),
-                detail: PoolL("只设置根目录；Share 和 Accept 由 App 建在根下，在外面被删、改名、换成别处都不采纳，下次扫描按约定重建；挡路的文件改名留证，不删除。Accept 下每台设备的目录同样强制存在。")
-            ) {
-                EmptyView()
-            }
-            Divider()
-            settingRow(
-                PoolL("Share 与 Accept"),
-                detail: PoolL("Share 平铺文件；Accept 按发送设备分一层，目录名跟着设备备注名走。老版本 Images / Medias / Docs / Others 里的文件启动时自动提到根上。")
-            ) {
-                EmptyView()
-            }
+            Text(PoolL("根目录位置可以自由选择，但 Share 和 Accept 的目录结构是固定的。"))
+                .font(.system(size: 11))
+                .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
         }
     }
 

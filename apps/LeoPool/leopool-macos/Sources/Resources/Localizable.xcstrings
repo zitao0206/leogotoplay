@@ -5287,6 +5287,34 @@
         }
       }
     },
+    "根目录位置可以自由选择，但 Share 和 Accept 的目录结构是固定的。": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Stammordner ist frei wählbar, die Struktur von Share und Accept ist jedoch fest."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can choose where the root folder lives, but the Share and Accept structure is fixed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes elegir la ubicación de la carpeta raíz, pero la estructura de Share y Accept es fija."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous pouvez choisir l’emplacement du dossier racine, mais la structure de Share et Accept est fixe."
+          }
+        }
+      }
+    },
     "正在同步…": {
       "localizations": {
         "de": {
