@@ -4,21 +4,21 @@ import SwiftUI
 /// 第二栏：196pt 目录树。只放目录，不放内容。
 ///
 /// 两段的方向必须一眼分清：
-/// - **池子**：只有 `我的 Share`——"我要分享给别人的"，加上本机的定时信箱；
-/// - **设备目录**：每台设备一行，清单一律是"它发给我的"，加一摞老收件 `来源不明`。
+/// - **Share**：只有 `我的 Share`——"我要分享给别人的"，加上本机的定时信箱；
+/// - **Accept**：每台设备一行，清单一律是"它发给我的"，加一摞老收件 `来源不明`。
 struct PoolTreePane: View {
     @EnvironmentObject private var state: PoolAppState
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionLabel(title: "池子")
+            SectionLabel(title: "Share")
 
             poolRow
             if state.timed.hasSealedItems {
                 timedRow
             }
 
-            SectionLabel(title: "设备目录")
+            SectionLabel(title: "Accept")
 
             if !state.library.unassignedIncoming.isEmpty {
                 unassignedRow
