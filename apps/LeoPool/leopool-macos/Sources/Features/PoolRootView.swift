@@ -63,11 +63,6 @@ struct PoolRootView: View {
                 PoolTreePane()
                 columnDivider
                 PoolFileListPane()
-                // 没选文件时不常驻空检查器，把宽度让给文件名。
-                if state.selectedFileID != nil {
-                    columnDivider
-                    PoolInspectorPane()
-                }
             }
             .background(PoolTheme.canvas)
         case .messages:
