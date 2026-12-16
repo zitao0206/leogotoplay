@@ -36,6 +36,7 @@ struct PoolTreePane: View {
 
             Spacer(minLength: 0)
         }
+        .padding(.top, 20)
         .frame(width: PoolTheme.treeWidth)
         .background(PoolTheme.sidebarBackground)
     }

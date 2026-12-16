@@ -55,38 +55,46 @@ struct PoolFileListPane: View {
     // MARK: - 顶部
 
     private var header: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 0) {
             Spacer(minLength: 0)
-            if !state.filesInScope.isEmpty {
-                if selecting {
-                    Button("完成") {
-                        selecting = false
-                        selection.removeAll()
+            HStack(spacing: 6) {
+                if !state.filesInScope.isEmpty {
+                    if selecting {
+                        Button("完成") {
+                            selecting = false
+                            selection.removeAll()
+                        }
+                        .controlSize(.small)
+                    } else {
+                        Button("选择") { selecting = true }
+                            .controlSize(.small)
+                    }
+                }
+
+                if !selecting {
+                    Button {
+                        state.revealScopeFolder()
+                    } label: {
+                        Label("在 Finder 中显示", systemImage: "folder")
                     }
                     .controlSize(.small)
-                } else {
-                    Button("选择") { selecting = true }
+
+                    // 只有「我的 Share」允许往里放；收件区是只读快照，不出现添加入口。
+                    if isShareRoot {
+                        Button {
+                            state.importViaPanel()
+                        } label: {
+                            Label("添加", systemImage: "plus")
+                        }
                         .controlSize(.small)
+                    }
                 }
             }
-
-            if !selecting {
-                Button {
-                    state.revealScopeFolder()
-                } label: {
-                    Label("在 Finder 中显示", systemImage: "folder")
-                }
-                .controlSize(.small)
-
-                // 只有「我的 Share」允许往里放；收件区是只读快照，不出现添加入口。
-                if isShareRoot {
-                    Button {
-                        state.importViaPanel()
-                    } label: {
-                        Label("添加", systemImage: "plus")
-                    }
-                    .controlSize(.small)
-                }
+            .padding(.horizontal, 5)
+            .padding(.vertical, 4)
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.26), lineWidth: 1)
             }
         }
         .tint(.white)

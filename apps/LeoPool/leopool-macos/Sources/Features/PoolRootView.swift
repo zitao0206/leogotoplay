@@ -23,8 +23,6 @@ struct PoolRootView: View {
                             .transition(.move(edge: .leading).combined(with: .opacity))
                     }
                     content
-                        // 标题栏已让出：内容自己留出与红绿灯平齐的顶部留白。
-                        .padding(.top, 30)
                         .background(PoolTheme.canvas)
                 }
                 .background(PoolTheme.windowBackdrop)
@@ -61,16 +59,24 @@ struct PoolRootView: View {
         case .pool:
             HStack(spacing: 0) {
                 PoolTreePane()
+                    .padding(.top, 10)
+                    .padding(.bottom, 10)
                 columnDivider
+                    .padding(.vertical, 10)
                 PoolFileListPane()
+                    // 标题栏已让出：内容自己留出与红绿灯平齐的顶部留白。
+                    .padding(.top, 30)
             }
             .background(PoolTheme.canvas)
         case .messages:
             PoolMessagesPane()
+                .padding(.top, 30)
         case .devices:
             PoolDevicesPane()
+                .padding(.top, 30)
         case .settings:
             PoolSettingsView(embedded: true)
+                .padding(.top, 30)
         }
     }
 
