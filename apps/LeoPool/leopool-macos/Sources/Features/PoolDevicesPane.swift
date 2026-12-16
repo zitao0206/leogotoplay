@@ -141,7 +141,7 @@ struct PoolDevicesPane: View {
                 .buttonStyle(.plain)
                 .help("修改本机名称")
 
-                Text("共享 ~/LeoPool/Share")
+                Text("接收 ~/LeoPool/Accept")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
 

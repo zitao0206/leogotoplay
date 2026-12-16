@@ -130,9 +130,9 @@ struct PoolSettingsView: View {
 
     private var foldersCard: some View {
         settingsCard(PoolL("Pool 设置")) {
-            settingRow(PoolL("根目录")) {
+            settingRow(PoolL("接收目录")) {
                 HStack(spacing: 8) {
-                    Text(state.folderAccess.rootURL.path)
+                    Text(state.folderAccess.acceptURL.path)
                         .font(.system(size: 11.5, design: .monospaced))
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -167,7 +167,7 @@ struct PoolSettingsView: View {
                 }
             }
             Divider()
-            Text(PoolL("根目录位置可以自由选择，但 Share 和 Accept 的目录结构是固定的。"))
+            Text(PoolL("这里只配置接收目录；文件会落在 LeoPool/Accept，Share 已收进 App 内部，不对用户显示。"))
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)

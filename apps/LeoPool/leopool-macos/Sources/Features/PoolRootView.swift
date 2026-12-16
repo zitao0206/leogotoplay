@@ -227,7 +227,7 @@ struct PoolFolderGate: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            Text("选好之后需要重新打开一次窗口。Mac 上通常选 ~/LeoPool/Share。")
+            Text("选好之后需要重新打开一次窗口。Mac 上通常选 ~/LeoPool/Accept；Share 已收进 App 内部。")
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
         }

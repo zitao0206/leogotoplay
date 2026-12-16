@@ -4,7 +4,7 @@ import SwiftUI
 /// 第二栏：196pt 目录树。只放目录，不放内容。
 ///
 /// 两段的方向必须一眼分清：
-/// - **Share**：只有 `我的 Share`——"我要分享给别人的"，加上本机的定时信箱；
+/// - **Share**：按在线设备展示"我已经投递给它的"，加上本机的定时信箱；
 /// - **Accept**：每台设备一行，清单一律是"它发给我的"，加一摞老收件 `来源不明`。
 struct PoolTreePane: View {
     @EnvironmentObject private var state: PoolAppState
@@ -13,7 +13,16 @@ struct PoolTreePane: View {
         VStack(alignment: .leading, spacing: 0) {
             SectionLabel(title: "Share")
 
-            poolRow
+            ForEach(shareDevices) { device in
+                shareRow(device)
+            }
+            if shareDevices.isEmpty {
+                Text("没有在线设备")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+            }
             if state.timed.hasSealedItems {
                 timedRow
             }
@@ -46,16 +55,27 @@ struct PoolTreePane: View {
         state.library.prioritizedDevices
     }
 
-    /// 我的 Share：这台机器能发出去的东西，永远排在最上面。
-    private var poolRow: some View {
-        let selected = state.scope == .pool && state.selectedFolder == nil
-        return TreeRow(
-            icon: "paperplane",
-            title: "我的 Share",
-            badge: state.library.files.count,
-            selected: selected
+    /// Share 下面只展示「已配对且在线」的设备。离线设备不显示，
+    /// 因为这时拖文件也没有投递目标。
+    private var shareDevices: [PoolDevice] {
+        state.library.prioritizedDevices.filter {
+            $0.isOnline && state.library.isPaired($0.id)
+        }
+    }
+
+    private func shareRow(_ device: PoolDevice) -> some View {
+        let delivered = state.library.deliveredFiles(to: device.id).count
+        return senderRow(
+            icon: device.kind.systemImage,
+            title: device.displayName,
+            subtitle: delivered == 0 ? PoolL("等待投递") : PoolL("已投递 %lld 个", delivered),
+            count: delivered,
+            selected: state.scope.shareDeviceID == device.id,
+            online: true,
+            pinned: device.isPinned,
+            help: PoolL("只显示在线设备；把文件拖到右侧，会直接投递给 %@。", device.displayName)
         ) {
-            state.select(folder: nil)
+            state.selectShareDevice(device.id)
         }
     }
 
@@ -110,9 +130,13 @@ struct PoolTreePane: View {
             Button(device.isPinned ? "取消置顶" : "置顶") { state.library.togglePinned(id: device.id) }
             Button("重命名…") { state.beginRenameDevice(device) }
             Button("在 Finder 中显示") {
-                NSWorkspace.shared.activateFileViewerSelecting(
-                    [state.library.paths.acceptURL(forRelativePath: "")]
-                )
+                let folder = state.library.paths.acceptRoot
+                    .appendingPathComponent(state.library.incomingFolderName(for: device.id), isDirectory: true)
+                NSWorkspace.shared.activateFileViewerSelecting([folder])
+            }
+            Divider()
+            Button("删除接收目录…", role: .destructive) {
+                state.deleteIncomingFolder(device)
             }
         }
     }

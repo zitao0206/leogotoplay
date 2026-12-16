@@ -837,6 +837,64 @@ public final class PoolSyncEngine: ObservableObject {
         }
     }
 
+    // MARK: - 定向投递：按设备发送刚拖进来的文件
+
+    /// 只把指定文件推给一台设备，不做整轮清单交换。
+    /// `force == true` 用于右键「再次投递」：即使台账里已经记过，也强制再发一次。
+    public func pushFiles(
+        _ relativePaths: [String],
+        to deviceID: String,
+        force: Bool = false
+    ) async {
+        guard let device = library.remoteDevices.first(where: { $0.id == deviceID }) else {
+            errorMessage = "找不到这台设备"
+            return
+        }
+        guard let endpoint = endpoint(for: device) else {
+            errorMessage = "\(device.name) 当前离线"
+            return
+        }
+        guard !phase.isBusy else { return }
+
+        do {
+            let connection = NWConnection(to: endpoint, using: .tcp)
+            let channel = FrameChannel(connection: connection)
+            try await channel.start()
+            defer { channel.close() }
+
+            var sent = 0
+            for path in relativePaths {
+                if !force, library.isDelivered(path, to: deviceID) { continue }
+                let url = library.paths.url(forRelativePath: path)
+                guard let data = try? Data(contentsOf: url) else { continue }
+                phase = .syncing("把 \(path) 投递给 \(device.name)")
+                try await channel.sendJSON(
+                    SyncRequest(
+                        method: SyncMethod.pushFile.rawValue,
+                        path: path,
+                        byteCount: Int64(data.count)
+                    )
+                )
+                try await channel.sendFileBytes(data)
+                let ack = try await channel.receiveJSON(SyncResponse.self)
+                guard ack.ok else {
+                    throw PoolActionError.transferFailed(ack.error ?? "对方没接收这个文件")
+                }
+                library.markDelivered(path, to: deviceID)
+                sent += 1
+            }
+
+            lastSummary = sent > 0
+                ? "已投递给 \(device.name) \(sent) 个文件"
+                : "没有需要投递的文件"
+            phase = .done(Date())
+            await library.scan()
+        } catch {
+            phase = .failed(error.localizedDescription)
+            errorMessage = error.localizedDescription
+        }
+    }
+
     // MARK: - 客户端：点一次，拉所有来源
 
     public func syncNow() async {
@@ -951,7 +1009,11 @@ public final class PoolSyncEngine: ObservableObject {
                 )
             )
             try await channel.sendFileBytes(data)
-            _ = try await channel.receiveJSON(SyncResponse.self)
+            let ack = try await channel.receiveJSON(SyncResponse.self)
+            guard ack.ok else {
+                throw PoolActionError.transferFailed(ack.error ?? "对方没接收这个文件")
+            }
+            library.markDelivered(entry.relativePath, to: device.id)
             result.pushed += 1
         }
 

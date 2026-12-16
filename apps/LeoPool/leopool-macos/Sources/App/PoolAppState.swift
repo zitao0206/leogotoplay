@@ -35,10 +35,19 @@ enum PoolRoute: String, CaseIterable, Identifiable {
 /// 列表当前看的是池子，还是某台设备的目录视角。
 enum PoolScope: Hashable {
     case pool
+    /// Share 下面按设备看：只列已经投递到这台设备的文件。
+    case shareDevice(String)
+    /// Accept 下面按设备看：只列它发给我的文件。
     case device(String)
 
+    /// Accept 设备 ID。Share 视角不用这个，避免两边的目录混在一起。
     var deviceID: String? {
         if case .device(let id) = self { return id }
+        return nil
+    }
+
+    var shareDeviceID: String? {
+        if case .shareDevice(let id) = self { return id }
         return nil
     }
 }
@@ -216,12 +225,17 @@ final class PoolAppState: ObservableObject {
         if selectedFolder == Self.unassignedIncomingKey {
             return library.unassignedIncoming
         }
+        if let deviceID = scope.shareDeviceID {
+            // Share 下面按设备看：只列已经投递到这台设备的文件。
+            return library.deliveredFiles(to: deviceID)
+        }
         if let deviceID = scope.deviceID {
             // 设备视角是「它发过来的」，不是「我这边的 Share」。
             // 方向别混：Share 永远是我发出去的，Accept 里分设备存的才是设备送来的。
             return library.incomingFiles(from: deviceID)
         }
-        return library.files
+        // 不再提供「全部 Share」这个总入口：Share 在 App 内部，只按在线设备看。
+        return []
     }
 
     var selectedFile: PoolFile? {
@@ -251,6 +265,13 @@ final class PoolAppState: ObservableObject {
         selectedFileID = filesInScope.first?.id
     }
 
+    func selectShareDevice(_ deviceID: String) {
+        scope = .shareDevice(deviceID)
+        selectedFolder = nil
+        selectingIncoming = false
+        selectedFileID = filesInScope.first?.id
+    }
+
     private func selectDefaultFileIfNeeded() {
         if selectedFileID == nil || selectedFile == nil {
             selectedFileID = filesInScope.first?.id
@@ -260,20 +281,66 @@ final class PoolAppState: ObservableObject {
     // MARK: - 动作
 
     func importViaPanel() {
+        guard let deviceID = scope.shareDeviceID else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
-        panel.prompt = PoolL("放进池子")
+        panel.prompt = PoolL("投递给这台设备")
         guard panel.runModal() == .OK else { return }
         Task {
             let imported = await library.importFiles(panel.urls)
             if imported.isEmpty, let error = library.errorMessage {
                 toast = error
             } else {
-                toast = PoolL("放进池子 %lld 个文件", imported.count)
+                await sync.pushFiles(imported, to: deviceID)
+                toast = sync.lastSummary ?? PoolL("已投递 %lld 个文件", imported.count)
             }
-            await library.scan()
+        }
+    }
+
+    /// 拖进 Share 设备视图的文件：先放进内部 Share，再定向投递给当前设备。
+    func importDroppedFiles(_ urls: [URL], to deviceID: String) {
+        guard !urls.isEmpty else { return }
+        Task {
+            let imported = await library.importFiles(urls)
+            if imported.isEmpty, let error = library.errorMessage {
+                toast = error
+                return
+            }
+            await sync.pushFiles(imported, to: deviceID)
+            toast = sync.lastSummary ?? PoolL("已投递 %lld 个文件", imported.count)
+        }
+    }
+
+    /// 右键「再次投递」：不看清单，强制再发一次。
+    func resend(_ file: PoolFile) {
+        guard let deviceID = scope.shareDeviceID else { return }
+        Task {
+            await sync.pushFiles([file.relativePath], to: deviceID, force: true)
+            toast = sync.lastSummary ?? PoolL("已再次投递")
+        }
+    }
+
+    /// Accept 设备目录右键删除：只删本机收到的目录，不解除配对。
+    func deleteIncomingFolder(_ device: PoolDevice) {
+        let folder = library.incomingFolderName(for: device.id)
+        let count = library.incomingFiles(from: device.id).count
+        let alert = NSAlert()
+        alert.messageText = PoolL("删除 %@ 的接收目录？", device.displayName)
+        alert.informativeText = PoolL("会删除本机 Accept/%@ 里的 %lld 个文件。设备记录和配对关系保留，它下次发来文件时会重新建目录。", folder, count)
+        alert.addButton(withTitle: PoolL("删除目录"))
+        alert.addButton(withTitle: PoolL("取消"))
+        alert.alertStyle = .warning
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            try library.deleteIncomingFolder(for: device.id)
+            if scope == .device(device.id) {
+                selectedFileID = nil
+            }
+            toast = PoolL("已删除接收目录 %@", folder)
+        } catch {
+            toast = error.localizedDescription
         }
     }
 
@@ -314,12 +381,13 @@ final class PoolAppState: ObservableObject {
     }
 
     func revealRoot() {
-        NSWorkspace.shared.open(library.paths.root)
+        NSWorkspace.shared.open(library.paths.acceptRoot)
     }
 
     /// 头部那个「在 Finder 中显示」按当前视角走：收件（某台设备 / 来源不明）进
     /// `Accept/<设备名>/`，池子才进 Share 根。
     func revealScopeFolder() {
+        guard scope.shareDeviceID == nil else { return }
         if let deviceID = scope.deviceID {
             let folder = library.incomingFolderName(for: deviceID)
             NSWorkspace.shared.open(library.paths.acceptRoot.appendingPathComponent(folder))

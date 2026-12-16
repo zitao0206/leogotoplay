@@ -1,11 +1,12 @@
 import LeogotoPoolKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 文件列表。
 ///
 /// 一次只看一处，不混排：
-/// - 点 **我的 Share**：只列 `~/LeoPool/Share` 里的东西，我要分享给别人的；
-/// - 点 **某台设备**：只列它发给我的，落在 `Accept/<设备名>`；
+/// - 点 **Share 下的在线设备**：只列已经投递给它的文件；
+/// - 点 **Accept 下的某台设备**：只列它发给我的，落在 `Accept/<设备名>`；
 /// - 点 **来源不明**：只列升级前收下、没记发送方的那些。
 /// 想一次看全部就别指望这一栏——左边点了谁，这里就只回答谁。
 struct PoolFileListPane: View {
@@ -14,6 +15,7 @@ struct PoolFileListPane: View {
     @State private var selecting = false
     @State private var selection: Set<String> = []
     @State private var confirmDelete = false
+    @State private var dropTargeted = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -72,15 +74,17 @@ struct PoolFileListPane: View {
                 }
 
                 if !selecting {
-                    Button {
-                        state.revealScopeFolder()
-                    } label: {
-                        Label("在 Finder 中显示", systemImage: "folder")
+                    if isAcceptScope {
+                        Button {
+                            state.revealScopeFolder()
+                        } label: {
+                            Label("在 Finder 中显示", systemImage: "folder")
+                        }
+                        .controlSize(.small)
                     }
-                    .controlSize(.small)
 
-                    // 只有「我的 Share」允许往里放；收件区是只读快照，不出现添加入口。
-                    if isShareRoot {
+                    // Share 已收进 App 内部，只有设备视角可以往里放；Accept 仍然只读。
+                    if isShareDeviceScope {
                         Button {
                             state.importViaPanel()
                         } label: {
@@ -103,9 +107,14 @@ struct PoolFileListPane: View {
         .padding(.bottom, 4)
     }
 
-    /// 只有「我的 Share」根可以手动放文件；收件区一律只读。
-    private var isShareRoot: Bool {
-        state.scope == .pool && !state.isIncomingScope && state.selectedFolder == nil
+    /// Share 下面的设备视角：可以拖入/添加，投递给当前设备。
+    private var isShareDeviceScope: Bool {
+        state.scope.shareDeviceID != nil
+    }
+
+    /// 只有 Accept 侧才有真实目录可以给用户看；Share 在 App 内部。
+    private var isAcceptScope: Bool {
+        state.isIncomingScope || state.scope.deviceID != nil
     }
 
     private var allSelected: Bool {
@@ -165,10 +174,53 @@ struct PoolFileListPane: View {
 
     @ViewBuilder
     private var content: some View {
-        if state.filesInScope.isEmpty, state.scope == .pool, state.selectedFolder == nil {
+        if state.filesInScope.isEmpty, isShareDeviceScope {
+            shareEmptyState
+        } else if state.filesInScope.isEmpty, state.scope == .pool, state.selectedFolder == nil {
             emptyState
         } else {
             plainList(state.filesInScope, emptyTitle: emptyTitle)
+                .onDrop(of: [UTType.fileURL.identifier], isTargeted: $dropTargeted) { providers in
+                    handleDrop(providers)
+                }
+                .overlay {
+                    if dropTargeted {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(PoolTheme.accent.opacity(0.8), lineWidth: 1.5)
+                            .padding(8)
+                            .allowsHitTesting(false)
+                    }
+                }
+        }
+    }
+
+    /// 拖进 Share 设备视图：读 URL，放进内部 Share，再投递给当前设备。
+    private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+        guard let deviceID = state.scope.shareDeviceID else { return false }
+        Task {
+            var urls: [URL] = []
+            for provider in providers {
+                if let url = await loadFileURL(from: provider) {
+                    urls.append(url)
+                }
+            }
+            state.importDroppedFiles(urls, to: deviceID)
+        }
+        return true
+    }
+
+    private func loadFileURL(from provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                if let data = item as? Data,
+                   let url = URL(dataRepresentation: data, relativeTo: nil) {
+                    continuation.resume(returning: url)
+                } else if let url = item as? URL {
+                    continuation.resume(returning: url)
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
         }
     }
 
@@ -214,6 +266,7 @@ struct PoolFileListPane: View {
                                     ? state.library.paths.acceptURL(forRelativePath: file.relativePath)
                                     : state.library.paths.url(forRelativePath: file.relativePath),
                                 incoming: state.isIncomingScope,
+                                delivered: isShareDeviceScope,
                                 selecting: selecting,
                                 selected: selecting && selection.contains(file.id),
                                 onSelect: {
@@ -239,13 +292,15 @@ struct PoolFileListPane: View {
                                     selection = [file.id]
                                     confirmDelete = true
                                 },
+                                canReveal: !isShareDeviceScope,
                                 onReveal: {
                                     revealFile(
                                         at: state.isIncomingScope
                                             ? state.library.paths.acceptURL(forRelativePath: file.relativePath)
                                             : state.library.paths.url(forRelativePath: file.relativePath)
                                     )
-                                }
+                                },
+                                onResend: isShareDeviceScope ? { state.resend(file) } : nil
                             )
                         }
                     }
@@ -257,21 +312,45 @@ struct PoolFileListPane: View {
         }
     }
 
-    private var emptyState: some View {
+    private var shareEmptyState: some View {
         VStack(spacing: 9) {
-            Image(systemName: "folder")
+            Image(systemName: "paperplane")
                 .font(.system(size: 30, weight: .light))
                 .foregroundStyle(.quaternary)
-            Text("池子是空的")
+            Text("还没有投递文件")
                 .font(.system(size: 14, weight: .semibold))
-            Text("把文件放进 Share，就能发给配过的设备；别的设备送来的会挂在它名字下面。")
+            Text("把文件拖进这一栏，或点“添加”，会直接投递给当前设备。")
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 380)
-            Button("在 Finder 中打开") { state.revealRoot() }
-                .controlSize(.regular)
-                .padding(.top, 2)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onDrop(of: [UTType.fileURL.identifier], isTargeted: $dropTargeted) { providers in
+            handleDrop(providers)
+        }
+        .overlay {
+            if dropTargeted {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(PoolTheme.accent.opacity(0.8), lineWidth: 1.5)
+                    .padding(8)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 9) {
+            Image(systemName: "paperplane")
+                .font(.system(size: 30, weight: .light))
+                .foregroundStyle(.quaternary)
+            Text("Share 在 App 内部")
+                .font(.system(size: 14, weight: .semibold))
+            Text("在上方选择一台在线设备，再把文件拖到这一栏；文件会直接投递给它。")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 380)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -279,6 +358,7 @@ struct PoolFileListPane: View {
     // MARK: - 文案
 
     private var emptyTitle: String {
+        if state.scope.shareDeviceID != nil { return PoolL("还没有投递文件") }
         if state.scope.deviceID != nil { return PoolL("这台设备还没发东西过来") }
         if state.isIncomingScope { return PoolL("还没有收到东西") }
         return PoolL("Share 里还没有东西")
@@ -292,12 +372,16 @@ struct PoolFileRow: View {
     var url: URL?
     /// 收进来的文件不参与「同步到几台」，状态列直接写「已收到」。
     var incoming: Bool = false
+    /// Share 设备视角：这行是已经投递到当前设备的文件。
+    var delivered: Bool = false
     var selecting: Bool = false
     var selected: Bool
     var onSelect: () -> Void
     var onCopy: () -> Void = {}
     var onDelete: () -> Void = {}
+    var canReveal: Bool = true
     var onReveal: () -> Void = {}
+    var onResend: (() -> Void)? = nil
 
     private var subtitle: String {
         "\(PoolFormat.bytes(file.byteCount)) · \(PoolFormat.cardTime(file.modifiedAt))"
@@ -333,6 +417,12 @@ struct PoolFileRow: View {
                         text: PoolL("已收到"),
                         color: PoolTheme.positive
                     )
+                } else if delivered {
+                    PoolStatusBadge(
+                        icon: "checkmark.circle.fill",
+                        text: PoolL("已投递"),
+                        color: PoolTheme.positive
+                    )
                 } else {
                     PoolStatusCell(status: file.status)
                 }
@@ -363,7 +453,13 @@ struct PoolFileRow: View {
         .contextMenu {
             Button(PoolL("复制")) { onCopy() }
             Button(PoolL("删除"), role: .destructive) { onDelete() }
-            Button(PoolL("在 Finder 中显示")) { onReveal() }
+            if canReveal {
+                Button(PoolL("在 Finder 中显示")) { onReveal() }
+            }
+            if let onResend {
+                Divider()
+                Button(PoolL("再次投递")) { onResend() }
+            }
         }
     }
 }

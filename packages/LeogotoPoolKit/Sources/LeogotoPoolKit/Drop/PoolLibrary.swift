@@ -93,8 +93,13 @@ public final class PoolLibrary: ObservableObject {
     @discardableResult
     public func ensureIncomingFolders(fileManager: FileManager = .default) -> Int {
         var repaired = 0
-        let names = Set(remoteDevices.filter { !$0.isLocal }.map { incomingFolderName(for: $0.id) })
-            .union([PoolPaths.unknownSenderFolderName])
+        let hidden = Set(state.hiddenIncomingFolders)
+        let names = Set(
+            remoteDevices
+                .filter { !$0.isLocal && !hidden.contains($0.id) }
+                .map { incomingFolderName(for: $0.id) }
+        )
+        .union([PoolPaths.unknownSenderFolderName])
         for name in names {
             let url = paths.acceptRoot.appendingPathComponent(name, isDirectory: true)
             if (try? PoolDirectoryGuard.ensure(url, fileManager: fileManager)) == true {
@@ -212,6 +217,7 @@ public final class PoolLibrary: ObservableObject {
                 try? fileManager.removeItem(at: url)
                 state.sharedAt.removeValue(forKey: file.relativePath)
                 state.receipts.removeAll { $0 == file.relativePath }
+                forgetDelivered(file.relativePath)
                 expired.append(file)
                 stateChanged = true
             }
@@ -616,6 +622,55 @@ public final class PoolLibrary: ObservableObject {
         Task { await scan() }
     }
 
+    // MARK: - 按设备投递
+
+    /// 当前设备视角下已经投递到这台设备的文件。
+    /// 台账（重启后还在）和远端清单（刚同步到的）取并集，任一存在都算已投递。
+    public func deliveredFiles(to deviceID: String) -> [PoolFile] {
+        let delivered = Set(state.deliveredTo[deviceID] ?? [])
+            .union(remoteManifests[deviceID]?.entries.map(\.relativePath) ?? [])
+        guard !delivered.isEmpty else { return [] }
+        return files.filter {
+            $0.originDeviceID == nil && delivered.contains($0.relativePath)
+        }
+    }
+
+    public func isDelivered(_ relativePath: String, to deviceID: String) -> Bool {
+        state.deliveredTo[deviceID]?.contains(relativePath) == true
+            || remoteManifests[deviceID]?.entries.contains(where: { $0.relativePath == relativePath }) == true
+    }
+
+    /// 某台设备确认收到后记一笔。台账负责重启后的展示，远端清单负责状态列与立即删除。
+    public func markDelivered(_ relativePath: String, to deviceID: String) {
+        guard deviceID != localDevice.id else { return }
+        var ledger = Set(state.deliveredTo[deviceID] ?? [])
+        if ledger.insert(relativePath).inserted {
+            state.deliveredTo[deviceID] = ledger.sorted()
+        }
+
+        var manifest = remoteManifests[deviceID]
+            ?? PoolManifest(deviceID: deviceID, version: 0, entries: [])
+        if !manifest.entries.contains(where: { $0.relativePath == relativePath }),
+           let file = files.first(where: { $0.relativePath == relativePath && $0.originDeviceID == nil }) {
+            manifest.entries.append(
+                PoolManifest.Entry(
+                    relativePath: relativePath,
+                    byteCount: file.byteCount,
+                    modifiedAt: file.modifiedAt,
+                    fingerprint: file.fingerprint
+                )
+            )
+            remoteManifests[deviceID] = manifest
+        }
+        saveState()
+    }
+
+    private func forgetDelivered(_ relativePath: String) {
+        for (deviceID, paths) in state.deliveredTo where paths.contains(relativePath) {
+            state.deliveredTo[deviceID] = paths.filter { $0 != relativePath }
+        }
+    }
+
     /// 对某台设备来说，那些相对路径是我有它没有的——用来组装推送清单。
     public func entriesMissing(on deviceID: String) -> [PoolManifest.Entry] {
         let remotePaths = Set((remoteManifests[deviceID]?.entries ?? []).map(\.relativePath))
@@ -709,6 +764,9 @@ public final class PoolLibrary: ObservableObject {
         // 同名设备在这里会自动带上短 ID，不会共用一个目录。
         let folder = senderID.map { incomingFolderName(for: $0) }
             ?? PoolPaths.deviceFolderName(from: deviceName)
+        if let senderID {
+            state.hiddenIncomingFolders.removeAll { $0 == senderID }
+        }
         let nestedPath = folder + "/" + relativePath
         let destination = paths.acceptURL(forRelativePath: nestedPath)
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -756,6 +814,7 @@ public final class PoolLibrary: ObservableObject {
         state.receipts.removeAll { $0 == file.relativePath }
         state.archived.removeAll { $0 == file.relativePath }
         state.conflicts.removeAll { $0.relativePath == file.relativePath || $0.copyRelativePath == file.relativePath }
+        forgetDelivered(file.relativePath)
         saveState()
         Task { await scan() }
     }
@@ -775,8 +834,29 @@ public final class PoolLibrary: ObservableObject {
         try fileManager.moveItem(at: source, to: destination)
         state.sharedAt.removeValue(forKey: file.relativePath)
         state.receipts.removeAll { $0 == file.relativePath }
+        forgetDelivered(file.relativePath)
         saveState()
         Task { await scan() }
+    }
+
+    /// 删除某台设备的接收目录。目录删掉后不再自动重建，直到它再次发来文件。
+    /// 设备记录和配对关系保留，所以设备仍会出现在 Accept 列表里。
+    public func deleteIncomingFolder(for deviceID: String) throws {
+        let folderName = incomingFolderName(for: deviceID)
+        let url = paths.acceptRoot.appendingPathComponent(folderName, isDirectory: true)
+        if fileManager.fileExists(atPath: url.path) {
+            try fileManager.removeItem(at: url)
+        }
+        if !state.hiddenIncomingFolders.contains(deviceID) {
+            state.hiddenIncomingFolders.append(deviceID)
+        }
+        let prefix = folderName + "/"
+        state.receipts.removeAll { $0.hasPrefix(prefix) }
+        state.receivedFrom = state.receivedFrom.filter { key, value in
+            value != deviceID && !key.hasPrefix(prefix)
+        }
+        saveState()
+        Task { await scanIncoming() }
     }
 
     /// 发送方目录空了就删掉；接收根本身永远留着。

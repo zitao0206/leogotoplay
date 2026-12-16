@@ -20,6 +20,10 @@ public struct PoolState: Codable, Sendable {
     public var receivedFrom: [String: String]
     /// Share 里的文件第一次确认送达的时间：相对路径 → 时间。保留策略按它算。
     public var sharedAt: [String: Date]
+    /// 已投递台账：deviceID → 已确认送达的相对路径。重启后仍能按设备展示「已投递」。
+    public var deliveredTo: [String: [String]]
+    /// 用户右键删掉的接收目录。设备记录还在，但目录不再自动重建，直到它再次发来文件。
+    public var hiddenIncomingFolders: [String]
 
     public init(
         deviceID: String,
@@ -29,7 +33,9 @@ public struct PoolState: Codable, Sendable {
         conflicts: [PoolConflict] = [],
         manifestVersion: Int = 0,
         receivedFrom: [String: String] = [:],
-        sharedAt: [String: Date] = [:]
+        sharedAt: [String: Date] = [:],
+        deliveredTo: [String: [String]] = [:],
+        hiddenIncomingFolders: [String] = []
     ) {
         self.deviceID = deviceID
         self.deviceName = deviceName
@@ -39,6 +45,8 @@ public struct PoolState: Codable, Sendable {
         self.manifestVersion = manifestVersion
         self.receivedFrom = receivedFrom
         self.sharedAt = sharedAt
+        self.deliveredTo = deliveredTo
+        self.hiddenIncomingFolders = hiddenIncomingFolders
     }
 
     /// 老状态文件里没有 `receivedFrom`，缺字段不能当成坏文件。
@@ -52,6 +60,8 @@ public struct PoolState: Codable, Sendable {
         manifestVersion = try container.decodeIfPresent(Int.self, forKey: .manifestVersion) ?? 0
         receivedFrom = try container.decodeIfPresent([String: String].self, forKey: .receivedFrom) ?? [:]
         sharedAt = try container.decodeIfPresent([String: Date].self, forKey: .sharedAt) ?? [:]
+        deliveredTo = try container.decodeIfPresent([String: [String]].self, forKey: .deliveredTo) ?? [:]
+        hiddenIncomingFolders = try container.decodeIfPresent([String].self, forKey: .hiddenIncomingFolders) ?? []
     }
 
     public static func makeFresh() -> PoolState {
