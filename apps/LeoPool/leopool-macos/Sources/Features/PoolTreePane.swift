@@ -11,8 +11,6 @@ struct PoolTreePane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            statusHeader
-
             SectionLabel(title: "池子", actionTitle: "更换本机目录") {
                 state.route = .settings
             }
@@ -49,21 +47,6 @@ struct PoolTreePane: View {
     /// 手钉的在上，其次在线设备，最后按名字——和设备页保持一致。
     private var pairedDevices: [PoolDevice] {
         state.library.prioritizedDevices
-    }
-
-    private var statusHeader: some View {
-        HStack(spacing: 6) {
-            PoolDot(tone: state.sync.onlinePeerCount > 0 ? .online : .offline)
-            Text(state.statusText)
-                .font(.system(size: 12, weight: .semibold))
-            Text(state.statusDetail)
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12)
-        .padding(.top, 12)
-        .padding(.bottom, 4)
     }
 
     /// 我的 Share：这台机器能发出去的东西，永远排在最上面。

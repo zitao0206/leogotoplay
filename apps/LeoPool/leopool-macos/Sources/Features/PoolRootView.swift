@@ -19,7 +19,6 @@ struct PoolRootView: View {
             }
         }
         .frame(minWidth: 1_020, minHeight: 660)
-        .toolbar { toolbarItems }
         .task { await state.start() }
         .overlay(alignment: .bottom) { toastView }
         .alert("给设备改名", isPresented: Binding(
@@ -52,53 +51,6 @@ struct PoolRootView: View {
         case .settings:
             PoolSettingsView(embedded: true)
         }
-    }
-
-    @ToolbarContentBuilder
-    private var toolbarItems: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            statusPill
-            Button {
-                Task { await state.library.scan() }
-            } label: {
-                Label("重新扫描", systemImage: "arrow.clockwise")
-            }
-            .keyboardShortcut("r", modifiers: .command)
-            .help("重新扫描 ~/LeoPool/Share")
-            .disabled(state.library.isScanning)
-
-            Button {
-                state.syncNow()
-            } label: {
-                Label("同步", systemImage: "arrow.triangle.2.circlepath")
-            }
-            .help(state.sync.blockingReason ?? "拉取所有来源的待取内容")
-            .disabled(state.sync.onlinePeerCount == 0 || state.sync.phase.isBusy)
-
-            Button {
-                state.draft = ""
-                openWindow(id: "compose")
-            } label: {
-                Label("投递", systemImage: "paperplane")
-            }
-            .keyboardShortcut("d", modifiers: [.command, .shift])
-        }
-    }
-
-    private var statusPill: some View {
-        HStack(spacing: 5) {
-            PoolDot(tone: state.sync.phase.isBusy ? .warning : .online)
-            Text(state.statusText)
-                .font(.system(size: 12, weight: .semibold))
-            Text("· \(state.statusDetail)")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 10)
-        .frame(height: 26)
-        .background(
-            Capsule().fill(Color.secondary.opacity(0.12))
-        )
     }
 
     @ViewBuilder

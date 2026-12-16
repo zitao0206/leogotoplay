@@ -280,18 +280,6 @@ final class PoolAppState: ObservableObject {
     }
 
     /// 收件的「在 Finder 中显示」：直接进入它所在的池子目录（Accept/<设备名>/）。
-    func revealIncomingFolder(_ file: PoolFile) {
-        let folder: URL
-        if let deviceID = file.originDeviceID {
-            folder = library.paths.acceptURL(
-                forRelativePath: library.incomingFolderName(for: deviceID)
-            )
-        } else {
-            folder = library.paths.acceptURL(forRelativePath: "")
-        }
-        NSWorkspace.shared.open(folder)
-    }
-
     func reveal(_ file: PoolFile) {
         let url = isIncomingScope
             ? library.paths.acceptURL(forRelativePath: file.relativePath)
@@ -437,22 +425,4 @@ final class PoolAppState: ObservableObject {
         library.awaitingPickupFiles.count
     }
 
-    var statusText: String {
-        if folderAccess.needsAuthorization { return "需要指定目录" }
-        if sync.phase.isBusy { return "同步中" }
-        if library.isScanning { return "扫描中" }
-        if case .done = sync.phase { return "已同步" }
-        if library.remoteDevices.isEmpty { return "只在本地" }
-        return "等待同步"
-    }
-
-    var statusDetail: String {
-        if case .done(let date) = sync.phase {
-            return PoolFormat.clock(date)
-        }
-        if let last = library.lastScanAt {
-            return "扫描于 \(PoolFormat.clock(last))"
-        }
-        return "还没扫描"
-    }
 }

@@ -111,41 +111,23 @@ struct PoolInspectorPane: View {
                 Divider().padding(.vertical, 12)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    if state.isIncomingScope || file.originDeviceID != nil {
-                        // 收件只做一件事：带你去看它落在哪个目录。删改都交给 Finder，
-                        // 池子里的收件是只读快照。
-                        Button {
-                            state.revealIncomingFolder(file)
-                        } label: {
-                            Label("在 Finder 中显示", systemImage: "folder")
-                                .frame(maxWidth: .infinity)
-                        }
-                    } else {
-                        Button {
-                            state.reveal(file)
-                        } label: {
-                            Label("在 Finder 中显示", systemImage: "folder")
-                                .frame(maxWidth: .infinity)
-                        }
-                        Button {
-                            state.syncNow()
-                        } label: {
-                            Label("取回这一份", systemImage: "arrow.down.circle")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .disabled(state.sync.onlinePeerCount == 0)
-                        Button {
-                            state.moveOut(file)
-                        } label: {
-                            Label("移出池子…", systemImage: "arrow.up.right.square")
-                                .frame(maxWidth: .infinity)
-                        }
-                        Button(role: .destructive) {
+                    // 两端都只留两件事：跳去 Finder 选中它，或者整文件删掉。
+                    Button {
+                        state.reveal(file)
+                    } label: {
+                        Label("在 Finder 中显示", systemImage: "folder")
+                            .frame(maxWidth: .infinity)
+                    }
+
+                    Button(role: .destructive) {
+                        if state.isIncomingScope || file.originDeviceID != nil {
+                            state.delete(file)
+                        } else {
                             state.deleteConfirmingPickup(file)
-                        } label: {
-                            Label("删除", systemImage: "trash")
-                                .frame(maxWidth: .infinity)
                         }
+                    } label: {
+                        Label("删除", systemImage: "trash")
+                            .frame(maxWidth: .infinity)
                     }
 
                     if let conflict = conflictNote(for: file) {
