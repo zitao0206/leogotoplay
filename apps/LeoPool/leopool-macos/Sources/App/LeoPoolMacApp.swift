@@ -1,7 +1,13 @@
+import AppKit
 import SwiftUI
 
 @main
 struct LeoPoolMacApp: App {
+    init() {
+        // 视觉对齐 LeoCool：整个 App 固定深色，不跟随系统浅色。
+        NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
+    }
+
     /// 进程启动时刻，用来识别「系统恢复出来的窗口」。
     static let launchedAt = Date()
 
@@ -11,6 +17,7 @@ struct LeoPoolMacApp: App {
         WindowGroup("LeoPool", id: "main") {
             PoolRootView()
                 .environmentObject(state)
+                .tint(PoolTheme.accent)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1_180, height: 730)
@@ -18,6 +25,7 @@ struct LeoPoolMacApp: App {
         Window("投递", id: "compose") {
             PoolComposeView()
                 .environmentObject(state)
+                .tint(PoolTheme.accent)
                 .background(
                     PoolWindowConfigurator { window in
                         window.isRestorable = false
@@ -35,6 +43,7 @@ struct LeoPoolMacApp: App {
         MenuBarExtra {
             PoolMenuBarView()
                 .environmentObject(state)
+                .tint(PoolTheme.accent)
         } label: {
             Label("LeoPool", systemImage: "tray.and.arrow.down.fill")
         }
@@ -43,6 +52,7 @@ struct LeoPoolMacApp: App {
         Settings {
             PoolSettingsView()
                 .environmentObject(state)
+                .tint(PoolTheme.accent)
         }
     }
 }

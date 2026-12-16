@@ -169,7 +169,7 @@ struct PoolDevicesPane: View {
                 }
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.primary.opacity(0.03))
+                        .fill(PoolTheme.surface)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -283,7 +283,7 @@ struct PoolDevicesPane: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.primary.opacity(0.035))
+                .fill(PoolTheme.surface)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)

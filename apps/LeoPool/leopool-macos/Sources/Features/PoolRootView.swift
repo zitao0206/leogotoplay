@@ -23,6 +23,7 @@ struct PoolRootView: View {
                     content
                         // 标题栏已让出：内容自己留出与红绿灯平齐的顶部留白。
                         .padding(.top, 30)
+                        .background(PoolTheme.canvas)
                 }
             }
         }

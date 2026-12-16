@@ -8,31 +8,52 @@ enum PoolTheme {
     static let rowHeight: CGFloat = 29
     static let headerHeight: CGFloat = 52
 
-    /// #d9891f，深色下提亮到 #e6a03c。
+    /// LeoCool 同款珊瑚橙，标题/开关/图钉共用。
     static let accent = Color(
-        light: NSColor(srgbRed: 0.851, green: 0.537, blue: 0.122, alpha: 1),
-        dark: NSColor(srgbRed: 0.902, green: 0.627, blue: 0.235, alpha: 1)
+        light: NSColor(srgbRed: 1.0, green: 0.361, blue: 0.239, alpha: 1),
+        dark: NSColor(srgbRed: 1.0, green: 0.361, blue: 0.239, alpha: 1)
     )
 
     static let positive = Color(
-        light: NSColor(srgbRed: 0.184, green: 0.620, blue: 0.267, alpha: 1),
-        dark: NSColor(srgbRed: 0.290, green: 0.816, blue: 0.478, alpha: 1)
+        light: NSColor(srgbRed: 0.239, green: 0.788, blue: 0.478, alpha: 1),
+        dark: NSColor(srgbRed: 0.239, green: 0.788, blue: 0.478, alpha: 1)
     )
 
     static let warning = Color(
-        light: NSColor(srgbRed: 0.878, green: 0.565, blue: 0.165, alpha: 1),
-        dark: NSColor(srgbRed: 0.941, green: 0.718, blue: 0.290, alpha: 1)
+        light: NSColor(srgbRed: 1.0, green: 0.690, blue: 0.161, alpha: 1),
+        dark: NSColor(srgbRed: 1.0, green: 0.690, blue: 0.161, alpha: 1)
     )
 
     static let danger = Color(
-        light: NSColor(srgbRed: 0.898, green: 0.282, blue: 0.302, alpha: 1),
-        dark: NSColor(srgbRed: 1.0, green: 0.420, blue: 0.420, alpha: 1)
+        light: NSColor(srgbRed: 1.0, green: 0.361, blue: 0.361, alpha: 1),
+        dark: NSColor(srgbRed: 1.0, green: 0.361, blue: 0.361, alpha: 1)
     )
 
-    static let sidebarBackground = Color(nsColor: .controlBackgroundColor)
-    static let inspectorBackground = Color(nsColor: .windowBackgroundColor)
-    static let hairline = Color.primary.opacity(0.08)
-    static let selectionFill = accent.opacity(0.13)
+    // MARK: - 底色（对齐 LeoCool：近黑画布 + 一级/二级表面）
+
+    /// #0F0F11，LeoCool 画布色。
+    static let canvas = Color(
+        light: NSColor(srgbRed: 0.059, green: 0.059, blue: 0.067, alpha: 1),
+        dark: NSColor(srgbRed: 0.059, green: 0.059, blue: 0.067, alpha: 1)
+    )
+
+    /// #1A1B20，卡片 / 列表容器。
+    static let surface = Color(
+        light: NSColor(srgbRed: 0.102, green: 0.106, blue: 0.125, alpha: 1),
+        dark: NSColor(srgbRed: 0.102, green: 0.106, blue: 0.125, alpha: 1)
+    )
+
+    /// #212228，需要再抬一层的卡（配对码、选中块）。
+    static let surfaceElevated = Color(
+        light: NSColor(srgbRed: 0.129, green: 0.133, blue: 0.157, alpha: 1),
+        dark: NSColor(srgbRed: 0.129, green: 0.133, blue: 0.157, alpha: 1)
+    )
+
+    static let sidebarBackground = canvas
+    static let inspectorBackground = canvas
+    static let hairline = Color.white.opacity(0.07)
+    /// LeoCool 的选中是中性灰块，不用强调色铺满。
+    static let selectionFill = Color.white.opacity(0.085)
 }
 
 extension Color {

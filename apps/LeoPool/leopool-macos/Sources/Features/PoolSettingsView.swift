@@ -25,7 +25,7 @@ struct PoolSettingsView: View {
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(PoolTheme.canvas)
         .frame(minWidth: embedded ? 560 : 640, minHeight: embedded ? 460 : 560)
     }
 
@@ -255,8 +255,12 @@ struct PoolSettingsView: View {
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.primary.opacity(0.05))
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(PoolTheme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(PoolTheme.hairline, lineWidth: 1)
             )
             .padding(.top, 2)
         }
