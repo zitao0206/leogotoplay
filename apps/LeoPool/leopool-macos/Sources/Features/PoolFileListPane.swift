@@ -275,24 +275,24 @@ struct PoolFileListPane: View {
     // MARK: - 文案
 
     private var scopeTitle: String {
-        if state.scope.deviceID != nil { return "设备目录" }
-        if state.isIncomingScope { return "LeoPool 接收区" }
-        return "LeoPool 共享"
+        if state.scope.deviceID != nil { return PoolL("设备目录") }
+        if state.isIncomingScope { return PoolL("LeoPool 接收区") }
+        return PoolL("LeoPool 共享")
     }
 
     private var listTitle: String {
-        if state.selectedFolder == PoolAppState.timedFolderKey { return "定时信箱" }
+        if state.selectedFolder == PoolAppState.timedFolderKey { return PoolL("定时信箱") }
         if let folder = state.selectedFolder, folder.hasPrefix(PoolAppState.incomingPrefix) {
             let id = String(folder.dropFirst(PoolAppState.incomingPrefix.count))
             let device = state.library.remoteDevices.first(where: { $0.id == id })
-            return "\(device?.displayName ?? "这台设备") 送来的"
+            return PoolL("%@ 送来的", device?.displayName ?? PoolL("这台设备"))
         }
-        if state.selectedFolder == PoolAppState.unassignedIncomingKey { return "来源不明" }
+        if state.selectedFolder == PoolAppState.unassignedIncomingKey { return PoolL("来源不明") }
         if let deviceID = state.scope.deviceID {
             let device = state.library.remoteDevices.first(where: { $0.id == deviceID })
-            return "\(device?.displayName ?? "这台设备") 发来的"
+            return PoolL("%@ 发来的", device?.displayName ?? PoolL("这台设备"))
         }
-        return "我的 Share"
+        return PoolL("我的 Share")
     }
 
     private var localPathLine: String {
@@ -311,9 +311,9 @@ struct PoolFileListPane: View {
     }
 
     private var emptyTitle: String {
-        if state.scope.deviceID != nil { return "这台设备还没发东西过来" }
-        if state.isIncomingScope { return "还没有收到东西" }
-        return "Share 里还没有东西"
+        if state.scope.deviceID != nil { return PoolL("这台设备还没发东西过来") }
+        if state.isIncomingScope { return PoolL("还没有收到东西") }
+        return PoolL("Share 里还没有东西")
     }
 }
 

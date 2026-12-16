@@ -70,7 +70,7 @@ final class PoolFolderAccess: ObservableObject {
                 lastError = nil
             } catch {
                 needsAuthorization = true
-                lastError = "当前构建没有权限写入 \(rootURL.path)，请手动指定共享目录。"
+                lastError = PoolL("当前构建没有权限写入 %@，请手动指定共享目录。", rootURL.path)
             }
             return
         }
@@ -81,7 +81,7 @@ final class PoolFolderAccess: ObservableObject {
             lastError = nil
         } catch {
             needsAuthorization = true
-            lastError = "无法创建 \(rootURL.path)，请手动指定共享目录。"
+            lastError = PoolL("无法创建 %@，请手动指定共享目录。", rootURL.path)
         }
     }
 
@@ -91,8 +91,8 @@ final class PoolFolderAccess: ObservableObject {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "使用这个目录"
-        panel.message = "选一个作为池子根目录的文件夹（例如 ~/LeoPool）。Share 和 Accept 会自动建在它下面。"
+        panel.prompt = PoolL("使用这个目录")
+        panel.message = PoolL("选一个作为池子根目录的文件夹（例如 ~/LeoPool）。Share 和 Accept 会自动建在它下面。")
         panel.directoryURL = rootURL.deletingLastPathComponent()
 
         guard panel.runModal() == .OK, let url = panel.url else { return }

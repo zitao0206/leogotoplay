@@ -12,19 +12,24 @@ struct LeoPoolMacApp: App {
     static let launchedAt = Date()
 
     @StateObject private var state = PoolAppState()
+    @ObservedObject private var language = PoolLanguageStore.shared
 
     var body: some Scene {
         WindowGroup("LeoPool", id: "main") {
             PoolRootView()
                 .environmentObject(state)
+                .environment(\.locale, language.current.locale)
+                .id(language.current)
                 .tint(PoolTheme.accent)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1_180, height: 730)
 
-        Window("投递", id: "compose") {
+        Window(PoolL("投递"), id: "compose") {
             PoolComposeView()
                 .environmentObject(state)
+                .environment(\.locale, language.current.locale)
+                .id(language.current)
                 .tint(PoolTheme.accent)
                 .background(
                     PoolWindowConfigurator { window in
@@ -43,6 +48,8 @@ struct LeoPoolMacApp: App {
         MenuBarExtra {
             PoolMenuBarView()
                 .environmentObject(state)
+                .environment(\.locale, language.current.locale)
+                .id(language.current)
                 .tint(PoolTheme.accent)
         } label: {
             Label("LeoPool", systemImage: "tray.and.arrow.down.fill")
@@ -52,6 +59,8 @@ struct LeoPoolMacApp: App {
         Settings {
             PoolSettingsView()
                 .environmentObject(state)
+                .environment(\.locale, language.current.locale)
+                .id(language.current)
                 .tint(PoolTheme.accent)
         }
     }

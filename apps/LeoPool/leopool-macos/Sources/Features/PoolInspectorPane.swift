@@ -50,7 +50,7 @@ struct PoolInspectorPane: View {
                 keyValue("逻辑路径", value: PoolFormat.path(file.relativePath))
                 keyValue("本机路径", value: localPath(for: file))
                 keyValue("来源", value: sourceName(for: file))
-                keyValue("状态", value: state.isIncomingScope ? "已收到" : file.status.label)
+                keyValue("状态", value: state.isIncomingScope ? PoolL("已收到") : PoolStatusLabel(file.status))
 
                 Divider().padding(.vertical, 12)
 
@@ -127,7 +127,7 @@ struct PoolInspectorPane: View {
                     }
 
                     if let conflict = conflictNote(for: file) {
-                        Text(conflict)
+                        Text(PoolL(conflict))
                             .font(.system(size: 11))
                             .foregroundStyle(PoolTheme.warning)
                     }
@@ -154,11 +154,11 @@ struct PoolInspectorPane: View {
 
     private func keyValue(_ key: String, value: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Text(key)
+            Text(PoolL(key))
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .frame(width: 62, alignment: .leading)
-            Text(value)
+            Text(PoolL(value))
                 .font(.system(size: 11.5, design: .monospaced))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -179,7 +179,7 @@ struct PoolInspectorPane: View {
         if let sender = incomingSender(for: file) {
             return sender.displayName
         }
-        if state.isIncomingScope { return "来源不明" }
+        if state.isIncomingScope { return PoolL("来源不明") }
         return state.library.localDevice.name
     }
 
@@ -196,7 +196,7 @@ struct PoolInspectorPane: View {
 
     private func conflictNote(for file: PoolFile) -> String? {
         if case .conflict = file.status {
-            return "同名但内容不同。两份都留着，谁也没覆盖谁。"
+            return PoolL("同名但内容不同。两份都留着，谁也没覆盖谁。")
         }
         return nil
     }

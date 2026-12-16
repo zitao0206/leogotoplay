@@ -100,8 +100,8 @@ final class PoolAppState: ObservableObject {
         timed.onReveal = { item, wasLate in
             guard !wasLate else { return }
             PoolNotifier.shared.notify(
-                title: "定时投递到了",
-                body: "“\(item.name)” 已经放进池子。"
+                title: PoolL("定时投递到了"),
+                body: PoolL("“%@” 已经放进池子。", item.name)
             )
         }
 
@@ -264,14 +264,14 @@ final class PoolAppState: ObservableObject {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "放进池子"
+        panel.prompt = PoolL("放进池子")
         guard panel.runModal() == .OK else { return }
         Task {
             let imported = await library.importFiles(panel.urls)
             if imported.isEmpty, let error = library.errorMessage {
                 toast = error
             } else {
-                toast = "放进池子 \(imported.count) 个文件"
+                toast = PoolL("放进池子 %lld 个文件", imported.count)
             }
             await library.scan()
         }
@@ -309,7 +309,7 @@ final class PoolAppState: ObservableObject {
         library.renameLocalDevice(name)
         guard library.localDevice.name != before else { return false }
         sync.restartBroadcasting()
-        toast = "本机名称改成 \(library.localDevice.name)"
+        toast = PoolL("本机名称改成 %@", library.localDevice.name)
         return true
     }
 
@@ -343,20 +343,20 @@ final class PoolAppState: ObservableObject {
     func deleteConfirming(_ file: PoolFile) {
         let alert = NSAlert()
         if isIncomingScope || file.originDeviceID != nil {
-            alert.messageText = "从收件区删除「\(file.name)」？"
-            alert.informativeText = "不可撤销。已经落在本机的这一份会直接消失。"
+            alert.messageText = PoolL("从收件区删除「%@」？", file.name)
+            alert.informativeText = PoolL("不可撤销。已经落在本机的这一份会直接消失。")
         } else {
             let holders = library.holderCount(for: file.relativePath, localHasFile: true)
             if holders <= 1 {
-                alert.messageText = "还没有任何设备取走这份文件"
-                alert.informativeText = "删掉之后池子里就没有这一份了，别的设备也取不到。要删吗？"
+                alert.messageText = PoolL("还没有任何设备取走这份文件")
+                alert.informativeText = PoolL("删掉之后池子里就没有这一份了，别的设备也取不到。要删吗？")
             } else {
-                alert.messageText = "删除「\(file.name)」？"
-                alert.informativeText = "不可撤销。已经取走的设备不受影响。"
+                alert.messageText = PoolL("删除「%@」？", file.name)
+                alert.informativeText = PoolL("不可撤销。已经取走的设备不受影响。")
             }
         }
-        alert.addButton(withTitle: "删除")
-        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: PoolL("删除"))
+        alert.addButton(withTitle: PoolL("取消"))
         alert.alertStyle = .warning
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         delete(file)
@@ -367,12 +367,12 @@ final class PoolAppState: ObservableObject {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.prompt = "移到这里"
-        panel.message = "文件会被真的搬出池子，不是复制。"
+        panel.prompt = PoolL("移到这里")
+        panel.message = PoolL("文件会被真的搬出池子，不是复制。")
         guard panel.runModal() == .OK, let directory = panel.url else { return }
         do {
             try library.moveOut(file, to: directory, fromIncoming: isIncomingScope)
-            toast = "已移出到 \(directory.lastPathComponent)"
+            toast = PoolL("已移出到 %@", directory.lastPathComponent)
         } catch {
             toast = error.localizedDescription
         }
@@ -383,10 +383,10 @@ final class PoolAppState: ObservableObject {
         let holders = library.holderCount(for: file.relativePath, localHasFile: true)
         if holders <= 1 {
             let alert = NSAlert()
-            alert.messageText = "还没有任何设备取走这份文件"
-            alert.informativeText = "删掉之后池子里就没有这一份了，别的设备也取不到。要删吗？"
-            alert.addButton(withTitle: "仍然删除")
-            alert.addButton(withTitle: "取消")
+            alert.messageText = PoolL("还没有任何设备取走这份文件")
+            alert.informativeText = PoolL("删掉之后池子里就没有这一份了，别的设备也取不到。要删吗？")
+            alert.addButton(withTitle: PoolL("仍然删除"))
+            alert.addButton(withTitle: PoolL("取消"))
             alert.alertStyle = .warning
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
@@ -418,7 +418,7 @@ final class PoolAppState: ObservableObject {
         do {
             let relative = try messages.archive(message)
             library.markArchived(relative)
-            toast = "已归档到 \(relative)"
+            toast = PoolL("已归档到 %@", relative)
             Task { await library.scan() }
         } catch {
             toast = error.localizedDescription

@@ -28,12 +28,12 @@ struct PoolDevicesPane: View {
     /// 把地址和端口写出来，iPhone 发现不到时可以手输。
     private var broadcastNote: String {
         guard state.sync.isBroadcasting else {
-            return "没有广播：其他设备看不到这台机器"
+            return PoolL("没有广播：其他设备看不到这台机器")
         }
         guard let address = PoolHostAddress.hostPort(state.sync.listeningPort) else {
-            return "正在广播 · 端口 \(state.sync.listeningPort.map(String.init) ?? "—")"
+            return PoolL("正在广播 · 端口 %@", state.sync.listeningPort.map(String.init) ?? "—")
         }
-        return "正在广播 · \(address)"
+        return PoolL("正在广播 · %@", address)
     }
 
     /// 已配对设备：横向一行一台，地址和收件数都在同一行里。
@@ -81,7 +81,7 @@ struct PoolDevicesPane: View {
 
             HStack(spacing: 5) {
                 PoolDot(tone: device.isOnline ? .online : .offline, size: 6)
-                Text(device.presenceText())
+                Text(PoolPresenceText(device))
                     .font(.system(size: 11))
                     .foregroundStyle(device.isOnline ? PoolTheme.positive : Color.secondary)
                     .lineLimit(1)
@@ -239,7 +239,7 @@ struct PoolPairingSheet: View {
                             .font(.system(size: 10.5, design: .monospaced))
                             .foregroundStyle(.tertiary)
                         Spacer()
-                        PoolTag(text: device.presenceText(), tone: device.isOnline ? .online : .offline)
+                        PoolTag(text: PoolPresenceText(device), tone: device.isOnline ? .online : .offline)
                     }
                 }
             }
@@ -257,7 +257,7 @@ struct PoolPairingSheet: View {
     private func bullet(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 6) {
             Text("·").foregroundStyle(.tertiary)
-            Text(text)
+            Text(PoolL(text))
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

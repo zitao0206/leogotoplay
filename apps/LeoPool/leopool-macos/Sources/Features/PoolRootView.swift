@@ -117,7 +117,7 @@ struct PoolRailToggle: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(collapsed ? "展开侧栏" : "收起侧栏")
+        .help(PoolL(collapsed ? "展开侧栏" : "收起侧栏"))
     }
 }
 
@@ -205,12 +205,12 @@ struct PoolFolderGate: View {
                 .foregroundStyle(PoolTheme.accent)
             Text("先给池子一个目录")
                 .font(.system(size: 17, weight: .semibold))
-            Text(state.folderAccess.lastError ?? "需要一个可以被读写的位置来放池子。")
+            Text(state.folderAccess.lastError ?? PoolL("需要一个可以被读写的位置来放池子。"))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
-            Button("选择目录…") {
+            Button(PoolL("选择目录…")) {
                 state.folderAccess.chooseFolder()
             }
             .buttonStyle(.borderedProminent)

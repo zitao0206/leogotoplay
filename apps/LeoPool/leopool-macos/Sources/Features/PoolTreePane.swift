@@ -96,12 +96,12 @@ struct PoolTreePane: View {
         return senderRow(
             icon: device.kind.systemImage,
             title: device.displayName,
-            subtitle: received == 0 ? "还没发过东西" : "发来 \(received) 个",
+            subtitle: received == 0 ? PoolL("还没发过东西") : PoolL("发来 %lld 个", received),
             count: received,
             selected: state.scope.deviceID == device.id,
             online: device.isOnline,
             pinned: device.isPinned,
-            help: "\(device.displayName) 发过来的文件，落在 ~/LeoPool/Accept/\(state.library.incomingFolderName(for: device.id))/"
+            help: PoolL("%@ 发过来的文件，落在 ~/LeoPool/Accept/%@/。", device.displayName, state.library.incomingFolderName(for: device.id))
         ) {
             state.select(deviceID: device.id)
         }
@@ -138,7 +138,7 @@ struct PoolTreePane: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 4) {
-                        Text(title)
+                        Text(PoolL(title))
                             .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
                             .lineLimit(1)
                             .layoutPriority(1)
@@ -149,7 +149,7 @@ struct PoolTreePane: View {
                                 .help("已置顶")
                         }
                     }
-                    Text(subtitle)
+                    Text(PoolL(subtitle))
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -198,7 +198,7 @@ struct TreeRow: View {
                     .font(.system(size: 12.5))
                     .foregroundStyle(selected ? PoolTheme.accent : Color.secondary)
                     .frame(width: 16)
-                Text(title)
+                Text(PoolL(title))
                     .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
                     .lineLimit(1)
                 Spacer(minLength: 2)
@@ -228,7 +228,7 @@ struct SectionLabel: View {
 
     var body: some View {
         HStack {
-            Text(title)
+            Text(PoolL(title))
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
             Spacer()

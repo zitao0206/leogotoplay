@@ -20,31 +20,31 @@ enum PoolFormat {
     static func listTime(_ date: Date, now: Date = Date()) -> String {
         let calendar = Calendar.current
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.locale = PoolLanguageStore.shared.current.locale
 
         if calendar.isDateInToday(date) {
-            formatter.dateFormat = "'今天' HH:mm"
-            return formatter.string(from: date)
+            formatter.dateFormat = "HH:mm"
+            return "\(PoolL("今天")) \(formatter.string(from: date))"
         }
         if calendar.isDateInYesterday(date) {
-            formatter.dateFormat = "'昨天' HH:mm"
-            return formatter.string(from: date)
+            formatter.dateFormat = "HH:mm"
+            return "\(PoolL("昨天")) \(formatter.string(from: date))"
         }
         let days = calendar.dateComponents([.day], from: date, to: now).day ?? 0
         if days >= 0 && days < 7 {
-            formatter.dateFormat = "EEEE HH:mm"
-            formatter.locale = Locale(identifier: "zh_CN")
+            formatter.dateFormat = PoolLanguageStore.shared.current == .en ? "EEE HH:mm" : "EEEE HH:mm"
             return formatter.string(from: date)
         }
-        formatter.dateFormat = "M月d日"
+        formatter.setLocalizedDateFormatFromTemplate("MMMd")
         return formatter.string(from: date)
     }
 
     /// 检查器里的完整时间。
     static func detailTime(_ date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "yyyy年M月d日 HH:mm"
+        formatter.locale = PoolLanguageStore.shared.current.locale
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
         return formatter.string(from: date)
     }
 

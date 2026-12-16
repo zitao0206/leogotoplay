@@ -1,1193 +1,3294 @@
 {
-  "sourceLanguage" : "en",
-  "strings" : {
-    "" : {
-
-    },
-    "·" : {
-
-    },
-    "· %@" : {
-
-    },
-    "%@ · %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ · %2$@"
+  "sourceLanguage": "en",
+  "strings": {
+    "": {},
+    "%@ · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@"
           }
         }
       }
     },
-    "%lld" : {
-
-    },
-    "%lld 台" : {
-
-    },
-    "%lld 台在线" : {
-
-    },
-    "%lld 台离线，回网补发" : {
-
-    },
-    "%lld 台设备" : {
-
-    },
-    "%lld 台设备共用这一条流 · 谁发的都在这里，不建文件" : {
-
-    },
-    "%lld 台设备可见" : {
-
-    },
-    "⌘↩ 发送" : {
-
-    },
-    "⌘↩ 发送 · 文字只存本地，不生成文件" : {
-
-    },
-    "⌘⇧L" : {
-
-    },
-    "30 天 / 500 条，超了从最旧丢。" : {
-
-    },
-    "kind.audio" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音频"
+    "%@ 发来的": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %@"
           }
         }
       }
     },
-    "kind.document" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dokument"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Document"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Documento"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Document"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文档"
+    "%@ 发过来的文件，落在 ~/LeoPool/Accept/%@/。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files sent by %@ land in ~/LeoPool/Accept/%@/."
           }
         }
       }
     },
-    "kind.image" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bild"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Image"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Imagen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Image"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "图片"
+    "%@ 送来的": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %@"
           }
         }
       }
     },
-    "kind.other" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Andere"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Other"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Otro"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Autre"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "其他"
+    "%lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld"
           }
         }
       }
     },
-    "kind.video" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Video"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Video"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vídeo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vidéo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "视频"
+    "%lld 台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld"
           }
         }
       }
     },
-    "LeoPool" : {
-
-    },
-    "Mac 上真实存在的目录。同步的是相对路径，不是绝对路径——iPhone 只能在 App 沙盒里的 /LeoPool。改目录后需要重开 App。" : {
-
-    },
-    "pool.cancel" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abbrechen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancel"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancelar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Annuler"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消"
+    "%lld 台在线": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld online"
           }
         }
       }
     },
-    "pool.delete" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Löschen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Supprimer"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "删除"
+    "%lld 台在线 · %lld 台离线待补": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld online · %lld offline, queued"
           }
         }
       }
     },
-    "pool.delete.message" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die lokale Kopie wird aus LeoPool gelöscht. Die Originaldatei bleibt unberührt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The local copy will be deleted from LeoPool. The original file is not affected."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La copia local se eliminará de LeoPool. El archivo original no se modifica."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La copie locale sera supprimée de LeoPool. Le fichier d’origine n’est pas modifié."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LeoPool 里的本地副本会被删除，原文件不受影响。"
+    "%lld 台离线，回网补发": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld offline, queued for retry"
           }
         }
       }
     },
-    "pool.delete.title" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Element entfernen?"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove this item?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Quitar este elemento?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retirer cet élément ?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移出这个素材？"
+    "%lld 台设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld devices"
           }
         }
       }
     },
-    "pool.empty.message" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Füge Videos, Audio, Bilder oder Dokumente hinzu. LeoPool speichert eine lokale Kopie."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bring in videos, audio, images or documents. LeoPool keeps a local copy."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añade vídeos, audio, imágenes o documentos. LeoPool guarda una copia local."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajoutez des vidéos, de l’audio, des images ou des documents. LeoPool en garde une copie locale."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导入视频、音频、图片或文档，LeoPool 会保存一份本地副本。"
+    "%lld 台设备共用这一条流 · 谁发的都在这里，不建文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One stream shared by %lld devices · everything lands here, no files"
           }
         }
       }
     },
-    "pool.empty.title" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Pool ist leer"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your pool is empty"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu pool está vacío"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre pool est vide"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "池子还是空的"
+    "%lld 台设备可见": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld devices visible"
           }
         }
       }
     },
-    "pool.footer" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dateien werden in den LeoPool-Speicher kopiert und bleiben offline verfügbar."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Files are copied into LeoPool storage and stay available offline."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los archivos se copian en el almacenamiento de LeoPool y siguen disponibles sin conexión."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les fichiers sont copiés dans le stockage LeoPool et restent disponibles hors ligne."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件会复制到 LeoPool 的本地空间，离线也能打开。"
+    "30 天 / 500 条，超了从最旧丢。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 days / 500 items, oldest dropped first."
           }
         }
       }
     },
-    "pool.import" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Importieren"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Import"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Importar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Importer"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导入"
+    "LeoPool": {},
+    "LeoPool 共享": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoPool Share"
           }
         }
       }
     },
-    "pool.import.failed.title" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Import fehlgeschlagen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Import failed"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Error al importar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Échec de l’importation"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导入失败"
+    "LeoPool 接收区": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoPool Inbox"
           }
         }
       }
     },
-    "pool.remove" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Entfernen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quitar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retirer"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移出"
+    "Mac 上真实存在的目录。同步的是相对路径，不是绝对路径——iPhone 只能在 App 沙盒里的 /LeoPool。改目录后需要重开 App。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A real folder on this Mac. Sync uses relative paths, not absolute ones — on iPhone it is confined to the app sandbox at /LeoPool. Reopen the app after changing it."
           }
         }
       }
     },
-    "pool.share" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Teilen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Compartir"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Partager"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "分享"
+    "Share 与 Accept": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share and Accept"
           }
         }
       }
     },
-    "pool.showInFinder" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Im Finder zeigen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show in Finder"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar en Finder"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Afficher dans le Finder"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在访达中显示"
+    "Share 与 Accept 自动生成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share and Accept are created automatically"
           }
         }
       }
     },
-    "pool.storage.title" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Im Pool"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In the pool"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En el pool"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dans le pool"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "池内素材"
+    "Share 和 Accept 里都是平铺的文件，不再按类型分子目录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share and Accept hold flat files, no longer split into type folders."
           }
         }
       }
     },
-    "pool.subtitle" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein ruhiger Ort für Medien, die du behalten möchtest."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A calm place for the media you want to keep."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un lugar tranquilo para los medios que quieres guardar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un espace calme pour les médias que vous voulez garder."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "把想留下的素材，安静地收在一处。"
+    "Share 平铺文件；Accept 按发送设备分一层，目录名跟着设备备注名走。老版本 Images / Medias / Docs / Others 里的文件启动时自动提到根上。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share keeps files flat; Accept has one folder per sending device, named after its alias. Files from the old Images / Medias / Docs / Others folders are moved up to the root at launch."
           }
         }
       }
     },
-    "pool.title" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LeoPool"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LeoPool"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LeoPool"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LeoPool"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LeoPool"
+    "Share 里的原件一直留着，只在你手动删除时消失。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Originals in Share stay until you delete them manually."
           }
         }
       }
     },
-    "pool.totalLabel" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gesamt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In total"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Total"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Total"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "合计"
+    "Share 里还没有东西": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing in Share yet"
           }
         }
       }
     },
-    "Share 和 Accept 里都是平铺的文件，不再按类型分子目录。" : {
-
-    },
-    "仅本机" : {
-
-    },
-    "传输中" : {
-
-    },
-    "保存" : {
-
-    },
-    "修改时间" : {
-
-    },
-    "修改本机名称" : {
-
-    },
-    "先给池子一个目录" : {
-
-    },
-    "全选" : {
-
-    },
-    "全部" : {
-
-    },
-    "关于" : {
-
-    },
-    "最近投递" : {
-
-    },
-    "写一句，或粘贴一段…" : {
-
-    },
-    "冲突副本" : {
-
-    },
-    "删除" : {
-
-    },
-    "前提" : {
-
-    },
-    "升级前收下的，没记发送方。" : {
-
-    },
-    "发送" : {
-
-    },
-    "取回这一份" : {
-
-    },
-    "取消" : {
-
-    },
-    "取消置顶" : {
-
-    },
-    "只在本机生效：列表里显示新名字，它发来的文件会落在 Accept/<新名字>/，对端自己改名也盖不掉。" : {
-
-    },
-    "同时归档成文件" : {
-
-    },
-    "同步" : {
-
-    },
-    "同步所有来源" : {
-
-    },
-    "名称" : {
-
-    },
-    "回一句，或把 Mac 上的东西发给 iPhone…" : {
-
-    },
-    "回到池子" : {
-
-    },
-    "在 Finder 中打开" : {
-
-    },
-    "在 Finder 中显示" : {
-
-    },
-    "在 iPhone 上点「输入配对码」，把这串填进去。七天一换，也能手动换。" : {
-
-    },
-    "在线 · 自动送达" : {
-
-    },
-    "复制" : {
-
-    },
-    "复制这条" : {
-
-    },
-    "多选后一起删除" : {
-
-    },
-    "大小" : {
-
-    },
-    "它的路径" : {
-
-    },
-    "完成" : {
-
-    },
-    "定时投递" : {
-
-    },
-    "定时投递的文件提前放这里，Finder 默认看不见。到点由 Mac 端 move 进池；关机错过则开机补做，但不补发通知。" : {
-
-    },
-    "定时揭示" : {
-
-    },
-    "局域网里对外报的就是这个名字；iPhone 上按它给你建收件目录。" : {
-
-    },
-    "已同步" : {
-
-    },
-    "已归档" : {
-
-    },
-    "已手动置顶" : {
-
-    },
-    "已收到" : {
-
-    },
-    "已选 %lld 条" : {
-
-    },
-    "归档成 Docs/ 下的 .md" : {
-
-    },
-    "归档目录：Docs/" : {
-
-    },
-    "归档过的消息先落盘，不随清理消失。不做已读回执。" : {
-
-    },
-    "待取" : {
-
-    },
-    "所有设备" : {
-
-    },
-    "手动点归档时写成 `时间戳 · 来源设备.md`，时间戳加来源天然不撞名。首行即正文，末尾附一行来源注释。" : {
-
-    },
-    "打开主窗口" : {
-
-    },
-    "把文件拖进来，或从 Finder 拷入。" : {
-
-    },
-    "把文件放进 Share，就能发给配过的设备；别的设备送来的会挂在它名字下面。" : {
-
-    },
-    "投递" : {
-
-    },
-    "投递时选一个时间，文件会先放在池外，到点才出现在池子里。" : {
-
-    },
-    "按本机时区 %@" : {
-
-    },
-    "换一个" : {
-
-    },
-    "提前传，到点才揭示。密封期放在 ~/LeoPool/.timed/，Finder 里看不见。" : {
-
-    },
-    "揭示于 %@ → %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "揭示于 %1$@ → %2$@"
+    "hover 消息点归档图标，才写成 Docs/ 下的 .md 文件，参与文件同步。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hover a message and click the archive icon to write an .md file under Docs/, which then joins file sync."
           }
         }
       }
     },
-    "收件" : {
-
-    },
-    "收过 %lld 个文件" : {
-
-    },
-    "放文件" : {
-
-    },
-    "文件会先放进 .timed/，Finder 看不见；到点才 move 进池。关机错过则开机补做，不补发通知。" : {
-
-    },
-    "文件夹" : {
-
-    },
-    "文字只进消息流，不生成文件。" : {
-
-    },
-    "更改…" : {
-
-    },
-    "服务类型 _leopool._tcp" : {
-
-    },
-    "未选择文件" : {
-
-    },
-    "本机" : {
-
-    },
-    "本机无" : {
-
-    },
-    "正在同步…" : {
-
-    },
-    "正在广播，端口 %@" : {
-
-    },
-    "每台设备送来的文件在池子里按设备分组挂着，点设备名就能只那一摞。" : {
-
-    },
-    "池内文件是只读快照：不能打开编辑，只能整文件删除或移出。这样同步永远不需要内容变更检测。" : {
-
-    },
-    "池子是空的" : {
-
-    },
-    "没有密封中的投递" : {
-
-    },
-    "没有广播" : {
-
-    },
-    "没有设备在线" : {
-
-    },
-    "没有设备在线，先存本地" : {
-
-    },
-    "没配对的人能看见这台机器，但推不进来。" : {
-
-    },
-    "消息" : {
-
-    },
-    "消息自动投递：两端都在线就立刻送到，不用再点同步。" : {
-
-    },
-    "添加" : {
-
-    },
-    "添加设备" : {
-
-    },
-    "点消息来选中" : {
-
-    },
-    "版本 %@" : {
-
-    },
-    "状态" : {
-
-    },
-    "现在看得到的设备" : {
-
-    },
-    "目录" : {
-
-    },
-    "看见不等于能用。配对之后才进上面的列表；只有配对过的设备能往这台机器推文件。" : {
-
-    },
-    "离线 · 上线后补发" : {
-
-    },
-    "移出池子…" : {
-
-    },
-    "立即重新扫描" : {
-
-    },
-    "约定式投递，不是同步盘。写时零动作，读时点一次。" : {
-
-    },
-    "给设备改名" : {
-
-    },
-    "置顶" : {
-
-    },
-    "老版本 Images / Medias / Docs / Others 里的文件，启动时会自动提到根上，空目录随后删掉。" : {
-
-    },
-    "设备" : {
-
-    },
-    "设备名称" : {
-
-    },
-    "谁发来的" : {
-
-    },
-    "谁手上有这一份" : {
-
-    },
-    "输入或粘贴，回车发送…" : {
-
-    },
-    "还剩 %lld 天自动换" : {
-
-    },
-    "还没收到东西" : {
-
-    },
-    "还没有其他设备。设备页可以查看怎么让它们出现。" : {
-
-    },
-    "还没有投递过东西" : {
-
-    },
-    "还没有消息" : {
-
-    },
-    "还没有设备出现。本机正在广播：%@" : {
-
-    },
-    "还没有配对的设备" : {
-
-    },
-    "这台机器 · 共享 ~/LeoPool/Share" : {
-
-    },
-    "这台机器的配对码：%@。在 iPhone 上点「输入配对码」填进去，配对完就在设备列表里。" : {
-
-    },
-    "这台设备上没有，其他设备也没声明持有。" : {
-
-    },
-    "这是消息，不是文件" : {
-
-    },
-    "这里只列别的设备。这台机器自己是仓库，东西落进 ~/LeoPool/Accept。" : {
-
-    },
-    "送达情况" : {
-
-    },
-    "选好之后需要重新打开一次窗口。Mac 上通常选 ~/LeoPool/Share。" : {
-
-    },
-    "选择" : {
-
-    },
-    "选择目录…" : {
-
-    },
-    "通用" : {
-
-    },
-    "配对码" : {
-
-    },
-    "重命名…" : {
-
-    },
-    "重新扫描" : {
-
-    },
-    "重新扫描 ~/LeoPool/Share" : {
-
-    },
-    "锁屏或关机期间到点的，下次开机补做，但不再补发通知。" : {
-
-    },
-    "附近看到的设备" : {
-
-    },
-    "随手一两句就发，不命名、不建文件。对端在线就直接送到，离线会排队。" : {
-
-    },
-    "高级" : {
-
+    "iPhone 端保持前台：iOS 不能后台常驻，同步只在它在前台或你点的那一刻发生": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep the iPhone app in the foreground: iOS cannot run it in the background, so sync happens while it is open or when you tap."
+          }
+        }
+      }
+    },
+    "kind.audio": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频"
+          }
+        }
+      }
+    },
+    "kind.document": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokument"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documento"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文档"
+          }
+        }
+      }
+    },
+    "kind.image": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bild"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图片"
+          }
+        }
+      }
+    },
+    "kind.other": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otro"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他"
+          }
+        }
+      }
+    },
+    "kind.video": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vidéo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频"
+          }
+        }
+      }
+    },
+    "pool.cancel": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbrechen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "pool.delete": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除"
+          }
+        }
+      }
+    },
+    "pool.delete.message": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die lokale Kopie wird aus LeoPool gelöscht. Die Originaldatei bleibt unberührt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local copy will be deleted from LeoPool. The original file is not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La copia local se eliminará de LeoPool. El archivo original no se modifica."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La copie locale sera supprimée de LeoPool. Le fichier d’origine n’est pas modifié."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoPool 里的本地副本会被删除，原文件不受影响。"
+          }
+        }
+      }
+    },
+    "pool.delete.title": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Element entfernen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this item?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Quitar este elemento?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer cet élément ?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移出这个素材？"
+          }
+        }
+      }
+    },
+    "pool.empty.message": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füge Videos, Audio, Bilder oder Dokumente hinzu. LeoPool speichert eine lokale Kopie."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring in videos, audio, images or documents. LeoPool keeps a local copy."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade vídeos, audio, imágenes o documentos. LeoPool guarda una copia local."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoutez des vidéos, de l’audio, des images ou des documents. LeoPool en garde une copie locale."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入视频、音频、图片或文档，LeoPool 会保存一份本地副本。"
+          }
+        }
+      }
+    },
+    "pool.empty.title": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Pool ist leer"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your pool is empty"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu pool está vacío"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre pool est vide"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "池子还是空的"
+          }
+        }
+      }
+    },
+    "pool.footer": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien werden in den LeoPool-Speicher kopiert und bleiben offline verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files are copied into LeoPool storage and stay available offline."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los archivos se copian en el almacenamiento de LeoPool y siguen disponibles sin conexión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les fichiers sont copiés dans le stockage LeoPool et restent disponibles hors ligne."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件会复制到 LeoPool 的本地空间，离线也能打开。"
+          }
+        }
+      }
+    },
+    "pool.import": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入"
+          }
+        }
+      }
+    },
+    "pool.import.failed.title": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import fehlgeschlagen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import failed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error al importar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Échec de l’importation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入失败"
+          }
+        }
+      }
+    },
+    "pool.remove": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移出"
+          }
+        }
+      }
+    },
+    "pool.share": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享"
+          }
+        }
+      }
+    },
+    "pool.showInFinder": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Finder zeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Finder"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar en Finder"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher dans le Finder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在访达中显示"
+          }
+        }
+      }
+    },
+    "pool.storage.title": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Pool"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the pool"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el pool"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans le pool"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "池内素材"
+          }
+        }
+      }
+    },
+    "pool.subtitle": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein ruhiger Ort für Medien, die du behalten möchtest."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A calm place for the media you want to keep."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un lugar tranquilo para los medios que quieres guardar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un espace calme pour les médias que vous voulez garder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把想留下的素材，安静地收在一处。"
+          }
+        }
+      }
+    },
+    "pool.title": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoPool"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoPool"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoPool"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoPool"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoPool"
+          }
+        }
+      }
+    },
+    "pool.totalLabel": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesamt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In total"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合计"
+          }
+        }
+      }
+    },
+    "·": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "·"
+          }
+        }
+      }
+    },
+    "· %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· %@"
+          }
+        }
+      }
+    },
+    "“%@” 已经放进池子。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is now in the pool."
+          }
+        }
+      }
+    },
+    "⌘↩ 发送": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘↩ Send"
+          }
+        }
+      }
+    },
+    "⌘↩ 发送 · 文字只存本地，不生成文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘↩ Send · text stays local, no file is created"
+          }
+        }
+      }
+    },
+    "⌘⇧L": {},
+    "① 直接发（默认）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "① Send directly (default)"
+          }
+        }
+      }
+    },
+    "② 值得留的，再归档": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "② Keep the worthwhile ones, then archive"
+          }
+        }
+      }
+    },
+    "③ 不做已读回执": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "③ No read receipts"
+          }
+        }
+      }
+    },
+    "不可撤销。已经取走的设备不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot be undone. Devices that already took a copy are unaffected."
+          }
+        }
+      }
+    },
+    "不可撤销。已经落在本机的这一份会直接消失。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot be undone. The local copy disappears immediately."
+          }
+        }
+      }
+    },
+    "不可撤销：池子里的原件会直接消失，已送达的设备不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot be undone: the original in the pool disappears; devices that already received it are unaffected."
+          }
+        }
+      }
+    },
+    "不自动删除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never auto-delete"
+          }
+        }
+      }
+    },
+    "仅本机": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac only"
+          }
+        }
+      }
+    },
+    "仅本机持有": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this Mac only"
+          }
+        }
+      }
+    },
+    "今天": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
+          }
+        }
+      }
+    },
+    "仍然删除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete anyway"
+          }
+        }
+      }
+    },
+    "从收件区删除「%@」？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove “%@” from the inbox?"
+          }
+        }
+      }
+    },
+    "传输中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transferring"
+          }
+        }
+      }
+    },
+    "传输中 %lld%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transferring %lld%%"
+          }
+        }
+      }
+    },
+    "使用这个目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this folder"
+          }
+        }
+      }
+    },
+    "保存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        }
+      }
+    },
+    "修改时间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modified"
+          }
+        }
+      }
+    },
+    "修改本机名称": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename this Mac"
+          }
+        }
+      }
+    },
+    "先给池子一个目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give the pool a folder first"
+          }
+        }
+      }
+    },
+    "全选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select All"
+          }
+        }
+      }
+    },
+    "全部": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        }
+      }
+    },
+    "共享 ~/LeoPool/Share": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sharing ~/LeoPool/Share"
+          }
+        }
+      }
+    },
+    "关于": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About"
+          }
+        }
+      }
+    },
+    "写一句，或粘贴一段…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write a line, or paste something…"
+          }
+        }
+      }
+    },
+    "冲突副本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict copy"
+          }
+        }
+      }
+    },
+    "切换后整个 App 立即生效，语言会记在本机。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The whole app updates immediately; the choice is saved on this Mac."
+          }
+        }
+      }
+    },
+    "删掉之后池子里就没有这一份了，别的设备也取不到。要删吗？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once deleted, this copy is gone from the pool and other devices cannot fetch it. Delete?"
+          }
+        }
+      }
+    },
+    "删除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        }
+      }
+    },
+    "删除「%@」？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@”?"
+          }
+        }
+      }
+    },
+    "前提": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requires"
+          }
+        }
+      }
+    },
+    "升级前收下的，没记发送方。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Received before the upgrade; the sender was not recorded."
+          }
+        }
+      }
+    },
+    "双端都开机，App 在运行": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both devices on and the app running"
+          }
+        }
+      }
+    },
+    "发来 %lld 个": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld received"
+          }
+        }
+      }
+    },
+    "发送": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send"
+          }
+        }
+      }
+    },
+    "发送后 3 天删除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete 3 days after sending"
+          }
+        }
+      }
+    },
+    "发送后 7 天删除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete 7 days after sending"
+          }
+        }
+      }
+    },
+    "发送后的原件留多久": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How long sent originals stay"
+          }
+        }
+      }
+    },
+    "发送后立即删除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete right after sending"
+          }
+        }
+      }
+    },
+    "发送池保留": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pool retention"
+          }
+        }
+      }
+    },
+    "发邮件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send email"
+          }
+        }
+      }
+    },
+    "取回这一份": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take this copy"
+          }
+        }
+      }
+    },
+    "取消": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "取消全选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deselect All"
+          }
+        }
+      }
+    },
+    "取消置顶": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin"
+          }
+        }
+      }
+    },
+    "只在本机生效：列表里显示新名字，它发来的文件会落在 Accept/<新名字>/，对端自己改名也盖不掉。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac only: the list shows the new name, its files land in Accept/<new name>/, and a rename on the other device cannot override it."
+          }
+        }
+      }
+    },
+    "只设置根目录；Share 和 Accept 由 App 建在根下，在外面被删、改名、换成别处都不采纳，下次扫描按约定重建；挡路的文件改名留证，不删除。Accept 下每台设备的目录同样强制存在。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the root is set. Share and Accept are created inside it; if they are deleted, renamed, or replaced outside the app, the change is ignored and they are rebuilt on the next scan. A file blocking the way is renamed for evidence, never deleted. Each device folder under Accept is enforced the same way."
+          }
+        }
+      }
+    },
+    "只进这条流，保留 30 天 / 500 条。验证码、临时片段用这条。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only this stream, kept 30 days / 500 items. Use it for codes and temporary snippets."
+          }
+        }
+      }
+    },
+    "同名但内容不同。两份都留着，谁也没覆盖谁。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same name, different content. Both copies are kept; neither overwrote the other."
+          }
+        }
+      }
+    },
+    "同时归档成文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also archive as a file"
+          }
+        }
+      }
+    },
+    "同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync"
+          }
+        }
+      }
+    },
+    "同步、目录与发送池策略": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync, folders and pool policy"
+          }
+        }
+      }
+    },
+    "同步所有来源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync all sources"
+          }
+        }
+      }
+    },
+    "名称": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        }
+      }
+    },
+    "回一句，或把 Mac 上的东西发给 iPhone…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply, or send something from this Mac to the iPhone…"
+          }
+        }
+      }
+    },
+    "回到池子": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to Pool"
+          }
+        }
+      }
+    },
+    "在 Finder 中打开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Finder"
+          }
+        }
+      }
+    },
+    "在 Finder 中显示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Finder"
+          }
+        }
+      }
+    },
+    "在 iPhone 上点「输入配对码」，把这串填进去。七天一换，也能手动换。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the iPhone, tap “Enter pairing code” and type this. It rotates every seven days, or rotate it manually."
+          }
+        }
+      }
+    },
+    "在线": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online"
+          }
+        }
+      }
+    },
+    "在线 · 自动送达": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online · delivered automatically"
+          }
+        }
+      }
+    },
+    "复制": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        }
+      }
+    },
+    "复制这条": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy this"
+          }
+        }
+      }
+    },
+    "多选后一起删除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select several, then delete together"
+          }
+        }
+      }
+    },
+    "大小": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size"
+          }
+        }
+      }
+    },
+    "它发给我的": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What it sent me"
+          }
+        }
+      }
+    },
+    "它的路径": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its path"
+          }
+        }
+      }
+    },
+    "完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "定时信箱": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed mailbox"
+          }
+        }
+      }
+    },
+    "定时投递": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed delivery"
+          }
+        }
+      }
+    },
+    "定时投递到了": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed delivery arrived"
+          }
+        }
+      }
+    },
+    "定时投递的文件提前放这里，Finder 默认看不见。到点由 Mac 端 move 进池；关机错过则开机补做，但不补发通知。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed deliveries wait here first, hidden from Finder. At the set time the Mac moves them into the pool; if the Mac was off, it catches up at launch without a notification."
+          }
+        }
+      }
+    },
+    "定时揭示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reveal later"
+          }
+        }
+      }
+    },
+    "局域网约定式投递 · macOS": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local-network delivery · macOS"
+          }
+        }
+      }
+    },
+    "局域网里对外报的就是这个名字；iPhone 上按它给你建收件目录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the name broadcast on the local network; the iPhone uses it to create your inbox folder."
+          }
+        }
+      }
+    },
+    "展开侧栏": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand sidebar"
+          }
+        }
+      }
+    },
+    "已同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced"
+          }
+        }
+      }
+    },
+    "已同步到 %lld 台设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced to %lld devices"
+          }
+        }
+      }
+    },
+    "已密封，将在 %@ 揭示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sealed; reveals at %@"
+          }
+        }
+      }
+    },
+    "已归档": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived"
+          }
+        }
+      }
+    },
+    "已归档到 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived to %@"
+          }
+        }
+      }
+    },
+    "已手动置顶": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned manually"
+          }
+        }
+      }
+    },
+    "已收到": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Received"
+          }
+        }
+      }
+    },
+    "已移出到 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved out to %@"
+          }
+        }
+      }
+    },
+    "已置顶": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned"
+          }
+        }
+      }
+    },
+    "已选 %lld 条": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld selected"
+          }
+        }
+      }
+    },
+    "归档成 Docs/ 下的 .md": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive as .md under Docs/"
+          }
+        }
+      }
+    },
+    "归档目录：Docs/": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive folder: Docs/"
+          }
+        }
+      }
+    },
+    "归档过的消息先落盘，不随清理消失。不做已读回执。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived messages are written to disk and survive cleanup. No read receipts."
+          }
+        }
+      }
+    },
+    "当前构建没有权限写入 %@，请手动指定共享目录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This build cannot write to %@. Choose a shared folder manually."
+          }
+        }
+      }
+    },
+    "当前没有写权限。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No write permission right now."
+          }
+        }
+      }
+    },
+    "待取": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To collect"
+          }
+        }
+      }
+    },
+    "我": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me"
+          }
+        }
+      }
+    },
+    "我的 Share": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Share"
+          }
+        }
+      }
+    },
+    "我要分享给别人的": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What I share with others"
+          }
+        }
+      }
+    },
+    "所有设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All devices"
+          }
+        }
+      }
+    },
+    "手动点归档时写成 `时间戳 · 来源设备.md`，时间戳加来源天然不撞名。首行即正文，末尾附一行来源注释。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archiving writes `timestamp · source device.md`; timestamp plus source avoids collisions. The body starts on line one, with a source note at the end."
+          }
+        }
+      }
+    },
+    "打开主窗口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open main window"
+          }
+        }
+      }
+    },
+    "把文件拖进来，或从 Finder 拷入。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag files here, or copy them from Finder."
+          }
+        }
+      }
+    },
+    "把文件放进 Share，就能发给配过的设备；别的设备送来的会挂在它名字下面。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put files in Share to send them to paired devices; files from other devices appear under their names."
+          }
+        }
+      }
+    },
+    "投递": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deliver"
+          }
+        }
+      }
+    },
+    "投递时选一个时间，文件会先放在池外，到点才出现在池子里。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a time when delivering; the file waits outside the pool and appears when the time comes."
+          }
+        }
+      }
+    },
+    "按本机时区 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device time zone: %@"
+          }
+        }
+      }
+    },
+    "换一个": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotate"
+          }
+        }
+      }
+    },
+    "接在同一个 Wi-Fi（不同网段要打开「允许跨网段直连」）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join the same Wi-Fi (enable cross-subnet direct connection for different subnets)"
+          }
+        }
+      }
+    },
+    "提前传，到点才揭示。密封期放在 ~/LeoPool/.timed/，Finder 里看不见。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send early; it is revealed at the set time. While sealed it sits in ~/LeoPool/.timed/, hidden from Finder."
+          }
+        }
+      }
+    },
+    "揭示于 %@ → %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reveal at %1$@ → %2$@"
+          }
+        }
+      }
+    },
+    "收件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inbox"
+          }
+        }
+      }
+    },
+    "收起侧栏": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse sidebar"
+          }
+        }
+      }
+    },
+    "收过 %lld 个文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld files received"
+          }
+        }
+      }
+    },
+    "放文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add files"
+          }
+        }
+      }
+    },
+    "放进池子": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put in pool"
+          }
+        }
+      }
+    },
+    "放进池子 %lld 个文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld files added to the pool"
+          }
+        }
+      }
+    },
+    "文件会先放进 .timed/，Finder 看不见；到点才 move 进池。关机错过则开机补做，不补发通知。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file waits in .timed/, hidden from Finder, and moves into the pool at the set time. If the Mac was off, it catches up at launch without a notification."
+          }
+        }
+      }
+    },
+    "文件会被真的搬出池子，不是复制。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is actually moved out of the pool, not copied."
+          }
+        }
+      }
+    },
+    "文件夹": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder"
+          }
+        }
+      }
+    },
+    "文字只进消息流，不生成文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text stays in the message stream; no file is created."
+          }
+        }
+      }
+    },
+    "无法创建 %@，请手动指定共享目录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot create %@. Choose a shared folder manually."
+          }
+        }
+      }
+    },
+    "昨天": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yest."
+          }
+        }
+      }
+    },
+    "更改…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change…"
+          }
+        }
+      }
+    },
+    "最后一个配对设备收下后马上从 Share 删掉，池子只当中转站。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete from Share as soon as the last paired device receives it; the pool is only a relay."
+          }
+        }
+      }
+    },
+    "最近投递": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent deliveries"
+          }
+        }
+      }
+    },
+    "服务类型 _leopool._tcp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Service type _leopool._tcp"
+          }
+        }
+      }
+    },
+    "未选择文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No file selected"
+          }
+        }
+      }
+    },
+    "本机": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac"
+          }
+        }
+      }
+    },
+    "本机名称改成 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac renamed to %@"
+          }
+        }
+      }
+    },
+    "本机无": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not on this Mac"
+          }
+        }
+      }
+    },
+    "本机无 · 其他设备有": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not here · available on another device"
+          }
+        }
+      }
+    },
+    "本机路径": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local path"
+          }
+        }
+      }
+    },
+    "权限": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permission"
+          }
+        }
+      }
+    },
+    "来源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source"
+          }
+        }
+      }
+    },
+    "来源不明": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown sender"
+          }
+        }
+      }
+    },
+    "查看": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View"
+          }
+        }
+      }
+    },
+    "根目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Root folder"
+          }
+        }
+      }
+    },
+    "正在同步…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing…"
+          }
+        }
+      }
+    },
+    "正在广播 · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broadcasting · %@"
+          }
+        }
+      }
+    },
+    "正在广播 · 端口 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broadcasting on port %@"
+          }
+        }
+      }
+    },
+    "正在广播，端口 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broadcasting on port %@"
+          }
+        }
+      }
+    },
+    "每台设备送来的文件在池子里按设备分组挂着，点设备名就能只那一摞。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files from each device are grouped under that device in the pool; click a device to see only that stack."
+          }
+        }
+      }
+    },
+    "池内文件是只读快照：不能打开编辑，只能整文件删除或移出。这样同步永远不需要内容变更检测。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pool files are read-only snapshots: they cannot be edited in place, only removed or moved out. Sync never needs content-change detection."
+          }
+        }
+      }
+    },
+    "池子": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pool"
+          }
+        }
+      }
+    },
+    "池子是空的": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The pool is empty"
+          }
+        }
+      }
+    },
+    "没有密封中的投递": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sealed deliveries"
+          }
+        }
+      }
+    },
+    "没有广播": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not broadcasting"
+          }
+        }
+      }
+    },
+    "没有广播：其他设备看不到这台机器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not broadcasting: other devices cannot see this Mac"
+          }
+        }
+      }
+    },
+    "没有设备在线": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No devices online"
+          }
+        }
+      }
+    },
+    "没有设备在线，先存本地": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No devices online; saved locally first"
+          }
+        }
+      }
+    },
+    "没能放进池子": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not put in pool"
+          }
+        }
+      }
+    },
+    "没记发送方": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sender not recorded"
+          }
+        }
+      }
+    },
+    "没配对的人能看见这台机器，但推不进来。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpaired devices can see this Mac but cannot push files in."
+          }
+        }
+      }
+    },
+    "消息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages"
+          }
+        }
+      }
+    },
+    "消息自动投递：两端都在线就立刻送到，不用再点同步。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic delivery: when both sides are online it arrives immediately, no sync tap needed."
+          }
+        }
+      }
+    },
+    "添加": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        }
+      }
+    },
+    "添加设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add device"
+          }
+        }
+      }
+    },
+    "点消息来选中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click a message to select"
+          }
+        }
+      }
+    },
+    "版本 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %@"
+          }
+        }
+      }
+    },
+    "版本号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        }
+      }
+    },
+    "状态": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
+          }
+        }
+      }
+    },
+    "现在看得到的设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devices visible now"
+          }
+        }
+      }
+    },
+    "用户协议": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terms of Use"
+          }
+        }
+      }
+    },
+    "界面语言": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interface language"
+          }
+        }
+      }
+    },
+    "目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder"
+          }
+        }
+      }
+    },
+    "目录设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder settings"
+          }
+        }
+      }
+    },
+    "看见不等于能用。配对之后才进上面的列表；只有配对过的设备能往这台机器推文件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visible does not mean usable. Devices join the list after pairing; only paired devices can push files here."
+          }
+        }
+      }
+    },
+    "离线 · %lld 分钟前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline · %lld min ago"
+          }
+        }
+      }
+    },
+    "离线 · %lld 天前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline · %lld days ago"
+          }
+        }
+      }
+    },
+    "离线 · %lld 小时前": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline · %lld hr ago"
+          }
+        }
+      }
+    },
+    "离线 · 上线后补发": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline · queued"
+          }
+        }
+      }
+    },
+    "离线 · 刚刚还在": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline · seen just now"
+          }
+        }
+      }
+    },
+    "离线 · 未连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline · never connected"
+          }
+        }
+      }
+    },
+    "移出池子…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move out of pool…"
+          }
+        }
+      }
+    },
+    "移到这里": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move here"
+          }
+        }
+      }
+    },
+    "立即重新扫描": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rescan now"
+          }
+        }
+      }
+    },
+    "约定式投递，不是同步盘。写时零动作，读时点一次。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convention-based delivery, not a sync drive. Zero action to write, one tap to read."
+          }
+        }
+      }
+    },
+    "给设备改名": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename device"
+          }
+        }
+      }
+    },
+    "置顶": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin"
+          }
+        }
+      }
+    },
+    "老版本 Images / Medias / Docs / Others 里的文件，启动时会自动提到根上，空目录随后删掉。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files in the old Images / Medias / Docs / Others folders are moved up to the root at launch; empty folders are removed afterwards."
+          }
+        }
+      }
+    },
+    "联系作者": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contact the author"
+          }
+        }
+      }
+    },
+    "解除配对": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpair"
+          }
+        }
+      }
+    },
+    "设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device"
+          }
+        }
+      }
+    },
+    "设备名称": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device name"
+          }
+        }
+      }
+    },
+    "设备目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device folders"
+          }
+        }
+      }
+    },
+    "设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        }
+      }
+    },
+    "谁发来的": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From"
+          }
+        }
+      }
+    },
+    "谁手上有这一份": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who has this copy"
+          }
+        }
+      }
+    },
+    "谁读了不告诉你。这类工具里，回执只会制造压力。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read receipts are not shown. In a tool like this they only add pressure."
+          }
+        }
+      }
+    },
+    "输入或粘贴，回车发送…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type or paste, press Return to send…"
+          }
+        }
+      }
+    },
+    "还剩 %lld 天自动换": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotates in %lld days"
+          }
+        }
+      }
+    },
+    "还没发过东西": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing sent yet"
+          }
+        }
+      }
+    },
+    "还没收到东西": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing received yet"
+          }
+        }
+      }
+    },
+    "还没有任何设备取走这份文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No device has taken this file yet"
+          }
+        }
+      }
+    },
+    "还没有其他设备。设备页可以查看怎么让它们出现。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No other devices yet. See the Device page for how to make them appear."
+          }
+        }
+      }
+    },
+    "还没有投递过东西": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing delivered yet"
+          }
+        }
+      }
+    },
+    "还没有收到东西": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing received yet"
+          }
+        }
+      }
+    },
+    "还没有消息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No messages yet"
+          }
+        }
+      }
+    },
+    "还没有设备出现。本机正在广播：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No devices yet. This Mac is broadcasting: %@"
+          }
+        }
+      }
+    },
+    "还没有配对的设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No paired devices yet"
+          }
+        }
+      }
+    },
+    "还没有配对的设备。手机点「输入配对码」，填上面的数字。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No paired devices yet. On the phone, tap “Enter pairing code” and type the number above."
+          }
+        }
+      }
+    },
+    "这台机器 · 共享 ~/LeoPool/Share": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac · sharing ~/LeoPool/Share"
+          }
+        }
+      }
+    },
+    "这台机器的配对码：%@。在 iPhone 上点「输入配对码」填进去，配对完就在设备列表里。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac’s pairing code: %@. On the iPhone, tap “Enter pairing code”, type it, and the Mac appears in the device list."
+          }
+        }
+      }
+    },
+    "这台设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this device"
+          }
+        }
+      }
+    },
+    "这台设备上没有，其他设备也没声明持有。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not on this device, and no other device has claimed it."
+          }
+        }
+      }
+    },
+    "这台设备还没发东西过来": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device has not sent anything yet"
+          }
+        }
+      }
+    },
+    "这是消息，不是文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a message, not a file"
+          }
+        }
+      }
+    },
+    "这里只列别的设备。这台机器自己是仓库，东西落进 ~/LeoPool/Accept。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only other devices are listed here. This Mac is the store; incoming files land in ~/LeoPool/Accept."
+          }
+        }
+      }
+    },
+    "送达后保留 3 天，给别的设备留出补收的时间。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep for 3 days after delivery so other devices can catch up."
+          }
+        }
+      }
+    },
+    "送达后保留 7 天，适合设备不常同时在线的情况。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep for 7 days after delivery, for devices that are rarely online together."
+          }
+        }
+      }
+    },
+    "送达情况": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delivery status"
+          }
+        }
+      }
+    },
+    "选一个作为池子根目录的文件夹（例如 ~/LeoPool）。Share 和 Accept 会自动建在它下面。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder as the pool root (for example ~/LeoPool). Share and Accept are created inside it automatically."
+          }
+        }
+      }
+    },
+    "选一个文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a file"
+          }
+        }
+      }
+    },
+    "选好之后需要重新打开一次窗口。Mac 上通常选 ~/LeoPool/Share。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen the window after choosing. On Mac, usually pick ~/LeoPool/Share."
+          }
+        }
+      }
+    },
+    "选择": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select"
+          }
+        }
+      }
+    },
+    "选择目录…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose folder…"
+          }
+        }
+      }
+    },
+    "选这个文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select this file"
+          }
+        }
+      }
+    },
+    "通用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General"
+          }
+        }
+      }
+    },
+    "逻辑路径": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logical path"
+          }
+        }
+      }
+    },
+    "配对码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing code"
+          }
+        }
+      }
+    },
+    "重命名": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename"
+          }
+        }
+      }
+    },
+    "重命名…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename…"
+          }
+        }
+      }
+    },
+    "重新扫描": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rescan"
+          }
+        }
+      }
+    },
+    "重新扫描 ~/LeoPool/Share": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rescan ~/LeoPool/Share"
+          }
+        }
+      }
+    },
+    "锁屏或关机期间到点的，下次开机补做，但不再补发通知。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Items due while locked or off are completed at next launch, without a notification."
+          }
+        }
+      }
+    },
+    "附近看到的设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devices seen nearby"
+          }
+        }
+      }
+    },
+    "随手一两句就发，不命名、不建文件。对端在线就直接送到，离线会排队。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send a line or two; no naming, no file. If the other side is online it arrives at once, otherwise it queues."
+          }
+        }
+      }
+    },
+    "隐私政策": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy Policy"
+          }
+        }
+      }
+    },
+    "需要一个可以被读写的位置来放池子。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A readable and writable folder is needed for the pool."
+          }
+        }
+      }
+    },
+    "高级": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced"
+          }
+        }
+      }
     }
   },
-  "version" : "1.0"
+  "version": "1.0"
 }

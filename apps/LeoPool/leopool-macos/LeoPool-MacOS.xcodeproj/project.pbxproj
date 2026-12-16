@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1B2C3D4E5F60718293A4B5C /* PoolLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* PoolLanguage.swift */; };
+		A1B2C3D4E5F60718293A4B5E /* PoolLegal.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5F /* PoolLegal.swift */; };
 		9D10A3872D68F9BE11B4F781 /* LeoPoolMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4591F8978833430638FAE5A2 /* LeoPoolMacApp.swift */; };
 		8D0E522112F3765E0A3EECDA /* PoolAppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2213920FE67A7B26424D78E4 /* PoolAppState.swift */; };
 		EE54B6C6AB55B5F379090B33 /* PoolDevicesPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF14F7197933D1D1E0F512F /* PoolDevicesPane.swift */; };
@@ -30,6 +32,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		A1B2C3D4E5F60718293A4B5D /* PoolLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolLanguage.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5F /* PoolLegal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolLegal.swift; sourceTree = "<group>"; };
 		4591F8978833430638FAE5A2 /* LeoPoolMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoPoolMacApp.swift; sourceTree = "<group>"; };
 		2213920FE67A7B26424D78E4 /* PoolAppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolAppState.swift; sourceTree = "<group>"; };
 		4EF14F7197933D1D1E0F512F /* PoolDevicesPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolDevicesPane.swift; sourceTree = "<group>"; };
@@ -112,6 +116,8 @@
 				FDCEE9A623FD8F2D741A03A5 /* child */,
 				0E4CF4619E9EED681DD5E8EA /* child */,
 				4079268DBC7BB70D6EFA0C5A /* child */,
+				A1B2C3D4E5F60718293A4B5D /* child */,
+				A1B2C3D4E5F60718293A4B5F /* child */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -242,6 +248,8 @@
 				B148311E8053B2B7799EF7D3 /* PoolTheme.swift in Sources */,
 				45FE4C40FB2A66A0CC5E6E01 /* PoolTimedList.swift in Sources */,
 				89BF6A7B62C56C2AA96E57FC /* PoolTreePane.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* PoolLanguage.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5E /* PoolLegal.swift in Sources */,
 				501F6CE472480A657AA93B65 /* PoolFolderAccess.swift in Sources */,
 				BB204E002A97931253F2FD9F /* PoolFormat.swift in Sources */,
 				9D7329FEE6AA186CFAD5DA3B /* PoolNotifier.swift in Sources */,

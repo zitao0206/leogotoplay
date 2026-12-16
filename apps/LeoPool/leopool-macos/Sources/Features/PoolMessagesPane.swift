@@ -232,7 +232,7 @@ struct PoolMessagesPane: View {
                     HStack {
                         Text(device.displayName).font(.system(size: 11.5))
                         Spacer()
-                        Text(device.isOnline ? "在线 · 自动送达" : "离线 · 上线后补发")
+                        Text(PoolL(device.isOnline ? "在线 · 自动送达" : "离线 · 上线后补发"))
                             .font(.system(size: 11))
                             .foregroundStyle(device.isOnline ? Color.secondary : PoolTheme.warning)
                     }
@@ -252,9 +252,9 @@ struct PoolMessagesPane: View {
 
     private func note(title: String, body: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title)
+            Text(PoolL(title))
                 .font(.system(size: 11.5, weight: .semibold))
-            Text(body)
+            Text(PoolL(body))
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -308,7 +308,7 @@ struct PoolMessageBubble: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 6) {
-                    Text("\(message.isMine ? "我" : message.senderName) · \(message.timeText)")
+                    Text(PoolL("%@ · %@", message.isMine ? PoolL("我") : message.senderName, message.timeText))
                         .font(.system(size: 10))
                         .foregroundStyle(.tertiary)
 

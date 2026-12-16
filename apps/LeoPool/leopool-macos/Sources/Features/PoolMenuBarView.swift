@@ -184,10 +184,10 @@ struct PoolMenuBarView: View {
                 state.syncNow()
             } label: {
                 HStack {
-                    Label(state.sync.phase.isBusy ? "正在同步…" : "同步所有来源", systemImage: "arrow.triangle.2.circlepath")
+                    Label(PoolL(state.sync.phase.isBusy ? "正在同步…" : "同步所有来源"), systemImage: "arrow.triangle.2.circlepath")
                         .font(.system(size: 11.5))
                     Spacer()
-                    Text(state.sync.onlinePeerCount > 0 ? "\(state.sync.onlinePeerCount) 台在线" : "没有设备在线")
+                    Text(state.sync.onlinePeerCount > 0 ? PoolL("%lld 台在线", state.sync.onlinePeerCount) : PoolL("没有设备在线"))
                         .font(.system(size: 10))
                         .foregroundStyle(state.sync.onlinePeerCount > 0 ? Color.secondary : PoolTheme.warning)
                 }
@@ -204,8 +204,8 @@ struct PoolMenuBarView: View {
     private var onlineText: String {
         let online = state.library.remoteDevices.filter(\.isOnline).count
         let offline = state.library.remoteDevices.filter { !$0.isLocal && !$0.isOnline }.count
-        if offline > 0 { return "\(online) 台在线 · \(offline) 台离线待补" }
-        return "\(online) 台在线"
+        if offline > 0 { return PoolL("%lld 台在线 · %lld 台离线待补", online, offline) }
+        return PoolL("%lld 台在线", online)
     }
 
     private func openMainWindow() {
@@ -250,8 +250,8 @@ struct PoolComposeView: View {
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Text(state.sync.onlinePeerCount > 0
-                     ? "\(state.sync.onlinePeerCount) 台设备可见"
-                     : "没有设备在线，先存本地")
+                     ? PoolL("%lld 台设备可见", state.sync.onlinePeerCount)
+                     : PoolL("没有设备在线，先存本地"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
             }
@@ -282,7 +282,7 @@ struct PoolComposeView: View {
                 Button {
                     pickFile()
                 } label: {
-                    Label(pendingFile?.lastPathComponent ?? "选一个文件", systemImage: "doc")
+                    Label(pendingFile?.lastPathComponent ?? PoolL("选一个文件"), systemImage: "doc")
                         .font(.system(size: 11))
                         .lineLimit(1)
                 }
@@ -313,7 +313,7 @@ struct PoolComposeView: View {
             }
 
             if let error {
-                Text(error)
+                Text(PoolL(error))
                     .font(.system(size: 10.5))
                     .foregroundStyle(PoolTheme.danger)
             }
@@ -341,7 +341,7 @@ struct PoolComposeView: View {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "选这个文件"
+        panel.prompt = PoolL("选这个文件")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         pendingFile = url
     }
@@ -354,7 +354,7 @@ struct PoolComposeView: View {
             let relative = "\(targetFolder)/\(file.lastPathComponent)"
             do {
                 try state.timed.seal(source: file, relativePath: relative, revealAt: revealAt)
-                state.toast = "已密封，将在 \(PoolFormat.detailTime(revealAt)) 揭示"
+                state.toast = PoolL("已密封，将在 %@ 揭示", PoolFormat.detailTime(revealAt))
                 dismiss()
             } catch {
                 self.error = error.localizedDescription
@@ -366,7 +366,7 @@ struct PoolComposeView: View {
             Task {
                 let imported = await state.library.importFiles([file])
                 if imported.isEmpty {
-                    self.error = state.library.errorMessage ?? "没能放进池子"
+                    self.error = state.library.errorMessage ?? PoolL("没能放进池子")
                 } else {
                     dismiss()
                 }
