@@ -16,10 +16,8 @@ struct PoolSettingsView: View {
             VStack(alignment: .leading, spacing: 22) {
                 header
                 syncCard
-                textCard
                 retentionCard
                 foldersCard
-                advancedCard
                 aboutCard
             }
             .padding(24)
@@ -75,21 +73,6 @@ struct PoolSettingsView: View {
         }
     }
 
-    // MARK: - 文字
-
-    private var textCard: some View {
-        settingsCard("文字") {
-            settingRow(
-                "收到就自动归档",
-                detail: "默认关。开着每条消息都会多出一个 .md，一般不建议。"
-            ) {
-                Toggle("", isOn: boolBinding(\.autoArchiveMessages))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-            }
-        }
-    }
-
     // MARK: - 发送池
 
     private var retentionCard: some View {
@@ -109,10 +92,6 @@ struct PoolSettingsView: View {
                 .onChange(of: retentionRaw) { _ in
                     Task { await state.library.scan() }
                 }
-            }
-            Divider()
-            settingRow("多选与删除", detail: "池子列表右上角「选择」进入勾选；删除前都会二次确认。") {
-                EmptyView()
             }
         }
     }
@@ -156,53 +135,6 @@ struct PoolSettingsView: View {
                 detail: "Share 平铺文件；Accept 按发送设备分一层，目录名跟着设备备注名走。老版本 Images / Medias / Docs / Others 里的文件启动时自动提到根上。"
             ) {
                 EmptyView()
-            }
-        }
-    }
-
-    // MARK: - 高级
-
-    private var advancedCard: some View {
-        settingsCard("高级") {
-            settingRow("密封区") {
-                HStack(spacing: 8) {
-                    Text(state.library.paths.timedDirectory.path)
-                        .font(.system(size: 11, design: .monospaced))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Button("在 Finder 中显示") { state.revealTimedDirectory() }
-                        .controlSize(.small)
-                    Button("重新扫描") { Task { await state.library.scan() } }
-                        .controlSize(.small)
-                }
-            }
-            Divider()
-            settingRow(
-                "定时投递",
-                detail: "文件提前放密封区，Finder 默认看不见；到点由 Mac 端移进池，关机错过则开机补做，不补发通知。"
-            ) {
-                EmptyView()
-            }
-            Divider()
-            settingRow("消息保留", detail: "30 天 / 500 条，超了从最旧丢；归档过的先落盘，不随清理消失。") {
-                EmptyView()
-            }
-            Divider()
-            settingRow("局域网服务") {
-                HStack(spacing: 8) {
-                    Text("_leopool._tcp")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                    Text(state.sync.isBroadcasting
-                         ? "广播中 · \(state.sync.listeningPort.map(String.init) ?? "—")"
-                         : "未广播")
-                        .font(.system(size: 11))
-                        .foregroundStyle(state.sync.isBroadcasting ? PoolTheme.positive : PoolTheme.warning)
-                }
-            }
-            if let error = state.sync.errorMessage {
-                Divider()
-                settingRow("广播异常", detail: error) { EmptyView() }
             }
         }
     }
