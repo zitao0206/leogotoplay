@@ -119,7 +119,6 @@ struct PoolDevicesPane: View {
                 Text(device.displayName)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
-                if device.isPinned { PoolPinBadge() }
             }
             .frame(minWidth: 130, maxWidth: 210, alignment: .leading)
 
@@ -139,7 +138,6 @@ struct PoolDevicesPane: View {
             Spacer(minLength: 8)
 
             HStack(spacing: 6) {
-                Button(device.isPinned ? "取消置顶" : "置顶") { state.library.togglePinned(id: device.id) }
                 Button("同步") { state.syncNow() }
                 Button("重命名") { state.beginRenameDevice(device) }
                 Button("解除配对") { state.library.unpair(id: device.id) }
