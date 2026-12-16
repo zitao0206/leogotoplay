@@ -50,6 +50,13 @@ enum PoolTheme {
     )
 
     static let sidebarBackground = canvas
+    /// 侧栏外的窗口底色：比画布再深一点，衬出悬浮侧栏的边。
+    static let windowBackdrop = Color(
+        light: NSColor(srgbRed: 0.039, green: 0.039, blue: 0.043, alpha: 1),
+        dark: NSColor(srgbRed: 0.039, green: 0.039, blue: 0.043, alpha: 1)
+    )
+    /// LeoCool 的侧栏细边框，1pt。
+    static let sidebarBorder = Color.white.opacity(0.14)
     static let inspectorBackground = canvas
     static let hairline = Color.white.opacity(0.07)
     /// LeoCool 的选中是中性灰块，不用强调色铺满。

@@ -15,8 +15,11 @@ struct PoolRootView: View {
             } else {
                 HStack(spacing: 0) {
                     if !railCollapsed {
+                        // LeoCool 的侧栏是一块浮起来的圆角面板，不贴窗口边。
                         PoolRail(collapsed: $railCollapsed)
-                        columnDivider
+                            .padding(.leading, 10)
+                            .padding(.trailing, 8)
+                            .padding(.vertical, 10)
                             .transition(.move(edge: .leading).combined(with: .opacity))
                     }
                     content
@@ -24,7 +27,7 @@ struct PoolRootView: View {
                         .padding(.top, 30)
                         .background(PoolTheme.canvas)
                 }
-                .background(PoolTheme.canvas)
+                .background(PoolTheme.windowBackdrop)
             }
         }
         .frame(minWidth: 1_150, minHeight: 680)
@@ -152,7 +155,15 @@ struct PoolRail: View {
         }
         .frame(width: PoolTheme.railWidth)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(PoolTheme.sidebarBackground.ignoresSafeArea(edges: .top))
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(PoolTheme.sidebarBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(PoolTheme.sidebarBorder, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func railButton(_ route: PoolRoute) -> some View {
