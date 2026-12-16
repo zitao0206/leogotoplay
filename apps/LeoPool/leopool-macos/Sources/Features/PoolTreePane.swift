@@ -11,18 +11,14 @@ struct PoolTreePane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionLabel(title: "池子", actionTitle: "更换本机目录") {
-                state.route = .settings
-            }
+            SectionLabel(title: "池子")
 
             poolRow
             if state.timed.hasSealedItems {
                 timedRow
             }
 
-            SectionLabel(title: "设备目录", actionTitle: "添加设备") {
-                state.showingPairing = true
-            }
+            SectionLabel(title: "设备目录")
 
             if !state.library.unassignedIncoming.isEmpty {
                 unassignedRow
@@ -221,8 +217,8 @@ struct TreeRow: View {
 /// 树里的分组标题，右侧带一个「+」。
 struct SectionLabel: View {
     var title: String
-    var actionTitle: String
-    var action: () -> Void
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
 
     var body: some View {
         HStack {
@@ -230,15 +226,17 @@ struct SectionLabel: View {
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
             Spacer()
-            Button(action: action) {
-                Image(systemName: "plus")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 16, height: 16)
-                    .contentShape(Rectangle())
+            if let action, let actionTitle {
+                Button(action: action) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 16, height: 16)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(actionTitle)
             }
-            .buttonStyle(.plain)
-            .help(actionTitle)
         }
         .padding(.horizontal, 12)
         .padding(.top, 12)
