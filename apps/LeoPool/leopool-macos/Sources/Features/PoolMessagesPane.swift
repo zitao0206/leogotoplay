@@ -20,8 +20,6 @@ struct PoolMessagesPane: View {
                 Divider().opacity(0.5)
                 composer
             }
-            Divider().opacity(0.5)
-            sideNote
         }
     }
 
@@ -196,69 +194,6 @@ struct PoolMessagesPane: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-    }
-
-    private var sideNote: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("这是消息，不是文件")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-
-                note(
-                    title: "① 直接发（默认）",
-                    body: "只进这条流，保留 30 天 / 500 条。验证码、临时片段用这条。"
-                )
-                note(
-                    title: "② 值得留的，再归档",
-                    body: "hover 消息点归档图标，才写成 Docs/ 下的 .md 文件，参与文件同步。"
-                )
-                note(
-                    title: "③ 不做已读回执",
-                    body: "谁读了不告诉你。这类工具里，回执只会制造压力。"
-                )
-
-                Text("送达情况")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-                    .padding(.top, 4)
-
-                HStack {
-                    Text(state.library.localDevice.name).font(.system(size: 11.5))
-                    Spacer()
-                    Text("本机").font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-                ForEach(state.library.prioritizedDevices) { device in
-                    HStack {
-                        Text(device.displayName).font(.system(size: 11.5))
-                        Spacer()
-                        Text(PoolL(device.isOnline ? "在线 · 自动送达" : "离线 · 上线后补发"))
-                            .font(.system(size: 11))
-                            .foregroundStyle(device.isOnline ? Color.secondary : PoolTheme.warning)
-                    }
-                }
-
-                Text("消息自动投递：两端都在线就立刻送到，不用再点同步。")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .frame(width: PoolTheme.inspectorWidth)
-        .background(PoolTheme.inspectorBackground)
-    }
-
-    private func note(title: String, body: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(PoolL(title))
-                .font(.system(size: 11.5, weight: .semibold))
-            Text(PoolL(body))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
     }
 
     private func send() {
