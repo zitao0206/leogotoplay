@@ -16,8 +16,7 @@ struct PoolRootView: View {
                 HStack(spacing: 0) {
                     if !railCollapsed {
                         PoolRail(collapsed: $railCollapsed)
-                        Divider()
-                            .opacity(0.5)
+                        columnDivider
                             .transition(.move(edge: .leading).combined(with: .opacity))
                     }
                     content
@@ -25,6 +24,7 @@ struct PoolRootView: View {
                         .padding(.top, 30)
                         .background(PoolTheme.canvas)
                 }
+                .background(PoolTheme.canvas)
             }
         }
         .frame(minWidth: 1_150, minHeight: 680)
@@ -58,14 +58,15 @@ struct PoolRootView: View {
         case .pool:
             HStack(spacing: 0) {
                 PoolTreePane()
-                Divider().opacity(0.5)
+                columnDivider
                 PoolFileListPane()
                 // 没选文件时不常驻空检查器，把宽度让给文件名。
                 if state.selectedFileID != nil {
-                    Divider().opacity(0.5)
+                    columnDivider
                     PoolInspectorPane()
                 }
             }
+            .background(PoolTheme.canvas)
         case .messages:
             PoolMessagesPane()
         case .devices:
@@ -73,6 +74,14 @@ struct PoolRootView: View {
         case .settings:
             PoolSettingsView(embedded: true)
         }
+    }
+
+    /// LeoCool 的栏间分隔：1px 细线，不是系统 Divider 的粗灰条。
+    private var columnDivider: some View {
+        Rectangle()
+            .fill(PoolTheme.hairline)
+            .frame(width: 1)
+            .frame(maxHeight: .infinity)
     }
 
     @ViewBuilder
