@@ -56,65 +56,43 @@ struct PoolFileListPane: View {
     // MARK: - 顶部
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 4) {
-                Text(scopeTitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Text(listTitle)
-                .font(.system(size: 19, weight: .semibold))
-
-            HStack(spacing: 6) {
-                Text(localPathLine)
-                    .font(.system(size: 11.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 8)
-        .overlay(alignment: .topTrailing) {
-            HStack(spacing: 6) {
-                if !state.filesInScope.isEmpty {
-                    if selecting {
-                        Button("完成") {
-                            selecting = false
-                            selection.removeAll()
-                        }
-                        .controlSize(.small)
-                    } else {
-                        Button("选择") { selecting = true }
-                            .controlSize(.small)
-                    }
-                }
-
-                if !selecting {
-                    Button {
-                        state.revealScopeFolder()
-                    } label: {
-                        Label("在 Finder 中显示", systemImage: "folder")
+        HStack(spacing: 6) {
+            Spacer(minLength: 0)
+            if !state.filesInScope.isEmpty {
+                if selecting {
+                    Button("完成") {
+                        selecting = false
+                        selection.removeAll()
                     }
                     .controlSize(.small)
-
-                    // 只有「我的 Share」允许往里放；收件区是只读快照，不出现添加入口。
-                    if isShareRoot {
-                        Button {
-                            state.importViaPanel()
-                        } label: {
-                            Label("添加", systemImage: "plus")
-                        }
+                } else {
+                    Button("选择") { selecting = true }
                         .controlSize(.small)
-                    }
                 }
             }
-            .padding(.trailing, 14)
-            .padding(.top, 14)
+
+            if !selecting {
+                Button {
+                    state.revealScopeFolder()
+                } label: {
+                    Label("在 Finder 中显示", systemImage: "folder")
+                }
+                .controlSize(.small)
+
+                // 只有「我的 Share」允许往里放；收件区是只读快照，不出现添加入口。
+                if isShareRoot {
+                    Button {
+                        state.importViaPanel()
+                    } label: {
+                        Label("添加", systemImage: "plus")
+                    }
+                    .controlSize(.small)
+                }
+            }
         }
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
     }
 
     /// 只有「我的 Share」根可以手动放文件；收件区一律只读。
@@ -273,42 +251,6 @@ struct PoolFileListPane: View {
     }
 
     // MARK: - 文案
-
-    private var scopeTitle: String {
-        if state.scope.deviceID != nil { return PoolL("设备目录") }
-        if state.isIncomingScope { return PoolL("LeoPool 接收区") }
-        return PoolL("LeoPool 共享")
-    }
-
-    private var listTitle: String {
-        if state.selectedFolder == PoolAppState.timedFolderKey { return PoolL("定时信箱") }
-        if let folder = state.selectedFolder, folder.hasPrefix(PoolAppState.incomingPrefix) {
-            let id = String(folder.dropFirst(PoolAppState.incomingPrefix.count))
-            let device = state.library.remoteDevices.first(where: { $0.id == id })
-            return PoolL("%@ 送来的", device?.displayName ?? PoolL("这台设备"))
-        }
-        if state.selectedFolder == PoolAppState.unassignedIncomingKey { return PoolL("来源不明") }
-        if let deviceID = state.scope.deviceID {
-            let device = state.library.remoteDevices.first(where: { $0.id == deviceID })
-            return PoolL("%@ 发来的", device?.displayName ?? PoolL("这台设备"))
-        }
-        return PoolL("我的 Share")
-    }
-
-    private var localPathLine: String {
-        // 定时信箱是池外目录，别把内部占位 key 漏到界面上。
-        if state.selectedFolder == PoolAppState.timedFolderKey {
-            return "~/LeoPool/\(PoolPaths.timedFolderName)/"
-        }
-        // 设备视角要落到具体目录上，否则多台设备看到的都是同一个 Accept/。
-        if let deviceID = state.scope.deviceID {
-            return "~/LeoPool/Accept/\(state.library.incomingFolderName(for: deviceID))/"
-        }
-        if state.isIncomingScope {
-            return "~/LeoPool/Accept/"
-        }
-        return "~/LeoPool/Share/"
-    }
 
     private var emptyTitle: String {
         if state.scope.deviceID != nil { return PoolL("这台设备还没发东西过来") }
