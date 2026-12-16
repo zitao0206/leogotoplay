@@ -38,7 +38,7 @@ struct PoolMessagesPane: View {
                     selecting = true
                 }
                 .controlSize(.small)
-                .help("多选后一起删除")
+                .help("多选后可复制或删除")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -65,6 +65,17 @@ struct PoolMessagesPane: View {
                             state.messages.delete(message)
                         }
                     }
+                    selection.removeAll()
+                    selecting = false
+                }
+                .controlSize(.small)
+                .disabled(selection.isEmpty)
+                Button("复制") {
+                    let texts = state.messages.messages
+                        .filter { selection.contains($0.id) }
+                        .map(\.text)
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(texts.joined(separator: "\n"), forType: .string)
                     selection.removeAll()
                     selecting = false
                 }

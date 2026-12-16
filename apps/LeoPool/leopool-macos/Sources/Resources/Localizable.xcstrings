@@ -3271,6 +3271,34 @@
         }
       }
     },
+    "多选后可复制或删除": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere auswählen zum Kopieren oder Löschen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select several to copy or delete"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecciona varios para copiar o borrar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélectionnez plusieurs pour copier ou supprimer"
+          }
+        }
+      }
+    },
     "大小": {
       "localizations": {
         "de": {
