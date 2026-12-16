@@ -114,51 +114,6 @@ struct PoolBadge: View {
     }
 }
 
-/// 侧栏面板的圆角：右上、左下、右下保持 22pt，左上收小，
-/// 给窗口左上角那三颗系统按钮留出完整的框内空间。
-struct PoolRailShape: InsettableShape {
-    var cornerRadius: CGFloat = 22
-    var topLeadingRadius: CGFloat = 4
-    var insetAmount: CGFloat = 0
-
-    func inset(by amount: CGFloat) -> PoolRailShape {
-        var copy = self
-        copy.insetAmount += amount
-        return copy
-    }
-
-    func path(in rect: CGRect) -> Path {
-        let box = rect.insetBy(dx: insetAmount, dy: insetAmount)
-        let r = min(cornerRadius, min(box.width, box.height) / 2)
-        let tl = min(topLeadingRadius, min(box.width, box.height) / 2)
-        var path = Path()
-
-        path.move(to: CGPoint(x: box.minX, y: box.minY + tl))
-        path.addQuadCurve(
-            to: CGPoint(x: box.minX + tl, y: box.minY),
-            control: CGPoint(x: box.minX, y: box.minY)
-        )
-        path.addLine(to: CGPoint(x: box.maxX - r, y: box.minY))
-        path.addQuadCurve(
-            to: CGPoint(x: box.maxX, y: box.minY + r),
-            control: CGPoint(x: box.maxX, y: box.minY)
-        )
-        path.addLine(to: CGPoint(x: box.maxX, y: box.maxY - r))
-        path.addQuadCurve(
-            to: CGPoint(x: box.maxX - r, y: box.maxY),
-            control: CGPoint(x: box.maxX, y: box.maxY)
-        )
-        path.addLine(to: CGPoint(x: box.minX + r, y: box.maxY))
-        path.addQuadCurve(
-            to: CGPoint(x: box.minX, y: box.maxY - r),
-            control: CGPoint(x: box.minX, y: box.maxY)
-        )
-        path.addLine(to: CGPoint(x: box.minX, y: box.minY + tl))
-        path.closeSubpath()
-        return path
-    }
-}
-
 /// 小标签，用在设备页和检查器。
 struct PoolTag: View {
     var text: String

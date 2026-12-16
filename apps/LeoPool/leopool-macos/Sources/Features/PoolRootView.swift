@@ -31,6 +31,9 @@ struct PoolRootView: View {
         }
         .frame(minWidth: 1_150, minHeight: 680)
         .ignoresSafeArea(.container, edges: .top)
+        .background(
+            PoolTrafficLightInset(horizontal: 14, vertical: 14)
+        )
         .navigationTitle(state.route.title)
         .task { await state.start() }
         .overlay(alignment: .topLeading) {
@@ -159,14 +162,14 @@ struct PoolRail: View {
         .frame(width: PoolTheme.railWidth + 4)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(
-            PoolRailShape()
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(PoolTheme.sidebarBackground)
         )
         .overlay(
-            PoolRailShape()
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .strokeBorder(PoolTheme.sidebarBorder, lineWidth: 1)
         )
-        .clipShape(PoolRailShape())
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private func railButton(_ route: PoolRoute) -> some View {
