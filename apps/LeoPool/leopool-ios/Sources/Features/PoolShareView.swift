@@ -37,7 +37,10 @@ struct PoolShareView: View {
                             VStack(alignment: .leading, spacing: 7) {
                                 PoolSectionTitle(text: "放进去的 · \(model.entries(for: .share).count)")
                                 ForEach(model.entries(for: .share)) { entry in
-                                    PoolFileRow(entry: entry) {
+                                    PoolFileRow(
+                                        entry: entry,
+                                        url: model.fileURL(for: entry)
+                                    ) {
                                         model.retry(entry)
                                     }
                                     .contentShape(Rectangle())

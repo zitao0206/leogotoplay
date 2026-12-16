@@ -122,7 +122,9 @@ public final class PoolPushClient: ObservableObject {
         }
 
         discovered = found
-        for (id, endpoint) in manualEndpoints { map[id] = endpoint }
+        // Bonjour 当场解析出来的地址比记住的旧 IP 可靠：对方换了网段/换了 Wi-Fi，
+        // 记下的 host 就成了死地址，优先用它会永远连不上。
+        for (id, endpoint) in manualEndpoints where map[id] == nil { map[id] = endpoint }
         endpoints = map
         rebuildPeers()
     }

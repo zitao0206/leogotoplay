@@ -36,6 +36,8 @@ struct PoolCard<Content: View>: View {
 
 struct PoolFileRow: View {
     let entry: PoolEntry
+    /// 真文件位置，用来画图片/视频首帧。
+    var url: URL? = nil
     var onRetry: () -> Void = {}
 
     var body: some View {
@@ -84,14 +86,13 @@ struct PoolFileRow: View {
     }
 
     private var thumb: some View {
-        RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .fill(iconColor.opacity(0.12))
-            .frame(width: 42, height: 42)
-            .overlay(
-                Image(systemName: iconName)
-                    .font(.system(size: 17, weight: .regular))
-                    .foregroundStyle(iconColor)
-            )
+        PoolFileThumbnail(
+            url: url,
+            fallbackIcon: iconName,
+            fallbackColor: iconColor,
+            size: CGSize(width: 42, height: 42),
+            cornerRadius: 9
+        )
     }
 
     private var iconName: String {

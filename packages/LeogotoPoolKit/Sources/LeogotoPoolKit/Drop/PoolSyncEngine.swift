@@ -91,9 +91,12 @@ final class FrameChannel {
         self.connection = connection
     }
 
-    func start() async throws {
+    /// 连上对端。`timeout` 到点还没 ready 就自己收摊——局域网里最怕的是
+    /// 「SYN 发出去没人应」这种半死不活的状态，不设上限界面会一直停在 0%。
+    func start(timeout: TimeInterval = 20) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let flag = ResumeFlag()
+            let connection = self.connection
             connection.stateUpdateHandler = { state in
                 guard flag.claim() else { return }
                 switch state {
@@ -108,6 +111,11 @@ final class FrameChannel {
                 }
             }
             connection.start(queue: .global(qos: .userInitiated))
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + timeout) {
+                guard flag.claim() else { return }
+                connection.cancel()
+                continuation.resume(throwing: PoolActionError.transferFailed("对方没响应，连不上"))
+            }
         }
     }
 
@@ -276,9 +284,13 @@ public final class PoolSyncEngine: ObservableObject {
     @Published public private(set) var nearbyDevices: [PoolDevice] = []
     /// 本机当前的配对码，别的设备拿它来换配对。
     @Published public private(set) var pairingCode: String = ""
+    /// 这个码什么时候自动换。UI 用它写「还剩几天」。
+    @Published public private(set) var pairingCodeExpiresAt: Date?
     private var browsedDevices: [String: PoolDevice] = [:]
     private var scannedDeviceMap: [String: PoolDevice] = [:]
     private var pairingTimer: Task<Void, Never>?
+    /// 自动投递的节流，别让浏览回调每跳一次就开一轮连接。
+    private var lastAutoFlush: Date = .distantPast
 
     public init(library: PoolLibrary, messages: PoolMessageStore) {
         self.library = library
@@ -475,52 +487,58 @@ public final class PoolSyncEngine: ObservableObject {
     // MARK: - 配对码
 
     private static let pairingCodeKey = "leopool.pairing.code.v1"
-    private static let pairingCodeDayKey = "leopool.pairing.code.day.v1"
+    private static let pairingCodeIssuedKey = "leopool.pairing.code.issuedAt.v1"
 
-    private static func todayStamp() -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.timeZone = .current
-        return formatter.string(from: Date())
-    }
-
-    /// 取今天的配对码：当天首次启动时生成一个，之后就一直是它，跨天自动换。
+    /// 配对码：生成一次记下时间，七天内一直用它，到期自动换；也能手动换。
     ///
-    /// 一天一个是为了「想配就得跑一趟机器前」和「配一次别老回机器前看」之间取平衡：
-    /// 换了号当天就作废，别人就算瞄到过一串数字，第二天也用不了。
+    /// 以前是一天一个，抄码太折腾；七天既不用天天跑机器前，码也不会一直不变。
+    public static let pairingCodeLifetime: TimeInterval = 7 * 24 * 60 * 60
+
     public func loadPairingCode() {
         let defaults = UserDefaults.standard
-        let today = Self.todayStamp()
-        if defaults.string(forKey: Self.pairingCodeDayKey) == today,
-           let cached = defaults.string(forKey: Self.pairingCodeKey),
-           cached.count == 6 {
+        let now = Date()
+        if let cached = defaults.string(forKey: Self.pairingCodeKey),
+           cached.count == 6,
+           let issued = defaults.object(forKey: Self.pairingCodeIssuedKey) as? Date,
+           now.timeIntervalSince(issued) < Self.pairingCodeLifetime {
             pairingCode = cached
+            pairingCodeExpiresAt = issued.addingTimeInterval(Self.pairingCodeLifetime)
         } else {
-            pairingCode = String(format: "%06d", Int.random(in: 0...999_999))
-            defaults.set(pairingCode, forKey: Self.pairingCodeKey)
-            defaults.set(today, forKey: Self.pairingCodeDayKey)
+            issuePairingCode(at: now)
         }
         scheduleCodeRenewal()
     }
 
-    /// 手动换一个：号码立刻换，但同样记进今天这个格子。
+    /// 手动换一个：立刻作废旧码，有效期重新数七天。
     public func rotatePairingCode() {
-        pairingCode = String(format: "%06d", Int.random(in: 0...999_999))
-        let defaults = UserDefaults.standard
-        defaults.set(pairingCode, forKey: Self.pairingCodeKey)
-        defaults.set(Self.todayStamp(), forKey: Self.pairingCodeDayKey)
+        issuePairingCode(at: Date())
         scheduleCodeRenewal()
     }
 
-    /// 到明天零点自己换号，不用用户重启。
+    /// 还剩几天自动换，给界面写文案用。
+    public var pairingCodeDaysLeft: Int {
+        guard let expires = pairingCodeExpiresAt else { return 7 }
+        let seconds = expires.timeIntervalSinceNow
+        guard seconds > 0 else { return 0 }
+        return max(1, Int(ceil(seconds / (24 * 60 * 60))))
+    }
+
+    private func issuePairingCode(at date: Date) {
+        pairingCode = String(format: "%06d", Int.random(in: 0...999_999))
+        pairingCodeExpiresAt = date.addingTimeInterval(Self.pairingCodeLifetime)
+        let defaults = UserDefaults.standard
+        defaults.set(pairingCode, forKey: Self.pairingCodeKey)
+        defaults.set(date, forKey: Self.pairingCodeIssuedKey)
+    }
+
+    /// 到期自己换号，不用用户重启。
     private func scheduleCodeRenewal() {
         pairingTimer?.cancel()
         pairingTimer = Task { [weak self] in
             while !Task.isCancelled {
-                let calendar = Calendar.current
-                let now = Date()
-                guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else { return }
-                let seconds = max(60, tomorrow.timeIntervalSince(now) + 5)
+                let expires = await MainActor.run { self?.pairingCodeExpiresAt }
+                let target = expires ?? Date().addingTimeInterval(Self.pairingCodeLifetime)
+                let seconds = max(60, target.timeIntervalSinceNow + 5)
                 try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
                 guard !Task.isCancelled else { return }
                 await MainActor.run { self?.loadPairingCode() }
@@ -569,6 +587,21 @@ public final class PoolSyncEngine: ObservableObject {
             }
         }
         refreshBlockingReason()
+
+        // 配对过、又同时在线的设备：该发的消息自己发，不用等用户点同步。
+        if library.remoteDevices.contains(where: { !$0.isLocal && $0.isOnline }) {
+            autoFlushMessages()
+        }
+    }
+
+    /// 同一台设备上线后最多每 15 秒补发一次，且不打断正在进行的同步。
+    private func autoFlushMessages() {
+        let now = Date()
+        guard now.timeIntervalSince(lastAutoFlush) > 15, !phase.isBusy else { return }
+        lastAutoFlush = now
+        Task { [weak self] in
+            await self?.flushMessages()
+        }
     }
 
     private func handleBrowseResults(_ results: Set<NWBrowser.Result>) {

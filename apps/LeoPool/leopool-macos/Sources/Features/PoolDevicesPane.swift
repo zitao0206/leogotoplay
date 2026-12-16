@@ -121,9 +121,12 @@ struct PoolDevicesPane: View {
                     .textSelection(.enabled)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text("在 iPhone 上点「输入配对码」，把这串填进去。一天一个，明天自动换。")
+                Text("在 iPhone 上点「输入配对码」，把这串填进去。七天一换，也能手动换。")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+                Text("还剩 \(state.sync.pairingCodeDaysLeft) 天自动换")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
                 Text("没配对的人能看见这台机器，但推不进来。")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)

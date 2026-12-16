@@ -114,6 +114,9 @@ struct PoolFileListPane: View {
     private func row(_ file: PoolFile, inspectAsIncoming: Bool = false) -> some View {
         PoolFileRow(
             file: file,
+            url: inspectAsIncoming
+                ? state.library.paths.acceptURL(forRelativePath: file.relativePath)
+                : state.library.paths.url(forRelativePath: file.relativePath),
             incoming: inspectAsIncoming,
             selected: state.selectedFileID == file.id,
             onSelect: {
@@ -146,6 +149,9 @@ struct PoolFileListPane: View {
                         ForEach(files) { file in
                             PoolFileRow(
                                 file: file,
+                                url: state.isIncomingScope
+                                    ? state.library.paths.acceptURL(forRelativePath: file.relativePath)
+                                    : state.library.paths.url(forRelativePath: file.relativePath),
                                 incoming: state.isIncomingScope,
                                 selected: state.selectedFileID == file.id,
                                 onSelect: {
@@ -228,6 +234,8 @@ struct PoolFileListPane: View {
 /// 一行文件。
 struct PoolFileRow: View {
     var file: PoolFile
+    /// 真文件位置：Share 里的走 Share 根，收下的走 Accept 根。
+    var url: URL?
     /// 收进来的文件不参与「同步到几台」，状态列直接写「已收到」。
     var incoming: Bool = false
     var selected: Bool
@@ -237,10 +245,13 @@ struct PoolFileRow: View {
         Button(action: onSelect) {
             HStack(spacing: 8) {
                 HStack(spacing: 7) {
-                    Image(systemName: file.systemImage)
-                        .font(.system(size: 13))
-                        .foregroundStyle(selected ? PoolTheme.accent : Color.secondary)
-                        .frame(width: 16)
+                    PoolFileThumbnail(
+                        url: url,
+                        fallbackIcon: file.systemImage,
+                        fallbackColor: selected ? PoolTheme.accent : Color.secondary,
+                        size: CGSize(width: 26, height: 18),
+                        cornerRadius: 3
+                    )
                     Text(file.name)
                         .font(.system(size: 12.5))
                         .lineLimit(1)

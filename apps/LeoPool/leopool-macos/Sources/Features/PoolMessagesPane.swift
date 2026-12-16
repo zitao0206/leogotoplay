@@ -44,7 +44,7 @@ struct PoolMessagesPane: View {
                             .foregroundStyle(.quaternary)
                         Text("还没有消息")
                             .font(.system(size: 13, weight: .semibold))
-                        Text("随手一两句就发，不命名、不建文件。点同步时才会从别的设备拉回来。")
+                        Text("随手一两句就发，不命名、不建文件。对端在线就直接送到，离线会排队。")
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -138,13 +138,13 @@ struct PoolMessagesPane: View {
                     HStack {
                         Text(device.displayName).font(.system(size: 11.5))
                         Spacer()
-                        Text(device.isOnline ? "在线 · 点同步才拉取" : "离线")
+                        Text(device.isOnline ? "在线 · 自动送达" : "离线 · 上线后补发")
                             .font(.system(size: 11))
                             .foregroundStyle(device.isOnline ? Color.secondary : PoolTheme.warning)
                     }
                 }
 
-                Text("消息不自动推送：点一次「同步」才拉所有来源的待取消息。")
+                Text("消息自动投递：两端都在线就立刻送到，不用再点同步。")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
                     .fixedSize(horizontal: false, vertical: true)

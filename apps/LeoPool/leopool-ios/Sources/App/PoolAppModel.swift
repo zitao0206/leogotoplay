@@ -102,6 +102,10 @@ final class PoolAppModel: ObservableObject {
     private var didAutoSend = false
     private var didAutoPairCode = false
     private var started = false
+    /// 已成功送到对端的文件（`相对路径|大小`），避免每次上线/启动重传。
+    private var sentRecords: Set<String> = []
+    /// 上一轮在线的设备，用来判断「刚上线」这一刻。
+    private var lastOnlinePeers: Set<String> = []
 
     init(roots: PoolRoots = .makeDefault()) {
         self.roots = roots
@@ -120,6 +124,7 @@ final class PoolAppModel: ObservableObject {
             deviceName: name,
             rootPath: "Documents/LeoPool"
         )
+        loadSentRecords()
     }
 
     private static let deviceNameKey = "leopool.device.name.v1"
@@ -240,7 +245,18 @@ final class PoolAppModel: ObservableObject {
                 ))
             }
         }
-        entries = found.sorted { $0.modified > $1.modified }
+        entries = found
+            .map { entry in
+                var copy = entry
+                // 已经送到过的别再自动重发一遍，否则每次启动都白传一遍文件。
+                if entry.kind == .share,
+                   copy.transfer == .idle,
+                   sentRecords.contains(Self.sentKey(for: entry)) {
+                    copy.transfer = .sent
+                }
+                return copy
+            }
+            .sorted { $0.modified > $1.modified }
 
         // 「写时零动作」：文件出现在 Share 里就该走，不管是从 App 里放的
         // 还是别的 App 拷进来的。
@@ -351,6 +367,11 @@ final class PoolAppModel: ObservableObject {
         return candidate
     }
 
+    /// 池内条目对应的真文件，列表拿它画缩略图。
+    func fileURL(for entry: PoolEntry) -> URL {
+        roots.url(forRelativePath: entry.relativePath)
+    }
+
     // MARK: 发送
 
     /// 放进池子即自动开始，走真实的 Bonjour 连接推给对端。
@@ -377,6 +398,9 @@ final class PoolAppModel: ObservableObject {
                 self?.update(path) { $0.transfer = .sending(progress) }
             }
             update(path) { $0.transfer = .sent }
+            if let entry = entries.first(where: { $0.relativePath == path }) {
+                rememberSent(entry)
+            }
             toast = "已发送到 \(shortName(peer.name))"
         } catch {
             let reason = error.localizedDescription
@@ -539,6 +563,13 @@ final class PoolAppModel: ObservableObject {
 
         let paired = Set(devices.compactMap(\.peerID))
         nearbyCount = peers.filter { !paired.contains($0.id) }.count
+
+        // 配对过、又同时在线的设备：不用再点任何按钮，池子里的东西直接往外走。
+        if online != lastOnlinePeers {
+            lastOnlinePeers = online
+            sendPendingEntries()
+            retryFailed()
+        }
 
         // 联调参数：发现了就自动配一台，省去手输配对码。
         if ProcessInfo.processInfo.arguments.contains("-autoPair"),
@@ -874,6 +905,31 @@ final class PoolAppModel: ObservableObject {
     }
 
     private static let devicesKey = "leopool.devices.v1"
+    private static let sentKey = "leopool.sent.records.v1"
+
+    private static func sentKey(for entry: PoolEntry) -> String {
+        "\(entry.relativePath)|\(entry.size)"
+    }
+
+    /// 还没发过的（新放进来、或上次没赶上在线）统一推一遍。
+    private func sendPendingEntries() {
+        guard devices.contains(where: \.isOnline) else { return }
+        for entry in entries where entry.kind == .share && entry.transfer == .idle {
+            send(entry)
+        }
+    }
+
+    private func rememberSent(_ entry: PoolEntry) {
+        let key = Self.sentKey(for: entry)
+        guard !sentRecords.contains(key) else { return }
+        sentRecords.insert(key)
+        UserDefaults.standard.set(Array(sentRecords), forKey: Self.sentKey)
+    }
+
+    private func loadSentRecords() {
+        let list = UserDefaults.standard.stringArray(forKey: Self.sentKey) ?? []
+        sentRecords = Set(list)
+    }
 
     private func loadDevices() {
         guard let data = UserDefaults.standard.data(forKey: Self.devicesKey),
