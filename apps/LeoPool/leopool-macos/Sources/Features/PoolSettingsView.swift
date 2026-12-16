@@ -15,7 +15,6 @@ struct PoolSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
-                syncCard
                 retentionCard
                 foldersCard
                 aboutCard
@@ -38,39 +37,6 @@ struct PoolSettingsView: View {
                 .foregroundStyle(.secondary)
         }
         .padding(.bottom, 2)
-    }
-
-    // MARK: - 同步
-
-    private var syncCard: some View {
-        settingsCard("同步") {
-            settingRow(
-                "只在局域网内传输",
-                detail: "关掉后允许跨网络直连。只在完全信任的家庭网络里这么做，暴露面会变大。"
-            ) {
-                Toggle("", isOn: boolBinding(\.localNetworkOnly))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-            }
-            Divider()
-            settingRow(
-                "后台检查待取并提醒",
-                detail: "默认关。同步是手动动作，不静默轮询；打开后每小时看一眼，有新东西就发本地通知。"
-            ) {
-                Toggle("", isOn: boolBinding(\.checkForPickupsInBackground))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-            }
-            Divider()
-            settingRow(
-                "传输开始后熄屏也继续",
-                detail: "对应 background session。大文件搬到一半锁屏不该前功尽弃。"
-            ) {
-                Toggle("", isOn: boolBinding(\.continueInBackground))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-            }
-        }
     }
 
     // MARK: - 发送池
