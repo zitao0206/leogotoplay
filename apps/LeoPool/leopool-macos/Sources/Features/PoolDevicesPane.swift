@@ -10,11 +10,8 @@ struct PoolDevicesPane: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                header
                 pairingCodeCard
-                localStatusBar
                 pairedList
-                nearbySection
             }
             .padding(18)
         }
@@ -26,45 +23,6 @@ struct PoolDevicesPane: View {
         } message: {
             Text("局域网里对外报的就是这个名字；iPhone 上按它给你建收件目录。")
         }
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text("设备").font(.system(size: 11)).foregroundStyle(.secondary)
-            Text("\(state.library.prioritizedDevices.count) 台设备")
-                .font(.system(size: 19, weight: .semibold))
-            Text("这里只列别的设备。这台机器自己是仓库，东西落进 ~/LeoPool/Accept。")
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    /// 自己是哪台、广播在哪个地址，压成一行就够了，不必占一张设备卡。
-    private var localStatusBar: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "laptopcomputer")
-                .font(.system(size: 11))
-                .foregroundStyle(PoolTheme.accent)
-            Text(state.library.localDevice.name)
-                .font(.system(size: 11.5, weight: .medium))
-            Button {
-                nameDraft = state.library.localDevice.name
-                showRename = true
-            } label: {
-                Image(systemName: "pencil")
-                    .font(.system(size: 10))
-            }
-            .buttonStyle(.plain)
-            .help("修改本机名称")
-            Text("这台机器 · 共享 ~/LeoPool/Share")
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-            Text(broadcastNote)
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 2)
     }
 
     /// 把地址和端口写出来，iPhone 发现不到时可以手输。
@@ -168,31 +126,65 @@ struct PoolDevicesPane: View {
         .frame(width: width, alignment: .leading)
     }
 
-    /// 配对码：别人看见这台机器不算数，得有这串数字才能进来。
+    /// 这台机器的全部信息 + 配对码，收在同一张卡里。
     private var pairingCodeCard: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("配对码").font(.system(size: 10.5)).foregroundStyle(.tertiary)
-                Text(state.sync.pairingCode.isEmpty ? "—" : state.sync.pairingCode)
-                    .font(.system(size: 22, weight: .semibold, design: .monospaced))
-                    .textSelection(.enabled)
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                Text("在 iPhone 上点「输入配对码」，把这串填进去。七天一换，也能手动换。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Text("还剩 \(state.sync.pairingCodeDaysLeft) 天自动换")
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "laptopcomputer")
+                    .font(.system(size: 12))
+                    .foregroundStyle(PoolTheme.accent)
+                Text(state.library.localDevice.name)
+                    .font(.system(size: 13, weight: .semibold))
+                Button {
+                    nameDraft = state.library.localDevice.name
+                    showRename = true
+                } label: {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 10))
+                }
+                .buttonStyle(.plain)
+                .help("修改本机名称")
+
+                Text("共享 ~/LeoPool/Share")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
-                Text("没配对的人能看见这台机器，但推不进来。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 5) {
+                    PoolDot(tone: state.sync.isBroadcasting ? .online : .offline, size: 6)
+                    Text(broadcastNote)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
             }
-            Spacer()
-            Button("换一个") { state.sync.rotatePairingCode() }
-                .controlSize(.small)
+
+            Divider().opacity(0.4)
+
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("配对码").font(.system(size: 10.5)).foregroundStyle(.tertiary)
+                    Text(state.sync.pairingCode.isEmpty ? "—" : state.sync.pairingCode)
+                        .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("在 iPhone 上点「输入配对码」，把这串填进去。七天一换，也能手动换。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Text("还剩 \(state.sync.pairingCodeDaysLeft) 天自动换")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                    Text("没配对的人能看见这台机器，但推不进来。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer()
+                Button("换一个") { state.sync.rotatePairingCode() }
+                    .controlSize(.small)
+            }
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -202,78 +194,6 @@ struct PoolDevicesPane: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(PoolTheme.accent.opacity(0.2), lineWidth: 1)
         )
-    }
-
-    /// 扫描/发现到的局域网设备全列出来，含已经配对连上的；
-    /// 已连接的标绿，没配对的直接给配对按钮。
-    @ViewBuilder
-    private var nearbySection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Text("局域网里的设备")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                if state.sync.isScanning {
-                    Text("扫描中…").font(.system(size: 10.5)).foregroundStyle(PoolTheme.accent)
-                }
-                Spacer()
-            }
-            if state.sync.lanDevices.isEmpty {
-                Text("还没有扫到别的设备。双端都开机、连同一个 Wi-Fi 就会出现在这里。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(state.sync.lanDevices) { device in
-                        lanRow(device)
-                        if device.id != state.sync.lanDevices.last?.id {
-                            Divider().opacity(0.4)
-                        }
-                    }
-                }
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(PoolTheme.surface)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(PoolTheme.hairline, lineWidth: 1)
-                )
-            }
-        }
-        .padding(.top, 4)
-    }
-
-    private func lanRow(_ device: PoolDevice) -> some View {
-        let connected = state.library.isPaired(device.id)
-        let online = device.isOnline
-        return HStack(spacing: 8) {
-            Image(systemName: device.kind.systemImage)
-                .font(.system(size: 12))
-                .foregroundStyle(online ? PoolTheme.accent : Color.secondary)
-                .frame(width: 16)
-            Text(device.displayName)
-                .font(.system(size: 12.5, weight: connected ? .medium : .regular))
-                .lineLimit(1)
-            if let host = device.lastKnownHost {
-                Text(host)
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-            }
-            Spacer(minLength: 8)
-            HStack(spacing: 4) {
-                PoolDot(tone: online ? .online : .offline, size: 6)
-                Text(connected ? (online ? "已连接" : "已配对 · 离线") : (online ? "未配对" : "上次看到"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(connected ? (online ? PoolTheme.positive : Color.secondary) : Color.secondary)
-            }
-            if !connected, online {
-                Button("配对") { state.sync.pairNearby(id: device.id) }
-                    .controlSize(.small)
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
     }
 
 
