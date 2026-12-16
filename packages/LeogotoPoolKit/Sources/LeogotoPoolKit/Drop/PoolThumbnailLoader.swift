@@ -27,6 +27,17 @@ public final class PoolThumbnailLoader {
         "mp4", "mov", "m4v", "mkv", "avi", "webm"
     ]
 
+    /// 内存里缓存的缩略图大概占多少字节，设置页用来显示「本地缓存」。
+    public var byteCount: Int {
+        cache.values.reduce(0) { $0 + $1.bytesPerRow * $1.height }
+    }
+
+    /// 清掉缩略图和「生成不出来」的记录，下次滚动按需重算。
+    public func clear() {
+        cache.removeAll()
+        misses.removeAll()
+    }
+
     public func cached(for url: URL, size: CGSize) -> CGImage? {
         cache[key(for: url, size: size)]
     }

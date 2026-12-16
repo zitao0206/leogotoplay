@@ -16,19 +16,27 @@ struct PoolSettingsView: View {
     @State private var showLanguage = false
     @State private var showPrivacy = false
     @State private var showTerms = false
+    @State private var cacheBytes: Int64 = 0
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
+                generalCard
                 foldersCard
-                retentionCard
                 settingsRowsCard
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(PoolTheme.canvas)
+        .task {
+            // 缩略图会随着浏览文件增长，设置页开着时也让它实时更新。
+            while !Task.isCancelled {
+                cacheBytes = PoolSettingsCache.bytes
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+        }
         .frame(minWidth: embedded ? 560 : 640, minHeight: embedded ? 460 : 560)
         .sheet(isPresented: $showLanguage) {
             PoolLanguageSheet(language: language)
@@ -47,17 +55,76 @@ struct PoolSettingsView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(PoolL("设置"))
                 .font(.system(size: 26, weight: .bold))
-            Text(PoolL("同步、目录与发送池策略"))
+            Text(PoolL("语言、目录与发送池策略"))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
         }
         .padding(.bottom, 2)
     }
 
-    // MARK: - 发送池
+    // MARK: - General（对齐 LeoCool：语言 + 本地缓存）
 
-    private var retentionCard: some View {
-        settingsCard(PoolL("发送池保留")) {
+    private var generalCard: some View {
+        settingsCard("General") {
+            settingRow(PoolL("界面语言")) {
+                Button {
+                    showLanguage = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(language.current.label)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(PoolTheme.surfaceElevated)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+
+            Divider()
+
+            settingRow(PoolL("本地缓存")) {
+                HStack(spacing: 10) {
+                    Text(PoolFormat.bytes(cacheBytes))
+                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    linkButton(PoolL("清理")) {
+                        PoolSettingsCache.clear()
+                        cacheBytes = 0
+                    }
+                }
+            }
+        }
+    }
+
+    private var retention: PoolShareRetention {
+        PoolShareRetention(rawValue: retentionRaw) ?? .never
+    }
+
+    // MARK: - 目录
+
+    private var foldersCard: some View {
+        settingsCard(PoolL("Pool 设置")) {
+            settingRow(PoolL("根目录")) {
+                HStack(spacing: 8) {
+                    Text(state.folderAccess.rootURL.path)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Button(PoolL("在 Finder 中显示")) { state.revealRoot() }
+                        .controlSize(.small)
+                    Button(PoolL("更改…")) { state.folderAccess.chooseFolder() }
+                        .controlSize(.small)
+                }
+            }
+            Divider()
             settingRow(
                 PoolL("发送后的原件留多久"),
                 detail: PoolL(retention.detail)
@@ -72,29 +139,6 @@ struct PoolSettingsView: View {
                 .frame(width: 180)
                 .onChange(of: retentionRaw) { _ in
                     Task { await state.library.scan() }
-                }
-            }
-        }
-    }
-
-    private var retention: PoolShareRetention {
-        PoolShareRetention(rawValue: retentionRaw) ?? .never
-    }
-
-    // MARK: - 目录
-
-    private var foldersCard: some View {
-        settingsCard(PoolL("目录设置")) {
-            settingRow(PoolL("根目录")) {
-                HStack(spacing: 8) {
-                    Text(state.folderAccess.rootURL.path)
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Button(PoolL("在 Finder 中显示")) { state.revealRoot() }
-                        .controlSize(.small)
-                    Button(PoolL("更改…")) { state.folderAccess.chooseFolder() }
-                        .controlSize(.small)
                 }
             }
             if state.folderAccess.needsAuthorization {
@@ -127,30 +171,6 @@ struct PoolSettingsView: View {
 
     private var settingsRowsCard: some View {
         settingsCard(PoolL("设置")) {
-            settingRow(PoolL("界面语言")) {
-                Button {
-                    showLanguage = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Text(language.current.label)
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(PoolTheme.surfaceElevated)
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-
-            Divider()
-
             settingRow(PoolL("隐私政策")) {
                 linkButton(PoolL("查看")) { showPrivacy = true }
             }
@@ -261,5 +281,19 @@ struct PoolSettingsView: View {
         }
         .frame(minHeight: 28)
         .padding(.vertical, 8)
+    }
+}
+
+
+/// 设置页的「本地缓存」：缩略图内存缓存 + URLCache 落盘。
+@MainActor
+private enum PoolSettingsCache {
+    static var bytes: Int64 {
+        Int64(PoolThumbnailLoader.shared.byteCount) + Int64(URLCache.shared.currentDiskUsage)
+    }
+
+    static func clear() {
+        PoolThumbnailLoader.shared.clear()
+        URLCache.shared.removeAllCachedResponses()
     }
 }

@@ -163,6 +163,16 @@
         }
       }
     },
+    "Pool 设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pool settings"
+          }
+        }
+      }
+    },
     "Share 与 Accept": {
       "localizations": {
         "en": {
@@ -2259,6 +2269,16 @@
         }
       }
     },
+    "本地缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local cache"
+          }
+        }
+      }
+    },
     "本机": {
       "localizations": {
         "en": {
@@ -2559,6 +2579,16 @@
         }
       }
     },
+    "清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        }
+      }
+    },
     "点消息来选中": {
       "localizations": {
         "en": {
@@ -2845,6 +2875,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Settings"
+          }
+        }
+      }
+    },
+    "语言、目录与发送池策略": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language, folders and pool policy"
           }
         }
       }
