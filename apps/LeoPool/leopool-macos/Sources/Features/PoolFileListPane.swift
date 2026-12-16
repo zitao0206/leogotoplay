@@ -22,7 +22,6 @@ struct PoolFileListPane: View {
             if state.selectedFolder == PoolAppState.timedFolderKey {
                 PoolTimedList()
             } else {
-                columnHeader
                 content
             }
         }
@@ -138,21 +137,6 @@ struct PoolFileListPane: View {
         state.selectedFileID = nil
     }
 
-    private var columnHeader: some View {
-        HStack(spacing: 8) {
-            Text("名称").frame(maxWidth: .infinity, alignment: .leading)
-            Text("大小").frame(width: 64, alignment: .trailing)
-            Text("修改时间").frame(width: 84, alignment: .trailing)
-            Text("状态").frame(width: 104, alignment: .trailing)
-        }
-        .font(.system(size: 11))
-        .foregroundStyle(.tertiary)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 5)
-        .background(Color.primary.opacity(0.02))
-        .overlay(alignment: .bottom) { Divider().opacity(0.5) }
-    }
-
     // MARK: - 内容
 
     @ViewBuilder
@@ -198,7 +182,7 @@ struct PoolFileListPane: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 0) {
+                    LazyVStack(spacing: 8) {
                         ForEach(files) { file in
                             PoolFileRow(
                                 file: file,
@@ -207,9 +191,7 @@ struct PoolFileListPane: View {
                                     : state.library.paths.url(forRelativePath: file.relativePath),
                                 incoming: state.isIncomingScope,
                                 selecting: selecting,
-                                selected: selecting
-                                    ? selection.contains(file.id)
-                                    : state.selectedFileID == file.id,
+                                selected: selecting && selection.contains(file.id),
                                 onSelect: {
                                     if selecting {
                                         if selection.contains(file.id) {
@@ -225,7 +207,9 @@ struct PoolFileListPane: View {
                             )
                         }
                     }
-                    .padding(.bottom, 12)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 10)
+                    .padding(.bottom, 16)
                 }
             }
         }
@@ -270,48 +254,42 @@ struct PoolFileRow: View {
     var selected: Bool
     var onSelect: () -> Void
 
+    private var subtitle: String {
+        "\(PoolFormat.bytes(file.byteCount)) · \(PoolFormat.cardTime(file.modifiedAt))"
+    }
+
     var body: some View {
         Button(action: onSelect) {
-            HStack(spacing: 7) {
-                HStack(spacing: 7) {
-                    PoolFileThumbnail(
-                        url: url,
-                        fallbackIcon: file.systemImage,
-                        fallbackColor: selected ? PoolTheme.accent : Color.secondary,
-                        size: CGSize(width: 26, height: 18),
-                        cornerRadius: 3
-                    )
+            HStack(spacing: 10) {
+                PoolFileThumbnail(
+                    url: url,
+                    fallbackIcon: file.systemImage,
+                    fallbackColor: Color.secondary,
+                    size: CGSize(width: 34, height: 34),
+                    cornerRadius: 5
+                )
+
+                VStack(alignment: .leading, spacing: 2) {
                     Text(file.name)
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Spacer(minLength: 0)
+                    Text(verbatim: subtitle)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
 
-                Text(PoolFormat.bytes(file.byteCount))
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 64, alignment: .trailing)
-
-                Text(PoolFormat.listTime(file.modifiedAt))
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 84, alignment: .trailing)
+                Spacer(minLength: 10)
 
                 if incoming {
-                    HStack(spacing: 4) {
-                        Image(systemName: "tray.and.arrow.down.fill")
-                            .font(.system(size: 10))
-                            .foregroundStyle(PoolTheme.positive)
-                        Text("已收到")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(width: 104, alignment: .trailing)
+                    PoolStatusBadge(
+                        icon: "tray.and.arrow.down.fill",
+                        text: PoolL("已收到"),
+                        color: PoolTheme.positive
+                    )
                 } else {
                     PoolStatusCell(status: file.status)
-                        .frame(width: 104, alignment: .trailing)
                 }
 
                 if selecting {
@@ -321,12 +299,45 @@ struct PoolFileRow: View {
                         .frame(width: 18)
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(height: PoolTheme.rowHeight)
-            .background(selected ? PoolTheme.selectionFill : Color.clear)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 10)
+            .frame(height: 46)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(PoolTheme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(
+                        selected ? PoolTheme.accent : PoolTheme.hairline,
+                        lineWidth: selected ? 1.5 : 1
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// 胶囊状态：和 LeoCool 列表右侧的圆角提示保持一致。
+struct PoolStatusBadge: View {
+    var icon: String
+    var text: String
+    var color: Color
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 8.5, weight: .medium))
+            Text(text)
+                .font(.system(size: 9.5, weight: .medium))
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(color.opacity(0.10)))
+        .overlay(Capsule().strokeBorder(color.opacity(0.22), lineWidth: 1))
+        .lineLimit(1)
+        .fixedSize()
     }
 }
 
@@ -335,52 +346,34 @@ struct PoolStatusCell: View {
     var status: PoolFileStatus
 
     var body: some View {
-        HStack(spacing: 4) {
-            switch status {
-            case .transferring(let progress):
+        switch status {
+        case .transferring(let progress):
+            HStack(spacing: 5) {
                 ProgressView(value: progress)
                     .progressViewStyle(.linear)
-                    .frame(width: 34)
+                    .frame(width: 24)
                 Text("传输中")
-                    .font(.system(size: 11))
-                    .foregroundStyle(PoolTheme.warning)
-            case .synced(let count):
-                Image(systemName: count <= 1 ? "internaldrive" : "checkmark.circle.fill")
-                    .font(.system(size: 10))
-                    .foregroundStyle(count <= 1 ? AnyShapeStyle(.secondary) : AnyShapeStyle(PoolTheme.positive))
-                Text(count <= 1 ? "仅本机" : "已同步")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            case .awaitingPickup:
-                Image(systemName: "clock")
-                    .font(.system(size: 10))
-                    .foregroundStyle(PoolTheme.warning)
-                Text("待取")
-                    .font(.system(size: 11))
-                    .foregroundStyle(PoolTheme.warning)
-            case .localMissing:
-                Image(systemName: "icloud.slash")
-                    .font(.system(size: 10))
-                    .foregroundStyle(PoolTheme.warning)
-                Text("本机无")
-                    .font(.system(size: 11))
-                    .foregroundStyle(PoolTheme.warning)
-            case .archived:
-                Image(systemName: "archivebox")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                Text("已归档")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            case .conflict:
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 10))
-                    .foregroundStyle(PoolTheme.warning)
-                Text("冲突副本")
-                    .font(.system(size: 11))
-                    .foregroundStyle(PoolTheme.warning)
+                    .font(.system(size: 9.5, weight: .medium))
             }
+            .foregroundStyle(PoolTheme.warning)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(PoolTheme.warning.opacity(0.10)))
+            .overlay(Capsule().strokeBorder(PoolTheme.warning.opacity(0.22), lineWidth: 1))
+        case .synced(let count):
+            PoolStatusBadge(
+                icon: count <= 1 ? "internaldrive" : "checkmark.circle.fill",
+                text: PoolL(count <= 1 ? "仅本机" : "已同步"),
+                color: count <= 1 ? Color.white.opacity(0.55) : PoolTheme.positive
+            )
+        case .awaitingPickup:
+            PoolStatusBadge(icon: "clock", text: PoolL("待取"), color: PoolTheme.warning)
+        case .localMissing:
+            PoolStatusBadge(icon: "icloud.slash", text: PoolL("本机无"), color: PoolTheme.warning)
+        case .archived:
+            PoolStatusBadge(icon: "archivebox", text: PoolL("已归档"), color: Color.white.opacity(0.55))
+        case .conflict:
+            PoolStatusBadge(icon: "exclamationmark.triangle.fill", text: PoolL("冲突副本"), color: PoolTheme.warning)
         }
-        .lineLimit(1)
     }
 }

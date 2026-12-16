@@ -39,6 +39,15 @@ enum PoolFormat {
         return formatter.string(from: date)
     }
 
+
+    /// 文件卡片副标题里的时间：`2026-12-16 · 18:54`。
+    static func cardTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd · HH:mm"
+        return formatter.string(from: date)
+    }
+
     /// 检查器里的完整时间。
     static func detailTime(_ date: Date) -> String {
         let formatter = DateFormatter()
