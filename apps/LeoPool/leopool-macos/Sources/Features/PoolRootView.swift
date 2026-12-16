@@ -32,7 +32,7 @@ struct PoolRootView: View {
         .frame(minWidth: 1_150, minHeight: 680)
         .ignoresSafeArea(.container, edges: .top)
         .background(
-            PoolTrafficLightInset(horizontal: 14, vertical: 14)
+            PoolTrafficLightInset(horizontal: 14, vertical: 9)
         )
         .navigationTitle(state.route.title)
         .task { await state.start() }
