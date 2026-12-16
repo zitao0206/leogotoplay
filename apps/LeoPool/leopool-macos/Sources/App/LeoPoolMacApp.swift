@@ -12,6 +12,7 @@ struct LeoPoolMacApp: App {
             PoolRootView()
                 .environmentObject(state)
         }
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1_180, height: 730)
 
         Window("投递", id: "compose") {

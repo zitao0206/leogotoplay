@@ -15,10 +15,13 @@ struct PoolRootView: View {
                     PoolRail()
                     Divider().opacity(0.5)
                     content
+                        // 标题栏已让出：内容自己留出与红绿灯平齐的顶部留白。
+                        .padding(.top, 30)
                 }
             }
         }
         .frame(minWidth: 1_150, minHeight: 680)
+        .ignoresSafeArea(.container, edges: .top)
         .navigationTitle(state.route.title)
         .task { await state.start() }
         .overlay(alignment: .bottom) { toastView }
@@ -86,7 +89,7 @@ struct PoolRail: View {
                 .kerning(0.5)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 12)
-                .padding(.top, 16)
+                .padding(.top, 44)
                 .padding(.bottom, 6)
 
             ForEach(PoolRoute.allCases) { route in
@@ -107,7 +110,7 @@ struct PoolRail: View {
         }
         .frame(width: PoolTheme.railWidth)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(PoolTheme.sidebarBackground)
+        .background(PoolTheme.sidebarBackground.ignoresSafeArea(edges: .top))
     }
 
     private func railButton(_ route: PoolRoute) -> some View {
