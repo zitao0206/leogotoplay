@@ -85,18 +85,15 @@ struct PoolDevicesPane: View {
     private func remoteCard(_ device: PoolDevice) -> some View {
         let received = state.library.incomingFiles(from: device.id).count
 
-        // 「收过几个」已经在中间那行写着，note 里不再重复一遍。
-        let noteParts: [String] = [device.presenceText()]
-
         return card(
             name: device.displayName,
             kind: device.kind,
             presence: device.presenceText(),
             online: device.isOnline,
             path: device.rootPath,
-            consistency: received == 0 ? "还没收到东西" : "收过 \(received) 个",
+            consistency: received == 0 ? "还没收到东西" : "\(received) 个",
             consistencyWarning: false,
-            note: noteParts.joined(separator: " · "),
+            note: "",
             pinned: device.isPinned,
             trailingButtons: [
                 (device.isPinned ? "取消置顶" : "置顶", { state.library.togglePinned(id: device.id) }),
@@ -255,7 +252,7 @@ struct PoolDevicesPane: View {
             }
 
             HStack(spacing: 6) {
-                Text("目录")
+                Text("已收")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
                 Text(consistency)
@@ -265,11 +262,13 @@ struct PoolDevicesPane: View {
                 Spacer(minLength: 0)
             }
 
-            Text(note)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.tertiary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+            if !note.isEmpty {
+                Text(note)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             HStack(spacing: 6) {
                 ForEach(Array(trailingButtons.enumerated()), id: \.offset) { _, item in

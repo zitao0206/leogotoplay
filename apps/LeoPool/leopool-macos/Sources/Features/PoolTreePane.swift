@@ -138,10 +138,16 @@ struct PoolTreePane: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 4) {
-                        if pinned { PoolPinBadge() }
                         Text(title)
                             .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
                             .lineLimit(1)
+                            .layoutPriority(1)
+                        if pinned {
+                            Image(systemName: "pin.fill")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(PoolTheme.accent)
+                                .help("已置顶")
+                        }
                     }
                     Text(subtitle)
                         .font(.system(size: 10.5))
