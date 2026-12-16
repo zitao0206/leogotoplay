@@ -1,18 +1,56 @@
 import SwiftUI
+import UIKit
 import LeogotoPoolKit
 
 // MARK: - 视觉
 
+/// 与 LeoCool 共用同一套深色视觉：炭黑画布、浮起卡片、珊瑚橙主色。
+enum PoolTheme {
+    static let accent = Color(poolHex: 0xFF5C3D)
+    static let accentSecondary = Color(poolHex: 0xFF9A6B)
+    static let canvas = Color(poolHex: 0x0F0F11)
+    static let surface = Color(poolHex: 0x1A1B20)
+    static let surfaceElevated = Color(poolHex: 0x212228)
+    static let stroke = Color.white.opacity(0.07)
+    static let textPrimary = Color(poolHex: 0xF5F5F7)
+    static let textSecondary = Color(poolHex: 0xB1B1B8)
+    static let textTertiary = Color(poolHex: 0x7C7C85)
+
+    /// 系统导航栏 / 列表底色也拉齐到画布色，避免深色页面顶部泛灰。
+    static func configureUIKitAppearance() {
+        let canvas = UIColor(canvas)
+        let nav = UINavigationBarAppearance()
+        nav.configureWithOpaqueBackground()
+        nav.backgroundColor = canvas
+        nav.shadowColor = UIColor.white.withAlphaComponent(0.06)
+        nav.titleTextAttributes = [.foregroundColor: UIColor.white]
+        nav.largeTitleTextAttributes = [.foregroundColor: UIColor.white]
+        UINavigationBar.appearance().standardAppearance = nav
+        UINavigationBar.appearance().compactAppearance = nav
+        UINavigationBar.appearance().scrollEdgeAppearance = nav
+        UITableView.appearance().backgroundColor = canvas
+        UICollectionView.appearance().backgroundColor = canvas
+    }
+}
+
 extension Color {
-    static let poolAccent = Color(red: 0.851, green: 0.537, blue: 0.122)
-    static let poolBg = Color(red: 0.980, green: 0.973, blue: 0.961)
-    static let poolCard = Color.white
-    static let poolInk = Color(red: 0.110, green: 0.102, blue: 0.090)
-    static let poolInk2 = Color(red: 0.435, green: 0.416, blue: 0.384)
-    static let poolInk3 = Color(red: 0.627, green: 0.604, blue: 0.565)
-    static let poolGreen = Color(red: 0.290, green: 0.604, blue: 0.416)
-    static let poolRed = Color(red: 0.788, green: 0.333, blue: 0.247)
-    static let poolLine = Color(red: 0.780, green: 0.760, blue: 0.730).opacity(0.28)
+    init(poolHex hex: UInt32, alpha: Double = 1) {
+        let r = Double((hex & 0xFF0000) >> 16) / 255
+        let g = Double((hex & 0x00FF00) >> 8) / 255
+        let b = Double(hex & 0x0000FF) / 255
+        self.init(.sRGB, red: r, green: g, blue: b, opacity: alpha)
+    }
+
+    static let poolAccent = PoolTheme.accent
+    static let poolBg = PoolTheme.canvas
+    static let poolCard = PoolTheme.surface
+    static let poolCardElevated = PoolTheme.surfaceElevated
+    static let poolInk = PoolTheme.textPrimary
+    static let poolInk2 = PoolTheme.textSecondary
+    static let poolInk3 = PoolTheme.textTertiary
+    static let poolGreen = Color(poolHex: 0x4CC38A)
+    static let poolRed = Color(poolHex: 0xFF6B6B)
+    static let poolLine = PoolTheme.stroke
 }
 
 struct PoolCard<Content: View>: View {
@@ -24,9 +62,9 @@ struct PoolCard<Content: View>: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.poolCard)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(Color.poolLine, lineWidth: 0.5)
             )
     }
@@ -78,9 +116,9 @@ struct PoolFileRow: View {
             }
         }
         .background(Color.poolCard)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(Color.poolLine, lineWidth: 0.5)
         )
     }
