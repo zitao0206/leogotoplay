@@ -5,6 +5,8 @@ import SwiftUI
 struct PoolRootView: View {
     @EnvironmentObject private var state: PoolAppState
     @Environment(\.openWindow) private var openWindow
+    /// 侧栏折叠态与会话一起留下，和 LeoCool 的侧栏开关一致。
+    @AppStorage("pool.rail.collapsed") private var railCollapsed = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -12,8 +14,12 @@ struct PoolRootView: View {
                 PoolFolderGate()
             } else {
                 HStack(spacing: 0) {
-                    PoolRail()
-                    Divider().opacity(0.5)
+                    if !railCollapsed {
+                        PoolRail(collapsed: $railCollapsed)
+                        Divider()
+                            .opacity(0.5)
+                            .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
                     content
                         // 标题栏已让出：内容自己留出与红绿灯平齐的顶部留白。
                         .padding(.top, 30)
@@ -24,6 +30,14 @@ struct PoolRootView: View {
         .ignoresSafeArea(.container, edges: .top)
         .navigationTitle(state.route.title)
         .task { await state.start() }
+        .overlay(alignment: .topLeading) {
+            // 收起后侧栏本身没了，按钮浮到红绿灯右侧，随时能再展开。
+            if railCollapsed {
+                PoolRailToggle(collapsed: $railCollapsed)
+                    .padding(.leading, 72)
+                    .padding(.top, -24)
+            }
+        }
         .overlay(alignment: .bottom) { toastView }
         .alert("给设备改名", isPresented: Binding(
             get: { state.renamingDeviceID != nil },
@@ -78,18 +92,46 @@ struct PoolRootView: View {
     }
 }
 
+/// 侧栏折叠开关：图标与 LeoCool 一致，无底色，悬停时显示提示。
+struct PoolRailToggle: View {
+    @Binding var collapsed: Bool
+
+    var body: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.18)) { collapsed.toggle() }
+        } label: {
+            Image(systemName: "sidebar.left")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(collapsed ? "展开侧栏" : "收起侧栏")
+    }
+}
+
 /// 最左的模块栏，结构对齐 LeoCool：顶部应用名，下面是带图标和文字的整行入口。
 struct PoolRail: View {
     @EnvironmentObject private var state: PoolAppState
+    @Binding var collapsed: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
+            // 与红绿灯同一行：右侧放折叠按钮，和 LeoCool 的侧栏开关同位置。
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                PoolRailToggle(collapsed: $collapsed)
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 10)
+
             Text("LEOPOOL")
                 .font(.system(size: 11, weight: .bold))
                 .kerning(0.5)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 12)
-                .padding(.top, 44)
+                .padding(.top, 4)
                 .padding(.bottom, 6)
 
             ForEach(PoolRoute.allCases) { route in
