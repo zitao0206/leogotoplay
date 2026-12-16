@@ -80,7 +80,7 @@ public struct PoolDevice: Identifiable, Codable, Hashable, Sendable {
     /// 在线状态文案。离线要写清「什么时候见过」，别只写灰色圆点。
     public func presenceText(now: Date = Date()) -> String {
         if isLocal { return "本机" }
-        if isOnline { return "在线 · 可自动收发" }
+        if isOnline { return "在线" }
         guard let lastSeenAt else { return "离线 · 未连接" }
         let interval = now.timeIntervalSince(lastSeenAt)
         if interval < 60 { return "离线 · 刚刚还在" }
