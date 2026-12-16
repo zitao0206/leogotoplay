@@ -74,7 +74,6 @@ struct PoolTreePane: View {
             count: delivered,
             selected: state.scope.shareDeviceID == device.id,
             online: true,
-            pinned: device.isPinned,
             help: PoolL("只显示在线设备；把文件拖到右侧，会直接投递给 %@。", device.displayName)
         ) {
             state.selectShareDevice(device.id)
@@ -123,13 +122,11 @@ struct PoolTreePane: View {
             count: received,
             selected: state.scope.deviceID == device.id,
             online: device.isOnline,
-            pinned: device.isPinned,
             help: PoolL("%@ 发过来的文件，落在 ~/LeoPool/Accept/%@/。", device.displayName, state.library.incomingFolderName(for: device.id))
         ) {
             state.select(deviceID: device.id)
         }
         .contextMenu {
-            Button(device.isPinned ? "取消置顶" : "置顶") { state.library.togglePinned(id: device.id) }
             Button("重命名…") { state.beginRenameDevice(device) }
             Button("在 Finder 中显示") {
                 let folder = state.library.paths.acceptRoot
@@ -152,7 +149,6 @@ struct PoolTreePane: View {
         count: Int,
         selected: Bool,
         online: Bool?,
-        pinned: Bool = false,
         help: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
@@ -169,12 +165,6 @@ struct PoolTreePane: View {
                             .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
                             .lineLimit(1)
                             .layoutPriority(1)
-                        if pinned {
-                            Image(systemName: "pin.fill")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(PoolTheme.accent)
-                                .help("已置顶")
-                        }
                     }
                     Text(PoolL(subtitle))
                         .font(.system(size: 10.5))

@@ -593,24 +593,13 @@ public final class PoolLibrary: ObservableObject {
         }
     }
 
-    /// 手动置顶/取消置顶。置顶优先级高于「在线自动置顶」。
-    public func togglePinned(id: String) {
-        guard let index = remoteDevices.firstIndex(where: { $0.id == id }) else { return }
-        remoteDevices[index].pinnedAt = remoteDevices[index].isPinned ? nil : Date()
-        persistPairedSnapshot()
-    }
-
-    /// 设备列表的展示顺序：手钉的永远在前，其次是当前的在线设备，最后按名字。
+    /// 设备列表的展示顺序：在线的在前，其余按名字。
     ///
     /// 只影响展示，不改 `remoteDevices` 本体——同步逻辑按 ID 找设备，不能被顺序影响。
     public var prioritizedDevices: [PoolDevice] {
         remoteDevices
             .filter { !$0.isLocal }
             .sorted { left, right in
-                if left.isPinned != right.isPinned { return left.isPinned }
-                if left.isPinned, let l = left.pinnedAt, let r = right.pinnedAt, l != r {
-                    return l < r
-                }
                 if left.isOnline != right.isOnline { return left.isOnline }
                 return left.displayName.localizedStandardCompare(right.displayName) == .orderedAscending
             }

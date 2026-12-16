@@ -115,24 +115,6 @@ struct PoolBadge: View {
 }
 
 /// 小标签，用在设备页和检查器。
-/// 手动置顶的标记：只画一枚图钉，说明这条排前面是用户钉的，不是碰巧在线。
-struct PoolPinBadge: View {
-    var body: some View {
-        Image(systemName: "pin.fill")
-            .font(.system(size: 8.5, weight: .semibold))
-            .foregroundStyle(PoolTheme.accent)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 2)
-            .background(
-                Capsule(style: .continuous)
-                    .fill(PoolTheme.accent.opacity(0.13))
-            )
-            .fixedSize()
-            .help("已置顶")
-            .accessibilityLabel("已置顶")
-    }
-}
-
 struct PoolTag: View {
     var text: String
     var tone: PoolDot.Tone = .online
