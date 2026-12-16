@@ -31,16 +31,16 @@ enum PoolTheme {
 
     // MARK: - 底色（对齐 LeoCool：近黑画布 + 一级/二级表面）
 
-    /// #0F0F11，LeoCool 画布色。
+    /// #0D0D0E，LeoCool 画布色。
     static let canvas = Color(
-        light: NSColor(srgbRed: 0.059, green: 0.059, blue: 0.067, alpha: 1),
-        dark: NSColor(srgbRed: 0.059, green: 0.059, blue: 0.067, alpha: 1)
+        light: NSColor(srgbRed: 0.051, green: 0.051, blue: 0.055, alpha: 1),
+        dark: NSColor(srgbRed: 0.051, green: 0.051, blue: 0.055, alpha: 1)
     )
 
-    /// #1A1B20，卡片 / 列表容器。
+    /// #141518，卡片 / 列表容器。
     static let surface = Color(
-        light: NSColor(srgbRed: 0.102, green: 0.106, blue: 0.125, alpha: 1),
-        dark: NSColor(srgbRed: 0.102, green: 0.106, blue: 0.125, alpha: 1)
+        light: NSColor(srgbRed: 0.078, green: 0.082, blue: 0.094, alpha: 1),
+        dark: NSColor(srgbRed: 0.078, green: 0.082, blue: 0.094, alpha: 1)
     )
 
     /// #212228，需要再抬一层的卡（配对码、选中块）。
@@ -50,10 +50,10 @@ enum PoolTheme {
     )
 
     static let sidebarBackground = canvas
-    /// 侧栏外的窗口底色：比画布再深一点，衬出悬浮侧栏的边。
+    /// 侧栏外的窗口底色：与 LeoCool 一致，和画布同色。
     static let windowBackdrop = Color(
-        light: NSColor(srgbRed: 0.039, green: 0.039, blue: 0.043, alpha: 1),
-        dark: NSColor(srgbRed: 0.039, green: 0.039, blue: 0.043, alpha: 1)
+        light: NSColor(srgbRed: 0.051, green: 0.051, blue: 0.055, alpha: 1),
+        dark: NSColor(srgbRed: 0.051, green: 0.051, blue: 0.055, alpha: 1)
     )
     /// LeoCool 的侧栏细边框，1pt。
     static let sidebarBorder = Color.white.opacity(0.14)
