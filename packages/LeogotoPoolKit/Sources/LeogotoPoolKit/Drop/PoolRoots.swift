@@ -62,13 +62,13 @@ public struct PoolRoots: Sendable {
 
     /// iOS 默认位置：`Documents/LeoPool`。开了文件共享后，在「文件 → 我的 iPhone」里可见。
     public static func defaultRoot(fileManager: FileManager = .default) -> URL {
-        if let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first {
-            return documents.appendingPathComponent(rootFolderName, isDirectory: true)
-        }
         #if os(macOS)
         return fileManager.homeDirectoryForCurrentUser
             .appendingPathComponent(rootFolderName, isDirectory: true)
         #else
+        if let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first {
+            return documents.appendingPathComponent(rootFolderName, isDirectory: true)
+        }
         return URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent(rootFolderName, isDirectory: true)
         #endif

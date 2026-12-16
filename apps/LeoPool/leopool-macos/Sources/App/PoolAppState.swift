@@ -79,7 +79,7 @@ final class PoolAppState: ObservableObject {
 
     init() {
         let access = PoolFolderAccess()
-        let paths = PoolPaths(root: access.rootURL)
+        let paths = PoolPaths(shareRoot: access.shareURL, acceptRoot: access.acceptURL)
         let library = PoolLibrary(paths: paths)
         let messages = PoolMessageStore(
             paths: paths,

@@ -15,8 +15,8 @@ struct PoolSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
-                retentionCard
                 foldersCard
+                retentionCard
                 aboutCard
             }
             .padding(24)
@@ -69,8 +69,8 @@ struct PoolSettingsView: View {
     // MARK: - 目录
 
     private var foldersCard: some View {
-        settingsCard("本机共享目录") {
-            settingRow("目录位置") {
+        settingsCard("目录设置") {
+            settingRow("根目录") {
                 HStack(spacing: 8) {
                     Text(state.folderAccess.rootURL.path)
                         .font(.system(size: 11.5, design: .monospaced))
@@ -90,8 +90,8 @@ struct PoolSettingsView: View {
             }
             Divider()
             settingRow(
-                "结构是强制的",
-                detail: "Share 与 Accept 在外面被删、改名、换成别处都不会被采纳，下次扫描按约定重建；挡路的文件改名留证，不删除。Accept 下每台设备的目录同样强制存在。根目录只能在这里改。"
+                "Share 与 Accept 自动生成",
+                detail: "只设置根目录；Share 和 Accept 由 App 建在根下，在外面被删、改名、换成别处都不采纳，下次扫描按约定重建；挡路的文件改名留证，不删除。Accept 下每台设备的目录同样强制存在。"
             ) {
                 EmptyView()
             }
