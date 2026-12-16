@@ -30,6 +30,14 @@ struct PoolSettingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(PoolTheme.canvas)
+        .onAppear {
+            if postAction.rawValue != retentionRaw {
+                retentionRaw = postAction.rawValue
+            }
+        }
+        .onChange(of: retentionRaw) { _ in
+            Task { await state.library.scan() }
+        }
         .task {
             // 缩略图会随着浏览文件增长，设置页开着时也让它实时更新。
             while !Task.isCancelled {
@@ -104,8 +112,18 @@ struct PoolSettingsView: View {
         }
     }
 
-    private var retention: PoolShareRetention {
-        PoolShareRetention(rawValue: retentionRaw) ?? .never
+    /// 设置里只暴露两种发送后处理方式：不处理 / 立即删除。
+    /// 老版本的 3 天、7 天值在打开设置页时归一到「不处理」，避免留下选不中的隐藏值。
+    private var postAction: PoolShareRetention {
+        let value = PoolShareRetention(rawValue: retentionRaw) ?? .never
+        return value == .immediate ? .immediate : .never
+    }
+
+    private var postActionBinding: Binding<String> {
+        Binding(
+            get: { postAction.rawValue },
+            set: { retentionRaw = $0 }
+        )
     }
 
     // MARK: - 目录
@@ -126,20 +144,18 @@ struct PoolSettingsView: View {
             }
             Divider()
             settingRow(
-                PoolL("发送后的原件留多久"),
-                detail: PoolL(retention.detail)
+                PoolL("发送后处理"),
+                detail: PoolL(postAction.detail)
             ) {
-                Picker("", selection: $retentionRaw) {
-                    ForEach(PoolShareRetention.allCases, id: \.rawValue) { policy in
-                        Text(PoolL(policy.title)).tag(policy.rawValue)
-                    }
+                Picker("", selection: postActionBinding) {
+                    Text(PoolL("不处理"))
+                        .tag(PoolShareRetention.never.rawValue)
+                    Text(PoolL("立即删除"))
+                        .tag(PoolShareRetention.immediate.rawValue)
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
                 .frame(width: 240)
-                .onChange(of: retentionRaw) { _ in
-                    Task { await state.library.scan() }
-                }
             }
             if state.folderAccess.needsAuthorization {
                 Divider()

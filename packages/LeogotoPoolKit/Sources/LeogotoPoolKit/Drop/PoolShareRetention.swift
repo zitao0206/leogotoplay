@@ -15,8 +15,8 @@ public enum PoolShareRetention: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .never: return "不自动删除"
-        case .immediate: return "发送后立即删除"
+        case .never: return "不处理"
+        case .immediate: return "立即删除"
         case .after3Days: return "发送后 3 天删除"
         case .after7Days: return "发送后 7 天删除"
         }
@@ -24,8 +24,8 @@ public enum PoolShareRetention: String, CaseIterable, Sendable {
 
     public var detail: String {
         switch self {
-        case .never: return "Share 里的原件一直留着，只在你手动删除时消失。"
-        case .immediate: return "最后一个配对设备收下后马上从 Share 删掉，池子只当中转站。"
+        case .never: return "发送后不自动删除，原件一直留在 Share。"
+        case .immediate: return "文件送达后立即从 Share 删除。"
         case .after3Days: return "送达后保留 3 天，给别的设备留出补收的时间。"
         case .after7Days: return "送达后保留 7 天，适合设备不常同时在线的情况。"
         }
