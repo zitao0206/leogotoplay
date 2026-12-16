@@ -32,6 +32,10 @@ public struct PoolDevice: Identifiable, Codable, Hashable, Sendable {
     /// 最近一次由对端自己报上来的地址。mDNS 被路由器挡住时，回推就靠它。
     public var lastKnownHost: String?
     public var lastKnownPort: UInt16?
+    /// 用户手动置顶的时间。非空 = 置顶，且时间早的排在前面（先钉的在上）。
+    ///
+    /// 用可选时间而不是 Bool：老快照里没有这个键也能正常解码。
+    public var pinnedAt: Date?
 
     public init(
         id: String,
@@ -44,7 +48,8 @@ public struct PoolDevice: Identifiable, Codable, Hashable, Sendable {
         directorySummary: String = "",
         localName: String? = nil,
         lastKnownHost: String? = nil,
-        lastKnownPort: UInt16? = nil
+        lastKnownPort: UInt16? = nil,
+        pinnedAt: Date? = nil
     ) {
         self.id = id
         self.name = name
@@ -57,7 +62,11 @@ public struct PoolDevice: Identifiable, Codable, Hashable, Sendable {
         self.localName = localName
         self.lastKnownHost = lastKnownHost
         self.lastKnownPort = lastKnownPort
+        self.pinnedAt = pinnedAt
     }
+
+    /// 用户手动钉住了，排序时压过「在线」优先级。
+    public var isPinned: Bool { pinnedAt != nil }
 
     /// 界面和目录名用这个：有备注名就用备注名，否则用对端自报的名字。
     public var displayName: String {
@@ -71,13 +80,13 @@ public struct PoolDevice: Identifiable, Codable, Hashable, Sendable {
     /// 在线状态文案。离线要写清「什么时候见过」，别只写灰色圆点。
     public func presenceText(now: Date = Date()) -> String {
         if isLocal { return "本机" }
-        if isOnline { return "在线 · Wi-Fi" }
-        guard let lastSeenAt else { return "未连接" }
+        if isOnline { return "在线 · 可自动收发" }
+        guard let lastSeenAt else { return "离线 · 未连接" }
         let interval = now.timeIntervalSince(lastSeenAt)
-        if interval < 60 { return "刚刚离线" }
-        if interval < 3600 { return "\(Int(interval / 60)) 分钟前" }
-        if interval < 86_400 { return "\(Int(interval / 3600)) 小时前" }
-        return "\(Int(interval / 86_400)) 天前"
+        if interval < 60 { return "离线 · 刚刚还在" }
+        if interval < 3600 { return "离线 · \(Int(interval / 60)) 分钟前" }
+        if interval < 86_400 { return "离线 · \(Int(interval / 3600)) 小时前" }
+        return "离线 · \(Int(interval / 86_400)) 天前"
     }
 
     /// 同步前提：双端开机且在同一局域网。不满足时按钮要置灰并写明原因。

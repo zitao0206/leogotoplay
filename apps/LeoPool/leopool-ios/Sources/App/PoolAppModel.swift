@@ -821,6 +821,13 @@ final class PoolAppModel: ObservableObject {
         saveMessages()
     }
 
+    /// 多选删除。
+    func removeMessages(ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        messages.removeAll { ids.contains($0.id) }
+        saveMessages()
+    }
+
     private static let messagesKey = "leopool.messages.v1"
 
     private func saveMessages() {

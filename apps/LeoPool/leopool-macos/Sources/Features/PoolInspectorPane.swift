@@ -111,14 +111,22 @@ struct PoolInspectorPane: View {
                 Divider().padding(.vertical, 12)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    if state.isIncomingScope || file.originDeviceID == nil {
+                    if state.isIncomingScope || file.originDeviceID != nil {
+                        // 收件只做一件事：带你去看它落在哪个目录。删改都交给 Finder，
+                        // 池子里的收件是只读快照。
+                        Button {
+                            state.revealIncomingFolder(file)
+                        } label: {
+                            Label("在 Finder 中显示", systemImage: "folder")
+                                .frame(maxWidth: .infinity)
+                        }
+                    } else {
                         Button {
                             state.reveal(file)
                         } label: {
                             Label("在 Finder 中显示", systemImage: "folder")
                                 .frame(maxWidth: .infinity)
                         }
-                    } else {
                         Button {
                             state.syncNow()
                         } label: {
@@ -126,16 +134,6 @@ struct PoolInspectorPane: View {
                                 .frame(maxWidth: .infinity)
                         }
                         .disabled(state.sync.onlinePeerCount == 0)
-                    }
-
-                    if state.isIncomingScope {
-                        Button(role: .destructive) {
-                            state.deleteConfirmingPickup(file)
-                        } label: {
-                            Label("删除", systemImage: "trash")
-                                .frame(maxWidth: .infinity)
-                        }
-                    } else if file.originDeviceID == nil {
                         Button {
                             state.moveOut(file)
                         } label: {

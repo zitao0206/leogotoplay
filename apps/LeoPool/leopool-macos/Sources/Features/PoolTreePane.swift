@@ -46,8 +46,9 @@ struct PoolTreePane: View {
         .background(PoolTheme.sidebarBackground)
     }
 
+    /// 手钉的在上，其次在线设备，最后按名字——和设备页保持一致。
     private var pairedDevices: [PoolDevice] {
-        state.library.remoteDevices.filter { !$0.isLocal }
+        state.library.prioritizedDevices
     }
 
     private var statusHeader: some View {
@@ -125,6 +126,7 @@ struct PoolTreePane: View {
             state.select(deviceID: device.id)
         }
         .contextMenu {
+            Button(device.isPinned ? "取消置顶" : "置顶") { state.library.togglePinned(id: device.id) }
             Button("重命名…") { state.beginRenameDevice(device) }
             Button("在 Finder 中显示") {
                 NSWorkspace.shared.activateFileViewerSelecting(

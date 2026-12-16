@@ -14,7 +14,7 @@ struct PoolDevicesPane: View {
                 pairingCodeCard
                 localStatusBar
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 12) {
-                    ForEach(state.library.remoteDevices.filter { !$0.isLocal }) { device in
+                    ForEach(state.library.prioritizedDevices) { device in
                         remoteCard(device)
                     }
                     addCard
@@ -39,7 +39,7 @@ struct PoolDevicesPane: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("设备").font(.system(size: 11)).foregroundStyle(.secondary)
-            Text("\(state.library.remoteDevices.filter { !$0.isLocal }.count) 台设备")
+            Text("\(state.library.prioritizedDevices.count) 台设备")
                 .font(.system(size: 19, weight: .semibold))
             Text("这里只列别的设备。这台机器自己是仓库，东西落进 ~/LeoPool/Accept。")
                 .font(.system(size: 11.5))
@@ -103,7 +103,9 @@ struct PoolDevicesPane: View {
             consistency: received == 0 ? "还没收到东西" : "收过 \(received) 个",
             consistencyWarning: false,
             note: noteParts.joined(separator: " · "),
+            pinned: device.isPinned,
             trailingButtons: [
+                (device.isPinned ? "取消置顶" : "置顶", { state.library.togglePinned(id: device.id) }),
                 ("同步", { state.syncNow() }),
                 ("重命名", { state.beginRenameDevice(device) }),
                 ("解除配对", { state.library.unpair(id: device.id) })
@@ -209,6 +211,7 @@ struct PoolDevicesPane: View {
         consistency: String,
         consistencyWarning: Bool,
         note: String,
+        pinned: Bool = false,
         trailingButtons: [(String, () -> Void)]
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -219,8 +222,17 @@ struct PoolDevicesPane: View {
                 Text(name)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
+                if pinned {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(PoolTheme.accent)
+                        .help("已手动置顶")
+                }
                 Spacer()
-                PoolTag(text: presence, tone: online ? .online : .offline)
+                HStack(spacing: 4) {
+                    PoolDot(tone: online ? .online : .offline, size: 6)
+                    PoolTag(text: presence, tone: online ? .online : .offline)
+                }
             }
 
             HStack(spacing: 6) {
@@ -298,7 +310,7 @@ struct PoolPairingSheet: View {
 
             Text("现在看得到的设备").font(.system(size: 11)).foregroundStyle(.tertiary)
 
-            if state.library.remoteDevices.filter({ !$0.isLocal }).isEmpty {
+            if state.library.prioritizedDevices.isEmpty {
                 HStack(spacing: 6) {
                     PoolDot(tone: .offline, size: 6)
                     Text("还没有设备出现。本机正在广播：\(state.sync.isBroadcasting ? "是" : "否")")
@@ -306,7 +318,7 @@ struct PoolPairingSheet: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
-                ForEach(state.library.remoteDevices.filter { !$0.isLocal }) { device in
+                ForEach(state.library.prioritizedDevices) { device in
                     HStack(spacing: 6) {
                         Image(systemName: device.kind.systemImage)
                             .font(.system(size: 11))

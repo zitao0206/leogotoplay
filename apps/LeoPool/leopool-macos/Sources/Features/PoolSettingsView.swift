@@ -126,7 +126,7 @@ struct PoolSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 group("各设备目录") {
-                    ForEach(state.library.remoteDevices) { device in
+                    ForEach(state.library.prioritizedDevices) { device in
                         HStack(spacing: 8) {
                             Image(systemName: device.kind.systemImage)
                                 .font(.system(size: 11))

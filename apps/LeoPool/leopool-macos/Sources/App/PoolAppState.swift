@@ -284,6 +284,19 @@ final class PoolAppState: ObservableObject {
         selectingIncoming
     }
 
+    /// 收件的「在 Finder 中显示」：直接进入它所在的池子目录（Accept/<设备名>/）。
+    func revealIncomingFolder(_ file: PoolFile) {
+        let folder: URL
+        if let deviceID = file.originDeviceID {
+            folder = library.paths.acceptURL(
+                forRelativePath: library.incomingFolderName(for: deviceID)
+            )
+        } else {
+            folder = library.paths.acceptURL(forRelativePath: "")
+        }
+        NSWorkspace.shared.open(folder)
+    }
+
     func reveal(_ file: PoolFile) {
         let url = isIncomingScope
             ? library.paths.acceptURL(forRelativePath: file.relativePath)
