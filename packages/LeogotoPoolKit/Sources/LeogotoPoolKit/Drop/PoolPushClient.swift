@@ -190,6 +190,34 @@ public final class PoolPushClient: ObservableObject {
         return (deviceID, response.deviceName ?? "另一台设备", response.rootPath ?? "/LeoPool")
     }
 
+    /// 轻量心跳：Mac 收到后会把本机标成在线；不拉清单，不触发全量同步。
+    /// 找不到当前端点时，允许用配对时留下的 host/port 兜底。
+    public func sendPresence(to peerID: String, host: String? = nil, port: UInt16? = nil) async {
+        var endpoint = endpoints[peerID] ?? manualEndpoints[peerID]
+        if endpoint == nil, let host, let port, let nwPort = NWEndpoint.Port(rawValue: port) {
+            endpoint = .hostPort(host: NWEndpoint.Host(host), port: nwPort)
+        }
+        guard let endpoint else { return }
+
+        let connection = NWConnection(to: endpoint, using: .tcp)
+        let channel = FrameChannel(connection: connection)
+        do {
+            try await channel.start(timeout: 3)
+            try await channel.sendJSON(
+                SyncRequest(
+                    method: SyncMethod.presence.rawValue,
+                    deviceID: localDeviceID,
+                    deviceName: localDeviceName,
+                    listenPort: localListenPort
+                )
+            )
+            _ = try await channel.receiveJSON(SyncResponse.self)
+        } catch {
+            // 对方暂时不在线；下一轮心跳再试，不在 UI 上刷错误。
+        }
+        channel.close()
+    }
+
     // MARK: 消息
 
     /// 推一条消息。对端存下来就点头；重复推同一条不会变成两条（按 ID 去重）。

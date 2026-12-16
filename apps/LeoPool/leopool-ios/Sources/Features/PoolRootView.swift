@@ -17,6 +17,7 @@ enum PoolTab: String, Hashable {
 
 struct PoolRootView: View {
     @EnvironmentObject private var model: PoolAppModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var tab: PoolTab = .launchDefault
     @State private var toastText: String?
 
@@ -39,6 +40,9 @@ struct PoolRootView: View {
                 .tag(PoolTab.settings)
         }
         .tint(Color.poolAccent)
+        .onChange(of: scenePhase) { _, phase in
+            model.handleScenePhase(phase)
+        }
         .overlay(alignment: .top) { toast }
         .onChange(of: model.toast) { _, value in
             guard let value, !value.isEmpty else { return }

@@ -106,6 +106,7 @@ final class PoolAppModel: ObservableObject {
     let responder: PoolPresenceResponder
     private let deviceID: String
     private var watcher: PoolDirectoryWatcher?
+    private var heartbeatTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
     private var didAutoSend = false
     private var didAutoPairCode = false
@@ -226,7 +227,46 @@ final class PoolAppModel: ObservableObject {
             .store(in: &cancellables)
         responder.start()
         startDiscovery()
+        startHeartbeat()
         refreshMessages()
+    }
+
+    // MARK: - 在线心跳
+
+    /// 回前台/启动后，每 5 秒向已配对设备发一次轻量 presence。
+    /// Mac 收到后立即把本机标成在线；不拉清单，也不触发文件同步。
+    private func startHeartbeat() {
+        guard started, heartbeatTask == nil else { return }
+        heartbeatTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let peers: [(String, String?, UInt16?)] = self.devices.compactMap { peer in
+                    guard let id = peer.peerID else { return nil }
+                    return (id, peer.host, peer.port)
+                }
+                for (id, host, port) in peers {
+                    if Task.isCancelled { break }
+                    await self.pusher.sendPresence(to: id, host: host, port: port)
+                }
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+        }
+    }
+
+    private func stopHeartbeat() {
+        heartbeatTask?.cancel()
+        heartbeatTask = nil
+    }
+
+    func handleScenePhase(_ phase: ScenePhase) {
+        switch phase {
+        case .active:
+            startHeartbeat()
+        case .background:
+            stopHeartbeat()
+        default:
+            break
+        }
     }
 
     func reload() {

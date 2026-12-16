@@ -54,6 +54,8 @@ struct SyncResponse: Codable, Sendable {
 
 enum SyncMethod: String {
     case hello
+    /// 轻量心跳：只换身份，不带清单，避免每几秒传一次文件列表。
+    case presence
     case manifest
     case fetchFile
     case pushFile
@@ -278,6 +280,10 @@ public final class PoolSyncEngine: ObservableObject {
     /// 扫网段扫到的设备。它们不在 Bonjour 结果里，不能被当成「消失了」。
     private var scannedDevices: Set<String> = []
     private var scanTask: Task<Void, Never>?
+    private var presenceTask: Task<Void, Never>?
+    /// 收到过心跳的设备 → 最后一次心跳时间。只对这类设备做快速离线判定，
+    /// 不误伤还在用旧版、只靠 Bonjour 的客户端。
+    private var heartbeatSeen: [String: Date] = [:]
     @Published public private(set) var isScanning = false
 
     /// 附近能看见、但还没配对的设备。看见 ≠ 能连：配对才是许可。
@@ -319,6 +325,7 @@ public final class PoolSyncEngine: ObservableObject {
         currentDeviceID = library.localDevice.id
         startListener()
         startBrowser()
+        startPresenceMonitor()
         scheduleSubnetScan()
         // 联调时可以把码固定住，省得命令行里的码和界面上的对不上。
         let args = ProcessInfo.processInfo.arguments
@@ -332,6 +339,9 @@ public final class PoolSyncEngine: ObservableObject {
     public func stop() {
         pairingTimer?.cancel()
         scanTask?.cancel()
+        presenceTask?.cancel()
+        presenceTask = nil
+        heartbeatSeen.removeAll()
         listener?.cancel()
         listener = nil
         browser?.cancel()
@@ -407,6 +417,37 @@ public final class PoolSyncEngine: ObservableObject {
         } catch {
             errorMessage = "起不来监听端口：\(error.localizedDescription)"
         }
+    }
+
+    /// 只对真正发过心跳的设备做 15 秒超时判定；Bonjour 结果仍会随时把在线状态拉回来。
+    private func startPresenceMonitor() {
+        presenceTask?.cancel()
+        presenceTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                guard !Task.isCancelled, let self else { return }
+                self.expirePresenceHeartbeats()
+            }
+        }
+    }
+
+    private func expirePresenceHeartbeats() {
+        let now = Date()
+        let expired = heartbeatSeen
+            .filter { now.timeIntervalSince($0.value) > 15 }
+            .map(\.key)
+        guard !expired.isEmpty else { return }
+
+        for id in expired {
+            heartbeatSeen[id] = nil
+            guard library.isPaired(id),
+                  let index = library.remoteDevices.firstIndex(where: { $0.id == id }),
+                  library.remoteDevices[index].isOnline else { continue }
+            var device = library.remoteDevices[index]
+            device.isOnline = false
+            library.updateRemoteDevice(device)
+        }
+        refreshBlockingReason()
     }
 
     private func startBrowser() {
@@ -704,6 +745,9 @@ public final class PoolSyncEngine: ObservableObject {
                     host = "\(remoteHost)"
                 }
                 library.noteContact(deviceID: sender, host: host, port: request.listenPort)
+                if request.method == SyncMethod.presence.rawValue, library.isPaired(sender) {
+                    heartbeatSeen[sender] = Date()
+                }
                 if let host, let port = request.listenPort, let endpointPort = NWEndpoint.Port(rawValue: port) {
                     peers[sender] = .hostPort(host: NWEndpoint.Host(host), port: endpointPort)
                 }
@@ -714,6 +758,14 @@ public final class PoolSyncEngine: ObservableObject {
             case .hello:
                 var response = SyncResponse(ok: true)
                 response.manifest = library.manifest()
+                response.deviceID = library.localDevice.id
+                response.deviceName = library.localDevice.name
+                response.kind = "mac"
+                response.rootPath = library.localDevice.rootPath
+                try await channel.sendJSON(response)
+
+            case .presence:
+                var response = SyncResponse(ok: true)
                 response.deviceID = library.localDevice.id
                 response.deviceName = library.localDevice.name
                 response.kind = "mac"

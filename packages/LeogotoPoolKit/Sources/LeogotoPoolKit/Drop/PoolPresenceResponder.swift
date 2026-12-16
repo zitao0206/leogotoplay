@@ -199,7 +199,8 @@ public final class PoolPresenceResponder: ObservableObject {
                     return
                 }
 
-                guard request.method == SyncMethod.hello.rawValue else {
+                guard request.method == SyncMethod.hello.rawValue
+                        || request.method == SyncMethod.presence.rawValue else {
                     try await channel.sendJSON(
                         SyncResponse(ok: false, error: "这台只往外发，不接受投递")
                     )
