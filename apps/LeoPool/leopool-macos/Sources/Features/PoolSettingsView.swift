@@ -166,12 +166,6 @@ struct PoolSettingsView: View {
                     EmptyView()
                 }
             }
-            Divider()
-            Text(PoolL("这里只配置接收目录；文件会落在 LeoPool/Accept，Share 已收进 App 内部，不对用户显示。"))
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 2)
         }
     }
 
