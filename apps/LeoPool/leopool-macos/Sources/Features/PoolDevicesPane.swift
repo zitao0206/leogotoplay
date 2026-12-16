@@ -13,11 +13,7 @@ struct PoolDevicesPane: View {
                 header
                 pairingCodeCard
                 localStatusBar
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 12) {
-                    ForEach(state.library.prioritizedDevices) { device in
-                        remoteCard(device)
-                    }
-                }
+                pairedList
                 nearbySection
             }
             .padding(18)
@@ -82,26 +78,96 @@ struct PoolDevicesPane: View {
         return "正在广播 · \(address)"
     }
 
-    private func remoteCard(_ device: PoolDevice) -> some View {
-        let received = state.library.incomingFiles(from: device.id).count
+    /// 已配对设备：横向一行一台，地址和收件数都在同一行里。
+    @ViewBuilder
+    private var pairedList: some View {
+        let devices = state.library.prioritizedDevices
+        if devices.isEmpty {
+            Text("还没有配对的设备。手机点「输入配对码」，填上面的数字。")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.tertiary)
+                .padding(.vertical, 8)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(devices) { device in
+                    remoteRow(device)
+                    if device.id != devices.last?.id {
+                        Divider().opacity(0.4)
+                    }
+                }
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(PoolTheme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(PoolTheme.hairline, lineWidth: 1)
+            )
+        }
+    }
 
-        return card(
-            name: device.displayName,
-            kind: device.kind,
-            presence: device.presenceText(),
-            online: device.isOnline,
-            path: device.rootPath,
-            consistency: received == 0 ? "还没收到东西" : "\(received) 个",
-            consistencyWarning: false,
-            note: "",
-            pinned: device.isPinned,
-            trailingButtons: [
-                (device.isPinned ? "取消置顶" : "置顶", { state.library.togglePinned(id: device.id) }),
-                ("同步", { state.syncNow() }),
-                ("重命名", { state.beginRenameDevice(device) }),
-                ("解除配对", { state.library.unpair(id: device.id) })
-            ]
-        )
+    private func remoteRow(_ device: PoolDevice) -> some View {
+        let received = state.library.incomingFiles(from: device.id).count
+        return HStack(spacing: 10) {
+            Image(systemName: device.kind.systemImage)
+                .font(.system(size: 13))
+                .foregroundStyle(PoolTheme.accent)
+                .frame(width: 16)
+
+            HStack(spacing: 5) {
+                Text(device.displayName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                if device.isPinned { PoolPinBadge() }
+            }
+            .frame(minWidth: 130, maxWidth: 210, alignment: .leading)
+
+            HStack(spacing: 5) {
+                PoolDot(tone: device.isOnline ? .online : .offline, size: 6)
+                Text(device.presenceText())
+                    .font(.system(size: 11))
+                    .foregroundStyle(device.isOnline ? PoolTheme.positive : Color.secondary)
+                    .lineLimit(1)
+            }
+            .frame(width: 118, alignment: .leading)
+
+            rowField("路径", device.rootPath, width: 78, mono: true)
+            rowField("IP", deviceAddress(device), width: 156, mono: true)
+            rowField("已收", received == 0 ? "0 个" : "\(received) 个", width: 56)
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 6) {
+                Button(device.isPinned ? "取消置顶" : "置顶") { state.library.togglePinned(id: device.id) }
+                Button("同步") { state.syncNow() }
+                Button("重命名") { state.beginRenameDevice(device) }
+                Button("解除配对") { state.library.unpair(id: device.id) }
+            }
+            .controlSize(.small)
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private func deviceAddress(_ device: PoolDevice) -> String {
+        guard let host = device.lastKnownHost else { return "—" }
+        guard let port = device.lastKnownPort else { return host }
+        return "\(host):\(port)"
+    }
+
+    private func rowField(_ title: String, _ value: String, width: CGFloat, mono: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .font(.system(size: 9.5))
+                .foregroundStyle(.tertiary)
+            Text(value)
+                .font(.system(size: 11.5, design: mono ? .monospaced : .default))
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .frame(width: width, alignment: .leading)
     }
 
     /// 配对码：别人看见这台机器不算数，得有这串数字才能进来。
@@ -212,84 +278,7 @@ struct PoolDevicesPane: View {
         .padding(.vertical, 6)
     }
 
-    private func card(
-        name: String,
-        kind: PoolDevice.Kind,
-        presence: String,
-        online: Bool,
-        path: String,
-        consistency: String,
-        consistencyWarning: Bool,
-        note: String,
-        pinned: Bool = false,
-        trailingButtons: [(String, () -> Void)]
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: kind.systemImage)
-                    .font(.system(size: 13))
-                    .foregroundStyle(PoolTheme.accent)
-                Text(name)
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
-                if pinned { PoolPinBadge() }
-                Spacer()
-                HStack(spacing: 4) {
-                    PoolDot(tone: online ? .online : .offline, size: 6)
-                    PoolTag(text: presence, tone: online ? .online : .offline)
-                }
-            }
 
-            HStack(spacing: 6) {
-                Text("它的路径")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                Text(path)
-                    .font(.system(size: 11, design: .monospaced))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 0)
-            }
-
-            HStack(spacing: 6) {
-                Text("已收")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                Text(consistency)
-                    .font(.system(size: 11))
-                    .foregroundStyle(consistencyWarning ? PoolTheme.warning : PoolTheme.positive)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-
-            if !note.isEmpty {
-                Text(note)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            HStack(spacing: 6) {
-                ForEach(Array(trailingButtons.enumerated()), id: \.offset) { _, item in
-                    Button(item.0, action: item.1)
-                        .controlSize(.small)
-                }
-                Spacer()
-            }
-            .padding(.top, 2)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(PoolTheme.surface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(PoolTheme.hairline, lineWidth: 1)
-        )
-    }
 }
 
 /// 配对说明页。不做假的配对码：同一局域网内 Bonjour 自动发现。
