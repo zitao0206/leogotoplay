@@ -96,11 +96,12 @@ public struct PoolPaths: Sendable {
         return created
     }
 
-    /// 升级清理：把老版本 Images/Medias/Docs/Others 里的文件提到根上，再删掉空目录。
+    /// 升级清理：把共享根里老版本 Images/Medias/Docs/Others 的文件提到根上。
     ///
-    /// 只搬不动内容——同名就加序号，不覆盖任何一个。
+    /// Accept 可能是用户选的任意目录，不能因为里面恰好有 `Images` 之类的名字就去搬动
+    /// 用户自己的内容；接收根这里只负责建目录，不整理其他目录。
     public func flattenLegacySubdirectories(fileManager: FileManager = .default) {
-        for base in [root, acceptRoot] {
+        for base in [root] {
             for name in Self.legacySubdirectories {
                 let legacy = base.appendingPathComponent(name, isDirectory: true)
                 var isDirectory: ObjCBool = false

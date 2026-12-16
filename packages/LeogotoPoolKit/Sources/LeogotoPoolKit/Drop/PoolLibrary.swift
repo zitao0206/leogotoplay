@@ -127,7 +127,7 @@ public final class PoolLibrary: ObservableObject {
         incomingWatcher = nil
         paths = PoolPaths(shareRoot: paths.root, acceptRoot: url)
         _ = try? paths.prepare(fileManager: fileManager)
-        reconcileIncomingLayout(fileManager: fileManager)
+        // 只建设备目录；不改、不搬、不删接受根里用户自己的其他目录。
         ensureIncomingFolders(fileManager: fileManager)
         restartIncomingWatcher()
         await scan()
@@ -272,8 +272,14 @@ public final class PoolLibrary: ObservableObject {
             Self.readDirectory(root: root, includeHidden: includeHidden)
         }.value
 
-        incoming = result.entries.map { entry in
-            PoolFile(
+        let knownFolders = knownIncomingFolderNames
+        incoming = result.entries.compactMap { entry in
+            let parts = entry.relativePath.split(separator: "/", omittingEmptySubsequences: true)
+            // 根下的散文件仍算「来源不明」；子目录只认每台设备的接收目录。
+            if parts.count > 1, !knownFolders.contains(String(parts[0])) {
+                return nil
+            }
+            return PoolFile(
                 relativePath: entry.relativePath,
                 name: entry.name,
                 byteCount: entry.byteCount,
@@ -352,6 +358,13 @@ public final class PoolLibrary: ObservableObject {
         saveState()
     }
 
+    /// 接收根里允许被 Pool 识别的第一层目录：当前所有远端设备 + 「来源不明」。
+    /// 其他目录（用户自己放的资料夹、旧备份等）不扫描、不整理、不删除。
+    private var knownIncomingFolderNames: Set<String> {
+        Set(remoteDevices.filter { !$0.isLocal }.map { incomingFolderName(for: $0.id) })
+            .union([PoolPaths.unknownSenderFolderName])
+    }
+
     /// 把接收根整理成「一台设备一个目录」：`Accept/<设备名>/<文件>`。
     ///
     /// 处理三种历史遗留：平铺在接收根上的、按老结构落在「来源不明」里但其实记了发送方的、
@@ -359,9 +372,11 @@ public final class PoolLibrary: ObservableObject {
     @discardableResult
     public func reconcileIncomingLayout(fileManager: FileManager = .default) -> Int {
         let base = paths.acceptRoot
+        let knownFolders = knownIncomingFolderNames
 
         // 接收根只有两层：`Accept/<设备名>/<文件>`，手动递归比遍历器好推理。
-        func regularFiles(in directory: URL) -> [URL] {
+        // 根下遇到不在已知设备清单里的目录就跳过，绝不搬动用户自己的目录。
+        func regularFiles(in directory: URL, isRoot: Bool) -> [URL] {
             let children = (try? fileManager.contentsOfDirectory(
                 at: directory,
                 includingPropertiesForKeys: [.isRegularFileKey],
@@ -371,7 +386,10 @@ public final class PoolLibrary: ObservableObject {
             for child in children {
                 let isDirectory = (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
                 if isDirectory {
-                    found.append(contentsOf: regularFiles(in: child))
+                    if isRoot, !knownFolders.contains(child.lastPathComponent) {
+                        continue
+                    }
+                    found.append(contentsOf: regularFiles(in: child, isRoot: false))
                 } else {
                     found.append(child)
                 }
@@ -379,7 +397,7 @@ public final class PoolLibrary: ObservableObject {
             return found
         }
 
-        let files = regularFiles(in: base)
+        let files = regularFiles(in: base, isRoot: true)
 
         var moved = 0
         for url in files {
@@ -443,7 +461,7 @@ public final class PoolLibrary: ObservableObject {
         ) {
             for dir in dirs {
                 let isDir = (try? dir.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-                guard isDir else { continue }
+                guard isDir, knownFolders.contains(dir.lastPathComponent) else { continue }
                 if let left = try? fileManager.contentsOfDirectory(atPath: dir.path), left.isEmpty {
                     try? fileManager.removeItem(at: dir)
                 }
@@ -451,7 +469,7 @@ public final class PoolLibrary: ObservableObject {
         }
 
         // 老键（平铺时代的相对路径）已经没有对应文件了，留着只会越攒越乱。
-        let existing = Set(regularFiles(in: base).compactMap { paths.acceptRelativePath(for: $0) })
+        let existing = Set(regularFiles(in: base, isRoot: true).compactMap { paths.acceptRelativePath(for: $0) })
         let pruned = state.receivedFrom.filter { existing.contains($0.key) }
         if pruned.count != state.receivedFrom.count {
             state.receivedFrom = pruned
