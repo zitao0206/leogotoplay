@@ -124,13 +124,12 @@ public struct PoolRoots: Sendable {
 
         var created: [String] = []
         for base in [root, shareDirectory, acceptDirectory] {
-            if !fileManager.fileExists(atPath: base.path) {
-                do {
-                    try fileManager.createDirectory(at: base, withIntermediateDirectories: true)
-                } catch {
-                    throw PoolRootsError.cannotCreate(base.lastPathComponent)
+            do {
+                if try PoolDirectoryGuard.ensure(base, fileManager: fileManager) {
+                    created.append(base.lastPathComponent)
                 }
-                created.append(base.lastPathComponent)
+            } catch {
+                throw PoolRootsError.cannotCreate(base.lastPathComponent)
             }
         }
 

@@ -18,6 +18,8 @@ public struct PoolState: Codable, Sendable {
     public var manifestVersion: Int
     /// 接收根里的文件是谁送来的：相对路径 → deviceID。列表要按设备分组，靠它。
     public var receivedFrom: [String: String]
+    /// Share 里的文件第一次确认送达的时间：相对路径 → 时间。保留策略按它算。
+    public var sharedAt: [String: Date]
 
     public init(
         deviceID: String,
@@ -26,7 +28,8 @@ public struct PoolState: Codable, Sendable {
         archived: [String] = [],
         conflicts: [PoolConflict] = [],
         manifestVersion: Int = 0,
-        receivedFrom: [String: String] = [:]
+        receivedFrom: [String: String] = [:],
+        sharedAt: [String: Date] = [:]
     ) {
         self.deviceID = deviceID
         self.deviceName = deviceName
@@ -35,6 +38,7 @@ public struct PoolState: Codable, Sendable {
         self.conflicts = conflicts
         self.manifestVersion = manifestVersion
         self.receivedFrom = receivedFrom
+        self.sharedAt = sharedAt
     }
 
     /// 老状态文件里没有 `receivedFrom`，缺字段不能当成坏文件。
@@ -47,6 +51,7 @@ public struct PoolState: Codable, Sendable {
         conflicts = try container.decodeIfPresent([PoolConflict].self, forKey: .conflicts) ?? []
         manifestVersion = try container.decodeIfPresent(Int.self, forKey: .manifestVersion) ?? 0
         receivedFrom = try container.decodeIfPresent([String: String].self, forKey: .receivedFrom) ?? [:]
+        sharedAt = try container.decodeIfPresent([String: Date].self, forKey: .sharedAt) ?? [:]
     }
 
     public static func makeFresh() -> PoolState {

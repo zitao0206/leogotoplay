@@ -88,6 +88,14 @@ final class PoolAppModel: ObservableObject {
     @Published var requirePairing = true
     @Published var openInFilesApp = true
     @Published var onlySameLAN = true
+    /// 发送池保留策略：送达后立即 / 3 天 / 7 天删，或者一直留着。
+    @Published var shareRetention: PoolShareRetention = .current {
+        didSet {
+            guard oldValue != shareRetention else { return }
+            PoolShareRetention.current = shareRetention
+            reload()
+        }
+    }
 
     /// 本机在局域网里报的名字，Mac 上按它建收件目录。用户可改。
     @Published private(set) var localDeviceName: String
@@ -104,6 +112,8 @@ final class PoolAppModel: ObservableObject {
     private var started = false
     /// 已成功送到对端的文件（`相对路径|大小`），避免每次上线/启动重传。
     private var sentRecords: Set<String> = []
+    /// 送达时间：同上键 → 时间戳。保留策略靠它算 3 天 / 7 天。
+    private var sentDates: [String: Double] = [:]
     /// 上一轮在线的设备，用来判断「刚上线」这一刻。
     private var lastOnlinePeers: Set<String> = []
 
@@ -220,6 +230,14 @@ final class PoolAppModel: ObservableObject {
     }
 
     func reload() {
+        // 骨架目录被外部删改时先修回来，再读内容。
+        do {
+            try roots.prepare()
+            try roots.validate()
+            rootsError = nil
+        } catch {
+            rootsError = error.localizedDescription
+        }
         var found: [PoolEntry] = []
         var discovered: [String] = []
         let fm = FileManager.default
@@ -245,7 +263,7 @@ final class PoolAppModel: ObservableObject {
                 ))
             }
         }
-        entries = found
+        var refreshed = found
             .map { entry in
                 var copy = entry
                 // 已经送到过的别再自动重发一遍，否则每次启动都白传一遍文件。
@@ -256,7 +274,8 @@ final class PoolAppModel: ObservableObject {
                 }
                 return copy
             }
-            .sorted { $0.modified > $1.modified }
+        refreshed = purgeExpiredShareEntries(refreshed)
+        entries = refreshed.sorted { $0.modified > $1.modified }
 
         // 「写时零动作」：文件出现在 Share 里就该走，不管是从 App 里放的
         // 还是别的 App 拷进来的。
@@ -401,7 +420,11 @@ final class PoolAppModel: ObservableObject {
             if let entry = entries.first(where: { $0.relativePath == path }) {
                 rememberSent(entry)
             }
-            toast = "已发送到 \(shortName(peer.name))"
+            if shareRetention == .immediate {
+                deleteFiles(relativePaths: [path], summary: "已送达并从池子删除")
+            } else {
+                toast = "已发送到 \(shortName(peer.name))"
+            }
         } catch {
             let reason = error.localizedDescription
             update(path) { $0.transfer = .failed(reason) }
@@ -413,10 +436,30 @@ final class PoolAppModel: ObservableObject {
     }
 
     func remove(_ entry: PoolEntry) {
-        let url = roots.url(forRelativePath: entry.relativePath)
-        try? FileManager.default.removeItem(at: url)
+        deleteFiles(relativePaths: [entry.relativePath], summary: "已移出池子")
+    }
+
+    /// Share 多选删除。全选删除的二次确认由界面负责，这里只落盘。
+    func removeShareEntries(ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        deleteFiles(relativePaths: ids, summary: "已删除 \(ids.count) 个文件")
+    }
+
+    private func deleteFiles(relativePaths: Set<String>, summary: String) {
+        for path in relativePaths {
+            let url = roots.url(forRelativePath: path)
+            try? FileManager.default.removeItem(at: url)
+            forgetSent(relativePath: path)
+        }
         reload()
-        toast = "已移出池子"
+        toast = summary
+    }
+
+    private func forgetSent(relativePath: String) {
+        sentRecords = sentRecords.filter { !$0.hasPrefix(relativePath + "|") }
+        sentDates = sentDates.filter { !$0.key.hasPrefix(relativePath + "|") }
+        UserDefaults.standard.set(Array(sentRecords), forKey: Self.sentKey)
+        UserDefaults.standard.set(sentDates, forKey: Self.sentDatesKey)
     }
 
     func url(for entry: PoolEntry) -> URL {
@@ -913,6 +956,7 @@ final class PoolAppModel: ObservableObject {
 
     private static let devicesKey = "leopool.devices.v1"
     private static let sentKey = "leopool.sent.records.v1"
+    private static let sentDatesKey = "leopool.sent.dates.v1"
 
     private static func sentKey(for entry: PoolEntry) -> String {
         "\(entry.relativePath)|\(entry.size)"
@@ -928,14 +972,43 @@ final class PoolAppModel: ObservableObject {
 
     private func rememberSent(_ entry: PoolEntry) {
         let key = Self.sentKey(for: entry)
-        guard !sentRecords.contains(key) else { return }
+        sentDates[key] = Date().timeIntervalSince1970
+        guard !sentRecords.contains(key) else {
+            UserDefaults.standard.set(sentDates, forKey: Self.sentDatesKey)
+            return
+        }
         sentRecords.insert(key)
         UserDefaults.standard.set(Array(sentRecords), forKey: Self.sentKey)
+        UserDefaults.standard.set(sentDates, forKey: Self.sentDatesKey)
+    }
+
+    /// 3 天 / 7 天策略在每次刷新时清一遍；立即删除在送达那一刻做。
+    private func purgeExpiredShareEntries(_ list: [PoolEntry]) -> [PoolEntry] {
+        let policy = shareRetention
+        guard policy != .never, policy != .immediate else { return list }
+        var kept: [PoolEntry] = []
+        for entry in list where entry.kind == .share && entry.transfer == .sent {
+            let key = Self.sentKey(for: entry)
+            let sentAt = sentDates[key].map { Date(timeIntervalSince1970: $0) }
+            if PoolShareCleanup.shouldRemove(sentAt: sentAt, policy: policy) {
+                try? FileManager.default.removeItem(at: roots.url(forRelativePath: entry.relativePath))
+                sentRecords.remove(key)
+                sentDates.removeValue(forKey: key)
+                continue
+            }
+            kept.append(entry)
+        }
+        UserDefaults.standard.set(Array(sentRecords), forKey: Self.sentKey)
+        UserDefaults.standard.set(sentDates, forKey: Self.sentDatesKey)
+        return list.filter { entry in
+            entry.kind != .share || entry.transfer != .sent || kept.contains(entry)
+        }
     }
 
     private func loadSentRecords() {
         let list = UserDefaults.standard.stringArray(forKey: Self.sentKey) ?? []
         sentRecords = Set(list)
+        sentDates = UserDefaults.standard.dictionary(forKey: Self.sentDatesKey) as? [String: Double] ?? [:]
     }
 
     private func loadDevices() {

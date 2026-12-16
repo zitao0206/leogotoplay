@@ -11,9 +11,14 @@ import SwiftUI
 struct PoolFileListPane: View {
     @EnvironmentObject private var state: PoolAppState
 
+    @State private var selecting = false
+    @State private var selection: Set<String> = []
+    @State private var confirmDeleteAll = false
+
     var body: some View {
         VStack(spacing: 0) {
             header
+            if selecting { selectionBar }
             if state.selectedFolder == PoolAppState.timedFolderKey {
                 PoolTimedList()
             } else {
@@ -23,6 +28,20 @@ struct PoolFileListPane: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // 最后一条定时投递揭示完，这一栏就没内容了，退回池子更合理。
+        .confirmationDialog(
+            "删除「我的 Share」里的全部 \(state.filesInScope.count) 个文件？",
+            isPresented: $confirmDeleteAll,
+            titleVisibility: .visible
+        ) {
+            Button("全选删除", role: .destructive) { deleteSelected() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("不可撤销：池子里的原件会直接消失，已送达的设备不受影响。")
+        }
+        .onChange(of: state.selectedFolder) { _ in
+            selecting = false
+            selection.removeAll()
+        }
         .onChange(of: state.timed.hasSealedItems) { hasItems in
             if !hasItems, state.selectedFolder == PoolAppState.timedFolderKey {
                 state.select(folder: nil)
@@ -57,23 +76,84 @@ struct PoolFileListPane: View {
         .padding(.bottom, 8)
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 6) {
-                Button {
-                    state.revealScopeFolder()
-                } label: {
-                    Label("在 Finder 中显示", systemImage: "folder")
+                if canMultiSelect {
+                    if selecting {
+                        Button("完成") {
+                            selecting = false
+                            selection.removeAll()
+                        }
+                        .controlSize(.small)
+                    } else {
+                        Button("选择") { selecting = true }
+                            .controlSize(.small)
+                    }
                 }
-                .controlSize(.small)
 
-                Button {
-                    state.importViaPanel()
-                } label: {
-                    Label("添加", systemImage: "plus")
+                if !selecting {
+                    Button {
+                        state.revealScopeFolder()
+                    } label: {
+                        Label("在 Finder 中显示", systemImage: "folder")
+                    }
+                    .controlSize(.small)
+
+                    Button {
+                        state.importViaPanel()
+                    } label: {
+                        Label("添加", systemImage: "plus")
+                    }
+                    .controlSize(.small)
                 }
-                .controlSize(.small)
             }
             .padding(.trailing, 14)
             .padding(.top, 14)
         }
+    }
+
+    /// 只有「我的 Share」支持多选删除；收件是只读快照，操作在详情面板里单件做。
+    private var canMultiSelect: Bool {
+        state.scope == .pool && !state.isIncomingScope && state.selectedFolder == nil
+    }
+
+    private var allShareSelected: Bool {
+        let all = Set(state.filesInScope.map(\.id))
+        return !all.isEmpty && selection == all
+    }
+
+    private var selectionBar: some View {
+        HStack(spacing: 10) {
+            Text("已选 \(selection.count) 条")
+                .font(.system(size: 11.5, weight: .medium))
+            Spacer()
+            Button(allShareSelected ? "取消全选" : "全选") {
+                let all = Set(state.filesInScope.map(\.id))
+                selection = allShareSelected ? [] : all
+            }
+            .controlSize(.small)
+            Button("删除", role: .destructive) {
+                guard !selection.isEmpty else { return }
+                if allShareSelected {
+                    confirmDeleteAll = true
+                } else {
+                    deleteSelected()
+                }
+            }
+            .controlSize(.small)
+            .disabled(selection.isEmpty)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 7)
+        .background(Color.primary.opacity(0.035))
+        .overlay(alignment: .bottom) { Divider().opacity(0.4) }
+    }
+
+    private func deleteSelected() {
+        for file in state.filesInScope where selection.contains(file.id) {
+            try? state.library.remove(file, fromIncoming: false)
+        }
+        selection.removeAll()
+        selecting = false
+        state.selectedFileID = nil
     }
 
     private var columnHeader: some View {
@@ -144,10 +224,20 @@ struct PoolFileListPane: View {
                                     ? state.library.paths.acceptURL(forRelativePath: file.relativePath)
                                     : state.library.paths.url(forRelativePath: file.relativePath),
                                 incoming: state.isIncomingScope,
-                                selected: state.selectedFileID == file.id,
+                                selected: selecting && canMultiSelect
+                                    ? selection.contains(file.id)
+                                    : state.selectedFileID == file.id,
                                 onSelect: {
-                                    state.selectedFileID = file.id
-                                    state.selectingIncoming = state.isIncomingScope
+                                    if selecting && canMultiSelect {
+                                        if selection.contains(file.id) {
+                                            selection.remove(file.id)
+                                        } else {
+                                            selection.insert(file.id)
+                                        }
+                                    } else {
+                                        state.selectedFileID = file.id
+                                        state.selectingIncoming = state.isIncomingScope
+                                    }
                                 }
                             )
                         }

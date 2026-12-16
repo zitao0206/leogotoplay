@@ -168,6 +168,9 @@ final class PoolAppState: ObservableObject {
         if ProcessInfo.processInfo.arguments.contains("-openMessages") {
             route = .messages
         }
+        if ProcessInfo.processInfo.arguments.contains("-openSettings") {
+            route = .settings
+        }
         // 联调：-sendMessage=<文字> 等价于在消息页敲一条发出去。
         if let text = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-sendMessage=") })?
             .dropFirst("-sendMessage=".count) {

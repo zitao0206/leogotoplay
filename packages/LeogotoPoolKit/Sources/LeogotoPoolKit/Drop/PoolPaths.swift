@@ -87,8 +87,8 @@ public struct PoolPaths: Sendable {
     public func prepare(fileManager: FileManager = .default) throws -> [String] {
         var created: [String] = []
         for directory in [root, acceptRoot, timedDirectory] {
-            if !fileManager.fileExists(atPath: directory.path) {
-                try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            // 被删掉、被换成文件或软链都算「用户改了目录」，这里无条件修回约定结构。
+            if try PoolDirectoryGuard.ensure(directory, fileManager: fileManager) {
                 created.append(directory.lastPathComponent)
             }
         }

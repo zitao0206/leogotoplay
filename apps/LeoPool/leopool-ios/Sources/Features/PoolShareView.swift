@@ -11,6 +11,10 @@ struct PoolShareView: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showPhotoPicker = false
     @State private var detail: PoolEntry?
+    @State private var selecting = false
+    @State private var selection: Set<String> = []
+    @State private var confirmDeleteAll = false
+    @State private var showFolderLocation = false
 
     var body: some View {
         NavigationStack {
@@ -43,8 +47,20 @@ struct PoolShareView: View {
                                     ) {
                                         model.retry(entry)
                                     }
+                                    .overlay(alignment: .topLeading) {
+                                        if selecting {
+                                            Image(systemName: selection.contains(entry.id)
+                                                  ? "checkmark.circle.fill" : "circle")
+                                                .font(.system(size: 20))
+                                                .foregroundStyle(selection.contains(entry.id)
+                                                                 ? Color.poolAccent : Color.poolInk3)
+                                                .padding(8)
+                                        }
+                                    }
                                     .contentShape(Rectangle())
-                                    .onTapGesture { detail = entry }
+                                    .onTapGesture {
+                                        if selecting { toggle(entry) } else { detail = entry }
+                                    }
                                 }
                             }
                         }
@@ -60,10 +76,53 @@ struct PoolShareView: View {
                     .padding(.top, 4)
                 }
 
-                fab
+                if selecting { selectionBar } else { fab }
             }
             .navigationTitle("池子")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if !model.entries(for: .share).isEmpty {
+                        Button(selecting ? "完成" : "选择") {
+                            selecting.toggle()
+                            if !selecting { selection.removeAll() }
+                        }
+                    }
+                    Menu {
+                        Picker("发送后保留", selection: $model.shareRetention) {
+                            ForEach(PoolShareRetention.allCases, id: \.self) { policy in
+                                Text(policy.title).tag(policy)
+                            }
+                        }
+                        Divider()
+                        Button {
+                            showFolderLocation = true
+                        } label: {
+                            Label("查看发送池位置", systemImage: "folder")
+                        }
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                }
+            }
+            .confirmationDialog(
+                "删除发送池里的全部 \(model.entries(for: .share).count) 个文件？",
+                isPresented: $confirmDeleteAll,
+                titleVisibility: .visible
+            ) {
+                Button("全选删除", role: .destructive) {
+                    model.removeShareEntries(ids: Set(model.entries(for: .share).map(\.id)))
+                    selection.removeAll()
+                    selecting = false
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("这是个不可撤销的操作，池子里的原件会直接消失。")
+            }
+            .sheet(isPresented: $showFolderLocation) {
+                PoolFolderBrowser(url: model.roots.shareDirectory)
+                    .ignoresSafeArea()
+            }
             .toolbarBackground(Color.poolBg, for: .navigationBar)
             .sheet(isPresented: $showAddSheet) {
                 addSheet
@@ -78,6 +137,9 @@ struct PoolShareView: View {
             .task {
                 if ProcessInfo.processInfo.arguments.contains("-openAdd") {
                     showAddSheet = true
+                }
+                if ProcessInfo.processInfo.arguments.contains("-openShareLocation") {
+                    showFolderLocation = true
                 }
             }
             .photosPicker(isPresented: $showPhotoPicker, selection: $photoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos]))
@@ -97,6 +159,52 @@ struct PoolShareView: View {
                     for url in urls { _ = model.importExternalFile(at: url) }
                 }
             }
+        }
+    }
+
+    // MARK: 多选
+
+    private var selectionBar: some View {
+        HStack(spacing: 10) {
+            Text("已选 \(selection.count) 个")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color.poolInk)
+            Spacer()
+            Button(allSelected ? "取消全选" : "全选") {
+                let all = Set(model.entries(for: .share).map(\.id))
+                selection = allSelected ? [] : all
+            }
+            .font(.system(size: 13))
+            Button("删除", role: .destructive) {
+                guard !selection.isEmpty else { return }
+                if allSelected { confirmDeleteAll = true } else {
+                    model.removeShareEntries(ids: selection)
+                    selection.removeAll()
+                    selecting = false
+                }
+            }
+            .font(.system(size: 13, weight: .semibold))
+            .disabled(selection.isEmpty)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(Color.poolCard)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .shadow(color: .black.opacity(0.10), radius: 12, y: 5)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 30)
+    }
+
+    private var allSelected: Bool {
+        let all = Set(model.entries(for: .share).map(\.id))
+        return !all.isEmpty && selection == all
+    }
+
+    private func toggle(_ entry: PoolEntry) {
+        if selection.contains(entry.id) {
+            selection.remove(entry.id)
+        } else {
+            selection.insert(entry.id)
         }
     }
 

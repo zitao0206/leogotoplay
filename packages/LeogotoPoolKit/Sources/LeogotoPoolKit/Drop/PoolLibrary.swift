@@ -81,8 +81,27 @@ public final class PoolLibrary: ObservableObject {
             errorMessage = "无法创建共享目录：\(error.localizedDescription)"
         }
         reconcileIncomingLayout(fileManager: fileManager)
+        ensureIncomingFolders()
         startWatching()
         await scan()
+    }
+
+    /// 每台设备（含「来源不明」）在 Accept 下都有一个强制存在的目录。
+    ///
+    /// 用户在 Finder 里删了、换成文件都无所谓，下一次扫描或任何一次刷新都会补回来；
+    /// 想改收件位置只能改根目录，不能自己重排这一层。
+    @discardableResult
+    public func ensureIncomingFolders(fileManager: FileManager = .default) -> Int {
+        var repaired = 0
+        let names = Set(remoteDevices.filter { !$0.isLocal }.map { incomingFolderName(for: $0.id) })
+            .union([PoolPaths.unknownSenderFolderName])
+        for name in names {
+            let url = paths.acceptRoot.appendingPathComponent(name, isDirectory: true)
+            if (try? PoolDirectoryGuard.ensure(url, fileManager: fileManager)) == true {
+                repaired += 1
+            }
+        }
+        return repaired
     }
 
     /// 盯住真实目录：用户直接在 Finder 里往池子丢文件也要立刻反映出来。
@@ -117,6 +136,10 @@ public final class PoolLibrary: ObservableObject {
     public func scan() async {
         isScanning = true
         defer { isScanning = false }
+        // 外部删改目录后，任何一次刷新都先把骨架修回来。
+        if (try? paths.prepare(fileManager: fileManager)) != nil {
+            ensureIncomingFolders()
+        }
         Self.log.notice("scan start")
 
         let root = paths.root
@@ -168,6 +191,37 @@ public final class PoolLibrary: ObservableObject {
                     )
                 )
             }
+        }
+
+        // 记下第一次确认送达的时间，并按保留策略清理过期的 Share 文件。
+        var stateChanged = false
+        let now = Date()
+        for file in rebuilt where file.originDeviceID == nil {
+            guard case .synced(let count) = file.status, count > 1 else { continue }
+            if state.sharedAt[file.relativePath] == nil {
+                state.sharedAt[file.relativePath] = now
+                stateChanged = true
+            }
+        }
+        let policy = PoolShareRetention.current
+        var expired: [PoolFile] = []
+        for file in rebuilt where file.originDeviceID == nil {
+            let url = paths.url(forRelativePath: file.relativePath)
+            guard fileManager.fileExists(atPath: url.path) else { continue }
+            if PoolShareCleanup.shouldRemove(sentAt: state.sharedAt[file.relativePath], policy: policy, now: now) {
+                try? fileManager.removeItem(at: url)
+                state.sharedAt.removeValue(forKey: file.relativePath)
+                state.receipts.removeAll { $0 == file.relativePath }
+                expired.append(file)
+                stateChanged = true
+            }
+        }
+        if !expired.isEmpty {
+            let gone = Set(expired.map(\.relativePath))
+            rebuilt.removeAll { gone.contains($0.relativePath) }
+        }
+        if stateChanged {
+            saveState()
         }
 
         files = rebuilt.sorted {
@@ -699,10 +753,8 @@ public final class PoolLibrary: ObservableObject {
         if fileManager.fileExists(atPath: url.path) {
             try fileManager.removeItem(at: url)
         }
-        // 删空了就把发送方目录收掉，Finder 里不留空壳。
-        if fromIncoming {
-            pruneEmptySenderFolder(containing: url)
-        }
+        // 设备目录是强制的，删空也不收；下一次扫描还会补回来。
+        state.sharedAt.removeValue(forKey: file.relativePath)
         state.receipts.removeAll { $0 == file.relativePath }
         state.archived.removeAll { $0 == file.relativePath }
         state.conflicts.removeAll { $0.relativePath == file.relativePath || $0.copyRelativePath == file.relativePath }
@@ -724,9 +776,7 @@ public final class PoolLibrary: ObservableObject {
             remoteDeviceName: nil
         )
         try fileManager.moveItem(at: source, to: destination)
-        if fromIncoming {
-            pruneEmptySenderFolder(containing: source)
-        }
+        state.sharedAt.removeValue(forKey: file.relativePath)
         state.receipts.removeAll { $0 == file.relativePath }
         saveState()
         Task { await scan() }

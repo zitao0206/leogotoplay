@@ -108,6 +108,23 @@ struct PoolSettingsView: View {
                 VStack(spacing: 0) {
                     valueRow(title: "本版模式", value: "只往外出")
                     divider
+                    HStack {
+                        Text("发送后保留")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Color.poolInk)
+                        Spacer()
+                        Picker("发送后保留", selection: $model.shareRetention) {
+                            ForEach(PoolShareRetention.allCases, id: \.self) { policy in
+                                Text(policy.title).tag(policy)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .tint(Color.poolAccent)
+                    }
+                    .padding(.vertical, 4)
+                    hint(model.shareRetention.detail)
+                    divider
                     valueRow(title: "网络范围", value: "同一局域网")
                     hint("跨网段、外网投递不在这一版")
                 }
