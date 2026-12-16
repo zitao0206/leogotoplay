@@ -13,7 +13,7 @@ struct PoolFileListPane: View {
 
     @State private var selecting = false
     @State private var selection: Set<String> = []
-    @State private var confirmDeleteAll = false
+    @State private var confirmDelete = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -29,14 +29,18 @@ struct PoolFileListPane: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // 最后一条定时投递揭示完，这一栏就没内容了，退回池子更合理。
         .confirmationDialog(
-            "删除「我的 Share」里的全部 \(state.filesInScope.count) 个文件？",
-            isPresented: $confirmDeleteAll,
+            "删除选中的 \(selection.count) 个文件？",
+            isPresented: $confirmDelete,
             titleVisibility: .visible
         ) {
-            Button("全选删除", role: .destructive) { deleteSelected() }
+            Button("删除", role: .destructive) { deleteSelected() }
             Button("取消", role: .cancel) {}
         } message: {
             Text("不可撤销：池子里的原件会直接消失，已送达的设备不受影响。")
+        }
+        .onChange(of: state.scope) { _ in
+            selecting = false
+            selection.removeAll()
         }
         .onChange(of: state.selectedFolder) { _ in
             selecting = false
@@ -76,7 +80,7 @@ struct PoolFileListPane: View {
         .padding(.bottom, 8)
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 6) {
-                if canMultiSelect {
+                if !state.filesInScope.isEmpty {
                     if selecting {
                         Button("完成") {
                             selecting = false
@@ -97,12 +101,15 @@ struct PoolFileListPane: View {
                     }
                     .controlSize(.small)
 
-                    Button {
-                        state.importViaPanel()
-                    } label: {
-                        Label("添加", systemImage: "plus")
+                    // 只有「我的 Share」允许往里放；收件区是只读快照，不出现添加入口。
+                    if isShareRoot {
+                        Button {
+                            state.importViaPanel()
+                        } label: {
+                            Label("添加", systemImage: "plus")
+                        }
+                        .controlSize(.small)
                     }
-                    .controlSize(.small)
                 }
             }
             .padding(.trailing, 14)
@@ -110,12 +117,12 @@ struct PoolFileListPane: View {
         }
     }
 
-    /// 只有「我的 Share」支持多选删除；收件是只读快照，操作在详情面板里单件做。
-    private var canMultiSelect: Bool {
+    /// 只有「我的 Share」根可以手动放文件；收件区一律只读。
+    private var isShareRoot: Bool {
         state.scope == .pool && !state.isIncomingScope && state.selectedFolder == nil
     }
 
-    private var allShareSelected: Bool {
+    private var allSelected: Bool {
         let all = Set(state.filesInScope.map(\.id))
         return !all.isEmpty && selection == all
     }
@@ -125,18 +132,14 @@ struct PoolFileListPane: View {
             Text("已选 \(selection.count) 条")
                 .font(.system(size: 11.5, weight: .medium))
             Spacer()
-            Button(allShareSelected ? "取消全选" : "全选") {
+            Button(allSelected ? "取消全选" : "全选") {
                 let all = Set(state.filesInScope.map(\.id))
-                selection = allShareSelected ? [] : all
+                selection = allSelected ? [] : all
             }
             .controlSize(.small)
             Button("删除", role: .destructive) {
                 guard !selection.isEmpty else { return }
-                if allShareSelected {
-                    confirmDeleteAll = true
-                } else {
-                    deleteSelected()
-                }
+                confirmDelete = true
             }
             .controlSize(.small)
             .disabled(selection.isEmpty)
@@ -148,8 +151,9 @@ struct PoolFileListPane: View {
     }
 
     private func deleteSelected() {
+        let incoming = state.isIncomingScope
         for file in state.filesInScope where selection.contains(file.id) {
-            try? state.library.remove(file, fromIncoming: false)
+            try? state.library.remove(file, fromIncoming: incoming)
         }
         selection.removeAll()
         selecting = false
@@ -224,11 +228,12 @@ struct PoolFileListPane: View {
                                     ? state.library.paths.acceptURL(forRelativePath: file.relativePath)
                                     : state.library.paths.url(forRelativePath: file.relativePath),
                                 incoming: state.isIncomingScope,
-                                selected: selecting && canMultiSelect
+                                selecting: selecting,
+                                selected: selecting
                                     ? selection.contains(file.id)
                                     : state.selectedFileID == file.id,
                                 onSelect: {
-                                    if selecting && canMultiSelect {
+                                    if selecting {
                                         if selection.contains(file.id) {
                                             selection.remove(file.id)
                                         } else {
@@ -319,6 +324,7 @@ struct PoolFileRow: View {
     var url: URL?
     /// 收进来的文件不参与「同步到几台」，状态列直接写「已收到」。
     var incoming: Bool = false
+    var selecting: Bool = false
     var selected: Bool
     var onSelect: () -> Void
 
@@ -364,6 +370,13 @@ struct PoolFileRow: View {
                 } else {
                     PoolStatusCell(status: file.status)
                         .frame(width: 132, alignment: .trailing)
+                }
+
+                if selecting {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 15))
+                        .foregroundStyle(selected ? PoolTheme.accent : Color.secondary.opacity(0.6))
+                        .frame(width: 18)
                 }
             }
             .padding(.horizontal, 16)

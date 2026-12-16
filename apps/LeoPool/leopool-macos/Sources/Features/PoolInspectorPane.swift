@@ -120,11 +120,7 @@ struct PoolInspectorPane: View {
                     }
 
                     Button(role: .destructive) {
-                        if state.isIncomingScope || file.originDeviceID != nil {
-                            state.delete(file)
-                        } else {
-                            state.deleteConfirmingPickup(file)
-                        }
+                        state.deleteConfirming(file)
                     } label: {
                         Label("删除", systemImage: "trash")
                             .frame(maxWidth: .infinity)

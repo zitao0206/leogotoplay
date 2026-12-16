@@ -339,6 +339,29 @@ final class PoolAppState: ObservableObject {
         }
     }
 
+    /// 单件删除也要二次确认：收件、Share 都走这里。
+    func deleteConfirming(_ file: PoolFile) {
+        let alert = NSAlert()
+        if isIncomingScope || file.originDeviceID != nil {
+            alert.messageText = "从收件区删除「\(file.name)」？"
+            alert.informativeText = "不可撤销。已经落在本机的这一份会直接消失。"
+        } else {
+            let holders = library.holderCount(for: file.relativePath, localHasFile: true)
+            if holders <= 1 {
+                alert.messageText = "还没有任何设备取走这份文件"
+                alert.informativeText = "删掉之后池子里就没有这一份了，别的设备也取不到。要删吗？"
+            } else {
+                alert.messageText = "删除「\(file.name)」？"
+                alert.informativeText = "不可撤销。已经取走的设备不受影响。"
+            }
+        }
+        alert.addButton(withTitle: "删除")
+        alert.addButton(withTitle: "取消")
+        alert.alertStyle = .warning
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        delete(file)
+    }
+
     /// 移出池子：选一个目录，真的搬走。
     func moveOut(_ file: PoolFile) {
         let panel = NSOpenPanel()

@@ -566,9 +566,10 @@ public final class PoolSyncEngine: ObservableObject {
         for (id, device) in scannedDeviceMap where all[id] == nil { all[id] = device }
 
         let now = Date()
+        // 十分钟内见过的都留着：扫一次网段不容易，不该两分钟就从列表里消失。
         var fresh = all.values.filter { device in
             guard let last = device.lastSeenAt else { return true }
-            return now.timeIntervalSince(last) < 120
+            return now.timeIntervalSince(last) < 600
         }
         // 组播/扫网段都不通时，只要对方敲过门（noteContact 已标在线），
         // 也把它算进局域网清单，界面上就不会一片空白。
@@ -580,10 +581,20 @@ public final class PoolSyncEngine: ObservableObject {
         nearbyDevices = fresh
             .filter { !library.isPaired($0.id) }
             .sorted { $0.name < $1.name }
-        lanDevices = fresh.sorted { left, right in
+
+        // 局域网清单要「全」：本轮扫到/浏览到的，加上已经配对过的（哪怕这次没露面，
+        // 也按离线列出来），这样列表不会因为对方切后台就凭空少一台。
+        var lan = fresh
+        for device in library.remoteDevices where !device.isLocal {
+            if !lan.contains(where: { $0.id == device.id }) {
+                lan.append(device)
+            }
+        }
+        lanDevices = lan.sorted { left, right in
             let leftPaired = library.isPaired(left.id)
             let rightPaired = library.isPaired(right.id)
             if leftPaired != rightPaired { return leftPaired }
+            if left.isOnline != right.isOnline { return left.isOnline }
             return left.name.localizedStandardCompare(right.name) == .orderedAscending
         }
 

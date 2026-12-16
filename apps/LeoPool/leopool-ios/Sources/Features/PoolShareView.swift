@@ -13,7 +13,8 @@ struct PoolShareView: View {
     @State private var detail: PoolEntry?
     @State private var selecting = false
     @State private var selection: Set<String> = []
-    @State private var confirmDeleteAll = false
+    @State private var confirmDelete = false
+    @State private var pendingDeleteIDs: Set<String> = []
     @State private var showFolderLocation = false
 
     var body: some View {
@@ -41,25 +42,27 @@ struct PoolShareView: View {
                             VStack(alignment: .leading, spacing: 7) {
                                 PoolSectionTitle(text: "放进去的 · \(model.entries(for: .share).count)")
                                 ForEach(model.entries(for: .share)) { entry in
-                                    PoolFileRow(
-                                        entry: entry,
-                                        url: model.fileURL(for: entry)
-                                    ) {
-                                        model.retry(entry)
-                                    }
-                                    .overlay(alignment: .topLeading) {
+                                    HStack(spacing: 9) {
+                                        PoolFileRow(
+                                            entry: entry,
+                                            url: model.fileURL(for: entry)
+                                        ) {
+                                            model.retry(entry)
+                                        }
+                                        .contentShape(Rectangle())
+                                        .onTapGesture {
+                                            if selecting { toggle(entry) } else { detail = entry }
+                                        }
+
                                         if selecting {
                                             Image(systemName: selection.contains(entry.id)
                                                   ? "checkmark.circle.fill" : "circle")
-                                                .font(.system(size: 20))
+                                                .font(.system(size: 21))
                                                 .foregroundStyle(selection.contains(entry.id)
                                                                  ? Color.poolAccent : Color.poolInk3)
-                                                .padding(8)
+                                                .contentShape(Rectangle())
+                                                .onTapGesture { toggle(entry) }
                                         }
-                                    }
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        if selecting { toggle(entry) } else { detail = entry }
                                     }
                                 }
                             }
@@ -105,17 +108,17 @@ struct PoolShareView: View {
                     }
                 }
             }
-            .confirmationDialog(
-                "删除发送池里的全部 \(model.entries(for: .share).count) 个文件？",
-                isPresented: $confirmDeleteAll,
-                titleVisibility: .visible
+            .alert(
+                "删除选中的 \(pendingDeleteIDs.count) 个文件？",
+                isPresented: $confirmDelete
             ) {
-                Button("全选删除", role: .destructive) {
-                    model.removeShareEntries(ids: Set(model.entries(for: .share).map(\.id)))
+                Button("取消", role: .cancel) { pendingDeleteIDs.removeAll() }
+                Button("删除", role: .destructive) {
+                    model.removeShareEntries(ids: pendingDeleteIDs)
+                    pendingDeleteIDs.removeAll()
                     selection.removeAll()
                     selecting = false
                 }
-                Button("取消", role: .cancel) {}
             } message: {
                 Text("这是个不可撤销的操作，池子里的原件会直接消失。")
             }
@@ -177,11 +180,8 @@ struct PoolShareView: View {
             .font(.system(size: 13))
             Button("删除", role: .destructive) {
                 guard !selection.isEmpty else { return }
-                if allSelected { confirmDeleteAll = true } else {
-                    model.removeShareEntries(ids: selection)
-                    selection.removeAll()
-                    selecting = false
-                }
+                pendingDeleteIDs = selection
+                confirmDelete = true
             }
             .font(.system(size: 13, weight: .semibold))
             .disabled(selection.isEmpty)
@@ -387,8 +387,9 @@ struct PoolShareView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }
                 Button {
-                    model.remove(entry)
+                    pendingDeleteIDs = [entry.id]
                     detail = nil
+                    confirmDelete = true
                 } label: {
                     Text("移出池子")
                         .font(.system(size: 14, weight: .medium))

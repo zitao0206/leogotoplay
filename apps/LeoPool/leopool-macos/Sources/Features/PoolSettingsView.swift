@@ -3,7 +3,8 @@ import SwiftUI
 
 /// 设置。独立窗口走 ⌘,，主窗口里嵌入同一份内容。
 ///
-/// 这里不再分 tab：所有可调项平铺在一页，从上到下是同步、发送池、目录、高级与关于。
+/// 布局对齐 LeoCool 的设置页：整页平铺，卡片标题写在卡外，卡内每项一行、行间分隔线，
+/// 开关统一贴右。不再分 tab。
 struct PoolSettingsView: View {
     @EnvironmentObject private var state: PoolAppState
     var embedded: Bool = false
@@ -12,78 +13,99 @@ struct PoolSettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                syncSection
-                retentionSection
-                foldersSection
-                advancedSection
-                aboutSection
+            VStack(alignment: .leading, spacing: 22) {
+                syncCard
+                conflictCard
+                textCard
+                retentionCard
+                foldersCard
+                advancedCard
+                aboutCard
             }
-            .padding(18)
-            .frame(maxWidth: 720, alignment: .leading)
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(minWidth: embedded ? 560 : 620, minHeight: embedded ? 460 : 540)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(minWidth: embedded ? 560 : 640, minHeight: embedded ? 460 : 560)
     }
 
     // MARK: - 同步
 
-    private var syncSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            group("同步") {
-                row(
-                    title: "只在局域网内传输",
-                    detail: "关掉后允许跨网络直连。只在完全信任的家庭网络里这么做，暴露面会变大。",
-                    binding: boolBinding(\.localNetworkOnly)
-                )
-                row(
-                    title: "后台检查待取并提醒",
-                    detail: "默认关。同步是手动动作，不静默轮询；打开后每小时看一眼有没有新东西，有就发本地通知。",
-                    binding: boolBinding(\.checkForPickupsInBackground)
-                )
-                row(
-                    title: "传输开始后熄屏也继续",
-                    detail: "对应 background session。大文件搬到一半锁屏不该前功尽弃。",
-                    binding: boolBinding(\.continueInBackground)
-                )
+    private var syncCard: some View {
+        settingsCard("同步") {
+            settingRow(
+                "只在局域网内传输",
+                detail: "关掉后允许跨网络直连。只在完全信任的家庭网络里这么做，暴露面会变大。"
+            ) {
+                Toggle("", isOn: boolBinding(\.localNetworkOnly))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
             }
-
-            group("冲突与归位") {
-                row(
-                    title: "冲突时保留两份",
-                    detail: "同名但内容不同，永不覆盖，两份都留、标冲突副本。关掉则会用较新的一份覆盖。",
-                    binding: boolBinding(\.keepBothOnConflict)
-                )
-                row(
-                    title: "同步隐藏文件与 .DS_Store",
-                    detail: "一般不需要打开。",
-                    binding: boolBinding(\.syncHiddenFiles)
-                )
+            Divider()
+            settingRow(
+                "后台检查待取并提醒",
+                detail: "默认关。同步是手动动作，不静默轮询；打开后每小时看一眼，有新东西就发本地通知。"
+            ) {
+                Toggle("", isOn: boolBinding(\.checkForPickupsInBackground))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
             }
+            Divider()
+            settingRow(
+                "传输开始后熄屏也继续",
+                detail: "对应 background session。大文件搬到一半锁屏不该前功尽弃。"
+            ) {
+                Toggle("", isOn: boolBinding(\.continueInBackground))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+            }
+        }
+    }
 
-            group("文字") {
-                row(
-                    title: "收到就自动归档",
-                    detail: "默认关。开着每条消息都会多出一个 .md，一般不建议。",
-                    binding: boolBinding(\.autoArchiveMessages)
-                )
+    // MARK: - 冲突
+
+    private var conflictCard: some View {
+        settingsCard("冲突与归位") {
+            settingRow(
+                "冲突时保留两份",
+                detail: "同名但内容不同，永不覆盖，两份都留、标冲突副本。关掉则会用较新的一份覆盖。"
+            ) {
+                Toggle("", isOn: boolBinding(\.keepBothOnConflict))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+            }
+            Divider()
+            settingRow("同步隐藏文件与 .DS_Store", detail: "一般不需要打开。") {
+                Toggle("", isOn: boolBinding(\.syncHiddenFiles))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+            }
+        }
+    }
+
+    // MARK: - 文字
+
+    private var textCard: some View {
+        settingsCard("文字") {
+            settingRow(
+                "收到就自动归档",
+                detail: "默认关。开着每条消息都会多出一个 .md，一般不建议。"
+            ) {
+                Toggle("", isOn: boolBinding(\.autoArchiveMessages))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
             }
         }
     }
 
     // MARK: - 发送池
 
-    private var retentionSection: some View {
-        group("发送池保留") {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("发送后的原件留多久")
-                        .font(.system(size: 12))
-                    Text(retention.detail)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
+    private var retentionCard: some View {
+        settingsCard("发送池保留") {
+            settingRow(
+                "发送后的原件留多久",
+                detail: retention.detail
+            ) {
                 Picker("", selection: $retentionRaw) {
                     ForEach(PoolShareRetention.allCases, id: \.rawValue) { policy in
                         Text(policy.title).tag(policy.rawValue)
@@ -91,14 +113,15 @@ struct PoolSettingsView: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
-                .frame(width: 170)
+                .frame(width: 180)
                 .onChange(of: retentionRaw) { _ in
                     Task { await state.library.scan() }
                 }
             }
-            Text("多选、全选删除在「我的 Share」列表右上角的「选择」里；全选删除会二次确认。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(.tertiary)
+            Divider()
+            settingRow("多选与删除", detail: "池子列表右上角「选择」进入勾选；删除前都会二次确认。") {
+                EmptyView()
+            }
         }
     }
 
@@ -108,116 +131,101 @@ struct PoolSettingsView: View {
 
     // MARK: - 目录
 
-    private var foldersSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            group("本机共享目录") {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "folder")
-                            .foregroundStyle(PoolTheme.accent)
-                        Text(state.folderAccess.rootURL.path)
-                            .font(.system(size: 12, design: .monospaced))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer()
-                        Button("在 Finder 中显示") { state.revealRoot() }
-                            .controlSize(.small)
-                        Button("更改…") { state.folderAccess.chooseFolder() }
-                            .controlSize(.small)
-                    }
-                    Text("这里是唯一能改根目录的地方。Share 与 Accept 是强制结构：在外面删掉、改名、换成别的目录都不会被采纳，下一次扫描会按约定重建（挡路的文件会改名留证，不删除）。Accept 下每台设备的目录同样强制存在。")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if state.folderAccess.needsAuthorization {
-                        Text(state.folderAccess.lastError ?? "当前没有写权限。")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(PoolTheme.warning)
-                    }
+    private var foldersCard: some View {
+        settingsCard("本机共享目录") {
+            settingRow("目录位置") {
+                HStack(spacing: 8) {
+                    Text(state.folderAccess.rootURL.path)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Button("在 Finder 中显示") { state.revealRoot() }
+                        .controlSize(.small)
+                    Button("更改…") { state.folderAccess.chooseFolder() }
+                        .controlSize(.small)
                 }
             }
-
-            group("结构") {
-                Text("Share 里是平铺的文件；Accept 里按发送设备分一层，目录名跟着设备备注名走。")
-                    .font(.system(size: 12))
-                Text("老版本 Images / Medias / Docs / Others 里的文件，启动时会自动提到根上，空目录随后删掉。")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+            if state.folderAccess.needsAuthorization {
+                Divider()
+                settingRow("权限", detail: state.folderAccess.lastError ?? "当前没有写权限。") {
+                    EmptyView()
+                }
             }
-
-            group("文字归档") {
-                Text("归档目录：Docs/")
-                    .font(.system(size: 12))
-                Text("手动点归档时写成 `时间戳 · 来源设备.md`，时间戳加来源天然不撞名。首行即正文，末尾附一行来源注释。")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+            Divider()
+            settingRow(
+                "结构是强制的",
+                detail: "Share 与 Accept 在外面被删、改名、换成别处都不会被采纳，下次扫描按约定重建；挡路的文件改名留证，不删除。Accept 下每台设备的目录同样强制存在。根目录只能在这里改。"
+            ) {
+                EmptyView()
+            }
+            Divider()
+            settingRow(
+                "Share 与 Accept",
+                detail: "Share 平铺文件；Accept 按发送设备分一层，目录名跟着设备备注名走。老版本 Images / Medias / Docs / Others 里的文件启动时自动提到根上。"
+            ) {
+                EmptyView()
             }
         }
     }
 
     // MARK: - 高级
 
-    private var advancedSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            group("密封区") {
-                Text(state.library.paths.timedDirectory.path)
-                    .font(.system(size: 11.5, design: .monospaced))
-                    .textSelection(.enabled)
-                Text("定时投递的文件提前放这里，Finder 默认看不见。到点由 Mac 端 move 进池；关机错过则开机补做，但不补发通知。")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack {
+    private var advancedCard: some View {
+        settingsCard("高级") {
+            settingRow("密封区") {
+                HStack(spacing: 8) {
+                    Text(state.library.paths.timedDirectory.path)
+                        .font(.system(size: 11, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                     Button("在 Finder 中显示") { state.revealTimedDirectory() }
                         .controlSize(.small)
-                    Button("立即重新扫描") {
-                        Task { await state.library.scan() }
-                    }
-                    .controlSize(.small)
-                    Spacer()
+                    Button("重新扫描") { Task { await state.library.scan() } }
+                        .controlSize(.small)
                 }
             }
-
-            group("消息保留") {
-                Text("30 天 / 500 条，超了从最旧丢。")
-                    .font(.system(size: 12))
-                Text("归档过的消息先落盘，不随清理消失。不做已读回执。")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
+            Divider()
+            settingRow(
+                "定时投递",
+                detail: "文件提前放密封区，Finder 默认看不见；到点由 Mac 端移进池，关机错过则开机补做，不补发通知。"
+            ) {
+                EmptyView()
             }
-
-            group("局域网") {
-                Text("服务类型 _leopool._tcp")
-                    .font(.system(size: 11.5, design: .monospaced))
-                Text(state.sync.isBroadcasting
-                     ? "正在广播，端口 \(state.sync.listeningPort.map(String.init) ?? "—")"
-                     : "没有广播")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(state.sync.isBroadcasting ? PoolTheme.positive : PoolTheme.warning)
-                if let error = state.sync.errorMessage {
-                    Text(error)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(PoolTheme.warning)
+            Divider()
+            settingRow("消息保留", detail: "30 天 / 500 条，超了从最旧丢；归档过的先落盘，不随清理消失。") {
+                EmptyView()
+            }
+            Divider()
+            settingRow("局域网服务") {
+                HStack(spacing: 8) {
+                    Text("_leopool._tcp")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    Text(state.sync.isBroadcasting
+                         ? "广播中 · \(state.sync.listeningPort.map(String.init) ?? "—")"
+                         : "未广播")
+                        .font(.system(size: 11))
+                        .foregroundStyle(state.sync.isBroadcasting ? PoolTheme.positive : PoolTheme.warning)
                 }
+            }
+            if let error = state.sync.errorMessage {
+                Divider()
+                settingRow("广播异常", detail: error) { EmptyView() }
             }
         }
     }
 
     // MARK: - 关于
 
-    private var aboutSection: some View {
-        group("关于") {
-            HStack(spacing: 10) {
-                Image(systemName: "tray.and.arrow.down.fill")
-                    .font(.system(size: 18, weight: .light))
-                    .foregroundStyle(PoolTheme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("LeoPool \(Self.versionText)")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("约定式投递，不是同步盘。写时零动作，读时点一次。")
-                        .font(.system(size: 10.5))
+    private var aboutCard: some View {
+        settingsCard("关于") {
+            settingRow("LeoPool") {
+                HStack(spacing: 8) {
+                    Text(Self.versionText)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    Text("约定式投递，不是同步盘")
+                        .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -239,41 +247,50 @@ struct PoolSettingsView: View {
         )
     }
 
-    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    /// 卡片外壳：标题在卡外，卡内一行一项。
+    private func settingsCard<Content: View>(
+        _ title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-            VStack(alignment: .leading, spacing: 10) {
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+            VStack(alignment: .leading, spacing: 0) {
                 content()
             }
-            .padding(11)
+            .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(Color.primary.opacity(0.035))
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.primary.opacity(0.045))
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(PoolTheme.hairline, lineWidth: 1)
-            )
+            .padding(.top, 2)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func row(title: String, detail: String, binding: Binding<Bool>) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 12))
-                Text(detail)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+    private func settingRow<Accessory: View>(
+        _ title: String,
+        detail: String? = nil,
+        @ViewBuilder accessory: () -> Accessory
+    ) -> some View {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 13))
+                if let detail {
+                    Text(detail)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            Spacer(minLength: 8)
-            Toggle("", isOn: binding)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
+            Spacer(minLength: 12)
+            accessory()
         }
+        .frame(minHeight: 26)
+        .padding(.vertical, 7)
     }
 }

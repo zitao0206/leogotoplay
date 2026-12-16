@@ -17,22 +17,18 @@ struct PoolDevicesPane: View {
                     ForEach(state.library.prioritizedDevices) { device in
                         remoteCard(device)
                     }
-                    addCard
                 }
                 nearbySection
             }
             .padding(18)
         }
+        .task { state.sync.rescanSubnet() }
         .alert("修改本机名称", isPresented: $showRename) {
             TextField("设备名称", text: $nameDraft)
             Button("取消", role: .cancel) {}
             Button("保存") { state.renameLocalDevice(nameDraft) }
         } message: {
             Text("局域网里对外报的就是这个名字；iPhone 上按它给你建收件目录。")
-        }
-        .sheet(isPresented: $state.showingPairing) {
-            PoolPairingSheet()
-                .environmentObject(state)
         }
     }
 
@@ -189,10 +185,11 @@ struct PoolDevicesPane: View {
 
     private func lanRow(_ device: PoolDevice) -> some View {
         let connected = state.library.isPaired(device.id)
+        let online = device.isOnline
         return HStack(spacing: 8) {
             Image(systemName: device.kind.systemImage)
                 .font(.system(size: 12))
-                .foregroundStyle(connected ? PoolTheme.positive : Color.secondary)
+                .foregroundStyle(online ? PoolTheme.accent : Color.secondary)
                 .frame(width: 16)
             Text(device.displayName)
                 .font(.system(size: 12.5, weight: connected ? .medium : .regular))
@@ -203,40 +200,19 @@ struct PoolDevicesPane: View {
                     .foregroundStyle(.tertiary)
             }
             Spacer(minLength: 8)
-            if connected {
-                HStack(spacing: 4) {
-                    PoolDot(tone: .online, size: 6)
-                    Text("已连接")
-                        .font(.system(size: 11))
-                        .foregroundStyle(PoolTheme.positive)
-                }
-            } else {
+            HStack(spacing: 4) {
+                PoolDot(tone: online ? .online : .offline, size: 6)
+                Text(connected ? (online ? "已连接" : "已配对 · 离线") : (online ? "未配对" : "上次看到"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(connected ? (online ? PoolTheme.positive : Color.secondary) : Color.secondary)
+            }
+            if !connected, online {
                 Button("配对") { state.sync.pairNearby(id: device.id) }
                     .controlSize(.small)
             }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-    }
-
-    private var addCard: some View {
-        Button {
-            state.showingPairing = true
-        } label: {
-            VStack(spacing: 6) {
-                Image(systemName: "plus.circle")
-                    .font(.system(size: 22, weight: .light))
-                Text("添加设备")
-                    .font(.system(size: 12))
-            }
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, minHeight: 132)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.secondary.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-            )
-        }
-        .buttonStyle(.plain)
     }
 
     private func card(
