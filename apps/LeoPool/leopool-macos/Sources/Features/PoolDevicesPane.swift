@@ -71,8 +71,6 @@ struct PoolDevicesPane: View {
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
-            Button("在 Finder 中显示") { state.revealRoot() }
-                .controlSize(.small)
         }
         .padding(.horizontal, 2)
     }
