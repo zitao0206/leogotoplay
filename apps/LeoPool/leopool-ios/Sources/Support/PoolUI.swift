@@ -167,34 +167,38 @@ struct PoolFileRow: View {
 
     @ViewBuilder
     private var statusView: some View {
-        switch entry.transfer {
-        case .idle:
-            Text("待发送")
-                .font(.system(size: 12))
-                .foregroundStyle(Color.poolInk3)
-        case .sending(let progress):
-            Text("\(Int(progress * 100))%")
-                .font(.system(size: 12, weight: .medium).monospacedDigit())
-                .foregroundStyle(Color.poolAccent)
-        case .sent:
-            HStack(spacing: 4) {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 10, weight: .bold))
-                Text("已发送")
-                    .font(.system(size: 12, weight: .medium))
+        if entry.kind == .accept {
+            EmptyView()
+        } else {
+            switch entry.transfer {
+            case .idle:
+                Text("待发送")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.poolInk3)
+            case .sending(let progress):
+                Text("\(Int(progress * 100))%")
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Color.poolAccent)
+            case .sent:
+                HStack(spacing: 4) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .bold))
+                    Text("已发送")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .foregroundStyle(Color.poolGreen)
+            case .failed:
+                Button(action: onRetry) {
+                    Text("重试")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.poolRed)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Color.poolRed.opacity(0.10))
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
-            .foregroundStyle(Color.poolGreen)
-        case .failed:
-            Button(action: onRetry) {
-                Text("重试")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color.poolRed)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(Color.poolRed.opacity(0.10))
-                    .clipShape(Capsule())
-            }
-            .buttonStyle(.plain)
         }
     }
 }

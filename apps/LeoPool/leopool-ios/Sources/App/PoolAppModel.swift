@@ -45,6 +45,14 @@ struct PoolEntry: Identifiable, Hashable {
     }
 }
 
+/// Accept 根下的一台发送方目录。目录名就是设备名；老收件和顶层散文件归到「来源不明」。
+struct PoolAcceptGroup: Identifiable, Hashable {
+    let folderName: String
+    let entries: [PoolEntry]
+
+    var id: String { folderName }
+}
+
 struct PoolPeer: Identifiable, Hashable, Codable {
     let id: String
     /// 对端广播里的 deviceID，用来和发现结果对上。
@@ -72,6 +80,10 @@ struct PoolNote: Identifiable, Hashable, Codable {
 @MainActor
 final class PoolAppModel: ObservableObject {
     @Published private(set) var entries: [PoolEntry] = []
+    /// Accept 根下按发送方目录分好的文件。
+    @Published private(set) var acceptGroups: [PoolAcceptGroup] = []
+    /// 已经送达的设备 → Share 相对路径。Share 里每台在线设备看的就是这一份。
+    @Published private(set) var deliveredTo: [String: Set<String>] = [:]
     @Published private(set) var devices: [PoolPeer] = []
     @Published private(set) var nearbyCount: Int = 0
     /// mDNS 是否在正常浏览。权限被拒时会一直是 false。
@@ -316,6 +328,7 @@ final class PoolAppModel: ObservableObject {
             }
         refreshed = purgeExpiredShareEntries(refreshed)
         entries = refreshed.sorted { $0.modified > $1.modified }
+        rebuildAcceptGroups()
 
         // 「写时零动作」：文件出现在 Share 里就该走，不管是从 App 里放的
         // 还是别的 App 拷进来的。
@@ -324,6 +337,58 @@ final class PoolAppModel: ObservableObject {
                 send(entry)
             }
         }
+    }
+
+    /// 接收根按 `<设备名>/<文件>` 展示。顶层散文件算老收件，归进「来源不明」。
+    private func rebuildAcceptGroups() {
+        let fm = FileManager.default
+        let base = roots.acceptDirectory
+        var buckets: [String: [PoolEntry]] = [:]
+
+        let names = (try? fm.contentsOfDirectory(atPath: base.path)) ?? []
+        for name in names where !name.hasPrefix(".") {
+            let url = base.appendingPathComponent(name)
+            var isDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: url.path, isDirectory: &isDirectory) else { continue }
+
+            if isDirectory.boolValue {
+                let children = (try? fm.contentsOfDirectory(atPath: url.path)) ?? []
+                for child in children where !child.hasPrefix(".") {
+                    let childURL = url.appendingPathComponent(child)
+                    var childIsDirectory: ObjCBool = false
+                    guard fm.fileExists(atPath: childURL.path, isDirectory: &childIsDirectory),
+                          !childIsDirectory.boolValue,
+                          let entry = acceptEntry(at: childURL) else { continue }
+                    buckets[name, default: []].append(entry)
+                }
+            } else if let entry = acceptEntry(at: url) {
+                buckets[PoolPaths.unknownSenderFolderName, default: []].append(entry)
+            }
+        }
+
+        acceptGroups = buckets.map { name, files in
+            PoolAcceptGroup(
+                folderName: name,
+                entries: files.sorted { $0.modified > $1.modified }
+            )
+        }
+        .sorted { lhs, rhs in
+            if lhs.folderName == PoolPaths.unknownSenderFolderName { return false }
+            if rhs.folderName == PoolPaths.unknownSenderFolderName { return true }
+            return lhs.folderName.localizedStandardCompare(rhs.folderName) == .orderedAscending
+        }
+    }
+
+    private func acceptEntry(at url: URL) -> PoolEntry? {
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+              let relativePath = roots.relativePath(for: url) else { return nil }
+        return PoolEntry(
+            relativePath: relativePath,
+            name: url.lastPathComponent,
+            kind: .accept,
+            size: Int64(values.fileSize ?? 0),
+            modified: values.contentModificationDate ?? .distantPast
+        )
     }
 
     // MARK: 目录监听
@@ -341,6 +406,80 @@ final class PoolAppModel: ObservableObject {
 
     func entries(for kind: PoolRootKind) -> [PoolEntry] {
         entries.filter { $0.kind == kind }
+    }
+
+    // MARK: Share / Accept 目录
+
+    var onlineShareDevices: [PoolPeer] {
+        devices.filter(\.isOnline)
+    }
+
+    func peer(id: String) -> PoolPeer? {
+        devices.first { $0.id == id }
+    }
+
+    /// 设备名 → Accept 目录名，和 Mac 的命名规则保持一致。
+    func peer(forAcceptFolder folder: String) -> PoolPeer? {
+        devices.first {
+            PoolPaths.deviceFolderName(from: $0.name) == folder
+                || PoolPaths.deviceFolderName(from: shortName($0.name)) == folder
+        }
+    }
+
+    func acceptGroup(folder: String) -> PoolAcceptGroup? {
+        acceptGroups.first { $0.folderName == folder }
+    }
+
+    func deliveredEntries(for peer: PoolPeer) -> [PoolEntry] {
+        let key = peer.peerID ?? peer.id
+        let paths = deliveredTo[key] ?? []
+        return entries
+            .filter { $0.kind == .share && paths.contains($0.relativePath) }
+            .map { entry in
+                var copy = entry
+                copy.transfer = .sent
+                return copy
+            }
+    }
+
+    func deliveredCount(for peer: PoolPeer) -> Int {
+        deliveredEntries(for: peer).count
+    }
+
+    /// Accept 文件改名：只动文件名，不跨目录，也不覆盖同名文件。
+    @discardableResult
+    func renameAcceptEntry(_ entry: PoolEntry, to newName: String) -> Bool {
+        guard entry.kind == .accept else { return false }
+        let cleaned = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty,
+              cleaned != ".",
+              cleaned != "..",
+              !cleaned.contains("/"),
+              !cleaned.contains(":") else {
+            toast = "文件名不能为空，也不能包含 / 或 :"
+            return false
+        }
+        let source = roots.url(forRelativePath: entry.relativePath)
+        let destination = source.deletingLastPathComponent().appendingPathComponent(cleaned)
+        guard destination.standardizedFileURL != source.standardizedFileURL else { return true }
+        guard !FileManager.default.fileExists(atPath: destination.path) else {
+            toast = "已经有同名文件了"
+            return false
+        }
+        do {
+            try FileManager.default.moveItem(at: source, to: destination)
+        } catch {
+            toast = "改名失败：\(error.localizedDescription)"
+            return false
+        }
+        reload()
+        toast = "已改名为 \(cleaned)"
+        return true
+    }
+
+    func removeAcceptEntry(_ entry: PoolEntry) {
+        guard entry.kind == .accept else { return }
+        deleteFiles(relativePaths: [entry.relativePath], summary: "已删除 \(entry.name)")
     }
 
     var shareCount: Int { entries.filter { $0.kind == .share }.count }
@@ -433,11 +572,13 @@ final class PoolAppModel: ObservableObject {
 
     // MARK: 发送
 
-    /// 放进池子即自动开始，走真实的 Bonjour 连接推给对端。
+    /// 放进池子即自动开始，走真实的 Bonjour 连接推给所有已配对且在线设备。
+    /// 立即删除策略要等这一批在线设备都回执后才删，离线设备不拖住删除。
     func send(_ entry: PoolEntry) {
         guard entry.kind == .share else { return }
         guard !entry.transfer.isBusy else { return }
-        guard let peer = devices.first(where: { $0.isOnline }), let peerID = peer.peerID else {
+        let peers = devices.filter { $0.isOnline && $0.peerID != nil }
+        guard !peers.isEmpty else {
             update(entry.relativePath) { $0.transfer = .failed("没有在线设备") }
             return
         }
@@ -445,29 +586,86 @@ final class PoolAppModel: ObservableObject {
         update(entry.relativePath) { $0.transfer = .sending(0) }
         let path = entry.relativePath
         Task { [weak self] in
-            await self?.push(path: path, to: peer, peerID: peerID)
+            await self?.push(path: path, to: peers)
         }
     }
 
-    private func push(path: String, to peer: PoolPeer, peerID: String) async {
+    private func push(path: String, to peers: [PoolPeer]) async {
         guard let entry = entries.first(where: { $0.relativePath == path }) else { return }
         let fileURL = roots.url(forRelativePath: path)
-        do {
-            try await pusher.push(fileAt: fileURL, relativePath: entry.transferPath, to: peerID) { [weak self] progress in
-                self?.update(path) { $0.transfer = .sending(progress) }
+        var delivered: [PoolPeer] = []
+        var failures: [String] = []
+
+        for (index, peer) in peers.enumerated() {
+            guard let peerID = peer.peerID else { continue }
+            do {
+                try await pusher.push(
+                    fileAt: fileURL,
+                    relativePath: entry.transferPath,
+                    to: peerID
+                ) { [weak self] progress in
+                    let overall = (Double(index) + progress) / Double(peers.count)
+                    self?.update(path) { $0.transfer = .sending(min(0.99, overall)) }
+                }
+                delivered.append(peer)
+                if let current = entries.first(where: { $0.relativePath == path }) {
+                    rememberDelivery(current, to: peer)
+                }
+            } catch {
+                failures.append("\(shortName(peer.name))：\(error.localizedDescription)")
             }
+        }
+
+        if delivered.count == peers.count {
             update(path) { $0.transfer = .sent }
             if let entry = entries.first(where: { $0.relativePath == path }) {
                 rememberSent(entry)
             }
             if shareRetention == .immediate {
                 deleteFiles(relativePaths: [path], summary: "已送达并从池子删除")
-            } else {
+            } else if peers.count == 1, let peer = peers.first {
                 toast = "已发送到 \(shortName(peer.name))"
+            } else {
+                toast = "已发送到 \(delivered.count) 台设备"
             }
-        } catch {
-            let reason = error.localizedDescription
-            update(path) { $0.transfer = .failed(reason) }
+        } else if delivered.isEmpty {
+            update(path) { $0.transfer = .failed(failures.first ?? "发送失败") }
+        } else {
+            // 已经送到一部分：留个记录，避免刷新后又自动给成功的设备重发一遍。
+            if let entry = entries.first(where: { $0.relativePath == path }) {
+                rememberSent(entry)
+            }
+            update(path) { $0.transfer = .failed("只送达 \(delivered.count)/\(peers.count) 台") }
+        }
+    }
+
+    /// 在 Share 的设备目录里再次投递。
+    func resend(_ entry: PoolEntry, to peer: PoolPeer) {
+        guard entry.kind == .share, peer.isOnline, let peerID = peer.peerID else {
+            toast = "这台设备不在线"
+            return
+        }
+        update(entry.relativePath) { $0.transfer = .sending(0) }
+        let path = entry.relativePath
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.pusher.push(
+                    fileAt: self.roots.url(forRelativePath: path),
+                    relativePath: entry.transferPath,
+                    to: peerID
+                ) { [weak self] progress in
+                    self?.update(path) { $0.transfer = .sending(progress) }
+                }
+                self.update(path) { $0.transfer = .sent }
+                if let current = self.entries.first(where: { $0.relativePath == path }) {
+                    self.rememberDelivery(current, to: peer)
+                    self.rememberSent(current)
+                }
+                self.toast = "已发送到 \(self.shortName(peer.name))"
+            } catch {
+                self.update(path) { $0.transfer = .failed(error.localizedDescription) }
+            }
         }
     }
 
@@ -498,8 +696,10 @@ final class PoolAppModel: ObservableObject {
     private func forgetSent(relativePath: String) {
         sentRecords = sentRecords.filter { !$0.hasPrefix(relativePath + "|") }
         sentDates = sentDates.filter { !$0.key.hasPrefix(relativePath + "|") }
+        deliveredTo = deliveredTo.mapValues { $0.filter { $0 != relativePath } }
         UserDefaults.standard.set(Array(sentRecords), forKey: Self.sentKey)
         UserDefaults.standard.set(sentDates, forKey: Self.sentDatesKey)
+        persistDeliveries()
     }
 
     func url(for entry: PoolEntry) -> URL {
@@ -736,6 +936,10 @@ final class PoolAppModel: ObservableObject {
 
     func unpair(_ peer: PoolPeer) {
         devices.removeAll { $0.id == peer.id }
+        if let key = peer.peerID {
+            deliveredTo.removeValue(forKey: key)
+            persistDeliveries()
+        }
         saveDevices()
         toast = "已解除与 \(shortName(peer.name)) 的配对"
     }
@@ -997,6 +1201,7 @@ final class PoolAppModel: ObservableObject {
     private static let devicesKey = "leopool.devices.v1"
     private static let sentKey = "leopool.sent.records.v1"
     private static let sentDatesKey = "leopool.sent.dates.v1"
+    private static let deliveredKey = "leopool.delivered.records.v1"
 
     private static func sentKey(for entry: PoolEntry) -> String {
         "\(entry.relativePath)|\(entry.size)"
@@ -1020,6 +1225,25 @@ final class PoolAppModel: ObservableObject {
         sentRecords.insert(key)
         UserDefaults.standard.set(Array(sentRecords), forKey: Self.sentKey)
         UserDefaults.standard.set(sentDates, forKey: Self.sentDatesKey)
+    }
+
+    /// 每台设备各自记一份「已经投递给它」的 Share 路径。
+    private func rememberDelivery(_ entry: PoolEntry, to peer: PoolPeer) {
+        let key = peer.peerID ?? peer.id
+        deliveredTo[key, default: []].insert(entry.relativePath)
+        persistDeliveries()
+    }
+
+    private func persistDeliveries() {
+        let raw = deliveredTo.mapValues { Array($0) }
+        guard let data = try? JSONEncoder().encode(raw) else { return }
+        UserDefaults.standard.set(data, forKey: Self.deliveredKey)
+    }
+
+    private func loadDeliveries() {
+        guard let data = UserDefaults.standard.data(forKey: Self.deliveredKey),
+              let raw = try? JSONDecoder().decode([String: [String]].self, from: data) else { return }
+        deliveredTo = raw.mapValues(Set.init)
     }
 
     /// 3 天 / 7 天策略在每次刷新时清一遍；立即删除在送达那一刻做。
@@ -1049,6 +1273,7 @@ final class PoolAppModel: ObservableObject {
         let list = UserDefaults.standard.stringArray(forKey: Self.sentKey) ?? []
         sentRecords = Set(list)
         sentDates = UserDefaults.standard.dictionary(forKey: Self.sentDatesKey) as? [String: Double] ?? [:]
+        loadDeliveries()
     }
 
     private func loadDevices() {
