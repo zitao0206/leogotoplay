@@ -149,16 +149,6 @@ struct PoolRail: View {
             }
 
             Spacer(minLength: 8)
-
-            HStack(spacing: 6) {
-                PoolDot(tone: state.sync.onlinePeerCount > 0 ? .online : .offline, size: 6)
-                Text("\(state.library.remoteDevices.filter(\.isOnline).count) 台在线")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 14)
         }
         .frame(width: PoolTheme.railWidth)
         .frame(maxHeight: .infinity, alignment: .top)
