@@ -66,8 +66,7 @@ struct PoolDevicesPane: View {
     }
 
     private func remoteRow(_ device: PoolDevice) -> some View {
-        let received = state.library.incomingFiles(from: device.id).count
-        return HStack(spacing: 10) {
+        HStack(spacing: 10) {
             Image(systemName: device.kind.systemImage)
                 .font(.system(size: 13))
                 .foregroundStyle(PoolTheme.accent)
@@ -89,14 +88,11 @@ struct PoolDevicesPane: View {
             }
             .frame(width: 118, alignment: .leading)
 
-            rowField("路径", device.rootPath, width: 78, mono: true)
             rowField("IP", deviceAddress(device), width: 156, mono: true)
-            rowField("已收", received == 0 ? "0 个" : "\(received) 个", width: 56)
 
             Spacer(minLength: 8)
 
             HStack(spacing: 6) {
-                Button("同步") { state.syncNow() }
                 Button("重命名") { state.beginRenameDevice(device) }
                 Button("解除配对") { state.library.unpair(id: device.id) }
             }
