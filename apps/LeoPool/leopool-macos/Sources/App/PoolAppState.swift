@@ -322,23 +322,32 @@ final class PoolAppState: ObservableObject {
         }
     }
 
-    /// Accept 设备目录右键删除：只删本机收到的目录，不解除配对。
+    /// Accept 设备目录右键处理：删除目录和文件，或者只从列表移除。
+    /// 两种情况都保留设备记录和配对关系。
     func deleteIncomingFolder(_ device: PoolDevice) {
         let folder = library.incomingFolderName(for: device.id)
         let count = library.incomingFiles(from: device.id).count
         let alert = NSAlert()
-        alert.messageText = PoolL("删除 %@ 的接收目录？", device.displayName)
-        alert.informativeText = PoolL("会删除本机 Accept/%@ 里的 %lld 个文件。设备记录和配对关系保留，它下次发来文件时会重新建目录。", folder, count)
-        alert.addButton(withTitle: PoolL("删除目录"))
+        alert.messageText = PoolL("处理 %@ 的接收目录？", device.displayName)
+        alert.informativeText = PoolL("删除目录会同时删掉本机 Accept/%@ 里的 %lld 个文件；仅从列表移除会保留这些文件，只是不再显示这台设备。设备记录和配对关系都会保留。", folder, count)
+        // 默认按钮放安全选项，避免回车直接删文件。
+        alert.addButton(withTitle: PoolL("仅从列表移除"))
+        alert.addButton(withTitle: PoolL("删除目录及文件"))
         alert.addButton(withTitle: PoolL("取消"))
         alert.alertStyle = .warning
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let choice = alert.runModal()
+        if choice == .alertThirdButtonReturn { return }
+        let deleteFiles = choice == .alertSecondButtonReturn
         do {
-            try library.deleteIncomingFolder(for: device.id)
+            try library.removeIncomingFolder(for: device.id, deleteFiles: deleteFiles)
             if scope == .device(device.id) {
+                scope = .pool
+                selectedFolder = nil
                 selectedFileID = nil
             }
-            toast = PoolL("已删除接收目录 %@", folder)
+            toast = deleteFiles
+                ? PoolL("已删除接收目录 %@", folder)
+                : PoolL("已从列表移除 %@", folder)
         } catch {
             toast = error.localizedDescription
         }

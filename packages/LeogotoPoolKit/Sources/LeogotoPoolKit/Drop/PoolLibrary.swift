@@ -839,21 +839,32 @@ public final class PoolLibrary: ObservableObject {
         Task { await scan() }
     }
 
-    /// 删除某台设备的接收目录。目录删掉后不再自动重建，直到它再次发来文件。
-    /// 设备记录和配对关系保留，所以设备仍会出现在 Accept 列表里。
-    public func deleteIncomingFolder(for deviceID: String) throws {
+    /// 某台设备的接收目录是否被用户从列表里移除。
+    public func isIncomingFolderHidden(_ deviceID: String) -> Bool {
+        state.hiddenIncomingFolders.contains(deviceID)
+    }
+
+    /// 处理某台设备的接收目录。
+    ///
+    /// - `deleteFiles == true`：删除目录和里面的文件，并从列表移除；
+    /// - `deleteFiles == false`：只从列表移除，目录和文件原样保留。
+    ///
+    /// 两种情况都会保留设备记录和配对关系；对方再次发来文件时会自动解除隐藏。
+    public func removeIncomingFolder(for deviceID: String, deleteFiles: Bool) throws {
         let folderName = incomingFolderName(for: deviceID)
         let url = paths.acceptRoot.appendingPathComponent(folderName, isDirectory: true)
-        if fileManager.fileExists(atPath: url.path) {
-            try fileManager.removeItem(at: url)
+        if deleteFiles {
+            if fileManager.fileExists(atPath: url.path) {
+                try fileManager.removeItem(at: url)
+            }
+            let prefix = folderName + "/"
+            state.receipts.removeAll { $0.hasPrefix(prefix) }
+            state.receivedFrom = state.receivedFrom.filter { key, value in
+                value != deviceID && !key.hasPrefix(prefix)
+            }
         }
         if !state.hiddenIncomingFolders.contains(deviceID) {
             state.hiddenIncomingFolders.append(deviceID)
-        }
-        let prefix = folderName + "/"
-        state.receipts.removeAll { $0.hasPrefix(prefix) }
-        state.receivedFrom = state.receivedFrom.filter { key, value in
-            value != deviceID && !key.hasPrefix(prefix)
         }
         saveState()
         Task { await scanIncoming() }

@@ -9122,6 +9122,174 @@
           }
         }
       }
+    },
+    "处理 %@ 的接收目录？": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empfangsordner von %@ behandeln?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What should happen to %@’s receive folder?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué hacer con la carpeta de recepción de %@?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Que faire du dossier de réception de %@ ?"
+          }
+        }
+      }
+    },
+    "删除目录会同时删掉本机 Accept/%@ 里的 %lld 个文件；仅从列表移除会保留这些文件，只是不再显示这台设备。设备记录和配对关系都会保留。": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschen entfernt %lld Dateien in Accept/%@ auf diesem Mac. „Nur aus Liste entfernen“ behält die Dateien und blendet das Gerät aus. Gerät und Kopplung bleiben in beiden Fällen erhalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleting removes %lld files in Accept/%@ on this Mac. “Remove from list only” keeps the files and hides the device. The device and pairing stay either way."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar borra %lld archivos en Accept/%@ de este Mac. «Solo quitar de la lista» conserva los archivos y oculta el dispositivo. El dispositivo y el emparejamiento se conservan en ambos casos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer efface %lld fichiers dans Accept/%@ sur ce Mac. « Retirer de la liste » garde les fichiers et masque l’appareil. L’appareil et l’appairage restent dans les deux cas."
+          }
+        }
+      }
+    },
+    "删除目录及文件": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner und Dateien löschen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete folder and files"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar carpeta y archivos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer le dossier et les fichiers"
+          }
+        }
+      }
+    },
+    "仅从列表移除": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur aus Liste entfernen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from list only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo quitar de la lista"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer de la liste"
+          }
+        }
+      }
+    },
+    "已从列表移除 %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ aus der Liste entfernt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed %@ from the list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ quitado de la lista"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ retiré de la liste"
+          }
+        }
+      }
+    },
+    "没有显示的接收目录": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Empfangsordner sichtbar"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No receive folders shown"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay carpetas de recepción visibles"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun dossier de réception affiché"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

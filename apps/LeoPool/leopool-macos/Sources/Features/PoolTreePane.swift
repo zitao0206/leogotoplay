@@ -36,7 +36,7 @@ struct PoolTreePane: View {
                 deviceRow(device)
             }
             if pairedDevices.isEmpty, state.library.unassignedIncoming.isEmpty {
-                Text("还没有配对的设备")
+                Text(state.library.prioritizedDevices.isEmpty ? "还没有配对的设备" : "没有显示的接收目录")
                     .font(.system(size: 11.5))
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 12)
@@ -52,7 +52,9 @@ struct PoolTreePane: View {
 
     /// 手钉的在上，其次在线设备，最后按名字——和设备页保持一致。
     private var pairedDevices: [PoolDevice] {
-        state.library.prioritizedDevices
+        state.library.prioritizedDevices.filter {
+            !state.library.isIncomingFolderHidden($0.id)
+        }
     }
 
     /// Share 下面只展示「已配对且在线」的设备。离线设备不显示，
