@@ -37,7 +37,7 @@ struct PoolTreePane: View {
             Spacer(minLength: 0)
         }
         .frame(width: PoolTheme.treeWidth)
-        .background(PoolTheme.sidebarBackground)
+        .background(Color.black)
     }
 
     /// 手钉的在上，其次在线设备，最后按名字——和设备页保持一致。
