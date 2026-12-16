@@ -15,10 +15,10 @@ enum PoolRoute: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .pool: return "池子"
-        case .messages: return "消息"
-        case .devices: return "设备"
-        case .settings: return "设置"
+        case .pool: return "Pool"
+        case .messages: return "Message"
+        case .devices: return "Device"
+        case .settings: return "Me"
         }
     }
 
