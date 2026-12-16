@@ -33,7 +33,7 @@ struct PoolFileListPane: View {
             titleVisibility: .visible
         ) {
             Button("删除", role: .destructive) { deleteSelected() }
-            Button("取消", role: .cancel) {}
+            Button("取消", role: .cancel) { selection.removeAll() }
         } message: {
             Text("不可撤销：池子里的原件会直接消失，已送达的设备不受影响。")
         }
@@ -128,6 +128,21 @@ struct PoolFileListPane: View {
         .overlay(alignment: .bottom) { Divider().opacity(0.4) }
     }
 
+    private func copyFile(at url: URL) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.writeObjects([url as NSURL])
+    }
+
+    private func revealFile(at url: URL) {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            state.revealScopeFolder()
+            return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
     private func deleteSelected() {
         let incoming = state.isIncomingScope
         for file in state.filesInScope where selection.contains(file.id) {
@@ -204,6 +219,24 @@ struct PoolFileListPane: View {
                                         state.selectedFileID = file.id
                                         state.selectingIncoming = state.isIncomingScope
                                     }
+                                },
+                                onCopy: {
+                                    copyFile(
+                                        at: state.isIncomingScope
+                                            ? state.library.paths.acceptURL(forRelativePath: file.relativePath)
+                                            : state.library.paths.url(forRelativePath: file.relativePath)
+                                    )
+                                },
+                                onDelete: {
+                                    selection = [file.id]
+                                    confirmDelete = true
+                                },
+                                onReveal: {
+                                    revealFile(
+                                        at: state.isIncomingScope
+                                            ? state.library.paths.acceptURL(forRelativePath: file.relativePath)
+                                            : state.library.paths.url(forRelativePath: file.relativePath)
+                                    )
                                 }
                             )
                         }
@@ -254,6 +287,9 @@ struct PoolFileRow: View {
     var selecting: Bool = false
     var selected: Bool
     var onSelect: () -> Void
+    var onCopy: () -> Void = {}
+    var onDelete: () -> Void = {}
+    var onReveal: () -> Void = {}
 
     private var subtitle: String {
         "\(PoolFormat.bytes(file.byteCount)) · \(PoolFormat.cardTime(file.modifiedAt))"
@@ -316,6 +352,11 @@ struct PoolFileRow: View {
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button(PoolL("复制")) { onCopy() }
+            Button(PoolL("删除"), role: .destructive) { onDelete() }
+            Button(PoolL("在 Finder 中显示")) { onReveal() }
+        }
     }
 }
 
