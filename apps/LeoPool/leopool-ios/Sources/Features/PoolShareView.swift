@@ -160,7 +160,7 @@ struct PoolShareView: View {
                     .zIndex(20)
 
                 VStack(spacing: 0) {
-                    deviceMenu()
+                    deviceMenu(current: peer)
                         .padding(.horizontal, 20)
                     Spacer(minLength: 0)
                 }
@@ -502,8 +502,50 @@ struct PoolShareView: View {
 
     // MARK: - 设备切换浮层
 
-    private func deviceMenu() -> some View {
+    private func deviceMenu(current: PoolPeer) -> some View {
         VStack(spacing: 0) {
+            ForEach(model.devices) { peer in
+                Button {
+                    model.selectedPeerID = peer.id
+                    closeDeviceMenu()
+                } label: {
+                    HStack(spacing: 10) {
+                        PoolDeviceGlyph(name: peer.name, size: 34, accented: peer.id == current.id)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(model.shortName(peer.name))
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(Color.poolInk)
+                                .lineLimit(1)
+                            HStack(spacing: 5) {
+                                PoolStatusDot(online: peer.isOnline)
+                                Text(peer.isOnline ? peer.addressText : PoolL("离线"))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(Color.poolInk3)
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        if peer.id == current.id {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Color.poolGreen)
+                        } else {
+                            Text(PoolL("切换"))
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(Color(poolHex: 0x6F6F78))
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .fill(peer.id == current.id ? Color.poolAccent.opacity(0.075) : Color.clear)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+
             Button {
                 closeDeviceMenu()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
@@ -523,6 +565,12 @@ struct PoolShareView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(Color.white.opacity(0.06))
+                    .frame(height: 0.5)
+                    .padding(.top, 2)
+            }
         }
         .padding(7)
         .background(Color(poolHex: 0x1B1C22))
