@@ -168,7 +168,7 @@ struct PoolWorkspacePane: View {
             state.selectBoardTab(tab)
         } label: {
             HStack(spacing: 5) {
-                Text(tab.title)
+                Text(PoolL(tab.title))
                     .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
                 if unread {
                     Circle()

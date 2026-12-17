@@ -41,9 +41,9 @@ enum PoolBoardTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .deliver: return "Deliver Files"
-        case .accept: return "Accept Files"
-        case .message: return "Message"
+        case .deliver: return "已发送"
+        case .accept: return "已接收"
+        case .message: return "消息"
         }
     }
 }
