@@ -9320,6 +9320,16 @@
           }
         }
       }
+    },
+    "拖动调整栏宽" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to resize"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

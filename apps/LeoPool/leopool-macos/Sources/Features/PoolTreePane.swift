@@ -11,6 +11,7 @@ import SwiftUI
 /// 每台设备只有一份消息对话；右栏内容始终跟着这里选中的设备走。
 struct PoolTreePane: View {
     @EnvironmentObject private var state: PoolAppState
+    var width: CGFloat = PoolTheme.treeWidth
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,7 +35,7 @@ struct PoolTreePane: View {
             .scrollIndicators(.hidden)
         }
         .padding(.top, 20)
-        .frame(width: PoolTheme.treeWidth)
+        .frame(width: width)
         .background(PoolTheme.sidebarBackground)
         .onAppear { state.selectInitialPoolDeviceIfNeeded() }
         .onChange(of: state.poolDevices.map(\.id)) { _ in

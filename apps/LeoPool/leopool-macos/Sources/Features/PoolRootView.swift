@@ -1,12 +1,16 @@
+import AppKit
 import LeogotoPoolKit
 import SwiftUI
 
-/// 主窗口：64pt 模块栏 + 内容。
+/// 主窗口：可调宽的模块栏 + 内容。
 struct PoolRootView: View {
     @EnvironmentObject private var state: PoolAppState
     @Environment(\.openWindow) private var openWindow
     /// 侧栏折叠态与会话一起留下，和 LeoCool 的侧栏开关一致。
     @AppStorage("pool.rail.collapsed") private var railCollapsed = false
+    /// 栏宽也持久化：下次打开仍是用户拖出来的布局。
+    @AppStorage("pool.rail.width") private var railWidth = Double(PoolTheme.railWidth + 4)
+    @AppStorage("pool.tree.width") private var treeWidth = Double(PoolTheme.treeWidth)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -16,12 +20,14 @@ struct PoolRootView: View {
                 HStack(spacing: 0) {
                     if !railCollapsed {
                         // LeoCool 的侧栏是一块浮起来的圆角面板，不贴窗口边。
-                        PoolRail(collapsed: $railCollapsed)
+                        PoolRail(collapsed: $railCollapsed, width: railWidth)
                             .padding(.leading, 6)
                             .padding(.trailing, 8)
                             .padding(.top, 6)
                             .padding(.bottom, 10)
                             .transition(.move(edge: .leading).combined(with: .opacity))
+                        PoolResizeHandle(width: $railWidth, range: 160...300)
+                            .padding(.vertical, 14)
                     }
                     content
                         .background(PoolTheme.canvas)
@@ -62,10 +68,10 @@ struct PoolRootView: View {
         switch state.route {
         case .pool:
             HStack(spacing: 0) {
-                PoolTreePane()
+                PoolTreePane(width: treeWidth)
                     .padding(.top, 10)
                     .padding(.bottom, 10)
-                columnDivider
+                PoolResizeHandle(width: $treeWidth, range: 150...340)
                     .padding(.vertical, 10)
                 PoolWorkspacePane()
                     // 标题栏已让出：内容自己留出与红绿灯平齐的顶部留白。
@@ -79,14 +85,6 @@ struct PoolRootView: View {
             PoolSettingsView(embedded: true)
                 .padding(.top, 30)
         }
-    }
-
-    /// LeoCool 的栏间分隔：1px 细线，不是系统 Divider 的粗灰条。
-    private var columnDivider: some View {
-        Rectangle()
-            .fill(PoolTheme.hairline)
-            .frame(width: 1)
-            .frame(maxHeight: .infinity)
     }
 
     @ViewBuilder
@@ -219,10 +217,56 @@ struct PoolRailToggle: View {
     }
 }
 
+/// 可拖动的栏间分隔：1px 细线 + 7pt 透明命中区，悬停时换成左右拉伸光标。
+private struct PoolResizeHandle: View {
+    @Binding var width: Double
+    let range: ClosedRange<Double>
+
+    @State private var dragStartWidth: Double?
+    @State private var hovering = false
+
+    private var active: Bool { hovering || dragStartWidth != nil }
+
+    var body: some View {
+        ZStack {
+            Color.clear
+            Rectangle()
+                .fill(active ? PoolTheme.accent.opacity(0.75) : PoolTheme.hairline)
+                .frame(width: active ? 1.5 : 1)
+        }
+        .frame(width: 7)
+        .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onHover { inside in
+            hovering = inside
+            if inside {
+                NSCursor.resizeLeftRight.set()
+            } else {
+                NSCursor.arrow.set()
+            }
+        }
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    if dragStartWidth == nil { dragStartWidth = width }
+                    let start = dragStartWidth ?? width
+                    width = min(max(start + value.translation.width, range.lowerBound), range.upperBound)
+                }
+                .onEnded { _ in
+                    dragStartWidth = nil
+                    if hovering { NSCursor.resizeLeftRight.set() } else { NSCursor.arrow.set() }
+                }
+        )
+        .accessibilityLabel(PoolL("拖动调整栏宽"))
+        .help(PoolL("拖动调整栏宽"))
+    }
+}
+
 /// 最左的模块栏，结构对齐 LeoCool：顶部应用名，下面是带图标和文字的整行入口。
 struct PoolRail: View {
     @EnvironmentObject private var state: PoolAppState
     @Binding var collapsed: Bool
+    var width: CGFloat = PoolTheme.railWidth + 4
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -249,7 +293,7 @@ struct PoolRail: View {
             Spacer(minLength: 8)
         }
         .padding(.leading, 4)
-        .frame(width: PoolTheme.railWidth + 4)
+        .frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
