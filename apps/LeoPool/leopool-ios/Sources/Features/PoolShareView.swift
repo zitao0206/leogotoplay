@@ -204,22 +204,10 @@ struct PoolShareView: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(showDeviceMenu ? Color.white.opacity(0.11) : Color.poolLine, lineWidth: 0.5)
         )
+        .frame(maxHeight: .infinity, alignment: .top)
         .padding(.horizontal, 20)
         .padding(.top, 6)
         .padding(.bottom, 10)
-    }
-
-    /// 面板按内容收口：少量文件时贴近设计稿高度，文件多时在面板内滚动。
-    private var fileWorkspaceHeight: CGFloat {
-        switch segment {
-        case .share:
-            if shareEntries.isEmpty { return 138 }
-            return min(CGFloat(shareEntries.count) * 57 + 58, 332)
-        case .accept:
-            let count = acceptGroup?.entries.count ?? 0
-            if count == 0 { return 138 }
-            return min(CGFloat(count) * 57 + 58, 332)
-        }
     }
 
     private func deviceBar(_ peer: PoolPeer) -> some View {
@@ -362,29 +350,48 @@ struct PoolShareView: View {
 
     @ViewBuilder
     private var fileWorkspace: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                if let error = model.rootsError {
-                    Text(error)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.poolRed)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.bottom, 10)
-                }
+        VStack(spacing: 0) {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    if let error = model.rootsError {
+                        Text(error)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.poolRed)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.bottom, 10)
+                    }
 
-                if segment == .share {
-                    shareList
-                } else {
-                    acceptList
+                    if segment == .share {
+                        shareList
+                    } else {
+                        acceptList
+                    }
                 }
+                .padding(.horizontal, 12)
+                .padding(.top, 2)
+                .padding(.bottom, canAdd ? 88 : 15)
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 2)
-            .padding(.bottom, 15)
+            .scrollIndicators(.hidden)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if segment == .share, !shareEntries.isEmpty {
+                PoolCaption(text: "长按文件可以重新发送或删除；发送失败的文件也会留在这里。")
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, 14)
+                    .padding(.trailing, 72)
+                    .padding(.top, 10)
+                    .padding(.bottom, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if segment == .accept, !(acceptGroup?.entries.isEmpty ?? true) {
+                PoolCaption(text: "长按文件或点 ···，可以重命名、另存为或删除本机接收副本。")
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 10)
+                    .padding(.bottom, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
-        .scrollIndicators(.hidden)
-        .frame(maxWidth: .infinity)
-        .frame(height: fileWorkspaceHeight)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.poolSelected)
     }
 
@@ -403,10 +410,21 @@ struct PoolShareView: View {
                     showsDivider: index < shareEntries.count - 1,
                     onRetry: { model.retry(entry) }
                 )
+                .contextMenu {
+                    if let peer {
+                        Button {
+                            model.resend(entry, to: peer)
+                        } label: {
+                            Label("重新发送", systemImage: "paperplane")
+                        }
+                    }
+                    Button(role: .destructive) {
+                        model.remove(entry)
+                    } label: {
+                        Label("删除", systemImage: "trash")
+                    }
+                }
             }
-            PoolCaption(text: "这些文件已经送达这台设备。点分享后处理，可以决定是否保留本机原件。")
-                .padding(.horizontal, 14)
-                .padding(.top, 11)
         }
     }
 
@@ -430,9 +448,6 @@ struct PoolShareView: View {
                     acceptSheet = .actions(entry)
                 }
             }
-            PoolCaption(text: "长按文件或点 ···，可以重命名、另存为或删除本机接收副本。")
-                .padding(.horizontal, 14)
-                .padding(.top, 11)
         }
     }
 

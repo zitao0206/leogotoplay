@@ -442,10 +442,19 @@ final class PoolAppModel: ObservableObject {
         let key = peer.peerID ?? peer.id
         let paths = deliveredTo[key] ?? []
         return entries
-            .filter { $0.kind == .share && paths.contains($0.relativePath) }
+            .filter {
+                guard $0.kind == .share else { return false }
+                // 已送达、正在发、发失败的文件都要留在列表里；否则一失败就从
+                // 当前设备的 Share 里消失，用户既看不到原因也没法重试。
+                return paths.contains($0.relativePath)
+                    || $0.transfer.isBusy
+                    || isFailed($0.transfer)
+            }
             .map { entry in
                 var copy = entry
-                copy.transfer = .sent
+                if paths.contains(entry.relativePath) {
+                    copy.transfer = .sent
+                }
                 return copy
             }
     }
@@ -610,7 +619,9 @@ final class PoolAppModel: ObservableObject {
                 try await pusher.push(
                     fileAt: fileURL,
                     relativePath: entry.transferPath,
-                    to: peerID
+                    to: peerID,
+                    host: peer.host,
+                    port: peer.port
                 ) { [weak self] progress in
                     let overall = (Double(index) + progress) / Double(peers.count)
                     self?.update(path) { $0.transfer = .sending(min(0.99, overall)) }
@@ -637,7 +648,9 @@ final class PoolAppModel: ObservableObject {
                 toast = "已发送到 \(delivered.count) 台设备"
             }
         } else if delivered.isEmpty {
-            update(path) { $0.transfer = .failed(failures.first ?? "发送失败") }
+            let reason = failures.first ?? "发送失败"
+            update(path) { $0.transfer = .failed(reason) }
+            toast = reason
         } else {
             // 已经送到一部分：留个记录，避免刷新后又自动给成功的设备重发一遍。
             if let entry = entries.first(where: { $0.relativePath == path }) {
@@ -661,7 +674,9 @@ final class PoolAppModel: ObservableObject {
                 try await self.pusher.push(
                     fileAt: self.roots.url(forRelativePath: path),
                     relativePath: entry.transferPath,
-                    to: peerID
+                    to: peerID,
+                    host: peer.host,
+                    port: peer.port
                 ) { [weak self] progress in
                     self?.update(path) { $0.transfer = .sending(progress) }
                 }

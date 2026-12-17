@@ -274,9 +274,15 @@ public final class PoolPushClient: ObservableObject {
         fileAt url: URL,
         relativePath: String,
         to peerID: String,
+        host: String? = nil,
+        port: UInt16? = nil,
         onProgress: @MainActor @escaping (Double) -> Void
     ) async throws {
-        guard let endpoint = endpoints[peerID] else {
+        var endpoint = endpoints[peerID] ?? manualEndpoints[peerID]
+        if endpoint == nil, let host, let port, let nwPort = NWEndpoint.Port(rawValue: port) {
+            endpoint = .hostPort(host: NWEndpoint.Host(host), port: nwPort)
+        }
+        guard let endpoint else {
             throw PoolActionError.transferFailed("对方不在线了")
         }
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0

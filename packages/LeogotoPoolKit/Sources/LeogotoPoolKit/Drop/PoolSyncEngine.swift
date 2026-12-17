@@ -274,6 +274,8 @@ public final class PoolSyncEngine: ObservableObject {
     private let serviceType = "_leopool._tcp"
 
     private var listener: NWListener?
+    /// 固定端口被占用时退到随机端口，避免和同机的模拟器/旧实例互相抢 59100。
+    private var usingFallbackPort = false
     private var browser: NWBrowser?
     private var peers: [String: NWEndpoint] = [:]
     private var currentDeviceID: String = ""
@@ -323,6 +325,7 @@ public final class PoolSyncEngine: ObservableObject {
 
     public func start() {
         currentDeviceID = library.localDevice.id
+        usingFallbackPort = false
         startListener()
         startBrowser()
         startPresenceMonitor()
@@ -356,6 +359,7 @@ public final class PoolSyncEngine: ObservableObject {
         listener = nil
         isBroadcasting = false
         listeningPort = nil
+        usingFallbackPort = false
         // 固定端口刚释放就重绑会撞上 TIME_WAIT，等一下再起。
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 300_000_000)
@@ -367,10 +371,11 @@ public final class PoolSyncEngine: ObservableObject {
     /// 被占用时退回随机端口，Bonjour 发现不受影响。
     public static let preferredPort: UInt16 = 59100
 
-    private func startListener() {
+    private func startListener(preferFixedPort: Bool = true) {
         do {
             let listener: NWListener
-            if let port = NWEndpoint.Port(rawValue: Self.preferredPort),
+            if preferFixedPort,
+               let port = NWEndpoint.Port(rawValue: Self.preferredPort),
                let fixed = try? NWListener(using: .tcp, on: port) {
                 listener = fixed
             } else {
@@ -399,7 +404,20 @@ public final class PoolSyncEngine: ObservableObject {
                         self.listeningPort = listener.port?.rawValue
                     case .failed(let error):
                         self.isBroadcasting = false
-                        self.errorMessage = "无法广播本机：\(error.localizedDescription)"
+                        self.listeningPort = nil
+                        // 固定端口常被同机模拟器或上一个实例占住；自动退到随机端口，
+                        // 否则这台机器会看起来“在线”，实际一个文件也收不到。
+                        if preferFixedPort, !self.usingFallbackPort {
+                            self.usingFallbackPort = true
+                            self.listener?.cancel()
+                            self.listener = nil
+                            Task { [weak self] in
+                                try? await Task.sleep(nanoseconds: 300_000_000)
+                                self?.startListener(preferFixedPort: false)
+                            }
+                        } else {
+                            self.errorMessage = "无法广播本机：\(error.localizedDescription)"
+                        }
                     default:
                         break
                     }
