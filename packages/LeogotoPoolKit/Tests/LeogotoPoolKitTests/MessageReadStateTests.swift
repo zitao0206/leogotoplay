@@ -59,4 +59,36 @@ final class MessageReadStateTests: XCTestCase {
         XCTAssertEqual(store.incomingCount, 0)
         XCTAssertEqual(store.messages.last?.isRead, true)
     }
+
+    func testUnreadAndMarkReadAreScopedPerDevice() throws {
+        let store = makeStore()
+        store.receive(
+            id: UUID(),
+            text: "来自 A",
+            from: "IOS-A",
+            deviceName: "iPhone A",
+            sentAt: Date()
+        )
+        store.receive(
+            id: UUID(),
+            text: "来自 B",
+            from: "IOS-B",
+            deviceName: "iPhone B",
+            sentAt: Date()
+        )
+
+        XCTAssertEqual(store.unreadCount(from: "IOS-A"), 1)
+        XCTAssertEqual(store.unreadCount(from: "IOS-B"), 1)
+        XCTAssertEqual(store.incomingCount, 2)
+
+        store.markRead(from: "IOS-A")
+
+        XCTAssertEqual(store.unreadCount(from: "IOS-A"), 0)
+        XCTAssertEqual(store.unreadCount(from: "IOS-B"), 1)
+        XCTAssertEqual(store.incomingCount, 1)
+
+        let reloaded = makeStore()
+        XCTAssertEqual(reloaded.unreadCount(from: "IOS-A"), 0)
+        XCTAssertEqual(reloaded.unreadCount(from: "IOS-B"), 1)
+    }
 }

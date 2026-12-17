@@ -138,6 +138,27 @@ public final class PoolMessageStore: ObservableObject {
         messages.filter { !$0.isMine && !$0.isRead }.count
     }
 
+    /// 某台设备发来的未读数，给按设备分栏用。
+    public func unreadCount(from deviceID: String) -> Int {
+        messages.filter {
+            !$0.isMine && !$0.isRead && $0.senderDeviceID == deviceID
+        }.count
+    }
+
+    /// 只把某台设备发来的消息标成已读。
+    public func markRead(from deviceID: String) {
+        var changed = false
+        for index in messages.indices {
+            guard !messages[index].isMine,
+                  !messages[index].isRead,
+                  messages[index].senderDeviceID == deviceID else { continue }
+            messages[index].isRead = true
+            changed = true
+        }
+        guard changed else { return }
+        save()
+    }
+
     /// 进入消息页时把收到的消息全部标成已读。
     public func markAllRead() {
         var changed = false

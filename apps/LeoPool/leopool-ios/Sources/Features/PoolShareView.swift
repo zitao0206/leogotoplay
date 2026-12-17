@@ -83,7 +83,8 @@ struct PoolShareView: View {
     }
 
     private var canAdd: Bool {
-        segment == .share && !showDeviceMenu && (peer?.isOnline ?? false)
+        // 真机上设备常常显示离线；加文件不该被在线状态挡住，先落 Share，上线后再投递。
+        segment == .share && !showDeviceMenu
     }
 
     var body: some View {

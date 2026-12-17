@@ -82,6 +82,9 @@ struct PoolNote: Identifiable, Hashable, Codable {
     var isMine: Bool
     var at: Date
     var peerName: String
+    /// 这条消息属于哪台设备。存的是本机 `PoolPeer.id`，不是对端广播的 deviceID；
+    /// 旧数据没有这个字段，读入时按 `peerName` 补一次。
+    var peerKey: String? = nil
 }
 
 // MARK: - 模型
@@ -107,6 +110,12 @@ final class PoolAppModel: ObservableObject {
     @Published private(set) var hasUnreadPoolFiles = false
     /// 池子当前正在看的设备。跨 Tab 保留，设备被解除后自动切到下一台。
     @Published var selectedPeerID: String?
+    /// 消息页当前正在对话的设备。存 `PoolPeer.id`，设备被解除时自动回落到默认设备。
+    @Published var selectedMessagePeerID: String? {
+        didSet {
+            UserDefaults.standard.set(selectedMessagePeerID, forKey: Self.selectedMessagePeerKey)
+        }
+    }
 
     @Published var rootsError: String?
     @Published var toast: String?
@@ -175,6 +184,7 @@ final class PoolAppModel: ObservableObject {
             rootPath: "Documents/LeoPool"
         )
         self.appLanguage = UserDefaults.standard.string(forKey: Self.languageKey) ?? "简体中文"
+        self.selectedMessagePeerID = UserDefaults.standard.string(forKey: Self.selectedMessagePeerKey)
         loadSentRecords()
         if let saved = UserDefaults.standard.stringArray(forKey: Self.readMessagesKey) {
             readMessageIDs = Set(saved)
@@ -189,6 +199,7 @@ final class PoolAppModel: ObservableObject {
     private static let deviceNameKey = "leopool.device.name.v1"
     private static let languageKey = "leopool.interface.language.v1"
     private static let readMessagesKey = "leopool.messages.read.v1"
+    private static let selectedMessagePeerKey = "leopool.messages.selectedPeer.v1"
     private static let seenIncomingKey = "leopool.pool.seenIncoming.v1"
 
     /// 改名：落盘 + 广播 + 后续推送一起换，Mac 下次发现/推送就按新名字建目录。
@@ -1226,45 +1237,90 @@ final class PoolAppModel: ObservableObject {
         }
     }
 
+    /// 消息页当前对话的设备：优先用用户选中的，设备被解除后回落到在线设备。
+    var messagePeer: PoolPeer? {
+        if let selectedMessagePeerID,
+           let peer = devices.first(where: { $0.id == selectedMessagePeerID }) {
+            return peer
+        }
+        return devices.first(where: \.isOnline) ?? devices.first
+    }
+
+    func selectMessagePeer(_ peer: PoolPeer) {
+        selectedMessagePeerID = peer.id
+        markMessagesRead(for: peer)
+    }
+
+    func unreadMessageCount(for peer: PoolPeer) -> Int {
+        messages(for: peer).filter {
+            !$0.isMine && !readMessageIDs.contains($0.id)
+        }.count
+    }
+
+    /// 某台设备自己的对话。旧消息没有 `peerKey` 时按当时的设备名归档。
+    func messages(for peer: PoolPeer?) -> [PoolNote] {
+        guard let peer else { return [] }
+        return messages.filter { note in
+            if let key = note.peerKey { return key == peer.id }
+            if note.peerName == peer.name || note.peerName == shortName(peer.name) {
+                return true
+            }
+            // 只有一个对端时，早期没有设备归属的消息也只能是它的。
+            return devices.count == 1
+        }
+    }
+
     func sendMessage(_ body: String) {
+        guard let peer = messagePeer else {
+            toast = "先在设备页配对一台设备"
+            return
+        }
+        sendMessage(body, to: peer)
+    }
+
+    func sendMessage(_ body: String, to peer: PoolPeer) {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        guard let target = peer.peerID else {
+            toast = "这台设备还没完成配对"
+            return
+        }
+
         let note = PoolNote(
             id: UUID().uuidString,
             body: trimmed,
             isMine: true,
             at: Date(),
-            peerName: devices.first?.name ?? "未配对设备"
+            peerName: peer.name,
+            peerKey: peer.id
         )
         messages.append(note)
         readMessageIDs.insert(note.id)
         saveMessages()
         refreshMessageUnread()
 
-        let targets = messagePeerIDs()
-        guard !targets.isEmpty else {
-            toast = "先在设备页配对一台设备"
-            return
-        }
         Task { @MainActor [weak self] in
             guard let self else { return }
-            var failed = 0
-            for peerID in targets {
-                do {
-                    try await pusher.pushMessage(id: note.id, text: note.body, sentAt: note.at, to: peerID)
-                    writeDiagnosticIfNeeded("message sent to \(peerID)")
-                } catch {
-                    failed += 1
-                    writeDiagnosticIfNeeded("message failed \(peerID): \(error.localizedDescription)")
-                }
+            do {
+                try await pusher.pushMessage(id: note.id, text: note.body, sentAt: note.at, to: target)
+                writeDiagnosticIfNeeded("message sent to \(target)")
+            } catch {
+                writeDiagnosticIfNeeded("message failed \(target): \(error.localizedDescription)")
+                toast = "没送到，稍后再试"
             }
-            if failed > 0 { toast = "有 \(failed) 台没送到，稍后再试" }
         }
     }
 
     /// 还没配对的直连设备不算投递目标。
     private func messagePeerIDs() -> [String] {
         devices.compactMap { $0.peerID }
+    }
+
+    private func peerKey(forSenderID senderID: String, name: String) -> String? {
+        if let peer = devices.first(where: { $0.peerID == senderID }) {
+            return peer.id
+        }
+        return devices.first(where: { $0.name == name || shortName($0.name) == name })?.id
     }
 
     /// 拉一次对方的消息。Mac 那边能发的它自己发，我们只补拉。
@@ -1282,7 +1338,8 @@ final class PoolAppModel: ObservableObject {
                         body: remote.text,
                         isMine: false,
                         at: remote.sentAt,
-                        peerName: remote.senderName
+                        peerName: remote.senderName,
+                        peerKey: peerKey(forSenderID: remote.senderDeviceID, name: remote.senderName)
                     ))
                     added = true
                 }
@@ -1302,7 +1359,8 @@ final class PoolAppModel: ObservableObject {
             body: incoming.text,
             isMine: false,
             at: incoming.sentAt,
-            peerName: incoming.senderName
+            peerName: incoming.senderName,
+            peerKey: peerKey(forSenderID: incoming.senderID, name: incoming.senderName)
         ))
         saveMessages()
         refreshMessageUnread()
@@ -1331,7 +1389,19 @@ final class PoolAppModel: ObservableObject {
     private func loadMessages() {
         if let data = UserDefaults.standard.data(forKey: Self.messagesKey),
            let decoded = try? JSONDecoder().decode([PoolNote].self, from: data) {
-            messages = decoded
+            var migrated = false
+            messages = decoded.map { note in
+                guard note.peerKey == nil else { return note }
+                var copy = note
+                if let peer = devices.first(where: {
+                    $0.name == note.peerName || shortName($0.name) == note.peerName
+                }) {
+                    copy.peerKey = peer.id
+                    migrated = true
+                }
+                return copy
+            }
+            if migrated { saveMessages() }
         }
         if !hasMessageReadBaseline {
             hasMessageReadBaseline = true
@@ -1342,13 +1412,23 @@ final class PoolAppModel: ObservableObject {
     }
 
     func markMessagesRead() {
-        guard !messages.isEmpty else {
-            hasUnreadMessages = false
+        markMessagesRead(for: messagePeer)
+    }
+
+    /// 只清当前对话的红点；其他设备的新消息仍然留红，切过去再清。
+    func markMessagesRead(for peer: PoolPeer?) {
+        guard let peer else {
+            refreshMessageUnread()
             return
         }
-        readMessageIDs.formUnion(messages.map(\.id))
+        let ids = messages(for: peer).map(\.id)
+        guard !ids.isEmpty else {
+            refreshMessageUnread()
+            return
+        }
+        readMessageIDs.formUnion(ids)
         persistReadMessages()
-        hasUnreadMessages = false
+        refreshMessageUnread()
     }
 
     private func refreshMessageUnread() {

@@ -2,7 +2,7 @@ import AppKit
 import LeogotoPoolKit
 import SwiftUI
 
-/// 消息页。文字只进这条流，不落成 .md、不进目录树。
+/// 消息页。左侧是已配对设备，右侧只显示当前设备的对话。
 struct PoolMessagesPane: View {
     @EnvironmentObject private var state: PoolAppState
     @State private var draft = ""
@@ -10,8 +10,21 @@ struct PoolMessagesPane: View {
     @State private var selecting = false
     @State private var selection: Set<UUID> = []
 
+    private var activeDevice: PoolDevice? { state.activeMessageDevice }
+    private var visibleMessages: [PoolMessage] {
+        guard let id = state.activeMessageDeviceID else { return [] }
+        return state.threadMessages(for: id)
+    }
+
     var body: some View {
         HStack(spacing: 0) {
+            deviceSidebar
+
+            Rectangle()
+                .fill(PoolTheme.hairline)
+                .frame(width: 1)
+                .padding(.vertical, 12)
+
             VStack(spacing: 0) {
                 header
                 selectionBar
@@ -20,20 +33,118 @@ struct PoolMessagesPane: View {
                 Divider().opacity(0.5)
                 composer
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(PoolTheme.canvas)
+        .onChange(of: state.activeMessageDeviceID) { _ in
+            selecting = false
+            selection.removeAll()
         }
     }
+
+    // MARK: - 设备一览
+
+    private var deviceSidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionLabel(title: "设备")
+
+            if state.messageDevices.isEmpty {
+                Text("还没有配对的设备")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+            } else {
+                ForEach(state.messageDevices) { device in
+                    deviceRow(device)
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+        .frame(width: PoolTheme.treeWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(PoolTheme.sidebarBackground)
+    }
+
+    private func deviceRow(_ device: PoolDevice) -> some View {
+        let selected = state.activeMessageDeviceID == device.id
+        let pending = state.threadPendingCount(for: device.id)
+        let unread = state.threadUnreadCount(for: device.id)
+        let count = state.threadMessages(for: device.id).count
+        let subtitle: String = {
+            if pending > 0 { return PoolL("%lld 条待发", pending) }
+            if count == 0 { return device.isOnline ? PoolL("在线 · 还没有消息") : PoolL("离线") }
+            return device.isOnline ? PoolL("在线 · %lld 条消息", count) : PoolL("离线 · %lld 条消息", count)
+        }()
+
+        return Button {
+            state.selectMessageDevice(device)
+            selecting = false
+            selection.removeAll()
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: device.kind.systemImage)
+                    .font(.system(size: 13))
+                    .foregroundStyle(device.isOnline ? PoolTheme.accent : Color.secondary)
+                    .frame(width: 16)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(device.displayName)
+                        .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 2)
+
+                if unread > 0 {
+                    PoolBadge(count: unread, highlighted: true)
+                } else if pending > 0 {
+                    PoolBadge(count: pending, highlighted: true)
+                }
+                PoolDot(tone: device.isOnline ? .online : .offline, size: 6)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(selected ? PoolTheme.selectionFill : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 6)
+        .help(device.isOnline
+              ? PoolL("和 %@ 的对话；它现在在线。", device.displayName)
+              : PoolL("和 %@ 的对话；离线消息会排队。", device.displayName))
+    }
+
+    // MARK: - 对话头
 
     private var header: some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("收件").font(.system(size: 11)).foregroundStyle(.secondary)
                 Text("消息").font(.system(size: 19, weight: .semibold))
-                Text("\(max(state.library.remoteDevices.count + 1, 1)) 台设备共用这一条流 · 谁发的都在这里，不建文件")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
+                if let device = activeDevice {
+                    Text(device.isOnline
+                         ? PoolL("与 %@ 的对话 · 只在这两台设备之间传输", device.displayName)
+                         : PoolL("与 %@ 的对话 · 离线消息会排队，回网补发", device.displayName))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                } else {
+                    Text("在左侧选择一台设备开始对话")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: 0)
-            if !selecting, !state.messages.messages.isEmpty {
+            if !selecting, !visibleMessages.isEmpty {
                 Button("选择") {
                     selecting = true
                 }
@@ -56,12 +167,12 @@ struct PoolMessagesPane: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("全选") {
-                    selection = Set(state.messages.messages.map(\.id))
+                    selection = Set(visibleMessages.map(\.id))
                 }
                 .controlSize(.small)
                 Button("删除", role: .destructive) {
                     for id in selection {
-                        if let message = state.messages.messages.first(where: { $0.id == id }) {
+                        if let message = visibleMessages.first(where: { $0.id == id }) {
                             state.messages.delete(message)
                         }
                     }
@@ -71,7 +182,7 @@ struct PoolMessagesPane: View {
                 .controlSize(.small)
                 .disabled(selection.isEmpty)
                 Button("复制") {
-                    let texts = state.messages.messages
+                    let texts = visibleMessages
                         .filter { selection.contains($0.id) }
                         .map(\.text)
                     NSPasteboard.general.clearContents()
@@ -97,22 +208,22 @@ struct PoolMessagesPane: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    if state.messages.messages.isEmpty {
-                        VStack(spacing: 8) {
-                            Image(systemName: "tray")
-                                .font(.system(size: 26, weight: .light))
-                                .foregroundStyle(.quaternary)
-                            Text("还没有消息")
-                                .font(.system(size: 13, weight: .semibold))
-                            Text("随手一两句就发，不命名、不建文件。对端在线就直接送到，离线会排队。")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 60)
+                    if activeDevice == nil {
+                        placeholder(
+                            icon: "laptopcomputer",
+                            title: "先选择一台设备",
+                            detail: "左侧每台设备都有自己的对话；消息不会混在一起。"
+                        )
+                    } else if visibleMessages.isEmpty {
+                        placeholder(
+                            icon: "tray",
+                            title: PoolL("和 %@ 还没有消息", activeDevice?.displayName ?? ""),
+                            detail: activeDevice?.isOnline == true
+                                ? "随手一两句就发，对端在线就直接送到。"
+                                : "它现在离线，消息会排在待发里，回网后补发。"
+                        )
                     } else {
-                        ForEach(state.messages.messages) { message in
+                        ForEach(visibleMessages) { message in
                             PoolMessageBubble(
                                 message: message,
                                 selecting: selecting,
@@ -131,21 +242,37 @@ struct PoolMessagesPane: View {
                 .padding(.vertical, 14)
             }
             .onAppear { scrollToLatest(proxy, animated: false) }
-            .onChange(of: state.messages.messages.count) { _ in
+            .onChange(of: visibleMessages.count) { _ in
                 scrollToLatest(proxy, animated: true)
             }
-            .onChange(of: state.messages.messages.last?.id) { _ in
+            .onChange(of: visibleMessages.last?.id) { _ in
                 scrollToLatest(proxy, animated: true)
             }
         }
     }
 
+    private func placeholder(icon: String, title: String, detail: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 26, weight: .light))
+                .foregroundStyle(.quaternary)
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+            Text(detail)
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 60)
+    }
+
     private static let bottomAnchor = "leopool.message.bottom"
 
     private func scrollToLatest(_ proxy: ScrollViewProxy, animated: Bool) {
-        guard !state.messages.messages.isEmpty else { return }
+        guard !visibleMessages.isEmpty else { return }
         let action = {
-            if let last = state.messages.messages.last {
+            if let last = visibleMessages.last {
                 proxy.scrollTo(last.id, anchor: .bottom)
             }
             proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
@@ -184,7 +311,9 @@ struct PoolMessagesPane: View {
                     )
 
                 if draft.isEmpty {
-                    Text("回一句，或把 Mac 上的东西发给 iPhone…")
+                    Text(activeDevice.map {
+                        PoolL("发给 %@…", $0.displayName)
+                    } ?? "先选择一台设备…")
                         .font(.system(size: 13))
                         .foregroundStyle(.tertiary)
                         .lineLimit(2)
@@ -197,7 +326,7 @@ struct PoolMessagesPane: View {
             }
 
             HStack {
-                Text("⌘↩ 发送 · 文字只存本地，不生成文件")
+                Text("⌘↩ 发送 · 只存本地，不生成文件")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
@@ -210,15 +339,20 @@ struct PoolMessagesPane: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 .keyboardShortcut(.return, modifiers: .command)
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(!canSend)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
     }
 
+    private var canSend: Bool {
+        activeDevice != nil
+            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private func send() {
-        state.sendDraft(draft)
+        state.sendDraft(draft, to: state.activeMessageDeviceID)
         draft = ""
     }
 }
@@ -299,7 +433,9 @@ struct PoolMessageBubble: View {
                         Text("已归档").font(.system(size: 10)).foregroundStyle(.tertiary)
                     }
                     if !message.pendingDeviceIDs.isEmpty {
-                        Text("\(message.pendingDeviceIDs.count) 台离线，回网补发")
+                        Text(message.pendingDeviceIDs.count == 1
+                             ? "离线，回网补发"
+                             : PoolL("%lld 台离线，回网补发", message.pendingDeviceIDs.count))
                             .font(.system(size: 10))
                             .foregroundStyle(PoolTheme.warning)
                     }

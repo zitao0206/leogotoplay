@@ -6,7 +6,11 @@ struct PoolMessagesView: View {
     @State private var draft = ""
     @State private var selecting = false
     @State private var selection: Set<String> = []
+    @State private var showPairing = false
     @FocusState private var isComposing: Bool
+
+    private var peer: PoolPeer? { model.messagePeer }
+    private var visibleMessages: [PoolNote] { model.messages(for: peer) }
 
     var body: some View {
         ZStack {
@@ -14,7 +18,7 @@ struct PoolMessagesView: View {
 
             VStack(spacing: 0) {
                 PoolTopBar(title: "消息") {
-                    if !model.messages.isEmpty {
+                    if !visibleMessages.isEmpty {
                         Button(selecting ? "取消" : "选择") {
                             selecting.toggle()
                             selection.removeAll()
@@ -25,27 +29,60 @@ struct PoolMessagesView: View {
                     }
                 }
 
-                if model.messages.isEmpty {
+                if !model.devices.isEmpty {
+                    deviceStrip
+                }
+
+                if model.devices.isEmpty {
                     Spacer(minLength: 0)
                     PoolEmptyState(
                         icon: "bubble.left",
-                        title: "还没有消息",
-                        detail: "配对之后，可以给对方的设备留一句话。"
+                        title: "还没有可对话的设备",
+                        detail: "先配对一台 Mac、iPhone 或 iPad，消息会按设备分开存放。",
+                        actionTitle: "配对新设备",
+                        action: { showPairing = true }
                     )
                     Spacer(minLength: 0)
-                } else {
-                    thread
-                }
+                } else if let peer {
+                    if visibleMessages.isEmpty {
+                        Spacer(minLength: 0)
+                        PoolEmptyState(
+                            icon: "bubble.left",
+                            title: "和 \(model.shortName(peer.name)) 还没有消息",
+                            detail: peer.isOnline
+                                ? "发一句试试；消息只在这两台设备之间传输。"
+                                : "这台设备当前离线，消息会排队，回网后补发。"
+                        )
+                        Spacer(minLength: 0)
+                    } else {
+                        thread
+                            .id(peer.id)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
 
-                if selecting {
-                    deleteBar
-                } else {
-                    composer
+                    if selecting {
+                        deleteBar
+                    } else {
+                        composer(peer)
+                    }
                 }
             }
         }
         .scrollDismissesKeyboard(.immediately)
         .task { model.refreshMessages() }
+        .onChange(of: peer?.id) { _, _ in
+            selecting = false
+            selection.removeAll()
+            isComposing = false
+        }
+        .sheet(isPresented: $showPairing) {
+            PoolPairingFlowSheet()
+                .environmentObject(model)
+                .presentationDetents([.fraction(0.47)])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(22)
+                .presentationBackground(Color.poolSheet)
+        }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
@@ -55,13 +92,107 @@ struct PoolMessagesView: View {
         }
     }
 
+    // MARK: - 设备一览
+
+    private var deviceStrip: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("设备")
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.45)
+                    .foregroundStyle(Color(poolHex: 0x6F6F78))
+                Spacer(minLength: 0)
+                Text("\(model.devices.count) 台已配对")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Color.poolInk3)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 2)
+            .padding(.bottom, 7)
+
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(model.devices) { device in
+                        deviceChip(device)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 10)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color.poolLine)
+                .frame(height: 0.5)
+        }
+    }
+
+    private func deviceChip(_ device: PoolPeer) -> some View {
+        let selected = peer?.id == device.id
+        let unread = model.unreadMessageCount(for: device)
+        return Button {
+            withAnimation(.easeOut(duration: 0.16)) {
+                model.selectMessagePeer(device)
+            }
+            selecting = false
+            selection.removeAll()
+            isComposing = false
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: deviceIcon(device.name))
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(selected ? Color(poolHex: 0xFF8A72) : Color.poolInk2)
+                    .frame(width: 16)
+
+                PoolStatusDot(online: device.isOnline)
+
+                Text(model.shortName(device.name))
+                    .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? Color.poolInk : Color.poolInk2)
+                    .lineLimit(1)
+
+                if unread > 0 {
+                    Text(unread > 9 ? "9+" : "\(unread)")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4.5)
+                        .frame(minWidth: 16, minHeight: 16)
+                        .background(Color.poolAccent)
+                        .clipShape(Capsule())
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 34)
+            .background(selected ? Color.poolAccent.opacity(0.14) : Color.poolCard)
+            .clipShape(Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(selected ? Color.poolAccent.opacity(0.48) : Color.poolLine, lineWidth: 0.5)
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func deviceIcon(_ name: String) -> String {
+        let lower = name.lowercased()
+        if lower.contains("ipad") { return "ipad" }
+        if lower.contains("mac") || lower.contains("book") || lower.contains("imac") {
+            return "laptopcomputer"
+        }
+        return "iphone"
+    }
+
+    // MARK: - 对话
+
     private static let bottomAnchor = "leopool.note.bottom"
 
     private var thread: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    if let first = model.messages.first {
+                    if let first = visibleMessages.first {
                         Text(dayLabel(first.at))
                             .font(.system(size: 10.5))
                             .foregroundStyle(Color.poolInk3)
@@ -69,7 +200,7 @@ struct PoolMessagesView: View {
                             .padding(.bottom, 4)
                     }
 
-                    ForEach(model.messages) { note in
+                    ForEach(visibleMessages) { note in
                         noteBubble(note)
                             .id(note.id)
                     }
@@ -81,14 +212,17 @@ struct PoolMessagesView: View {
             }
             .scrollIndicators(.hidden)
             .onAppear { scrollToLatest(proxy, animated: false) }
-            .onChange(of: model.messages.count) { _, _ in
+            .onChange(of: visibleMessages.count) { _, _ in
+                scrollToLatest(proxy, animated: true)
+            }
+            .onChange(of: visibleMessages.last?.id) { _, _ in
                 scrollToLatest(proxy, animated: true)
             }
         }
     }
 
     private func scrollToLatest(_ proxy: ScrollViewProxy, animated: Bool) {
-        guard let last = model.messages.last else { return }
+        guard let last = visibleMessages.last else { return }
         let action = {
             proxy.scrollTo(last.id, anchor: .bottom)
             proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
@@ -161,7 +295,7 @@ struct PoolMessagesView: View {
                 .foregroundStyle(Color.poolInk2)
             Spacer()
             Button("全选") {
-                selection = Set(model.messages.map(\.id))
+                selection = Set(visibleMessages.map(\.id))
             }
             .font(.system(size: 13))
             .foregroundStyle(Color.poolInk2)
@@ -185,15 +319,16 @@ struct PoolMessagesView: View {
     }
 
     private func sendDraft() {
-        model.sendMessage(draft)
+        guard let peer else { return }
+        model.sendMessage(draft, to: peer)
         draft = ""
         isComposing = false
     }
 
-    private var composer: some View {
+    private func composer(_ peer: PoolPeer) -> some View {
         VStack(spacing: 7) {
             HStack(spacing: 8) {
-                TextField("输入消息", text: $draft)
+                TextField("发给 \(model.shortName(peer.name))…", text: $draft)
                     .focused($isComposing)
                     .submitLabel(.send)
                     .onSubmit(sendDraft)
@@ -221,7 +356,9 @@ struct PoolMessagesView: View {
                     .stroke(Color.poolLine, lineWidth: 0.5)
             )
 
-            Text("消息只在你配对的设备之间传输。")
+            Text(peer.isOnline
+                 ? "消息只在你和这台设备之间传输。"
+                 : "这台设备当前离线，消息会在它回网后补发。")
                 .font(.system(size: 10.5))
                 .foregroundStyle(Color(poolHex: 0x5F5F67))
                 .frame(maxWidth: .infinity, alignment: .leading)

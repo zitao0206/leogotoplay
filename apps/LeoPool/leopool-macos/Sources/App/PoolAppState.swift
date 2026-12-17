@@ -78,6 +78,8 @@ final class PoolAppState: ObservableObject {
     /// 不能靠「当前在哪个目录」推断了，得跟着选中行走。
     @Published var selectingIncoming = false
     @Published var draft = ""
+    /// 消息页当前对话的设备 ID。nil 时自动落到第一台在线/已配对设备。
+    @Published var selectedMessageDeviceID: String?
     @Published var toast: String?
     @Published var showingPairing = false
     /// 给某台远端设备起备注名。只在这一端生效，接收目录会跟着改。
@@ -174,7 +176,9 @@ final class PoolAppState: ObservableObject {
             .sink { [weak self] _ in
                 Task { @MainActor in
                     guard let self, self.route == .messages else { return }
-                    self.messages.markAllRead()
+                    if let target = self.activeMessageDeviceID {
+                        self.messages.markRead(from: target)
+                    }
                 }
             }
             .store(in: &nestedObservers)
@@ -186,7 +190,9 @@ final class PoolAppState: ObservableObject {
         if route == .pool {
             markPoolRead()
         } else if route == .messages {
-            messages.markAllRead()
+            if let target = activeMessageDeviceID {
+                messages.markRead(from: target)
+            }
         }
     }
 
@@ -636,13 +642,71 @@ final class PoolAppState: ObservableObject {
         delete(file)
     }
 
+    /// 消息页的设备一览：所有已配对远端设备，离线也保留，方便看排队消息。
+    var messageDevices: [PoolDevice] {
+        library.prioritizedDevices.filter { !$0.isLocal }
+    }
+
+    var activeMessageDeviceID: String? {
+        if let selectedMessageDeviceID,
+           messageDevices.contains(where: { $0.id == selectedMessageDeviceID }) {
+            return selectedMessageDeviceID
+        }
+        return messageDevices.first(where: \.isOnline)?.id ?? messageDevices.first?.id
+    }
+
+    var activeMessageDevice: PoolDevice? {
+        guard let id = activeMessageDeviceID else { return nil }
+        return messageDevices.first { $0.id == id }
+    }
+
+    func selectMessageDevice(_ device: PoolDevice) {
+        selectedMessageDeviceID = device.id
+        messages.markRead(from: device.id)
+    }
+
+    /// 一条消息属于哪台设备：
+    /// - 收到的：发送方 ID；
+    /// - 我发的：待发或已送达里包含它。
+    /// 旧版本可能把一条消息广播给多台，这时它会出现在每个目标设备的对话里。
+    func threadMessages(for deviceID: String) -> [PoolMessage] {
+        messages.messages.filter { message in
+            if message.isMine {
+                if message.pendingDeviceIDs.contains(deviceID)
+                    || message.deliveredDeviceIDs.contains(deviceID) {
+                    return true
+                }
+                // 更早的版本没有记录目标：只有一台设备时才敢认领。
+                return message.pendingDeviceIDs.isEmpty
+                    && message.deliveredDeviceIDs.isEmpty
+                    && messageDevices.count == 1
+            }
+            return message.senderDeviceID == deviceID
+        }
+    }
+
+    func threadPendingCount(for deviceID: String) -> Int {
+        messages.messages.filter {
+            $0.isMine && $0.pendingDeviceIDs.contains(deviceID)
+        }.count
+    }
+
+    func threadUnreadCount(for deviceID: String) -> Int {
+        messages.unreadCount(from: deviceID)
+    }
+
     /// 消息页的输入框是视图自己的本地状态，所以文字从外面传进来，别再读 `draft`。
-    func sendDraft(_ text: String) {
+    /// 现在只发给当前对话设备；离线消息留在 pending 里，回网补发。
+    func sendDraft(_ text: String, to deviceID: String? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        // 所有已配对设备都算待发，在线的发完立刻摘掉，离线的留着回网补发。
-        let targets = library.remoteDevices.filter { !$0.isLocal }.map(\.id)
-        messages.send(trimmed, pendingDeviceIDs: targets)
+        guard let target = deviceID ?? activeMessageDeviceID,
+              messageDevices.contains(where: { $0.id == target }) else {
+            toast = PoolL("先在设备页配对一台设备")
+            return
+        }
+
+        messages.send(trimmed, pendingDeviceIDs: [target])
         draft = ""
 
         if settings.value.autoArchiveMessages, let last = messages.messages.last {
