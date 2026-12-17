@@ -29,6 +29,23 @@
 
 判断新代码放哪：**只服务一个 App 的进它的 Kit；所有 Leo App 都能用的才进 LeoCore。** 进 LeoCore 后再按平台落位：两端都能用的放 `Shared/`，只在 iOS 用的放 `iOS/`，只在 macOS 用的放 `macOS/`；平台目录里的 Swift 文件必须整体用 `#if os(...)` 包住。LeoCore 里出现某个 App 的商品 ID、目录名或业务中文文案，都算破线。
 
+### iOS 通用设置的下沉边界
+
+Me 页的 General 与 Support 是第一批适合下沉的 iOS 通用能力，但要把「数据/行为」和「表现层」分开：
+
+| 能力 | 落位 | 约束 |
+| --- | --- | --- |
+| `AppLanguage` 语言枚举与顺序 | `Shared/` | 已有，两端共用 |
+| `AppLanguageStore` 当前语言、持久化 key、默认值 | `iOS/` | `ObservableObject` + `UserDefaults`；key 由 App 传入 |
+| 语言选择页 | `iOS/` | 只负责列表与选择；标题、语言显示名、主题由 App 提供 |
+| 缓存目录枚举、大小计算、清理 | `Shared/` | `FileManager` 实现；缓存目录与额外清理闭包由 App 注入 |
+| 本地缓存设置行 | `iOS/` | 只做占用展示、清理按钮和 toast 回显 |
+| `SupportConfiguration` | `Shared/` | appName、版本、隐私/条款文档、评分/更新地址等纯模型 |
+| Support Section、法务阅读页、评分请求、版本/检查更新、关于页 | `iOS/` | 通过 `SupportConfiguration` 注入内容；不内置某个 App 的文案或 App Store ID |
+| 具体翻译词表、法务正文、主题 token | App 侧 | 留在 LeoCool / LeoPool，不进 LeoCore |
+
+迁移顺序建议：先把 `LeoCool` 现有的 `IOSLang` / `IOSLanguageStore`、缓存计算与 About Section 抽成通用实现，再让 LeoPool 按新 Me 设计直接复用；Step 1 只下沉纯逻辑与可配置模型，UI 容器等两端视觉真正统一后再下沉。
+
 ## 分层
 
 ```
