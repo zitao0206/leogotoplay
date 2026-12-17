@@ -160,7 +160,7 @@ struct PoolShareView: View {
                     .zIndex(20)
 
                 VStack(spacing: 0) {
-                    deviceMenu(current: peer)
+                    deviceMenu()
                         .padding(.horizontal, 20)
                     Spacer(minLength: 0)
                 }
@@ -502,92 +502,8 @@ struct PoolShareView: View {
 
     // MARK: - 设备切换浮层
 
-    private func deviceMenu(current: PoolPeer) -> some View {
+    private func deviceMenu() -> some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(phrase("已配对设备", "Paired devices"))
-                    .font(.system(size: 10, weight: .semibold))
-                    .tracking(0.45)
-                    .foregroundStyle(Color(poolHex: 0x6F6F78))
-                Spacer()
-                Text(phrase("\(model.devices.count) 台已配对", "\(model.devices.count) paired"))
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.poolGreen)
-            }
-            .padding(.horizontal, 7)
-            .padding(.top, 3)
-            .padding(.bottom, 7)
-
-            ForEach(model.devices) { peer in
-                Button {
-                    model.selectedPeerID = peer.id
-                    closeDeviceMenu()
-                } label: {
-                    HStack(spacing: 10) {
-                        PoolDeviceGlyph(name: peer.name, size: 34, accented: peer.id == current.id)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(model.shortName(peer.name))
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(Color.poolInk)
-                                .lineLimit(1)
-                            HStack(spacing: 5) {
-                                PoolStatusDot(online: peer.isOnline)
-                                Text(peer.isOnline ? peer.addressText : PoolL("离线"))
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(Color.poolInk3)
-                                    .lineLimit(1)
-                            }
-                        }
-                        Spacer(minLength: 0)
-                        if peer.id == current.id {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(Color.poolGreen)
-                        } else {
-                            Text(PoolL("切换"))
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(Color(poolHex: 0x6F6F78))
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(peer.id == current.id ? Color.poolAccent.opacity(0.075) : Color.clear)
-                    )
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-
-            Button {
-                closeDeviceMenu()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                    showPairing = true
-                }
-            } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text(PoolL("配对新设备"))
-                        .font(.system(size: 12.5))
-                    Spacer()
-                }
-                .foregroundStyle(Color.poolInk2)
-                .padding(.horizontal, 9)
-                .padding(.top, 10)
-                .padding(.bottom, 6)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(Color.white.opacity(0.06))
-                    .frame(height: 0.5)
-                    .padding(.top, 4)
-            }
-
-            // 底部 Tab 删除后，设备详情（重命名、解除配对、按地址直连）从这里进。
             Button {
                 closeDeviceMenu()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
@@ -603,18 +519,10 @@ struct PoolShareView: View {
                 }
                 .foregroundStyle(Color.poolInk2)
                 .padding(.horizontal, 9)
-                .padding(.bottom, 6)
+                .padding(.vertical, 10)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-
-            Text(phrase("显示全部已配对设备；离线设备上线后会自动同步。",
-                        "All paired devices are shown. Offline devices sync when they come online."))
-                .font(.system(size: 10))
-                .foregroundStyle(Color(poolHex: 0x5F5F67))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 9)
-                .padding(.bottom, 4)
         }
         .padding(7)
         .background(Color(poolHex: 0x1B1C22))
