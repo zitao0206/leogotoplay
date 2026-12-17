@@ -322,18 +322,25 @@ struct PoolShareView: View {
             guard segment != item else { return }
             withAnimation(.easeOut(duration: 0.16)) { segment = item }
         } label: {
-            HStack(spacing: 5) {
-                Text(item.title)
-                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? Color.poolInk : Color.poolInk3)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-
-                if let count {
-                    Text("\(count)")
-                        .font(.system(size: 12, weight: selected ? .medium : .regular).monospacedDigit())
+            VStack(spacing: 4) {
+                HStack(spacing: 5) {
+                    Text(item.title)
+                        .font(.system(size: 13, weight: selected ? .semibold : .regular))
                         .foregroundStyle(selected ? Color.poolInk : Color.poolInk3)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+
+                    if let count {
+                        Text("\(count)")
+                            .font(.system(size: 12, weight: selected ? .medium : .regular).monospacedDigit())
+                            .foregroundStyle(selected ? Color.poolInk : Color.poolInk3)
+                    }
                 }
+                .fixedSize(horizontal: true, vertical: false)
+
+                Capsule()
+                    .fill(selected ? Color.poolAccent : Color.clear)
+                    .frame(height: 2)
             }
             .frame(maxWidth: .infinity)
             .frame(height: 44)
