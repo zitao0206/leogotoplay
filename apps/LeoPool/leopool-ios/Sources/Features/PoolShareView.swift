@@ -25,427 +25,709 @@ private enum PoolPoolSegment: String, CaseIterable {
     }
 }
 
-private enum PoolPoolRoute: Hashable {
-    case shareDevice(String)
-    case acceptFolder(String)
+private struct DeviceBarFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        value = nextValue()
+    }
 }
 
-/// 池子：左右两栏 Share / Accept。
-///
-/// - Share：只列已配对且在线的设备，点进去是「已经投递给这台设备」的目录；
-/// - Accept：按发送方目录列已经收到的文件；添加入口只留在 Share。
+/// 单设备工作台：设备头部、Share / Accept、当前设备的文件列表。
 struct PoolShareView: View {
     @EnvironmentObject private var model: PoolAppModel
 
     @State private var segment: PoolPoolSegment = .launchDefault
-    @State private var path = NavigationPath()
+    @State private var showDeviceMenu = false
+    @State private var deviceBarFrame: CGRect = .zero
     @State private var showAddSheet = false
-    @State private var showFileImporter = false
-    @State private var photoItems: [PhotosPickerItem] = []
+    @State private var showPairing = false
     @State private var showPhotoPicker = false
+    @State private var photoItems: [PhotosPickerItem] = []
+    @State private var showFileImporter = false
+    @State private var acceptSheet: AcceptSheet?
+    @State private var exportEntry: PoolEntry?
     @State private var didRouteLaunchArgument = false
 
-    var body: some View {
-        NavigationStack(path: $path) {
-            ZStack(alignment: .bottomTrailing) {
-                Color.poolBg.ignoresSafeArea()
+    private enum AcceptSheet: Identifiable {
+        case actions(PoolEntry)
+        case rename(PoolEntry)
+        case delete(PoolEntry)
 
-                VStack(spacing: 0) {
-                    segmentBar
-                    content
-                }
+        var id: String {
+            switch self {
+            case .actions(let entry): return "actions-\(entry.id)"
+            case .rename(let entry): return "rename-\(entry.id)"
+            case .delete(let entry): return "delete-\(entry.id)"
+            }
+        }
 
-                if segment == .share {
-                    fab
-                }
+        var entry: PoolEntry {
+            switch self {
+            case .actions(let entry), .rename(let entry), .delete(let entry): return entry
             }
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: PoolPoolRoute.self) { route in
-                switch route {
-                case .shareDevice(let id):
-                    if let peer = model.peer(id: id) {
-                        PoolShareDeviceView(peer: peer)
-                    } else {
-                        missingDestination
-                    }
-                case .acceptFolder(let folder):
-                    PoolAcceptDeviceView(folderName: folder)
-                }
-            }
-            .sheet(isPresented: $showAddSheet) {
-                addSheet
-                    .presentationDetents([.height(300)])
-                    .presentationDragIndicator(.visible)
-            }
-            .photosPicker(
-                isPresented: $showPhotoPicker,
-                selection: $photoItems,
-                maxSelectionCount: 20,
-                matching: .any(of: [.images, .videos])
-            )
-            .onChange(of: photoItems) { _, items in
-                guard !items.isEmpty else { return }
-                Task {
-                    for item in items { await importPhoto(item) }
-                    photoItems = []
-                }
-            }
-            .fileImporter(
-                isPresented: $showFileImporter,
-                allowedContentTypes: [.item],
-                allowsMultipleSelection: true
-            ) { result in
-                if case .success(let urls) = result {
-                    for url in urls { _ = model.importExternalFile(at: url) }
-                }
-            }
-            .task { routeLaunchArgumentIfNeeded() }
         }
     }
 
-    // MARK: 顶部两栏
+    private var peer: PoolPeer? { model.currentPeer }
 
-    private var segmentBar: some View {
-        HStack(spacing: 4) {
-            ForEach(PoolPoolSegment.allCases, id: \.self) { item in
-                Button {
-                    guard segment != item else { return }
-                    withAnimation(.easeOut(duration: 0.16)) { segment = item }
-                } label: {
-                    Text(item.title)
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(segment == item ? Color.white : Color.poolInk2)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background {
-                            if segment == item {
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(Color.poolAccent)
-                            }
-                        }
-                        .contentShape(Rectangle())
+    private var shareEntries: [PoolEntry] {
+        guard let peer else { return [] }
+        return model.deliveredEntries(for: peer)
+    }
+
+    private var acceptGroup: PoolAcceptGroup? {
+        guard let peer else { return nil }
+        return model.acceptGroups.first {
+            model.peer(forAcceptFolder: $0.folderName)?.id == peer.id
+        }
+    }
+
+    private var canAdd: Bool {
+        segment == .share && !showDeviceMenu && (peer?.isOnline ?? false)
+    }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.poolBg.ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                PoolTopBar(title: "池子")
+
+                if let peer {
+                    workspace(for: peer)
+                } else {
+                    PoolEmptyState(
+                        icon: "tray",
+                        title: "池子还没有设备",
+                        detail: "先配对一台 Mac、iPhone 或 iPad，文件只会投递给已配对的设备。",
+                        actionTitle: "配对新设备",
+                        action: { showPairing = true }
+                    )
+                    .padding(.horizontal, 20)
+                    .padding(.top, 24)
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(segment == item ? [.isSelected] : [])
+            }
+
+            if showDeviceMenu, let peer {
+                Color.black.opacity(0.58)
+                    .ignoresSafeArea()
+                    .onTapGesture { closeDeviceMenu() }
+                    .transition(.opacity)
+                    .zIndex(20)
+
+                VStack(spacing: 0) {
+                    deviceMenu(current: peer)
+                        .padding(.horizontal, 20)
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, max(deviceBarFrame.maxY + 8, 167))
+                .transition(.opacity.combined(with: .move(edge: .top)))
+                .zIndex(21)
+            }
+
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if canAdd {
+                fab
+                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
             }
         }
-        .padding(4)
-        .background(Color.poolCard)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.poolLine, lineWidth: 0.5)
+        .coordinateSpace(name: "poolRoot")
+        .onPreferenceChange(DeviceBarFrameKey.self) { deviceBarFrame = $0 }
+        .animation(.easeOut(duration: 0.16), value: showDeviceMenu)
+        .animation(.easeOut(duration: 0.16), value: segment)
+        .sheet(isPresented: $showAddSheet) {
+            addSheet
+                .presentationDetents([.fraction(0.9)])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(30)
+                .presentationBackground(Color(poolHex: 0x0E0E12))
+        }
+        .sheet(isPresented: $showPairing) {
+            PoolPairingFlowSheet()
+                .environmentObject(model)
+                .presentationDetents([.fraction(0.47)])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(22)
+                .presentationBackground(Color.poolSheet)
+        }
+        .sheet(item: $acceptSheet) { sheet in
+            acceptSheetView(sheet)
+                .presentationDetents([.fraction(0.5)])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(22)
+                .presentationBackground(Color.poolSheet)
+        }
+        .sheet(item: $exportEntry) { entry in
+            PoolExportSheet(url: model.fileURL(for: entry))
+        }
+        .photosPicker(
+            isPresented: $showPhotoPicker,
+            selection: $photoItems,
+            maxSelectionCount: 20,
+            matching: .any(of: [.images, .videos])
         )
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
+        .onChange(of: photoItems) { _, items in
+            guard !items.isEmpty else { return }
+            Task {
+                for item in items { await importPhoto(item) }
+                photoItems = []
+            }
+        }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: true
+        ) { result in
+            if case .success(let urls) = result {
+                for url in urls { _ = model.importExternalFile(at: url) }
+            }
+        }
+        .onChange(of: model.selectedPeerID) { _, _ in
+            if acceptSheet != nil { acceptSheet = nil }
+        }
+        .task { routeLaunchArgumentIfNeeded() }
+    }
+
+    // MARK: - 工作台
+
+    private func workspace(for peer: PoolPeer) -> some View {
+        VStack(spacing: 0) {
+            deviceBar(peer)
+            poolTabs(for: peer)
+            fileWorkspace
+        }
+        .background(Color.poolCard)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(showDeviceMenu ? Color.white.opacity(0.11) : Color.poolLine, lineWidth: 0.5)
+        )
+        .padding(.horizontal, 20)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
+    }
+
+    /// 面板按内容收口：少量文件时贴近设计稿高度，文件多时在面板内滚动。
+    private var fileWorkspaceHeight: CGFloat {
+        switch segment {
+        case .share:
+            if shareEntries.isEmpty { return 138 }
+            return min(CGFloat(shareEntries.count) * 57 + 58, 332)
+        case .accept:
+            let count = acceptGroup?.entries.count ?? 0
+            if count == 0 { return 138 }
+            return min(CGFloat(count) * 57 + 58, 332)
+        }
+    }
+
+    private func deviceBar(_ peer: PoolPeer) -> some View {
+        Button {
+            guard !model.onlinePeers.isEmpty else {
+                showPairing = true
+                return
+            }
+            showDeviceMenu.toggle()
+        } label: {
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Text("当前设备")
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(0.45)
+                        .foregroundStyle(Color(poolHex: 0x6F6F78))
+                    Spacer(minLength: 0)
+                    switcher
+                }
+
+                HStack(spacing: 12) {
+                    PoolDeviceGlyph(name: peer.name, size: 44)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(model.shortName(peer.name))
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .foregroundStyle(Color.poolInk)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        HStack(spacing: 5) {
+                            PoolStatusDot(online: peer.isOnline)
+                            Text(statusLine(peer))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(Color.poolInk3)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(.top, 12)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 11)
+            .contentShape(Rectangle())
+            .background(showDeviceMenu ? Color.white.opacity(0.025) : Color.clear)
+        }
+        .buttonStyle(.plain)
+        .background(
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: DeviceBarFrameKey.self,
+                    value: proxy.frame(in: .named("poolRoot"))
+                )
+            }
+        )
+    }
+
+    private var switcher: some View {
+        HStack(spacing: 6) {
+            Text(switcherText)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color.poolInk2)
+                .lineLimit(1)
+            Image(systemName: "chevron.down")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(Color.poolLabel)
+                .rotationEffect(.degrees(showDeviceMenu ? 180 : 0))
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .background(Color.white.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.white.opacity(0.075), lineWidth: 0.5)
+        )
+    }
+
+    private var switcherText: String {
+        let count = model.onlinePeers.count
+        return count > 1 ? "切换 · \(count) 台在线" : "\(count) 台在线"
+    }
+
+    private func statusLine(_ peer: PoolPeer) -> String {
+        let whereText = peer.host ?? "同一局域网"
+        return peer.isOnline ? "在线 · \(whereText)" : "离线 · \(whereText)"
+    }
+
+    private func poolTabs(for peer: PoolPeer) -> some View {
+        HStack(spacing: 2) {
+            poolTab(.share, count: model.deliveredCount(for: peer))
+            poolTab(.accept, count: acceptGroup?.entries.count ?? 0)
+        }
+        .padding(.horizontal, 8)
+        .background(Color.poolTabBar)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Color.white.opacity(0.055))
+                .frame(height: 0.5)
+        }
+    }
+
+    private func poolTab(_ item: PoolPoolSegment, count: Int) -> some View {
+        let selected = segment == item
+        return Button {
+            guard segment != item else { return }
+            withAnimation(.easeOut(duration: 0.16)) { segment = item }
+        } label: {
+            HStack(spacing: 7) {
+                Text(item.title)
+                    .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                Text("\(count)")
+                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(selected ? Color(poolHex: 0xFF9C88) : Color(poolHex: 0x8D8D96))
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: 20, minHeight: 19)
+                    .background(selected ? Color.poolAccent.opacity(0.16) : Color.white.opacity(0.06))
+                    .clipShape(Capsule())
+            }
+            .foregroundStyle(selected ? Color.poolInk : Color.poolInk3)
+            .frame(maxWidth: .infinity)
+            .frame(height: 46)
+            .background {
+                if selected {
+                    PoolTopRoundedRectangle(radius: 11)
+                        .fill(Color.poolSelected)
+                }
+            }
+            .overlay(alignment: .top) {
+                if selected {
+                    Capsule()
+                        .fill(Color.poolAccent)
+                        .frame(width: 38, height: 2)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
     @ViewBuilder
-    private var content: some View {
-        switch segment {
-        case .share:
-            shareList
-        case .accept:
-            acceptList
-        }
-    }
-
-    // MARK: Share
-
-    private var shareList: some View {
+    private var fileWorkspace: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            LazyVStack(spacing: 0) {
                 if let error = model.rootsError {
-                    rootErrorCard(error)
+                    Text(error)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.poolRed)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, 10)
                 }
 
-                if model.onlineShareDevices.isEmpty {
-                    PoolCard {
-                        PoolEmptyHint(
-                            icon: "wifi.slash",
-                            title: "没有在线设备",
-                            detail: "配对的设备上线后，这里会出现它的投递目录"
-                        )
-                    }
+                if segment == .share {
+                    shareList
                 } else {
-                    ForEach(model.onlineShareDevices) { peer in
-                        NavigationLink(value: PoolPoolRoute.shareDevice(peer.id)) {
-                            shareDeviceRow(peer)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    Text("只显示已上线设备。放进去的文件会自动投递给当前在线的每一台。")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Color.poolInk3)
-                        .padding(.horizontal, 4)
-                        .padding(.top, 2)
+                    acceptList
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 12)
             .padding(.top, 2)
-            .padding(.bottom, 120)
+            .padding(.bottom, 15)
         }
+        .scrollIndicators(.hidden)
+        .frame(maxWidth: .infinity)
+        .frame(height: fileWorkspaceHeight)
+        .background(Color.poolSelected)
     }
 
-    private func shareDeviceRow(_ peer: PoolPeer) -> some View {
-        let count = model.deliveredCount(for: peer)
-        return HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(Color.poolAccent.opacity(0.12))
-                .frame(width: 44, height: 44)
-                .overlay(
-                    Image(systemName: deviceIcon(peer))
-                        .font(.system(size: 17))
-                        .foregroundStyle(Color.poolAccent)
+    @ViewBuilder
+    private var shareList: some View {
+        if shareEntries.isEmpty {
+            PoolEmptyState(
+                icon: "paperplane",
+                title: "还没有投递给这台设备",
+                detail: "点右下角 +，文件会落到 Share，并自动投递给当前在线设备。"
+            )
+        } else {
+            ForEach(Array(shareEntries.enumerated()), id: \.element.id) { index, entry in
+                PoolWorkspaceFileRow(
+                    entry: entry,
+                    showsDivider: index < shareEntries.count - 1,
+                    onRetry: { model.retry(entry) }
                 )
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(model.shortName(peer.name))
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.poolInk)
-                    .lineLimit(1)
-
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(Color.poolGreen)
-                        .frame(width: 6, height: 6)
-                    Text("在线 · \(count == 0 ? "等待投递" : "已投递 \(count) 个")")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.poolInk3)
-                }
             }
-
-            Spacer(minLength: 8)
-
-            Image(systemName: "folder")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Color.poolInk3)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.poolInk3.opacity(0.8))
+            PoolCaption(text: "这些文件已经送达这台设备。点分享后处理，可以决定是否保留本机原件。")
+                .padding(.horizontal, 14)
+                .padding(.top, 11)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(Color.poolCard)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.poolLine, lineWidth: 0.5)
-        )
     }
 
-    private func deviceIcon(_ peer: PoolPeer) -> String {
-        let name = peer.name.lowercased()
-        if name.contains("mac") || name.contains("book") || name.contains("imac") {
-            return "laptopcomputer"
-        }
-        if name.contains("ipad") { return "ipad" }
-        return "iphone"
-    }
-
-    // MARK: Accept
-
+    @ViewBuilder
     private var acceptList: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                if model.acceptGroups.isEmpty {
-                    PoolCard {
-                        PoolEmptyHint(
-                            icon: "tray.and.arrow.down",
-                            title: "还没有收到文件",
-                            detail: "别的设备发来的文件会按发送方出现在这里"
-                        )
-                    }
-                } else {
-                    ForEach(model.acceptGroups) { group in
-                        NavigationLink(value: PoolPoolRoute.acceptFolder(group.folderName)) {
-                            acceptGroupRow(group)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    Text("Accept 里的文件可以直接重命名、另存为或删除。")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Color.poolInk3)
-                        .padding(.horizontal, 4)
-                        .padding(.top, 2)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 2)
-            .padding(.bottom, 120)
-        }
-    }
-
-    private func acceptGroupRow(_ group: PoolAcceptGroup) -> some View {
-        let peer = model.peer(forAcceptFolder: group.folderName)
-        return HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(Color.poolInk.opacity(0.06))
-                .frame(width: 44, height: 44)
-                .overlay(
-                    Image(systemName: "folder")
-                        .font(.system(size: 16))
-                        .foregroundStyle(Color.poolInk2)
+        let entries = acceptGroup?.entries ?? []
+        if entries.isEmpty {
+            PoolEmptyState(
+                icon: "tray.and.arrow.down",
+                title: "还没有收到文件",
+                detail: "这台设备发来的文件会按发送方出现在这里。"
+            )
+        } else {
+            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                PoolWorkspaceFileRow(
+                    entry: entry,
+                    showsDivider: index < entries.count - 1,
+                    onActions: { acceptSheet = .actions(entry) }
                 )
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(peer.map { model.shortName($0.name) } ?? group.folderName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.poolInk)
-                    .lineLimit(1)
-
-                HStack(spacing: 5) {
-                    if let peer {
-                        Circle()
-                            .fill(peer.isOnline ? Color.poolGreen : Color.poolInk3)
-                            .frame(width: 6, height: 6)
-                    }
-                    Text("\(group.entries.count) 个文件")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.poolInk3)
+                .onLongPressGesture(minimumDuration: 0.48) {
+                    acceptSheet = .actions(entry)
                 }
             }
-
-            Spacer(minLength: 8)
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.poolInk3.opacity(0.8))
+            PoolCaption(text: "长按文件或点 ···，可以重命名、另存为或删除本机接收副本。")
+                .padding(.horizontal, 14)
+                .padding(.top, 11)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(Color.poolCard)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.poolLine, lineWidth: 0.5)
-        )
     }
 
-    // MARK: 添加
+    // MARK: - 设备切换浮层
+
+    private func deviceMenu(current: PoolPeer) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("在线设备")
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.45)
+                    .foregroundStyle(Color(poolHex: 0x6F6F78))
+                Spacer()
+                Text("\(model.onlinePeers.count) 台可切换")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Color.poolGreen)
+            }
+            .padding(.horizontal, 7)
+            .padding(.top, 3)
+            .padding(.bottom, 7)
+
+            ForEach(model.onlinePeers) { peer in
+                Button {
+                    model.selectedPeerID = peer.id
+                    segment = .share
+                    closeDeviceMenu()
+                } label: {
+                    HStack(spacing: 10) {
+                        PoolDeviceGlyph(name: peer.name, size: 34, accented: peer.id == current.id)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(model.shortName(peer.name))
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(Color.poolInk)
+                                .lineLimit(1)
+                            HStack(spacing: 5) {
+                                PoolStatusDot(online: true)
+                                Text(peer.host ?? "同一局域网")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(Color.poolInk3)
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        if peer.id == current.id {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Color.poolGreen)
+                        } else {
+                            Text("切换")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(Color(poolHex: 0x6F6F78))
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .fill(peer.id == current.id ? Color.poolAccent.opacity(0.075) : Color.clear)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button {
+                closeDeviceMenu()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                    showPairing = true
+                }
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("配对新设备")
+                        .font(.system(size: 12.5))
+                    Spacer()
+                }
+                .foregroundStyle(Color.poolInk2)
+                .padding(.horizontal, 9)
+                .padding(.top, 10)
+                .padding(.bottom, 6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(Color.white.opacity(0.06))
+                    .frame(height: 0.5)
+                    .padding(.top, 4)
+            }
+
+            Text("只显示当前在线、且已经配对的设备。")
+                .font(.system(size: 10))
+                .foregroundStyle(Color(poolHex: 0x5F5F67))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 9)
+                .padding(.bottom, 4)
+        }
+        .padding(7)
+        .background(Color(poolHex: 0x1B1C22))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Color.white.opacity(0.09), lineWidth: 0.5)
+        )
+        .shadow(color: .black.opacity(0.55), radius: 30, x: 0, y: 22)
+    }
+
+    private func closeDeviceMenu() {
+        showDeviceMenu = false
+    }
+
+    // MARK: - FAB
 
     private var fab: some View {
         Button {
             showAddSheet = true
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 22, weight: .medium))
+                .font(.system(size: 25, weight: .regular))
                 .foregroundStyle(.white)
-                .frame(width: 56, height: 56)
+                .frame(width: 60, height: 60)
                 .background(Color.poolAccent)
                 .clipShape(Circle())
-                .shadow(color: Color.poolAccent.opacity(0.32), radius: 12, x: 0, y: 6)
+                .shadow(color: Color.poolAccent.opacity(0.42), radius: 18, x: 0, y: 10)
+                .shadow(color: .black.opacity(0.32), radius: 10, x: 0, y: 3)
         }
         .buttonStyle(.plain)
-        .padding(.trailing, 20)
-        .padding(.bottom, 24)
+        .padding(.trailing, 22)
+        .padding(.bottom, 18)
         .accessibilityLabel("添加文件")
     }
 
+    // MARK: - 放进池子
+
     private var addSheet: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("放进池子")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.poolInk)
+        VStack(alignment: .leading, spacing: 0) {
 
-            Text("文件落到 `LeoPool/Share`，自动投递给当前在线的配对设备。")
-                .font(.system(size: 12.5))
-                .foregroundStyle(Color.poolInk3)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("放进池子")
+                    .font(.system(size: 25, weight: .bold))
+                    .tracking(-0.5)
+                    .foregroundStyle(Color.poolInk)
+                Text("文件落到 LeoPool/Share，自动投递给当前在线的配对设备。")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color(poolHex: 0x8C8C95))
+                    .lineSpacing(3)
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 18)
+            .padding(.bottom, 22)
 
-            VStack(spacing: 9) {
-                sourceRow(icon: "photo.on.rectangle", color: Color(red: 0.52, green: 0.39, blue: 0.75), title: "从相册选", subtitle: "照片和视频") {
+            VStack(spacing: 12) {
+                addSourceRow(
+                    icon: "photo.on.rectangle",
+                    tint: Color(poolHex: 0xB49BFF),
+                    background: Color(poolHex: 0x8B5CF6).opacity(0.16),
+                    title: "从相册选",
+                    subtitle: "照片和视频"
+                ) {
                     showAddSheet = false
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { showPhotoPicker = true }
                 }
-                sourceRow(icon: "folder", color: Color(red: 0.55, green: 0.42, blue: 0.22), title: "从「文件」选", subtitle: "任意文件") {
+
+                addSourceRow(
+                    icon: "folder",
+                    tint: Color(poolHex: 0xE8AE55),
+                    background: Color(poolHex: 0xF5A623).opacity(0.13),
+                    title: "从「文件」选",
+                    subtitle: "任意文件"
+                ) {
                     showAddSheet = false
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { showFileImporter = true }
                 }
             }
+            .padding(.horizontal, 18)
 
             Spacer(minLength: 0)
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.poolBg)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func sourceRow(icon: String, color: Color, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+    private func addSourceRow(
+        icon: String,
+        tint: Color,
+        background: Color,
+        title: String,
+        subtitle: String,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(color.opacity(0.12))
-                    .frame(width: 40, height: 40)
-                    .overlay(Image(systemName: icon).foregroundStyle(color))
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 16) {
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .fill(background)
+                    .frame(width: 56, height: 56)
+                    .overlay(
+                        Image(systemName: icon)
+                            .font(.system(size: 24, weight: .regular))
+                            .foregroundStyle(tint)
+                    )
+
+                VStack(alignment: .leading, spacing: 4) {
                     Text(title)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Color.poolInk)
                     Text(subtitle)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Color.poolInk3)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color(poolHex: 0x85858E))
                 }
-                Spacer()
+
+                Spacer(minLength: 0)
+
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.poolInk3)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color(poolHex: 0x5C5C65))
             }
-            .padding(12)
-            .background(Color.poolCard)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, 18)
+            .frame(minHeight: 92)
+            .background(Color(poolHex: 0x16171C))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(Color.white.opacity(0.055), lineWidth: 0.5)
+            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
-    private func rootErrorCard(_ message: String) -> some View {
-        PoolCard {
-            HStack(alignment: .top, spacing: 9) {
-                Image(systemName: "exclamationmark.triangle")
-                    .foregroundStyle(Color.poolRed)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("目录配置有问题")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(Color.poolInk)
-                    Text(message)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.poolInk2)
+    // MARK: - 接收文件操作
+
+    @ViewBuilder
+    private func acceptSheetView(_ sheet: AcceptSheet) -> some View {
+        switch sheet {
+        case .actions(let entry):
+            PoolAcceptActionSheet(
+                entry: entry,
+                onRename: {
+                    acceptSheet = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                        acceptSheet = .rename(entry)
+                    }
+                },
+                onSaveAs: {
+                    acceptSheet = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                        exportEntry = entry
+                    }
+                },
+                onDelete: {
+                    acceptSheet = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                        acceptSheet = .delete(entry)
+                    }
                 }
+            )
+        case .rename(let entry):
+            PoolRenameFileSheet(entry: entry) { newName in
+                if model.renameAcceptEntry(entry, to: newName) {
+                    acceptSheet = nil
+                }
+            }
+        case .delete(let entry):
+            PoolDeleteFileSheet(entry: entry) {
+                model.removeAcceptEntry(entry)
+                acceptSheet = nil
             }
         }
     }
 
-    private var missingDestination: some View {
-        ZStack {
-            Color.poolBg.ignoresSafeArea()
-            PoolEmptyHint(icon: "questionmark.folder", title: "设备不在了", detail: "它可能已经被解除配对")
-        }
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    // MARK: 启动参数
+    // MARK: - 启动参数
 
     private func routeLaunchArgumentIfNeeded() {
         guard !didRouteLaunchArgument else { return }
         didRouteLaunchArgument = true
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-openAdd") { showAddSheet = true }
+        if args.contains("-openPairing") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showPairing = true }
+        }
 
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 500_000_000)
-            guard path.isEmpty else { return }
-            if args.contains("-openFirstAccept"), let group = model.acceptGroups.first {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if args.contains("-openFirstAccept") {
                 segment = .accept
-                path.append(PoolPoolRoute.acceptFolder(group.folderName))
-            } else if args.contains("-openFirstShare"), let peer = model.onlineShareDevices.first {
-                path.append(PoolPoolRoute.shareDevice(peer.id))
+                if model.currentPeer == nil, let first = model.devices.first {
+                    model.selectedPeerID = first.id
+                }
+            } else if args.contains("-openDeviceMenu") {
+                showDeviceMenu = true
             }
         }
     }
 
-    // MARK: 导入相册
+    // MARK: - 相册导入
 
     private func importPhoto(_ item: PhotosPickerItem) async {
         guard let data = try? await item.loadTransferable(type: Data.self) else {
@@ -465,232 +747,119 @@ struct PoolShareView: View {
     }()
 }
 
-// MARK: - Share 设备目录
+// MARK: - 顶部圆角
 
-private struct PoolShareDeviceView: View {
-    let peer: PoolPeer
-    @EnvironmentObject private var model: PoolAppModel
+struct PoolTopRoundedRectangle: Shape {
+    let radius: CGFloat
 
-    private var entries: [PoolEntry] { model.deliveredEntries(for: peer) }
-
-    var body: some View {
-        ZStack {
-            Color.poolBg.ignoresSafeArea()
-
-            if entries.isEmpty {
-                VStack {
-                    PoolCard {
-                        PoolEmptyHint(
-                            icon: "folder",
-                            title: "还没有投递记录",
-                            detail: "回到 Share 放文件，送达后会出现在这里"
-                        )
-                    }
-                    .padding(.horizontal, 16)
-                    Spacer(minLength: 0)
-                }
-                .padding(.top, 6)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("投递到这台设备的文件 · \(entries.count)")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color.poolInk3)
-                            .padding(.leading, 4)
-                            .padding(.bottom, 2)
-
-                        ForEach(entries) { entry in
-                            PoolFileRow(entry: entry, url: model.fileURL(for: entry))
-                                .contextMenu {
-                                    Button {
-                                        model.resend(entry, to: peer)
-                                    } label: {
-                                        Label("再次投递", systemImage: "paperplane")
-                                    }
-                                    Divider()
-                                    Button(role: .destructive) {
-                                        model.remove(entry)
-                                    } label: {
-                                        Label("从 Share 删除", systemImage: "trash")
-                                    }
-                                }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 6)
-                    .padding(.bottom, 30)
-                }
-            }
-        }
-        .navigationTitle(model.shortName(peer.name))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(Color.poolBg, for: .navigationBar)
+    func path(in rect: CGRect) -> Path {
+        let path = UIBezierPath(
+            roundedRect: rect,
+            byRoundingCorners: [.topLeft, .topRight],
+            cornerRadii: CGSize(width: radius, height: radius)
+        )
+        return Path(path.cgPath)
     }
 }
 
-// MARK: - Accept 设备目录
+// MARK: - Accept 操作面板
 
-private struct PoolAcceptDeviceView: View {
-    let folderName: String
-    @EnvironmentObject private var model: PoolAppModel
-
-    @State private var renameTarget: PoolEntry?
-    @State private var renameDraft = ""
-    @State private var pendingDelete: PoolEntry?
-    @State private var exportEntry: PoolEntry?
-
-    private var group: PoolAcceptGroup? { model.acceptGroup(folder: folderName) }
-    private var peer: PoolPeer? { model.peer(forAcceptFolder: folderName) }
-    private var title: String {
-        peer.map { model.shortName($0.name) } ?? folderName
-    }
-
-    var body: some View {
-        ZStack {
-            Color.poolBg.ignoresSafeArea()
-
-            if let group, !group.entries.isEmpty {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("\(group.entries.count) 个文件")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color.poolInk3)
-                            .padding(.leading, 4)
-                            .padding(.bottom, 2)
-
-                        ForEach(group.entries) { entry in
-                            PoolFileRow(entry: entry, url: model.fileURL(for: entry))
-                                .contentShape(Rectangle())
-                                .contextMenu {
-                                    Button {
-                                        beginRename(entry)
-                                    } label: {
-                                        Label("重命名", systemImage: "pencil")
-                                    }
-                                    Button {
-                                        exportEntry = entry
-                                    } label: {
-                                        Label("另存为", systemImage: "square.and.arrow.down")
-                                    }
-                                    Divider()
-                                    Button(role: .destructive) {
-                                        pendingDelete = entry
-                                    } label: {
-                                        Label("删除", systemImage: "trash")
-                                    }
-                                }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 6)
-                    .padding(.bottom, 30)
-                }
-            } else {
-                PoolCard {
-                    PoolEmptyHint(
-                        icon: "tray.and.arrow.down",
-                        title: "这个目录是空的",
-                        detail: "还没有收到这台设备发来的文件"
-                    )
-                }
-                .padding(.horizontal, 16)
-            }
-        }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(Color.poolBg, for: .navigationBar)
-        .alert("重命名文件", isPresented: renamePresented) {
-            TextField("文件名", text: $renameDraft)
-            Button("取消", role: .cancel) { renameTarget = nil }
-            Button("保存") {
-                if let target = renameTarget {
-                    model.renameAcceptEntry(target, to: renameDraft)
-                }
-                renameTarget = nil
-            }
-        } message: {
-            Text("只改文件名，文件还留在当前设备目录里。")
-        }
-        .alert("删除这个文件？", isPresented: deletePresented) {
-            Button("取消", role: .cancel) { pendingDelete = nil }
-            Button("删除", role: .destructive) {
-                if let target = pendingDelete {
-                    model.removeAcceptEntry(target)
-                }
-                pendingDelete = nil
-            }
-        } message: {
-            Text("文件会从 Accept 目录里直接删除，不可撤销。")
-        }
-        .sheet(item: $exportEntry) { entry in
-            PoolExportSheet(url: model.fileURL(for: entry))
-        }
-    }
-
-    private var renamePresented: Binding<Bool> {
-        Binding(
-            get: { renameTarget != nil },
-            set: { if !$0 { renameTarget = nil } }
-        )
-    }
-
-    private var deletePresented: Binding<Bool> {
-        Binding(
-            get: { pendingDelete != nil },
-            set: { if !$0 { pendingDelete = nil } }
-        )
-    }
-
-    private func beginRename(_ entry: PoolEntry) {
-        renameDraft = entry.name
-        renameTarget = entry
-    }
-}
-
-// MARK: - 导出到「文件」
-
-private struct PoolExportSheet: View {
-    let url: URL
+private struct PoolAcceptActionSheet: View {
+    let entry: PoolEntry
+    let onRename: () -> Void
+    let onSaveAs: () -> Void
+    let onDelete: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        PoolExportPicker(url: url) { dismiss() }
-            .ignoresSafeArea()
+        VStack(alignment: .leading, spacing: 0) {
+            PoolSheetHeader(title: entry.name, subtitle: PoolFileMetaText.line(for: entry))
+
+            PoolActionCard {
+                PoolActionRow(title: "重命名", icon: "pencil", action: onRename)
+                PoolActionRow(title: "另存为...", icon: "square.and.arrow.down", action: onSaveAs)
+                PoolActionRow(title: "删除", icon: "trash", role: .danger, showsDivider: false, action: onDelete)
+            }
+
+            PoolSheetActions {
+                PoolSheetButton(title: "取消", style: .soft) { dismiss() }
+            }
+
+            Spacer(minLength: 0)
+        }
     }
 }
 
-private struct PoolExportPicker: UIViewControllerRepresentable {
-    let url: URL
-    let onFinish: () -> Void
+private struct PoolRenameFileSheet: View {
+    let entry: PoolEntry
+    let onSave: (String) -> Void
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onFinish: onFinish)
+    @State private var draft: String
+    @FocusState private var focused: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    init(entry: PoolEntry, onSave: @escaping (String) -> Void) {
+        self.entry = entry
+        self.onSave = onSave
+        _draft = State(initialValue: entry.name)
     }
 
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
-        picker.delegate = context.coordinator
-        picker.shouldShowFileExtensions = true
-        return picker
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PoolSheetHeader(
+                title: "重命名",
+                subtitle: "只改 iPhone 上的接收副本，发送方那份不受影响。"
+            )
+
+            TextField("文件名", text: $draft)
+                .focused($focused)
+                .font(.system(size: 15))
+                .foregroundStyle(Color.poolInk)
+                .padding(.horizontal, 12)
+                .frame(height: 44)
+                .background(Color.poolSheetRow)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
+                )
+                .padding(.horizontal, 20)
+
+            PoolSheetActions {
+                PoolSheetButton(title: "保存", style: .primary) {
+                    let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !value.isEmpty else { return }
+                    onSave(value)
+                }
+                PoolSheetButton(title: "取消", style: .ghost) { dismiss() }
+            }
+
+            Spacer(minLength: 0)
+        }
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { focused = true }
+        }
     }
+}
 
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+private struct PoolDeleteFileSheet: View {
+    let entry: PoolEntry
+    let onDelete: () -> Void
+    @Environment(\.dismiss) private var dismiss
 
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        private let onFinish: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PoolSheetHeader(
+                title: "删除这个文件？",
+                subtitle: "只删除 iPhone 上的接收副本，发送方那份不受影响。"
+            )
 
-        init(onFinish: @escaping () -> Void) {
-            self.onFinish = onFinish
-        }
+            PoolSheetActions {
+                PoolSheetButton(title: "删除", style: .danger) { onDelete() }
+                PoolSheetButton(title: "取消", style: .ghost) { dismiss() }
+            }
 
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            onFinish()
-        }
-
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-            onFinish()
+            Spacer(minLength: 0)
         }
     }
 }

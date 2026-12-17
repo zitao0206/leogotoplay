@@ -4,27 +4,30 @@ import LeogotoPoolKit
 
 // MARK: - 视觉
 
-/// 与 LeoCool 共用同一套深色视觉：炭黑画布、浮起卡片、珊瑚橙主色。
+/// 与设计稿 `leopool-ios-final-v3` 对齐的深色 token。
 enum PoolTheme {
     static let accent = Color(poolHex: 0xFF5C3D)
-    static let accentSecondary = Color(poolHex: 0xFF9A6B)
     static let canvas = Color(poolHex: 0x0F0F11)
     static let surface = Color(poolHex: 0x1A1B20)
-    static let surfaceElevated = Color(poolHex: 0x212228)
+    static let surfaceElevated = Color(poolHex: 0x202127)
+    static let sheet = Color(poolHex: 0x1B1C21)
+    static let sheetRow = Color(poolHex: 0x24252B)
+    static let tabBar = Color(poolHex: 0x15161B)
+    static let selected = Color(poolHex: 0x1D1E24)
     static let stroke = Color.white.opacity(0.07)
     static let textPrimary = Color(poolHex: 0xF5F5F7)
     static let textSecondary = Color(poolHex: 0xB1B1B8)
     static let textTertiary = Color(poolHex: 0x7C7C85)
+    static let textMuted = Color(poolHex: 0x66666E)
+    static let label = Color(poolHex: 0x8B8B94)
 
-    /// 系统导航栏 / 列表底色也拉齐到画布色，避免深色页面顶部泛灰。
     static func configureUIKitAppearance() {
-        let canvas = UIColor(canvas)
+        let canvas = UIColor(PoolTheme.canvas)
         let nav = UINavigationBarAppearance()
         nav.configureWithOpaqueBackground()
         nav.backgroundColor = canvas
-        nav.shadowColor = UIColor.white.withAlphaComponent(0.06)
+        nav.shadowColor = .clear
         nav.titleTextAttributes = [.foregroundColor: UIColor.white]
-        nav.largeTitleTextAttributes = [.foregroundColor: UIColor.white]
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().compactAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav
@@ -44,155 +47,379 @@ extension Color {
     static let poolAccent = PoolTheme.accent
     static let poolBg = PoolTheme.canvas
     static let poolCard = PoolTheme.surface
-    static let poolCardElevated = PoolTheme.surfaceElevated
+    static let poolCard2 = PoolTheme.surfaceElevated
+    static let poolSheet = PoolTheme.sheet
+    static let poolSheetRow = PoolTheme.sheetRow
+    static let poolTabBar = PoolTheme.tabBar
+    static let poolSelected = PoolTheme.selected
     static let poolInk = PoolTheme.textPrimary
     static let poolInk2 = PoolTheme.textSecondary
     static let poolInk3 = PoolTheme.textTertiary
+    static let poolMuted = PoolTheme.textMuted
+    static let poolLabel = PoolTheme.label
     static let poolGreen = Color(poolHex: 0x4CC38A)
-    static let poolRed = Color(poolHex: 0xFF6B6B)
+    static let poolRed = Color(poolHex: 0xFF7664)
     static let poolLine = PoolTheme.stroke
 }
 
-struct PoolCard<Content: View>: View {
-    var content: Content
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
+// MARK: - 顶部栏
+
+struct PoolTopBar<Trailing: View>: View {
+    let title: String
+    let trailing: Trailing
+
+    init(title: String, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.trailing = trailing()
+    }
 
     var body: some View {
-        content
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.poolCard)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        ZStack {
+            Text(title)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.poolInk)
+
+            HStack {
+                Spacer(minLength: 0)
+                trailing
+            }
+        }
+        .frame(height: 46)
+        .padding(.horizontal, 16)
+    }
+}
+
+extension PoolTopBar where Trailing == EmptyView {
+    init(title: String) {
+        self.init(title: title) { EmptyView() }
+    }
+}
+
+struct PoolOnlineBadge: View {
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(count > 0 ? Color.poolGreen : Color.poolMuted)
+                .frame(width: 6, height: 6)
+            Text("\(count) 在线")
+                .font(.system(size: 11.5))
+                .foregroundStyle(Color.poolInk3)
+        }
+    }
+}
+
+// MARK: - 底部 Tab
+
+enum PoolTab: String, CaseIterable, Identifiable {
+    case pool
+    case messages
+    case devices
+    case settings
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .pool: return "池子"
+        case .messages: return "消息"
+        case .devices: return "设备"
+        case .settings: return "Me"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .pool: return "tray"
+        case .messages: return "bubble.left"
+        case .devices: return "laptopcomputer"
+        case .settings: return "gearshape"
+        }
+    }
+}
+
+struct PoolTabBar: View {
+    @Binding var selection: PoolTab
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(PoolTab.allCases) { tab in
+                Button {
+                    guard selection != tab else { return }
+                    withAnimation(.easeOut(duration: 0.16)) { selection = tab }
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: tab.systemImage)
+                            .font(.system(size: 21, weight: .regular))
+                            .frame(height: 23)
+                        Text(tab.title)
+                            .font(.system(size: 10))
+                    }
+                    .foregroundStyle(selection == tab ? Color.poolAccent : Color.poolMuted)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 7)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == tab ? [.isSelected] : [])
+            }
+        }
+        .frame(height: 56)
+        .padding(.bottom, 2)
+        .background(Color.poolBg.opacity(0.98))
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Color.poolLine)
+                .frame(height: 0.5)
+        }
+    }
+}
+
+// MARK: - 设备
+
+struct PoolDeviceGlyph: View {
+    let name: String
+    var size: CGFloat = 42
+    var accented = true
+
+    private var icon: String {
+        let lower = name.lowercased()
+        if lower.contains("ipad") { return "ipad" }
+        if lower.contains("mac") || lower.contains("book") || lower.contains("imac") { return "laptopcomputer" }
+        return "iphone"
+    }
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+            .fill(accented ? Color.poolAccent.opacity(0.12) : Color.white.opacity(0.055))
+            .frame(width: size, height: size)
             .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color.poolLine, lineWidth: 0.5)
+                Image(systemName: icon)
+                    .font(.system(size: size * 0.39, weight: .regular))
+                    .foregroundStyle(accented ? Color(poolHex: 0xFF8A72) : Color.poolInk2)
             )
     }
 }
 
-// MARK: - 文件行
-
-struct PoolFileRow: View {
-    let entry: PoolEntry
-    /// 真文件位置，用来画图片/视频首帧。
-    var url: URL? = nil
-    var onRetry: () -> Void = {}
+struct PoolStatusDot: View {
+    let online: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                thumb
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(entry.name)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(Color.poolInk)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-
-                    Text(metaLine)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.poolInk3)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-
-                Spacer(minLength: 8)
-
-                statusView
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-
-            if case .sending(let progress) = entry.transfer {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Color.clear
-                        Color.poolAccent
-                            .frame(width: max(0, min(1, progress)) * geo.size.width)
-                    }
-                }
-                .frame(height: 2.5)
-            }
-        }
-        .background(Color.poolCard)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.poolLine, lineWidth: 0.5)
-        )
+        Circle()
+            .fill(online ? Color.poolGreen : Color.poolMuted)
+            .frame(width: 6, height: 6)
+            .shadow(color: online ? Color.poolGreen.opacity(0.25) : .clear, radius: 3)
     }
+}
 
-    private var thumb: some View {
-        PoolFileThumbnail(
-            url: url,
-            fallbackIcon: iconName,
-            fallbackColor: iconColor,
-            size: CGSize(width: 42, height: 42),
-            cornerRadius: 9
-        )
-    }
+func poolFingerprint(_ peer: PoolPeer) -> String {
+    let raw = (peer.peerID ?? peer.id)
+        .replacingOccurrences(of: "-", with: "")
+        .uppercased()
+    let chars = Array(raw.filter { $0.isHexDigit })
+    guard chars.count >= 12 else { return peer.fingerprint }
+    return stride(from: 0, to: 12, by: 2)
+        .map { String(chars[$0..<min($0 + 2, chars.count)]) }
+        .joined(separator: ":")
+}
 
-    private var iconName: String {
-        switch entry.ext {
-        case "jpg", "jpeg", "png", "heic", "gif", "webp":
-            return "photo"
-        case "mp3", "m4a", "wav", "aiff", "flac":
-            return "waveform"
-        case "mp4", "mov", "m4v", "mkv", "avi":
-            return "play.rectangle"
-        case "pdf", "doc", "docx", "md", "txt", "rtf", "pages", "key", "numbers":
-            return "doc.text"
+// MARK: - 文件
+
+enum PoolFileKind {
+    case image, pdf, doc, audio, video, sheet, archive, other
+
+    init(ext: String) {
+        switch ext.lowercased() {
+        case "jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "bmp", "tiff", "tif":
+            self = .image
+        case "pdf":
+            self = .pdf
+        case "doc", "docx", "pages", "rtf", "txt", "md", "key", "ppt", "pptx":
+            self = .doc
+        case "mp3", "m4a", "wav", "aiff", "flac", "aac":
+            self = .audio
+        case "mp4", "mov", "m4v", "mkv", "avi", "webm":
+            self = .video
+        case "xls", "xlsx", "csv", "numbers":
+            self = .sheet
+        case "zip", "rar", "7z", "tar", "gz":
+            self = .archive
         default:
-            return "shippingbox"
+            self = .other
         }
     }
 
-    private var iconColor: Color {
-        switch entry.ext {
-        case "jpg", "jpeg", "png", "heic", "gif", "webp":
-            return Color(red: 0.52, green: 0.39, blue: 0.75)
-        case "mp3", "m4a", "wav", "aiff", "flac", "mp4", "mov", "m4v", "mkv", "avi":
-            return Color(red: 0.20, green: 0.52, blue: 0.72)
-        case "pdf", "doc", "docx", "md", "txt", "rtf", "pages", "key", "numbers":
-            return Color(red: 0.55, green: 0.42, blue: 0.22)
-        default:
-            return Color.poolInk2
+    var symbol: String {
+        switch self {
+        case .image: return "photo"
+        case .pdf: return "doc.richtext"
+        case .doc: return "doc.text"
+        case .audio: return "waveform"
+        case .video: return "play.rectangle"
+        case .sheet: return "tablecells"
+        case .archive: return "archivebox"
+        case .other: return "shippingbox"
         }
     }
 
-    private var metaLine: String {
-        "\(entry.ext.uppercased()) · \(entry.sizeText)"
+    var label: String {
+        switch self {
+        case .image: return "图片"
+        case .pdf: return "PDF"
+        case .doc: return "文档"
+        case .audio: return "音频"
+        case .video: return "视频"
+        case .sheet: return "表格"
+        case .archive: return "压缩包"
+        case .other: return "文件"
+        }
+    }
+
+    var foreground: Color {
+        switch self {
+        case .image: return Color(poolHex: 0x6CD6A0)
+        case .pdf: return Color(poolHex: 0xFF8A72)
+        case .doc: return Color.poolInk2
+        case .audio: return Color(poolHex: 0xA5A5FF)
+        case .video: return Color(poolHex: 0xFFC46B)
+        case .sheet: return Color(poolHex: 0x6CD6A0)
+        case .archive: return Color.poolInk2
+        case .other: return Color.poolInk2
+        }
+    }
+
+    var background: Color {
+        switch self {
+        case .image, .sheet: return Color.poolGreen.opacity(0.12)
+        case .pdf: return Color.poolAccent.opacity(0.13)
+        case .audio: return Color(poolHex: 0x7878FF).opacity(0.13)
+        case .video: return Color(poolHex: 0xFFB450).opacity(0.13)
+        case .doc, .archive, .other: return Color.white.opacity(0.06)
+        }
+    }
+}
+
+struct PoolFileIcon: View {
+    let ext: String
+    var size: CGFloat = 38
+
+    private var kind: PoolFileKind { PoolFileKind(ext: ext) }
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+            .fill(kind.background)
+            .frame(width: size, height: size)
+            .overlay(
+                Image(systemName: kind.symbol)
+                    .font(.system(size: size * 0.42, weight: .regular))
+                    .foregroundStyle(kind.foreground)
+            )
+    }
+}
+
+struct PoolFileMetaText {
+    static func line(for entry: PoolEntry) -> String {
+        "\(PoolFileKind(ext: entry.ext).label) · \(entry.sizeText) · \(time(entry.modified))"
+    }
+
+    private static func time(_ date: Date) -> String {
+        let now = Date()
+        let interval = now.timeIntervalSince(date)
+        if interval < 60 { return "刚刚" }
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) {
+            return date.formatted(date: .omitted, time: .shortened)
+        }
+        if calendar.isDateInYesterday(date) {
+            return "昨天"
+        }
+        return date.formatted(.dateTime.month().day())
+    }
+}
+
+struct PoolWorkspaceFileRow: View {
+    let entry: PoolEntry
+    var showsDivider = true
+    var onRetry: () -> Void = {}
+    var onActions: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(spacing: 11) {
+            PoolFileIcon(ext: entry.ext)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.name)
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(Color.poolInk)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(PoolFileMetaText.line(for: entry))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.poolInk3)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+
+            Spacer(minLength: 6)
+
+            trailing
+        }
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
+        .overlay(alignment: .bottom) {
+            if showsDivider {
+                Rectangle()
+                    .fill(Color.white.opacity(0.055))
+                    .frame(height: 0.5)
+            }
+        }
     }
 
     @ViewBuilder
-    private var statusView: some View {
-        if entry.kind == .accept {
-            EmptyView()
+    private var trailing: some View {
+        if let onActions {
+            Button(action: onActions) {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.poolInk3)
+                    .frame(width: 30, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("文件操作")
         } else {
             switch entry.transfer {
             case .idle:
                 Text("待发送")
-                    .font(.system(size: 12))
+                    .font(.system(size: 10.5))
                     .foregroundStyle(Color.poolInk3)
             case .sending(let progress):
-                Text("\(Int(progress * 100))%")
-                    .font(.system(size: 12, weight: .medium).monospacedDigit())
-                    .foregroundStyle(Color.poolAccent)
+                Text("\(Int(min(1, max(0, progress)) * 100))%")
+                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color(poolHex: 0xFF8A72))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Color.poolAccent.opacity(0.12))
+                    .clipShape(Capsule())
             case .sent:
-                HStack(spacing: 4) {
+                HStack(spacing: 3) {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 10, weight: .bold))
-                    Text("已发送")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 8, weight: .bold))
+                    Text("已送达")
+                        .font(.system(size: 10, weight: .semibold))
                 }
                 .foregroundStyle(Color.poolGreen)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(Color.poolGreen.opacity(0.10))
+                .clipShape(Capsule())
             case .failed:
                 Button(action: onRetry) {
                     Text("重试")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(Color.poolRed)
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(Color.poolRed.opacity(0.10))
                         .clipShape(Capsule())
@@ -203,51 +430,295 @@ struct PoolFileRow: View {
     }
 }
 
-// MARK: - 小组件
+// MARK: - 空态与提示
 
-struct PoolSectionTitle: View {
-    let text: String
-    var body: some View {
-        Text(text)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(Color.poolInk3)
-            .textCase(nil)
-            .padding(.leading, 4)
-    }
-}
-
-struct PoolPill: View {
-    let text: String
-    var color: Color = .poolAccent
-    var body: some View {
-        Text(text)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(color)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(color.opacity(0.12))
-            .clipShape(Capsule())
-    }
-}
-
-struct PoolEmptyHint: View {
+struct PoolEmptyState: View {
     let icon: String
     let title: String
     let detail: String
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
             Image(systemName: icon)
-                .font(.system(size: 26, weight: .light))
-                .foregroundStyle(Color.poolInk3)
+                .font(.system(size: 34, weight: .light))
+                .foregroundStyle(Color.poolInk3.opacity(0.45))
+                .padding(.bottom, 14)
             Text(title)
-                .font(.system(size: 14, weight: .medium))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.poolInk2)
             Text(detail)
-                .font(.system(size: 12))
+                .font(.system(size: 11.5))
                 .foregroundStyle(Color.poolInk3)
                 .multilineTextAlignment(.center)
+                .lineSpacing(3)
+                .padding(.top, 6)
+                .padding(.horizontal, 24)
+            if let actionTitle, let action {
+                Button(action: action) {
+                    Text(actionTitle)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                        .background(Color.poolAccent)
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 18)
+            }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 34)
+        .padding(.vertical, 44)
+    }
+}
+
+struct PoolCaption: View {
+    let text: String
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundStyle(Color.poolInk3)
+            .lineSpacing(3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Sheet 基础件
+
+struct PoolGrabber: View {
+    var body: some View {
+        Capsule()
+            .fill(Color.white.opacity(0.18))
+            .frame(width: 36, height: 4)
+            .padding(.top, 8)
+            .padding(.bottom, 11)
+    }
+}
+
+struct PoolSheetHeader: View {
+    let title: String
+    var subtitle: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Color.poolInk)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Color.poolInk3)
+                    .lineSpacing(2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 12)
+    }
+}
+
+struct PoolSheetNote: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 10.5))
+            .foregroundStyle(Color.poolLabel)
+            .lineSpacing(2)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white.opacity(0.045))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+    }
+}
+
+struct PoolActionCard<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .background(Color.poolSheetRow)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color.white.opacity(0.07), lineWidth: 0.5)
+            )
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+    }
+}
+
+struct PoolActionRow: View {
+    let title: String
+    var subtitle: String? = nil
+    var icon: String? = nil
+    var role: Role = .normal
+    var showsDivider = true
+    var action: () -> Void
+
+    enum Role {
+        case normal, danger
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.system(size: 18, weight: .regular))
+                        .foregroundStyle(role == .danger ? Color.poolRed : Color(poolHex: 0x9A9AA2))
+                        .frame(width: 22)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 14))
+                        .foregroundStyle(role == .danger ? Color.poolRed : Color.poolInk)
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.poolInk3)
+                            .multilineTextAlignment(.leading)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 50)
+            .contentShape(Rectangle())
+            .overlay(alignment: .bottom) {
+                if showsDivider {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.06))
+                        .frame(height: 0.5)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct PoolSheetButton: View {
+    enum Style {
+        case primary, ghost, danger, soft
+    }
+
+    let title: String
+    var style: Style = .ghost
+    var isLoading = false
+    var isDisabled = false
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                if isLoading { ProgressView().controlSize(.small).tint(.white) }
+                Text(title)
+                    .font(.system(size: 15, weight: .medium))
+            }
+            .foregroundStyle(foreground)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 46)
+            .background(background)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(border, lineWidth: 0.5)
+            )
+            .opacity(isDisabled ? 0.38 : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled || isLoading)
+    }
+
+    private var foreground: Color {
+        switch style {
+        case .primary: return .white
+        case .danger: return Color.poolRed
+        case .ghost, .soft: return Color.poolInk2
+        }
+    }
+
+    private var background: Color {
+        switch style {
+        case .primary: return Color.poolAccent
+        case .danger: return Color.poolAccent.opacity(0.09)
+        case .soft: return Color.poolSheetRow
+        case .ghost: return .clear
+        }
+    }
+
+    private var border: Color {
+        switch style {
+        case .primary: return Color.poolAccent
+        case .danger: return Color.poolAccent.opacity(0.18)
+        case .ghost: return Color.white.opacity(0.10)
+        case .soft: return Color.white.opacity(0.08)
+        }
+    }
+}
+
+struct PoolSheetActions<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(spacing: 8) { content }
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+    }
+}
+
+// MARK: - 导出
+
+struct PoolExportSheet: View {
+    let url: URL
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        PoolExportPicker(url: url) { dismiss() }
+            .ignoresSafeArea()
+    }
+}
+
+struct PoolExportPicker: UIViewControllerRepresentable {
+    let url: URL
+    let onFinish: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+        picker.delegate = context.coordinator
+        picker.shouldShowFileExtensions = true
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let onFinish: () -> Void
+        init(onFinish: @escaping () -> Void) { self.onFinish = onFinish }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onFinish()
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onFinish()
+        }
     }
 }

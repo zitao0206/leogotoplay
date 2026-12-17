@@ -92,9 +92,15 @@ final class PoolAppModel: ObservableObject {
     @Published private(set) var isScanning = false
     @Published private(set) var lastScanNote: String?
     @Published private(set) var messages: [PoolNote] = []
+    /// 池子当前正在看的设备。跨 Tab 保留，设备被解除后自动切到下一台。
+    @Published var selectedPeerID: String?
 
     @Published var rootsError: String?
     @Published var toast: String?
+    /// 界面语言偏好。文案本地化渐进接入，先保证选择能持久化。
+    @Published var appLanguage: String {
+        didSet { UserDefaults.standard.set(appLanguage, forKey: Self.languageKey) }
+    }
 
     @Published var allowDiscovery = true
     @Published var requirePairing = true
@@ -147,10 +153,12 @@ final class PoolAppModel: ObservableObject {
             deviceName: name,
             rootPath: "Documents/LeoPool"
         )
+        self.appLanguage = UserDefaults.standard.string(forKey: Self.languageKey) ?? "简体中文"
         loadSentRecords()
     }
 
     private static let deviceNameKey = "leopool.device.name.v1"
+    private static let languageKey = "leopool.interface.language.v1"
 
     /// 改名：落盘 + 广播 + 后续推送一起换，Mac 下次发现/推送就按新名字建目录。
     /// 返回是否真的改了。
@@ -897,6 +905,8 @@ final class PoolAppModel: ObservableObject {
             }
         }
 
+        ensureSelection()
+
         // 之前因为没有在线设备而失败的，条件一变就补发。
         if devices.contains(where: \.isOnline) {
             for entry in entries where entry.kind == .share && isFailed(entry.transfer) {
@@ -934,11 +944,52 @@ final class PoolAppModel: ObservableObject {
 
     var onlinePeerCount: Int { devices.filter(\.isOnline).count }
 
+    var currentPeer: PoolPeer? {
+        if let selectedPeerID, let peer = devices.first(where: { $0.id == selectedPeerID }) {
+            return peer
+        }
+        return devices.first(where: \.isOnline) ?? devices.first
+    }
+
+    var onlinePeers: [PoolPeer] {
+        devices.filter(\.isOnline)
+    }
+
+    /// 附近发现到、但还没有进已配对列表的设备。
+    var unpairedNearbyPeers: [PoolPeerInfo] {
+        let paired = Set(devices.compactMap(\.peerID))
+        return pusher.peers
+            .filter { !paired.contains($0.id) }
+            .sorted { $0.name < $1.name }
+    }
+
+    private func ensureSelection() {
+        if let selectedPeerID, devices.contains(where: { $0.id == selectedPeerID }) {
+            return
+        }
+        selectedPeerID = devices.first(where: \.isOnline)?.id ?? devices.first?.id
+    }
+
+    func renamePeer(_ peer: PoolPeer, to rawName: String) {
+        let cleaned = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, cleaned.count <= 32 else {
+            toast = "设备名称不能为空，最多 32 个字"
+            return
+        }
+        guard let index = devices.firstIndex(where: { $0.id == peer.id }) else { return }
+        devices[index].name = cleaned
+        saveDevices()
+        toast = "设备名称已更新"
+    }
+
     func unpair(_ peer: PoolPeer) {
         devices.removeAll { $0.id == peer.id }
         if let key = peer.peerID {
             deliveredTo.removeValue(forKey: key)
             persistDeliveries()
+        }
+        if selectedPeerID == peer.id {
+            selectedPeerID = devices.first(where: \.isOnline)?.id ?? devices.first?.id
         }
         saveDevices()
         toast = "已解除与 \(shortName(peer.name)) 的配对"
@@ -948,6 +999,18 @@ final class PoolAppModel: ObservableObject {
     ///
     /// 附近列表经常只有「按地址直连」那几条，甚至一条都没有，
     /// 所以不能只认第一条：先把候选排好，一个都不行就先扫一遍网段再试。
+    func completePairing(pin: String, peer: PoolPeerInfo) async -> Bool {
+        do {
+            let result = try await pusher.pair(peerID: peer.id, code: pin)
+            finishPairing(result: result, via: peer)
+            ensureSelection()
+            return true
+        } catch {
+            toast = error.localizedDescription
+            return false
+        }
+    }
+
     func completePairing(pin: String) async -> Bool {
         var candidates = pairingCandidates()
         if candidates.isEmpty {
@@ -1021,6 +1084,7 @@ final class PoolAppModel: ObservableObject {
         }
         nearbyCount = max(0, nearbyCount - 1)
         toast = "配对完成：\(shortName(peer.name))"
+        ensureSelection()
         refreshMessages()
 
         // 刚配上：之前卡住的、还没动的，都补发一次。
@@ -1174,6 +1238,7 @@ final class PoolAppModel: ObservableObject {
         )
         saveDevices()
         nearbyCount = max(0, nearbyCount - 1)
+        ensureSelection()
         retryFailed()
         toast = "已按地址加好设备"
         return nil
@@ -1280,6 +1345,7 @@ final class PoolAppModel: ObservableObject {
         guard let data = UserDefaults.standard.data(forKey: Self.devicesKey),
               let list = try? JSONDecoder().decode([PoolPeer].self, from: data) else { return }
         devices = list
+        ensureSelection()
     }
 
     private func saveDevices() {
