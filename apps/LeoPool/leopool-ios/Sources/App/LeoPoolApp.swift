@@ -42,27 +42,18 @@ private struct PoolLaunchSplash: View {
     private let designSize = CGSize(width: 440, height: 956)
 
     var body: some View {
-        ZStack {
-            Color.black
+        GeometryReader { proxy in
+            ZStack {
+                Color.black
 
-            Image("LaunchImage")
-                .resizable()
-                .frame(width: designSize.width, height: designSize.height)
+                Image("LaunchImage")
+                    .resizable()
+                    .frame(width: designSize.width, height: designSize.height)
+                    .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-        .offset(y: Self.screenCenterOffset)
         .ignoresSafeArea()
         .accessibilityHidden(true)
-    }
-
-    /// RootTabView 的 overlay 拿到的中心比整屏中心低 (top - bottom) / 2。
-    private static var screenCenterOffset: CGFloat {
-        guard let window = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .flatMap({ $0.windows })
-            .first(where: { $0.isKeyWindow }) else { return 0 }
-        let insets = window.safeAreaInsets
-        return (insets.bottom - insets.top) / 2
     }
 }
