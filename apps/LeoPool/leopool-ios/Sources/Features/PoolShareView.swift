@@ -333,19 +333,32 @@ struct PoolShareView: View {
         peer.isOnline ? PoolL("在线 · 同一局域网") : PoolL("离线")
     }
 
+    private var orderedSegments: [PoolPoolSegment] {
+        model.segmentOrder.compactMap(PoolPoolSegment.init(rawValue:))
+    }
+
     private func poolTabs(for peer: PoolPeer) -> some View {
         HStack(spacing: 0) {
-            poolTab(.share, count: model.deliveredCount(for: peer))
-            poolTab(.accept, count: acceptGroup?.entries.count ?? 0)
-            poolTab(.message, count: model.unreadMessageCount(for: peer) > 0
-                    ? model.unreadMessageCount(for: peer)
-                    : nil)
+            ForEach(orderedSegments, id: \.rawValue) { item in
+                poolTab(item, count: tabCount(item, for: peer))
+            }
         }
         .padding(.horizontal, 14)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color.white.opacity(0.07))
                 .frame(height: 0.5)
+        }
+    }
+
+    private func tabCount(_ item: PoolPoolSegment, for peer: PoolPeer) -> Int? {
+        switch item {
+        case .share: return model.deliveredCount(for: peer)
+        case .accept: return acceptGroup?.entries.count ?? 0
+        case .message:
+            return model.unreadMessageCount(for: peer) > 0
+                ? model.unreadMessageCount(for: peer)
+                : nil
         }
     }
 
@@ -390,7 +403,7 @@ struct PoolShareView: View {
                 let dy = value.translation.height
                 guard abs(dx) > 56, abs(dx) > abs(dy) * 1.4 else { return }
 
-                let order: [PoolPoolSegment] = [.share, .accept, .message]
+                let order = orderedSegments
                 guard let index = order.firstIndex(of: segment) else { return }
                 let target = dx < 0 ? index + 1 : index - 1
                 guard order.indices.contains(target) else { return }
@@ -426,23 +439,6 @@ struct PoolShareView: View {
             }
             .scrollIndicators(.hidden)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            if segment == .share, !shareEntries.isEmpty {
-                PoolCaption(text: "长按文件可以重新发送或删除；发送失败的文件也会留在这里。")
-                    .multilineTextAlignment(.leading)
-                    .padding(.horizontal, 14)
-                    .padding(.trailing, 72)
-                    .padding(.top, 10)
-                    .padding(.bottom, 14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else if segment == .accept, !(acceptGroup?.entries.isEmpty ?? true) {
-                PoolCaption(text: "长按文件或点 ···，可以重命名、另存为或删除本机接收副本。")
-                    .multilineTextAlignment(.leading)
-                    .padding(.horizontal, 14)
-                    .padding(.top, 10)
-                    .padding(.bottom, 14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.poolSelected)

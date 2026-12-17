@@ -128,6 +128,16 @@ final class PoolAppModel: ObservableObject {
         didSet { UserDefaults.standard.set(appLanguage, forKey: Self.languageKey) }
     }
 
+    /// 池子顶部分段（Send / Receive / Messages）的显示顺序。
+    /// 存 rawValue 数组，老版本或损坏数据一律回退默认顺序。
+    @Published var segmentOrder: [String] {
+        didSet {
+            guard oldValue != segmentOrder,
+                  Set(segmentOrder) == Set(PoolSegmentOrder.allRawValues) else { return }
+            UserDefaults.standard.set(segmentOrder, forKey: Self.segmentOrderKey)
+        }
+    }
+
     /// 把界面语言选择映射成 SwiftUI 的 locale，让 Text / LocalizedStringKey 真正切语言。
     var interfaceLocale: Locale {
         switch appLanguage {
@@ -199,6 +209,10 @@ final class PoolAppModel: ObservableObject {
             rootPath: "Documents/LeoPool"
         )
         self.appLanguage = UserDefaults.standard.string(forKey: Self.languageKey) ?? "English"
+        let savedOrder = UserDefaults.standard.stringArray(forKey: Self.segmentOrderKey) ?? []
+        self.segmentOrder = Set(savedOrder) == Set(PoolSegmentOrder.allRawValues)
+            ? savedOrder
+            : PoolSegmentOrder.allRawValues
         self.selectedMessagePeerID = UserDefaults.standard.string(forKey: Self.selectedMessagePeerKey)
         loadSentRecords()
         if let saved = UserDefaults.standard.stringArray(forKey: Self.readMessagesKey) {
@@ -213,6 +227,12 @@ final class PoolAppModel: ObservableObject {
 
     private static let deviceNameKey = "leopool.device.name.v1"
     private static let languageKey = "leopool.interface.language.v1"
+    private static let segmentOrderKey = "leopool.segment.order.v1"
+
+    /// 池子分段顺序的合法取值；顺序由用户在设置里调整。
+    enum PoolSegmentOrder {
+        static let allRawValues = ["share", "accept", "message"]
+    }
     private static let readMessagesKey = "leopool.messages.read.v1"
     private static let selectedMessagePeerKey = "leopool.messages.selectedPeer.v1"
     private static let seenIncomingKey = "leopool.pool.seenIncoming.v1"

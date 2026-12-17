@@ -12,6 +12,7 @@ struct PoolSettingsView: View {
     private enum SettingsSheet: Identifiable {
         case language
         case afterSend
+        case tabOrder
         case legal(SupportDocument)
         case about
 
@@ -19,6 +20,7 @@ struct PoolSettingsView: View {
             switch self {
             case .language: return "language"
             case .afterSend: return "afterSend"
+            case .tabOrder: return "tabOrder"
             case .legal(let doc): return "legal-\(doc.rawValue)"
             case .about: return "about"
             }
@@ -114,6 +116,17 @@ struct PoolSettingsView: View {
             PoolSettingRow(title: "界面语言", action: { sheet = .language }) {
                 HStack(spacing: 6) {
                     Text(model.appLanguage)
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(Color.poolInk3)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.poolInk3)
+                }
+            }
+
+            PoolSettingRow(title: tabOrderTitle, action: { sheet = .tabOrder }) {
+                HStack(spacing: 6) {
+                    Text(tabOrderSummary)
                         .font(.system(size: 13.5))
                         .foregroundStyle(Color.poolInk3)
                     Image(systemName: "chevron.right")
@@ -297,7 +310,29 @@ struct PoolSettingsView: View {
         case .about:
             PoolAboutSheet(version: versionText)
                 .presentationDetents([.fraction(0.52)])
+
+        case .tabOrder:
+            PoolTabOrderSheet(order: $model.segmentOrder) {
+                sheet = nil
+                model.toast = model.appLanguage == "简体中文" ? "标签顺序已更新" : "Tab order updated"
+            }
+            .presentationDetents([.fraction(0.5)])
         }
+    }
+
+    private var tabOrderTitle: String {
+        model.appLanguage == "简体中文" ? "标签顺序" : "Tab Order"
+    }
+
+    private var tabOrderSummary: String {
+        model.segmentOrder.compactMap { raw -> String? in
+            switch raw {
+            case "share": return PoolL("Send")
+            case "accept": return PoolL("Receive")
+            case "message": return PoolL("Messages")
+            default: return nil
+            }
+        }.joined(separator: " · ")
     }
 }
 
@@ -388,6 +423,119 @@ private struct PoolSettingRow<Content: View>: View {
                         .frame(height: 0.5)
                 }
             }
+    }
+}
+
+// MARK: - 标签顺序
+
+/// 池子顶部 Send / Receive / Messages 的顺序调整。
+/// 用上移/下移按钮而不是拖拽：三项目标很小，按钮更稳，也避免和 sheet 的下拉手势打架。
+private struct PoolTabOrderSheet: View {
+    @Binding var order: [String]
+    let onDone: () -> Void
+    @EnvironmentObject private var model: PoolAppModel
+
+    private static let labels: [(raw: String, zh: String, en: String)] = [
+        ("share", "Send", "Send"),
+        ("accept", "Receive", "Receive"),
+        ("message", "Messages", "Messages"),
+    ]
+
+    private var orderedItems: [(raw: String, title: String)] {
+        order.compactMap { raw in
+            Self.labels.first { $0.raw == raw }.map {
+                (raw: $0.raw, title: model.appLanguage == "简体中文" ? $0.zh : $0.en)
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PoolSheetHeader(
+                title: model.appLanguage == "简体中文" ? "标签顺序" : "Tab Order",
+                subtitle: model.appLanguage == "简体中文"
+                    ? "调整池子顶部三个标签的显示顺序，左右滑动也会跟随这个顺序。"
+                    : "Change the order of the three tabs at the top of Pool. Swipe navigation follows this order too."
+            )
+
+            VStack(spacing: 0) {
+                ForEach(Array(orderedItems.enumerated()), id: \.element.raw) { index, item in
+                    HStack(spacing: 12) {
+                        Text("\(index + 1)")
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(Color.poolInk3)
+                            .frame(width: 18)
+
+                        Text(item.title)
+                            .font(.system(size: 14))
+                            .foregroundStyle(Color.poolInk)
+
+                        Spacer(minLength: 0)
+
+                        Button {
+                            move(at: index, offset: -1)
+                        } label: {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(index == 0 ? Color.poolInk3.opacity(0.4) : Color.poolInk2)
+                                .frame(width: 28, height: 28)
+                                .background(Color.white.opacity(0.05))
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(index == 0)
+
+                        Button {
+                            move(at: index, offset: 1)
+                        } label: {
+                            Image(systemName: "arrow.down")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(index == orderedItems.count - 1
+                                    ? Color.poolInk3.opacity(0.4)
+                                    : Color.poolInk2)
+                                .frame(width: 28, height: 28)
+                                .background(Color.white.opacity(0.05))
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(index == orderedItems.count - 1)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 50)
+                    .overlay(alignment: .bottom) {
+                        if index < orderedItems.count - 1 {
+                            Rectangle()
+                                .fill(Color.white.opacity(0.06))
+                                .frame(height: 0.5)
+                        }
+                    }
+                }
+            }
+            .background(Color.poolCard)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color.white.opacity(0.07), lineWidth: 0.5)
+            )
+            .padding(.horizontal, 16)
+            .padding(.top, 2)
+
+            PoolSheetActions {
+                PoolSheetButton(title: model.appLanguage == "简体中文" ? "完成" : "Done", style: .primary) {
+                    onDone()
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func move(at index: Int, offset: Int) {
+        let target = index + offset
+        guard order.indices.contains(index), order.indices.contains(target) else { return }
+        withAnimation(.easeOut(duration: 0.18)) {
+            order.swapAt(index, target)
+        }
     }
 }
 
