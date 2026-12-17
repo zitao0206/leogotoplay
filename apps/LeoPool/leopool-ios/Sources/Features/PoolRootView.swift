@@ -27,7 +27,6 @@ struct PoolRootView: View {
                 messageBadge: model.hasUnreadMessages,
                 poolBadge: model.hasUnreadPoolFiles,
                 onSelect: { tab in
-                    if tab == .messages { model.markMessagesRead(for: model.messagePeer) }
                     if tab == .pool { model.markPoolRead() }
                 }
             )
@@ -37,16 +36,10 @@ struct PoolRootView: View {
         .background(Color.poolBg.ignoresSafeArea())
         .tint(Color.poolAccent)
         .preferredColorScheme(.dark)
-        .onChange(of: model.hasUnreadMessages) { _, unread in
-            if unread, selection == .messages {
-                model.markMessagesRead(for: model.messagePeer)
-            }
-        }
         .onChange(of: model.hasUnreadPoolFiles) { _, unread in
             if unread, selection == .pool { model.markPoolRead() }
         }
         .onAppear {
-            if selection == .messages { model.markMessagesRead(for: model.messagePeer) }
             if selection == .pool { model.markPoolRead() }
         }
         .onChange(of: scenePhase) { _, phase in
