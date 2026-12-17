@@ -293,11 +293,12 @@ struct PoolShareView: View {
 
     private var switcherText: String {
         let count = model.onlinePeers.count
-        return count > 1 ? "切换 · \(count) 台在线" : "\(count) 台在线"
+        let format = count > 1 ? "切换 · %lld 台在线" : "%lld 台在线"
+        return String(format: PoolL(format), count)
     }
 
     private func statusLine(_ peer: PoolPeer) -> String {
-        peer.isOnline ? "在线 · 同一局域网" : "离线"
+        peer.isOnline ? PoolL("在线 · 同一局域网") : PoolL("离线")
     }
 
     private func poolTabs(for peer: PoolPeer) -> some View {
@@ -435,13 +436,13 @@ struct PoolShareView: View {
                         Button {
                             model.resend(entry, to: peer)
                         } label: {
-                            Label("重新发送", systemImage: "paperplane")
+                            Label(PoolL("重新发送"), systemImage: "paperplane")
                         }
                     }
                     Button(role: .destructive) {
                         model.remove(entry)
                     } label: {
-                        Label("删除", systemImage: "trash")
+                        Label(PoolL("删除"), systemImage: "trash")
                     }
                 }
             }
@@ -476,12 +477,12 @@ struct PoolShareView: View {
     private func deviceMenu(current: PoolPeer) -> some View {
         VStack(spacing: 0) {
             HStack {
-                Text("在线设备")
+                Text(PoolL("在线设备"))
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(0.45)
                     .foregroundStyle(Color(poolHex: 0x6F6F78))
                 Spacer()
-                Text("\(model.onlinePeers.count) 台可切换")
+                Text(String(format: PoolL("%lld 台可切换"), model.onlinePeers.count))
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(Color.poolGreen)
             }
@@ -515,7 +516,7 @@ struct PoolShareView: View {
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(Color.poolGreen)
                         } else {
-                            Text("切换")
+                            Text(PoolL("切换"))
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(Color(poolHex: 0x6F6F78))
                         }
@@ -540,7 +541,7 @@ struct PoolShareView: View {
                 HStack(spacing: 9) {
                     Image(systemName: "plus")
                         .font(.system(size: 12, weight: .semibold))
-                    Text("配对新设备")
+                    Text(PoolL("配对新设备"))
                         .font(.system(size: 12.5))
                     Spacer()
                 }
@@ -558,7 +559,7 @@ struct PoolShareView: View {
                     .padding(.top, 4)
             }
 
-            Text("只显示当前在线、且已经配对的设备。")
+            Text(PoolL("只显示当前在线、且已经配对的设备。"))
                 .font(.system(size: 10))
                 .foregroundStyle(Color(poolHex: 0x5F5F67))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -597,7 +598,7 @@ struct PoolShareView: View {
         .buttonStyle(.plain)
         .padding(.trailing, 22)
         .padding(.bottom, 18)
-        .accessibilityLabel("添加文件")
+        .accessibilityLabel(PoolL("添加文件"))
     }
 
     // MARK: - 放进池子
@@ -606,11 +607,11 @@ struct PoolShareView: View {
         VStack(alignment: .leading, spacing: 0) {
 
             VStack(alignment: .leading, spacing: 12) {
-                Text("放进池子")
+                Text(PoolL("放进池子"))
                     .font(.system(size: 25, weight: .bold))
                     .tracking(-0.5)
                     .foregroundStyle(Color.poolInk)
-                Text("文件落到 LeoPool/Share，自动投递给当前在线的配对设备。")
+                Text(PoolL("文件落到 LeoPool/Share，自动投递给当前在线的配对设备。"))
                     .font(.system(size: 14))
                     .foregroundStyle(Color(poolHex: 0x8C8C95))
                     .lineSpacing(3)
@@ -669,10 +670,10 @@ struct PoolShareView: View {
                     )
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
+                    Text(PoolL(title))
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Color.poolInk)
-                    Text(subtitle)
+                    Text(PoolL(subtitle))
                         .font(.system(size: 13))
                         .foregroundStyle(Color(poolHex: 0x85858E))
                 }

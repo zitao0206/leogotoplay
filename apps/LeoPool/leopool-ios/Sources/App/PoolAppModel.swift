@@ -41,7 +41,11 @@ struct PoolEntry: Identifiable, Hashable {
     }
 
     var sizeText: String {
-        ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
+        let style = ByteCountFormatStyle(style: .file)
+        if let code = PoolLocalization.languageCode {
+            return size.formatted(style.locale(Locale(identifier: code)))
+        }
+        return size.formatted(style)
     }
 }
 
@@ -122,6 +126,15 @@ final class PoolAppModel: ObservableObject {
     /// 界面语言偏好。文案本地化渐进接入，先保证选择能持久化。
     @Published var appLanguage: String {
         didSet { UserDefaults.standard.set(appLanguage, forKey: Self.languageKey) }
+    }
+
+    /// 把界面语言选择映射成 SwiftUI 的 locale，让 Text / LocalizedStringKey 真正切语言。
+    var interfaceLocale: Locale {
+        switch appLanguage {
+        case "English": return Locale(identifier: "en")
+        case "简体中文": return Locale(identifier: "zh-Hans")
+        default: return .autoupdatingCurrent
+        }
     }
 
     @Published var allowDiscovery = true
@@ -554,7 +567,10 @@ final class PoolAppModel: ObservableObject {
             }
             .map { entry in
                 var copy = entry
-                if paths.contains(entry.relativePath) {
+                // 已送达只是历史记录；重新发送时正在进行的进度不能被它盖成“已送达”。
+                if paths.contains(entry.relativePath),
+                   !entry.transfer.isBusy,
+                   !isFailed(entry.transfer) {
                     copy.transfer = .sent
                 }
                 return copy

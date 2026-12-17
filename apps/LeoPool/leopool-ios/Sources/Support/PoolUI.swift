@@ -2,6 +2,37 @@ import SwiftUI
 import UIKit
 import LeogotoPoolKit
 
+// MARK: - 本地化
+
+/// SwiftUI 的 Text 本地化跟随 Bundle 的当前语言，单靠 environment locale 不会切换
+/// 已打包的中文 key。这里按用户选择直接取对应 .lproj，保证切换后立即生效。
+enum PoolLocalization {
+    static var selectedLanguage: String {
+        UserDefaults.standard.string(forKey: "leopool.interface.language.v1") ?? "跟随系统"
+    }
+
+    static var languageCode: String? {
+        switch selectedLanguage {
+        case "English": return "en"
+        case "简体中文": return "zh-Hans"
+        default: return nil
+        }
+    }
+
+    static func text(_ key: String) -> String {
+        if let code = languageCode,
+           let path = Bundle.main.path(forResource: code, ofType: "lproj"),
+           let bundle = Bundle(path: path) {
+            return bundle.localizedString(forKey: key, value: key, table: "Localizable")
+        }
+        return NSLocalizedString(key, value: key, comment: "")
+    }
+}
+
+func PoolL(_ key: String) -> String {
+    PoolLocalization.text(key)
+}
+
 // MARK: - 视觉
 
 /// 与设计稿 `leopool-ios-final-v3` 对齐的深色 token。
@@ -75,7 +106,7 @@ struct PoolTopBar<Trailing: View>: View {
 
     var body: some View {
         ZStack {
-            Text(title)
+            Text(PoolL(title))
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Color.poolInk)
 
@@ -103,7 +134,7 @@ struct PoolOnlineBadge: View {
             Circle()
                 .fill(count > 0 ? Color.poolGreen : Color.poolMuted)
                 .frame(width: 6, height: 6)
-            Text("\(count) 在线")
+            Text(String(format: PoolL("%lld 在线"), count))
                 .font(.system(size: 11.5))
                 .foregroundStyle(Color.poolInk3)
         }
@@ -162,7 +193,7 @@ struct PoolTabBar: View {
                                         .offset(x: 4, y: -2)
                                 }
                             }
-                        Text(tab.title)
+                        Text(PoolL(tab.title))
                             .font(.system(size: 10))
                     }
                     .foregroundStyle(selection == tab ? Color.poolAccent : Color.poolMuted)
@@ -281,14 +312,14 @@ enum PoolFileKind {
 
     var label: String {
         switch self {
-        case .image: return "图片"
+        case .image: return PoolL("图片")
         case .pdf: return "PDF"
-        case .doc: return "文档"
-        case .audio: return "音频"
-        case .video: return "视频"
-        case .sheet: return "表格"
-        case .archive: return "压缩包"
-        case .other: return "文件"
+        case .doc: return PoolL("文档")
+        case .audio: return PoolL("音频")
+        case .video: return PoolL("视频")
+        case .sheet: return PoolL("表格")
+        case .archive: return PoolL("压缩包")
+        case .other: return PoolL("文件")
         }
     }
 
@@ -342,13 +373,13 @@ struct PoolFileMetaText {
     private static func time(_ date: Date) -> String {
         let now = Date()
         let interval = now.timeIntervalSince(date)
-        if interval < 60 { return "刚刚" }
+        if interval < 60 { return PoolL("刚刚") }
         let calendar = Calendar.current
         if calendar.isDateInToday(date) {
             return date.formatted(date: .omitted, time: .shortened)
         }
         if calendar.isDateInYesterday(date) {
-            return "昨天"
+            return PoolL("昨天")
         }
         return date.formatted(.dateTime.month().day())
     }
@@ -403,11 +434,11 @@ struct PoolWorkspaceFileRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("文件操作")
+            .accessibilityLabel(PoolL("文件操作"))
         } else {
             switch entry.transfer {
             case .idle:
-                Text("待发送")
+                Text(PoolL("待发送"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(Color.poolInk3)
             case .sending(let progress):
@@ -428,7 +459,7 @@ struct PoolWorkspaceFileRow: View {
                 HStack(spacing: 3) {
                     Image(systemName: "checkmark")
                         .font(.system(size: 8, weight: .bold))
-                    Text("已送达")
+                    Text(PoolL("已送达"))
                         .font(.system(size: 10, weight: .semibold))
                 }
                 .foregroundStyle(Color.poolGreen)
@@ -438,7 +469,7 @@ struct PoolWorkspaceFileRow: View {
                 .clipShape(Capsule())
             case .failed:
                 Button(action: onRetry) {
-                    Text("重试")
+                    Text(PoolL("重试"))
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(Color.poolRed)
                         .padding(.horizontal, 8)
@@ -467,10 +498,10 @@ struct PoolEmptyState: View {
                 .font(.system(size: 34, weight: .light))
                 .foregroundStyle(Color.poolInk3.opacity(0.45))
                 .padding(.bottom, 14)
-            Text(title)
+            Text(PoolL(title))
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.poolInk2)
-            Text(detail)
+            Text(PoolL(detail))
                 .font(.system(size: 11.5))
                 .foregroundStyle(Color.poolInk3)
                 .multilineTextAlignment(.center)
@@ -479,7 +510,7 @@ struct PoolEmptyState: View {
                 .padding(.horizontal, 24)
             if let actionTitle, let action {
                 Button(action: action) {
-                    Text(actionTitle)
+                    Text(PoolL(actionTitle))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 18)
@@ -499,7 +530,7 @@ struct PoolEmptyState: View {
 struct PoolCaption: View {
     let text: String
     var body: some View {
-        Text(text)
+        Text(PoolL(text))
             .font(.system(size: 11))
             .foregroundStyle(Color.poolInk3)
             .lineSpacing(3)
@@ -525,11 +556,11 @@ struct PoolSheetHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title)
+            Text(PoolL(title))
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(Color.poolInk)
             if let subtitle {
-                Text(subtitle)
+                Text(PoolL(subtitle))
                     .font(.system(size: 11.5))
                     .foregroundStyle(Color.poolInk3)
                     .lineSpacing(2)
@@ -546,7 +577,7 @@ struct PoolSheetNote: View {
     let text: String
 
     var body: some View {
-        Text(text)
+        Text(PoolL(text))
             .font(.system(size: 10.5))
             .foregroundStyle(Color.poolLabel)
             .lineSpacing(2)
@@ -602,11 +633,11 @@ struct PoolActionRow: View {
                         .frame(width: 22)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
+                    Text(PoolL(title))
                         .font(.system(size: 14))
                         .foregroundStyle(role == .danger ? Color.poolRed : Color.poolInk)
                     if let subtitle {
-                        Text(subtitle)
+                        Text(PoolL(subtitle))
                             .font(.system(size: 11))
                             .foregroundStyle(Color.poolInk3)
                             .multilineTextAlignment(.leading)
@@ -644,7 +675,7 @@ struct PoolSheetButton: View {
         Button(action: action) {
             HStack(spacing: 7) {
                 if isLoading { ProgressView().controlSize(.small).tint(.white) }
-                Text(title)
+                Text(PoolL(title))
                     .font(.system(size: 15, weight: .medium))
             }
             .foregroundStyle(foreground)

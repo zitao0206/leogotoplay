@@ -346,27 +346,8 @@ struct PoolMessageBubble: View {
                         }
                         .buttonStyle(.plain)
                         .help("复制")
-
-                        Button {
-                            state.archive(message)
-                        } label: {
-                            Image(systemName: "archivebox").font(.system(size: 9))
-                        }
-                        .buttonStyle(.plain)
-                        .help("归档成 Docs/ 下的 .md")
-
-                        Button {
-                            state.messages.delete(message)
-                        } label: {
-                            Image(systemName: "xmark").font(.system(size: 9))
-                        }
-                        .buttonStyle(.plain)
-                        .help("删除")
                     }
 
-                    if message.isArchived {
-                        Text("已归档").font(.system(size: 10)).foregroundStyle(.tertiary)
-                    }
                     if !message.pendingDeviceIDs.isEmpty {
                         Text(message.pendingDeviceIDs.count == 1
                              ? "离线，回网补发"

@@ -168,18 +168,18 @@ struct PoolMessageThreadView: View {
                     Button {
                         copyToPasteboard([note])
                     } label: {
-                        Label("复制", systemImage: "doc.on.doc")
+                        Label(PoolL("复制"), systemImage: "doc.on.doc")
                     }
                     Button {
                         beginSelection(with: note.id)
                     } label: {
-                        Label("多选", systemImage: "checkmark.circle")
+                        Label(PoolL("多选"), systemImage: "checkmark.circle")
                     }
                     Divider()
                     Button(role: .destructive) {
                         model.removeMessages(ids: [note.id])
                     } label: {
-                        Label("删除", systemImage: "trash")
+                        Label(PoolL("删除"), systemImage: "trash")
                     }
                 }
         }
@@ -228,7 +228,7 @@ struct PoolMessageThreadView: View {
 
     private var selectionHeader: some View {
         HStack(spacing: 8) {
-            Button("取消") { endSelection() }
+            Button(PoolL("取消")) { endSelection() }
                 .foregroundStyle(Color.poolInk2)
 
             Spacer(minLength: 8)
@@ -295,7 +295,7 @@ struct PoolMessageThreadView: View {
             VStack(spacing: 2) {
                 Image(systemName: icon)
                     .font(.system(size: 17, weight: .medium))
-                Text(title)
+                Text(PoolL(title))
                     .font(.system(size: 10.5))
             }
             .foregroundStyle(destructive ? Color.poolRed : Color.poolInk)

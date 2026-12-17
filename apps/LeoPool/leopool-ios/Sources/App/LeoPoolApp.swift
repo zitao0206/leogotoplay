@@ -13,6 +13,7 @@ struct LeoPoolApp: App {
         WindowGroup {
             PoolRootView()
                 .environmentObject(model)
+                .environment(\.locale, model.interfaceLocale)
                 .preferredColorScheme(.dark)
                 .task { model.start() }
         }

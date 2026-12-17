@@ -1,11 +1,16 @@
 import SwiftUI
 import LeogotoPoolKit
 
+private func poolPeerStatus(_ peer: PoolPeer) -> String {
+    "\(PoolL(peer.isOnline ? "在线" : "离线")) · \(PoolL(peer.addressText))"
+}
+
 /// 设备：已配对设备列表、配对新设备、设备详情与解除配对。
 struct PoolDevicesView: View {
     @EnvironmentObject private var model: PoolAppModel
     @State private var showPairing = false
     @State private var detailPeer: PoolPeer?
+    @State private var detailSheetHeight: CGFloat = 230
 
     var body: some View {
         ZStack {
@@ -21,7 +26,7 @@ struct PoolDevicesView: View {
                         pairBar
 
                         HStack {
-                            Text("\(model.devices.count) 台已配对")
+                            Text(String(format: PoolL("%lld 台已配对"), model.devices.count))
                             Spacer()
                             Text(model.devices.isEmpty ? "还没有设备" : "点卡查看详情")
                         }
@@ -44,12 +49,8 @@ struct PoolDevicesView: View {
                                 }
                             }
                             .padding(.horizontal, 20)
-                        }
-
-                        PoolCaption(text: "点设备卡查看详情、解除配对；在池子里也能直接进入它的目录。")
-                            .padding(.horizontal, 22)
-                            .padding(.top, 16)
                             .padding(.bottom, 26)
+                        }
                     }
                 }
                 .scrollIndicators(.hidden)
@@ -64,9 +65,9 @@ struct PoolDevicesView: View {
                 .presentationBackground(Color.poolSheet)
         }
         .sheet(item: $detailPeer) { peer in
-            PoolDeviceDetailSheet(peer: peer)
+            PoolDeviceDetailSheet(peer: peer, preferredHeight: $detailSheetHeight)
                 .environmentObject(model)
-                .presentationDetents([.fraction(0.56)])
+                .presentationDetents([.height(detailSheetHeight)])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(22)
                 .presentationBackground(Color.poolSheet)
@@ -100,10 +101,10 @@ struct PoolDevicesView: View {
                     )
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("配对新设备")
+                    Text(PoolL("配对新设备"))
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(Color.poolInk)
-                    Text("搜索同一 Wi-Fi 下的 Mac、iPhone 或 iPad")
+                    Text(PoolL("搜索同一 Wi-Fi 下的 Mac、iPhone 或 iPad"))
                         .font(.system(size: 10.5))
                         .foregroundStyle(Color.poolInk3)
                         .lineLimit(1)
@@ -145,7 +146,7 @@ struct PoolDevicesView: View {
                             .lineLimit(1)
                         HStack(spacing: 6) {
                             PoolStatusDot(online: peer.isOnline)
-                            Text("\(peer.isOnline ? "在线" : "离线") · \(peer.addressText)")
+                            Text(poolPeerStatus(peer))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(Color.poolInk3)
                                 .lineLimit(1)
@@ -234,7 +235,7 @@ struct PoolPairingFlowSheet: View {
                             .padding(.bottom, 2)
                     }
                     Text(model.isScanning ? "正在搜索附近设备…" : "附近没有新的可配对设备。")
-                    Text("让另一台设备打开 LeoPool 后再试。")
+                    Text(PoolL("让另一台设备打开 LeoPool 后再试。"))
                 }
                 .font(.system(size: 11.5))
                 .foregroundStyle(Color.poolInk3)
@@ -254,7 +255,7 @@ struct PoolPairingFlowSheet: View {
                                     .lineLimit(1)
                                 HStack(spacing: 5) {
                                     PoolStatusDot(online: true)
-                                    Text("同一 Wi-Fi · 可配对")
+                                    Text(PoolL("同一 Wi-Fi · 可配对"))
                                         .font(.system(size: 10.5))
                                         .foregroundStyle(Color.poolInk3)
                                 }
@@ -265,7 +266,7 @@ struct PoolPairingFlowSheet: View {
                                 code = ""
                                 errorText = nil
                             } label: {
-                                Text("配对")
+                                Text(PoolL("配对"))
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 13)
@@ -320,7 +321,7 @@ struct PoolPairingFlowSheet: View {
                         .lineLimit(1)
                     HStack(spacing: 5) {
                         PoolStatusDot(online: true)
-                        Text("同一 Wi-Fi · 等待确认")
+                        Text(PoolL("同一 Wi-Fi · 等待确认"))
                             .font(.system(size: 10.5))
                             .foregroundStyle(Color.poolInk3)
                     }
@@ -344,7 +345,7 @@ struct PoolPairingFlowSheet: View {
                     .focused($codeFocused)
                     .frame(width: 1, height: 1)
                     .opacity(0.01)
-                    .accessibilityLabel("配对码")
+                    .accessibilityLabel(PoolL("配对码"))
 
                 HStack(spacing: 7) {
                     ForEach(0..<6, id: \.self) { index in
@@ -380,7 +381,7 @@ struct PoolPairingFlowSheet: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.top, 4)
             } else {
-                Text("输入目标设备上显示的 6 位数字。")
+                Text(PoolL("输入目标设备上显示的 6 位数字。"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(Color.poolLabel)
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -423,6 +424,7 @@ struct PoolPairingFlowSheet: View {
 
 private struct PoolDeviceDetailSheet: View {
     let peer: PoolPeer
+    @Binding var preferredHeight: CGFloat
     @EnvironmentObject private var model: PoolAppModel
     @Environment(\.dismiss) private var dismiss
 
@@ -434,8 +436,9 @@ private struct PoolDeviceDetailSheet: View {
         case actions, rename, unpair
     }
 
-    init(peer: PoolPeer) {
+    init(peer: PoolPeer, preferredHeight: Binding<CGFloat>) {
         self.peer = peer
+        _preferredHeight = preferredHeight
         _nameDraft = State(initialValue: peer.name)
     }
 
@@ -446,7 +449,7 @@ private struct PoolDeviceDetailSheet: View {
             case .actions:
                 PoolSheetHeader(
                     title: model.shortName(peer.name),
-                    subtitle: "\(peer.isOnline ? "在线" : "离线") · \(peer.addressText)"
+                    subtitle: poolPeerStatus(peer)
                 )
 
                 PoolActionCard {
@@ -506,8 +509,22 @@ private struct PoolDeviceDetailSheet: View {
                     PoolSheetButton(title: "取消", style: .ghost) { mode = .actions }
                 }
             }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.bottom, 14)
+        .onAppear { preferredHeight = sheetHeight(for: mode) }
+        .onChange(of: mode) { _, value in
+            withAnimation(.easeOut(duration: 0.18)) {
+                preferredHeight = sheetHeight(for: value)
+            }
+        }
+    }
 
-            Spacer(minLength: 0)
+    private func sheetHeight(for mode: Mode) -> CGFloat {
+        switch mode {
+        case .actions: return 230
+        case .rename: return 280
+        case .unpair: return 220
         }
     }
 }

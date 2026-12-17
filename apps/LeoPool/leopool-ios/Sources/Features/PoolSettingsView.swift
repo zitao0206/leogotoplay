@@ -110,7 +110,7 @@ struct PoolSettingsView: View {
     // MARK: - General
 
     private var generalGroup: some View {
-        PoolSettingsGroup(label: "General") {
+        PoolSettingsGroup(label: "通用") {
             PoolSettingRow(title: "界面语言", action: { sheet = .language }) {
                 HStack(spacing: 6) {
                     Text(model.appLanguage)
@@ -124,14 +124,14 @@ struct PoolSettingsView: View {
 
             PoolSettingRow(showsDivider: false) {
                 HStack(spacing: 10) {
-                    Text("本地缓存")
+                    Text(PoolL("本地缓存"))
                         .font(.system(size: 14.5))
                         .foregroundStyle(Color.poolInk)
                     Spacer(minLength: 0)
                     Text(cacheText)
                         .font(.system(size: 13.5).monospacedDigit())
                         .foregroundStyle(Color.poolInk3)
-                    Button("清除") {
+                    Button(PoolL("清除")) {
                         clearCache()
                     }
                     .font(.system(size: 14))
@@ -149,7 +149,7 @@ struct PoolSettingsView: View {
         PoolSettingsGroup(label: "发送") {
             PoolSettingRow(title: "发送后处理", action: { sheet = .afterSend }) {
                 HStack(spacing: 6) {
-                    Text(afterSendTitle)
+                    Text(PoolL(afterSendTitle))
                         .font(.system(size: 13.5))
                         .foregroundStyle(Color.poolInk3)
                     Image(systemName: "chevron.right")
@@ -167,21 +167,21 @@ struct PoolSettingsView: View {
     // MARK: - Support
 
     private var supportGroup: some View {
-        PoolSettingsGroup(label: "Support") {
+        PoolSettingsGroup(label: "支持") {
             supportLink("隐私政策") { sheet = .legal(.privacy) }
             supportLink("使用条款") { sheet = .legal(.terms) }
             supportLink("给 LeoPool 评分") { rateApp() }
 
             PoolSettingRow {
                 HStack(spacing: 8) {
-                    Text("版本")
+                    Text(PoolL("版本"))
                         .font(.system(size: 14.5))
                         .foregroundStyle(Color.poolInk)
                     Spacer(minLength: 0)
                     Text(versionText)
                         .font(.system(size: 13).monospacedDigit())
                         .foregroundStyle(Color.poolInk3)
-                    Button("检查更新") {
+                    Button(PoolL("检查更新")) {
                         model.toast = "已是最新版本 \(versionText)"
                     }
                     .font(.system(size: 13))
@@ -201,7 +201,7 @@ struct PoolSettingsView: View {
         action: @escaping () -> Void
     ) -> some View {
         PoolSettingRow(action: action, showsDivider: showsDivider) {
-            Text(title)
+            Text(PoolL(title))
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(Color.poolInk)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -314,7 +314,7 @@ private struct PoolSettingsGroup<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(label)
+            Text(PoolL(label))
                 .font(.system(size: 13, weight: .semibold))
                 .tracking(0.2)
                 .foregroundStyle(Color.poolLabel)
@@ -346,7 +346,7 @@ private struct PoolSettingRow<Content: View>: View {
         self.showsDivider = showsDivider
         self.content = AnyView(
             HStack(spacing: 0) {
-                Text(title)
+                Text(PoolL(title))
                     .font(.system(size: 14.5))
                     .foregroundStyle(Color.poolInk)
                 Spacer(minLength: 12)
@@ -418,11 +418,11 @@ private struct PoolChoiceSheet: View {
                     } label: {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(option.title)
+                                Text(PoolL(option.title))
                                     .font(.system(size: 14))
                                     .foregroundStyle(Color.poolInk)
                                 if let detail = option.detail {
-                                    Text(detail)
+                                    Text(PoolL(detail))
                                         .font(.system(size: 11))
                                         .foregroundStyle(Color.poolInk3)
                                         .multilineTextAlignment(.leading)
@@ -433,7 +433,7 @@ private struct PoolChoiceSheet: View {
                                 HStack(spacing: 3) {
                                     Image(systemName: "checkmark")
                                         .font(.system(size: 8, weight: .bold))
-                                    Text("当前")
+                                    Text(PoolL("当前"))
                                         .font(.system(size: 10, weight: .semibold))
                                 }
                                 .foregroundStyle(Color.poolGreen)
@@ -523,7 +523,7 @@ private struct PoolAboutSheet: View {
                     Text("LeoPool")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(Color.poolInk)
-                    Text("局域网里的文件池")
+                    Text(PoolL("局域网里的文件池"))
                         .font(.system(size: 11.5))
                         .foregroundStyle(Color.poolInk3)
                 }
@@ -545,7 +545,7 @@ private struct PoolAboutSheet: View {
             )
             .padding(.horizontal, 20)
 
-            Text("把文件放进池子，只投递给当前配对的设备。不上传云端，不经过第三方服务器。")
+            Text(PoolL("把文件放进池子，只投递给当前配对的设备。不上传云端，不经过第三方服务器。"))
                 .font(.system(size: 12))
                 .foregroundStyle(Color.poolInk2)
                 .lineSpacing(5)
@@ -573,7 +573,7 @@ private struct PoolAboutSheet: View {
 
     private func aboutMetaRow(_ title: String, _ value: String, showsDivider: Bool = true) -> some View {
         HStack {
-            Text(title)
+            Text(PoolL(title))
                 .font(.system(size: 12))
                 .foregroundStyle(Color.poolInk3)
             Spacer()
