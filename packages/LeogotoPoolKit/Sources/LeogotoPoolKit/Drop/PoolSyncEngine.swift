@@ -289,9 +289,15 @@ public final class PoolSyncEngine: ObservableObject {
     private var scannedDevices: Set<String> = []
     private var scanTask: Task<Void, Never>?
     private var presenceTask: Task<Void, Never>?
+    /// Mac 也会向已配对的 iPhone 发心跳：iPhone 换了端口/重启后，
+    /// 它反过来也能从 Mac 的这次连接里学到 Mac 当前的新端口。
+    private var peerHeartbeatTask: Task<Void, Never>?
     /// 收到过心跳的设备 → 最后一次心跳时间。只对这类设备做快速离线判定，
     /// 不误伤还在用旧版、只靠 Bonjour 的客户端。
     private var heartbeatSeen: [String: Date] = [:]
+    /// 收到过对方主动连接（心跳/请求）的设备 → 最后一次直连地址刷新时间。
+    /// 直连拿到的地址比 mDNS 缓存新，短时间内不要让浏览结果把它覆盖回去。
+    private var lastDirectContact: [String: Date] = [:]
     @Published public private(set) var isScanning = false
 
     /// 附近能看见、但还没配对的设备。看见 ≠ 能连：配对才是许可。
@@ -353,10 +359,13 @@ public final class PoolSyncEngine: ObservableObject {
         scanTask?.cancel()
         presenceTask?.cancel()
         presenceTask = nil
+        peerHeartbeatTask?.cancel()
+        peerHeartbeatTask = nil
         autoFileTask?.cancel()
         autoFileTask = nil
         lastAutoFileFlush.removeAll()
         heartbeatSeen.removeAll()
+        lastDirectContact.removeAll()
         listener?.cancel()
         listener = nil
         browser?.cancel()
@@ -414,6 +423,7 @@ public final class PoolSyncEngine: ObservableObject {
                     case .ready:
                         self.isBroadcasting = true
                         self.listeningPort = listener.port?.rawValue
+                        self.startPeerHeartbeat()
                     case .failed(let error):
                         self.isBroadcasting = false
                         self.listeningPort = nil
@@ -458,6 +468,51 @@ public final class PoolSyncEngine: ObservableObject {
                 guard !Task.isCancelled, let self else { return }
                 self.expirePresenceHeartbeats()
             }
+        }
+    }
+
+    /// Mac 侧也主动向已配对的 iPhone 发一次 presence。
+    /// iPhone 收到后会把 Mac 的 host/端口更新成这次连接的真实来源，
+    /// 于是 Mac 重启换端口、或 mDNS 结果过期时，两边仍能自动重新连上。
+    private func startPeerHeartbeat() {
+        guard peerHeartbeatTask == nil else { return }
+        peerHeartbeatTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                if self.listeningPort != nil {
+                    let targets = self.library.remoteDevices.filter {
+                        !$0.isLocal && self.library.isPaired($0.id)
+                    }
+                    for device in targets {
+                        if Task.isCancelled { return }
+                        _ = await self.sendPeerPresence(to: device.id)
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+        }
+    }
+
+    private func sendPeerPresence(to deviceID: String) async -> Bool {
+        guard let device = library.remoteDevices.first(where: { $0.id == deviceID }),
+              let endpoint = endpoint(for: device) else { return false }
+        let channel = FrameChannel(connection: NWConnection(to: endpoint, using: .tcp))
+        do {
+            try await channel.start(timeout: 5)
+            defer { channel.close() }
+            try await channel.sendJSON(
+                SyncRequest(
+                    method: SyncMethod.presence.rawValue,
+                    deviceID: library.localDevice.id,
+                    deviceName: library.localDevice.name,
+                    listenPort: listeningPort
+                )
+            )
+            let response = try await channel.receiveJSON(SyncResponse.self)
+            return response.ok && response.deviceID == deviceID
+        } catch {
+            channel.close()
+            return false
         }
     }
 
@@ -770,7 +825,14 @@ public final class PoolSyncEngine: ObservableObject {
 
             guard let deviceID, deviceID != currentDeviceID else { continue }
             if library.isPaired(deviceID) {
-                peers[deviceID] = result.endpoint
+                // 刚收到对方心跳时，直连地址才是最新的；mDNS 结果可能还停在
+                // 换网前的旧地址，别把它覆盖回去。
+                let directIsFresh = lastDirectContact[deviceID].map {
+                    Date().timeIntervalSince($0) < 30
+                } ?? false
+                if !directIsFresh {
+                    peers[deviceID] = result.endpoint
+                }
             }
             browsed[deviceID] = PoolDevice(
                 id: deviceID,
@@ -824,6 +886,14 @@ public final class PoolSyncEngine: ObservableObject {
                 library.noteContact(deviceID: sender, host: host, port: request.listenPort)
                 if request.method == SyncMethod.presence.rawValue, library.isPaired(sender) {
                     heartbeatSeen[sender] = Date()
+                    // 心跳是从对方当前地址主动连进来的，它带的监听端口比旧的
+                    // Bonjour/手动地址更可信。尤其是同机模拟器或设备换了 Wi-Fi 后，
+                    // 旧端点会一直连不上；这里每次心跳都用最新地址覆盖。
+                    if let host, let port = request.listenPort,
+                       let endpointPort = NWEndpoint.Port(rawValue: port) {
+                        peers[sender] = .hostPort(host: NWEndpoint.Host(host), port: endpointPort)
+                        lastDirectContact[sender] = Date()
+                    }
                 }
                 // 对方主动连进来时，remoteHost 只是它连过来的出口地址（模拟器里常是
                 // 127.0.0.1），不能当成它监听的地址。已经有 Bonjour 端点就保留，

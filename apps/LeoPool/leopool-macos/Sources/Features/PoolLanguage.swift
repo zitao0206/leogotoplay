@@ -108,6 +108,26 @@ func PoolUnsentCountText(_ count: Int) -> String {
     }
 }
 
+/// 「接收」是这次改的栏位名，旧语言包里没有对应条目。
+func PoolReceiveText() -> String {
+    switch PoolLanguageStore.shared.current {
+    case .zh: return "接收"
+    case .en: return "Receive"
+    case .de: return "Empfangen"
+    case .fr: return "Recevoir"
+    case .es: return "Recibir"
+    }
+}
+
+/// Pool 第三栏顶部三个视角的标题。
+func PoolBoardTabTitle(_ tab: PoolBoardTab) -> String {
+    switch tab {
+    case .deliver: return PoolL("发送")
+    case .accept: return PoolReceiveText()
+    case .message: return PoolL("消息")
+    }
+}
+
 /// 设备在线状态：Kit 里只给中文，这里按当前语言重写。
 func PoolPresenceText(_ device: PoolDevice, now: Date = Date()) -> String {
     if device.isLocal { return PoolL("本机") }

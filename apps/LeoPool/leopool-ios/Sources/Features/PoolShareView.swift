@@ -11,9 +11,9 @@ private enum PoolPoolSegment: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .share: return "已发送"
-        case .accept: return "已接收"
-        case .message: return "消息"
+        case .share: return PoolLocalization.text("发送")
+        case .accept: return PoolLocalization.receiveText()
+        case .message: return PoolLocalization.text("消息")
         }
     }
 
@@ -325,7 +325,7 @@ struct PoolShareView: View {
         } label: {
             VStack(spacing: 4) {
                 HStack(spacing: 5) {
-                    Text(PoolL(item.title))
+                    Text(item.title)
                         .font(.system(size: 13, weight: selected ? .semibold : .regular))
                         .foregroundStyle(selected ? Color.poolInk : Color.poolInk3)
                         .lineLimit(1)

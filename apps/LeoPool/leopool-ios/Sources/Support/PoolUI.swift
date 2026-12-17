@@ -8,7 +8,7 @@ import LeogotoPoolKit
 /// 已打包的中文 key。这里按用户选择直接取对应 .lproj，保证切换后立即生效。
 enum PoolLocalization {
     static var selectedLanguage: String {
-        UserDefaults.standard.string(forKey: "leopool.interface.language.v1") ?? "跟随系统"
+        UserDefaults.standard.string(forKey: "leopool.interface.language.v1") ?? "English"
     }
 
     static var languageCode: String? {
@@ -26,6 +26,12 @@ enum PoolLocalization {
             return bundle.localizedString(forKey: key, value: key, table: "Localizable")
         }
         return NSLocalizedString(key, value: key, comment: "")
+    }
+
+    /// 「接收」是这次改的栏位名，旧语言包里没有这个 key；
+    /// 先按语言直接给文案，避免英文界面回退中文。
+    static func receiveText() -> String {
+        selectedLanguage == "简体中文" ? "接收" : "Receive"
     }
 }
 
@@ -152,8 +158,8 @@ enum PoolTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .pool: return "池子"
-        case .devices: return "设备"
+        case .pool: return "Pool"
+        case .devices: return "Devices"
         case .settings: return "Me"
         }
     }
@@ -193,7 +199,7 @@ struct PoolTabBar: View {
                                         .offset(x: 4, y: -2)
                                 }
                             }
-                        Text(PoolL(tab.title))
+                        Text(tab.title)
                             .font(.system(size: 10))
                     }
                     .foregroundStyle(selection == tab ? Color.poolAccent : Color.poolMuted)

@@ -26,6 +26,9 @@ public final class PoolPresenceResponder: ObservableObject {
     public var onMessage: ((PoolIncomingMessage) -> Void)?
     /// 收到一个文件后回调，参数是落盘后的绝对路径。
     public var onFileReceived: ((URL) -> Void)?
+    /// 收到对端心跳时回调：对端 ID、它连进来的地址、它自己的监听端口。
+    /// iPhone 用它学习 Mac 重启后的新端口，不必等 mDNS 刷新。
+    public var onPresence: ((_ senderID: String, _ host: String?, _ port: UInt16?) -> Void)?
     /// 接收根。Mac 推来的文件按发送方建目录，落在它下面。
     public var acceptRoot: URL?
     /// 只让白名单里的设备推消息/文件进来；没设置就当谁都不许。
@@ -196,6 +199,15 @@ public final class PoolPresenceResponder: ObservableObject {
                 // 从监听器拿到的连接也要显式 start，否则只能发不能收，读请求会一直挂着。
                 try await channel.start()
                 let request = try await channel.receiveJSON(SyncRequest.self)
+
+                if request.method == SyncMethod.presence.rawValue,
+                   let sender = request.deviceID, !sender.isEmpty, sender != deviceID {
+                    var host: String?
+                    if case let .hostPort(remoteHost, _)? = channel.remoteEndpoint {
+                        host = "\(remoteHost)"
+                    }
+                    onPresence?(sender, host, request.listenPort)
+                }
 
                 if request.method == SyncMethod.pushMessage.rawValue {
                     let sender = request.deviceID ?? ""

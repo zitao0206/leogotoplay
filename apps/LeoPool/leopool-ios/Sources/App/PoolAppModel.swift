@@ -198,7 +198,7 @@ final class PoolAppModel: ObservableObject {
             deviceName: name,
             rootPath: "Documents/LeoPool"
         )
-        self.appLanguage = UserDefaults.standard.string(forKey: Self.languageKey) ?? "简体中文"
+        self.appLanguage = UserDefaults.standard.string(forKey: Self.languageKey) ?? "English"
         self.selectedMessagePeerID = UserDefaults.standard.string(forKey: Self.selectedMessagePeerKey)
         loadSentRecords()
         if let saved = UserDefaults.standard.stringArray(forKey: Self.readMessagesKey) {
@@ -299,6 +299,19 @@ final class PoolAppModel: ObservableObject {
         }
         responder.onFileReceived = { [weak self] _ in
             self?.reload()
+        }
+        responder.onPresence = { [weak self] senderID, host, port in
+            Task { @MainActor in
+                guard let self,
+                      let index = self.devices.firstIndex(where: { $0.peerID == senderID }) else { return }
+                if let host { self.devices[index].host = host }
+                if let port { self.devices[index].port = port }
+                self.devices[index].isOnline = true
+                self.devices[index].discoveredByBonjour = false
+                self.reachablePeerIDs.insert(senderID)
+                self.saveDevices()
+                self.applyOnlineState()
+            }
         }
         responder.$listeningPort
             .receive(on: DispatchQueue.main)
