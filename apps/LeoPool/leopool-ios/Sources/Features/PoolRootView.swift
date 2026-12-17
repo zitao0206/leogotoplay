@@ -2,56 +2,30 @@ import SwiftUI
 import UIKit
 import LeogotoPoolKit
 
-/// 页面常驻、只切换显隐，保留各页滚动位置和弹层状态。
+/// 单页结构：Pool 是唯一主页面，设置走右上角，设备管理走设备菜单。
 struct PoolRootView: View {
     @EnvironmentObject private var model: PoolAppModel
     @Environment(\.scenePhase) private var scenePhase
-    @State private var selection: PoolTab = PoolTab.launchDefault
     @State private var toastText: String?
     @State private var keyboardVisible = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                ForEach(PoolTab.allCases) { tab in
-                    tabContent(tab)
-                        .opacity(tab == selection ? 1 : 0)
-                        .allowsHitTesting(tab == selection)
-                        .accessibilityHidden(tab != selection)
-                        .zIndex(tab == selection ? 1 : 0)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .zIndex(2)
-
-            if !keyboardVisible {
-                PoolTabBar(
-                    selection: $selection,
-                    poolBadge: model.hasUnreadPoolFiles || model.hasUnreadMessages,
-                    onSelect: { tab in
-                        if tab == .pool { model.markPoolRead() }
-                    }
-                )
-                .background(Color.poolBg.ignoresSafeArea(edges: .bottom))
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .zIndex(0)
-            }
-        }
+        PoolShareView()
         .background(Color.poolBg.ignoresSafeArea())
         .tint(Color.poolAccent)
         .preferredColorScheme(.dark)
         .onChange(of: model.hasUnreadPoolFiles) { _, unread in
-            if unread, selection == .pool { model.markPoolRead() }
+            if unread { model.markPoolRead() }
         }
         .onAppear {
-            if selection == .pool { model.markPoolRead() }
+            model.markPoolRead()
         }
         .onChange(of: scenePhase) { _, phase in
             model.handleScenePhase(phase)
         }
         .overlay(alignment: .bottom) {
             toast
-                .padding(.bottom, keyboardVisible ? 18 : 104)
+                .padding(.bottom, keyboardVisible ? 18 : 40)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             withAnimation(.easeOut(duration: 0.18)) { keyboardVisible = true }
@@ -67,15 +41,6 @@ struct PoolRootView: View {
                 try? await Task.sleep(nanoseconds: 1_900_000_000)
                 withAnimation(.easeIn(duration: 0.2)) { toastText = nil }
             }
-        }
-    }
-
-    @ViewBuilder
-    private func tabContent(_ tab: PoolTab) -> some View {
-        switch tab {
-        case .pool: PoolShareView()
-        case .devices: PoolDevicesView()
-        case .settings: PoolSettingsView()
         }
     }
 

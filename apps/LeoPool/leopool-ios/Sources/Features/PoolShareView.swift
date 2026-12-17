@@ -43,6 +43,8 @@ struct PoolShareView: View {
     @State private var deviceSwitcherFrame: CGRect = .zero
     @State private var showAddSheet = false
     @State private var showPairing = false
+    @State private var showSettings = false
+    @State private var showDevices = false
     @State private var showPhotoPicker = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showFileImporter = false
@@ -94,13 +96,24 @@ struct PoolShareView: View {
             Color.poolBg.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // 标题靠左，在线设备入口放在顶栏正中间，点一下展开已配对设备列表。
+                // 标题靠左，在线设备入口放在顶栏正中间，设置收在右上角。
                 ZStack {
                     HStack {
                         Text(PoolL("池子"))
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(Color.poolInk)
                         Spacer(minLength: 0)
+                        Button {
+                            showSettings = true
+                        } label: {
+                            Image(systemName: "gearshape")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(Color.poolInk2)
+                                .frame(width: 32, height: 32)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Settings")
                     }
 
                     if peer != nil {
@@ -182,6 +195,22 @@ struct PoolShareView: View {
                 .presentationCornerRadius(22)
                 .presentationBackground(Color.poolSheet)
         }
+        .sheet(isPresented: $showSettings) {
+            PoolSettingsView()
+                .environmentObject(model)
+                .presentationDetents([.fraction(0.94)])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(22)
+                .presentationBackground(Color.poolBg)
+        }
+        .sheet(isPresented: $showDevices) {
+            PoolDevicesView()
+                .environmentObject(model)
+                .presentationDetents([.fraction(0.94)])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(22)
+                .presentationBackground(Color.poolBg)
+        }
         .sheet(item: $acceptSheet) { sheet in
             acceptSheetView(sheet)
                 .presentationDetents([.fraction(0.5)])
@@ -234,16 +263,9 @@ struct PoolShareView: View {
                 fileWorkspace
             }
         }
+        // 单页结构：设备头、分段栏和内容直接铺满全屏，不再套圆角卡片。
         .background(Color.poolCard)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(showDeviceMenu ? Color.white.opacity(0.11) : Color.poolLine, lineWidth: 0.5)
-        )
-        .frame(maxHeight: .infinity, alignment: .top)
-        .padding(.horizontal, 20)
-        .padding(.top, 6)
-        .padding(.bottom, segment == .message ? 0 : 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .simultaneousGesture(tabSwipeGesture)
     }
 
@@ -568,6 +590,27 @@ struct PoolShareView: View {
                     .frame(height: 0.5)
                     .padding(.top, 4)
             }
+
+            // 底部 Tab 删除后，设备详情（重命名、解除配对、按地址直连）从这里进。
+            Button {
+                closeDeviceMenu()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                    showDevices = true
+                }
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(phrase("管理设备", "Manage devices"))
+                        .font(.system(size: 12.5))
+                    Spacer()
+                }
+                .foregroundStyle(Color.poolInk2)
+                .padding(.horizontal, 9)
+                .padding(.bottom, 6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
 
             Text(phrase("显示全部已配对设备；离线设备上线后会自动同步。",
                         "All paired devices are shown. Offline devices sync when they come online."))
