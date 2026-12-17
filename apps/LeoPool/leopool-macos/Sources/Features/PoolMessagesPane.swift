@@ -2,148 +2,84 @@ import AppKit
 import LeogotoPoolKit
 import SwiftUI
 
-/// 消息页。左侧是已配对设备，右侧只显示当前设备的对话。
-struct PoolMessagesPane: View {
+/// Pool 第三栏的 Message：没有自己的设备侧栏。
+///
+/// 第二栏选中哪台设备，这里就只显示哪台设备的对话；发送也只投这台设备。
+/// 每台设备始终只有一条线程，切换 Deliver / Accept 不会把消息拆成两份。
+struct PoolMessageThreadPane: View {
     @EnvironmentObject private var state: PoolAppState
     @State private var draft = ""
     /// 多选删除：进选择态后每条气泡前面出现勾选框。
     @State private var selecting = false
     @State private var selection: Set<UUID> = []
 
-    private var activeDevice: PoolDevice? { state.activeMessageDevice }
+    private var activeDevice: PoolDevice? { state.currentPoolDevice }
     private var visibleMessages: [PoolMessage] {
-        guard let id = state.activeMessageDeviceID else { return [] }
+        guard let id = state.currentPoolDeviceID else { return [] }
         return state.threadMessages(for: id)
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            deviceSidebar
-
-            Rectangle()
-                .fill(PoolTheme.hairline)
-                .frame(width: 1)
-                .padding(.vertical, 12)
-
-            VStack(spacing: 0) {
-                header
-                selectionBar
-                Divider().opacity(0.5)
-                thread
-                Divider().opacity(0.5)
-                composer
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        VStack(spacing: 0) {
+            header
+            selectionBar
+            Divider().opacity(0.5)
+            thread
+            Divider().opacity(0.5)
+            composer
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(PoolTheme.canvas)
-        .onChange(of: state.activeMessageDeviceID) { _ in
+        .onAppear {
+            if let id = state.currentPoolDeviceID {
+                state.messages.markRead(from: id)
+            }
+        }
+        .onChange(of: state.currentPoolDeviceID) { _ in
             selecting = false
             selection.removeAll()
-        }
-    }
-
-    // MARK: - 设备一览
-
-    private var deviceSidebar: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionLabel(title: "设备")
-
-            if state.messageDevices.isEmpty {
-                Text("还没有配对的设备")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.tertiary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
-            } else {
-                ForEach(state.messageDevices) { device in
-                    deviceRow(device)
-                }
+            if let id = state.currentPoolDeviceID {
+                state.messages.markRead(from: id)
             }
-
-            Spacer(minLength: 0)
         }
-        .frame(width: PoolTheme.treeWidth)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(PoolTheme.sidebarBackground)
-    }
-
-    private func deviceRow(_ device: PoolDevice) -> some View {
-        let selected = state.activeMessageDeviceID == device.id
-        let pending = state.threadPendingCount(for: device.id)
-        let unread = state.threadUnreadCount(for: device.id)
-        let count = state.threadMessages(for: device.id).count
-        let subtitle: String = {
-            if pending > 0 { return PoolL("%lld 条待发", pending) }
-            if count == 0 { return device.isOnline ? PoolL("在线 · 还没有消息") : PoolL("离线") }
-            return device.isOnline ? PoolL("在线 · %lld 条消息", count) : PoolL("离线 · %lld 条消息", count)
-        }()
-
-        return Button {
-            state.selectMessageDevice(device)
-            selecting = false
-            selection.removeAll()
-        } label: {
-            HStack(spacing: 7) {
-                Image(systemName: device.kind.systemImage)
-                    .font(.system(size: 13))
-                    .foregroundStyle(device.isOnline ? PoolTheme.accent : Color.secondary)
-                    .frame(width: 16)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(device.displayName)
-                        .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
-                        .lineLimit(1)
-                    Text(subtitle)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 2)
-
-                if unread > 0 {
-                    PoolBadge(count: unread, highlighted: true)
-                } else if pending > 0 {
-                    PoolBadge(count: pending, highlighted: true)
-                }
-                PoolDot(tone: device.isOnline ? .online : .offline, size: 6)
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(selected ? PoolTheme.selectionFill : Color.clear)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 6)
-        .help(device.isOnline
-              ? PoolL("和 %@ 的对话；它现在在线。", device.displayName)
-              : PoolL("和 %@ 的对话；离线消息会排队。", device.displayName))
     }
 
     // MARK: - 对话头
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("收件").font(.system(size: 11)).foregroundStyle(.secondary)
-                Text("消息").font(.system(size: 19, weight: .semibold))
-                if let device = activeDevice {
-                    Text(device.isOnline
-                         ? PoolL("与 %@ 的对话 · 只在这两台设备之间传输", device.displayName)
-                         : PoolL("与 %@ 的对话 · 离线消息会排队，回网补发", device.displayName))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
+        HStack(alignment: .center, spacing: 10) {
+            if let device = activeDevice {
+                Image(systemName: device.kind.systemImage)
+                    .font(.system(size: 18, weight: .regular))
+                    .foregroundStyle(device.isOnline ? PoolTheme.accent : Color.secondary)
+                    .frame(width: 22)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(device.displayName)
+                        .font(.system(size: 13.5, weight: .semibold))
                         .lineLimit(1)
-                } else {
-                    Text("在左侧选择一台设备开始对话")
-                        .font(.system(size: 11.5))
+                    HStack(spacing: 5) {
+                        PoolDot(tone: device.isOnline ? .online : .offline, size: 6)
+                        Text(device.isOnline
+                             ? PoolL("在线 · 消息只在两台设备之间传输")
+                             : PoolL("离线 · 消息会排队，回网补发"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("消息")
+                        .font(.system(size: 13.5, weight: .semibold))
+                    Text("先在左侧选择一台设备")
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
             }
-            Spacer(minLength: 0)
+
+            Spacer(minLength: 8)
+
             if !selecting, !visibleMessages.isEmpty {
                 Button("选择") {
                     selecting = true
@@ -154,7 +90,7 @@ struct PoolMessagesPane: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.vertical, 10)
     }
 
     /// 选择态的条：没有进入选择态时不占高度，进去之后才出现。
@@ -212,11 +148,11 @@ struct PoolMessagesPane: View {
                         placeholder(
                             icon: "laptopcomputer",
                             title: "先选择一台设备",
-                            detail: "左侧每台设备都有自己的对话；消息不会混在一起。"
+                            detail: "左侧每台设备都有自己的对话；文件与消息都跟着同一台设备走。"
                         )
                     } else if visibleMessages.isEmpty {
                         placeholder(
-                            icon: "tray",
+                            icon: "bubble.left.and.bubble.right",
                             title: PoolL("和 %@ 还没有消息", activeDevice?.displayName ?? ""),
                             detail: activeDevice?.isOnline == true
                                 ? "随手一两句就发，对端在线就直接送到。"
@@ -313,7 +249,7 @@ struct PoolMessagesPane: View {
                 if draft.isEmpty {
                     Text(activeDevice.map {
                         PoolL("发给 %@…", $0.displayName)
-                    } ?? "先选择一台设备…")
+                    } ?? "先在左侧选择一台设备…")
                         .font(.system(size: 13))
                         .foregroundStyle(.tertiary)
                         .lineLimit(2)
@@ -352,7 +288,8 @@ struct PoolMessagesPane: View {
     }
 
     private func send() {
-        state.sendDraft(draft, to: state.activeMessageDeviceID)
+        guard let id = state.currentPoolDeviceID else { return }
+        state.sendDraft(draft, to: id)
         draft = ""
     }
 }

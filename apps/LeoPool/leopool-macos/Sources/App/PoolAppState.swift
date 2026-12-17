@@ -4,10 +4,9 @@ import Foundation
 import LeogotoPoolKit
 import SwiftUI
 
-/// 主窗口的四个模块。对应 64pt 左侧模块栏。
+/// 主窗口的三个模块。Message 已收进 Pool 的第三栏，不再单独占侧栏。
 enum PoolRoute: String, CaseIterable, Identifiable {
     case pool
-    case messages
     case devices
     case settings
 
@@ -16,7 +15,6 @@ enum PoolRoute: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .pool: return "Pool"
-        case .messages: return "Message"
         case .devices: return "Device"
         case .settings: return "Me"
         }
@@ -25,9 +23,45 @@ enum PoolRoute: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .pool: return "folder"
-        case .messages: return "tray"
         case .devices: return "laptopcomputer"
         case .settings: return "gearshape"
+        }
+    }
+}
+
+/// Pool 第二栏的两个方向。
+enum PoolBoardTab: String, CaseIterable, Identifiable {
+    case deliver
+    case accept
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .deliver: return "Deliver Files"
+        case .accept: return "Accept Files"
+        }
+    }
+}
+
+/// Pool 第三栏的两个视角：文件列表，或当前设备的消息对话。
+enum PoolDetailTab: String, CaseIterable, Identifiable {
+    case files
+    case message
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .files: return "Files"
+        case .message: return "Message"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .files: return "doc.on.doc"
+        case .message: return "bubble.left.and.bubble.right"
         }
     }
 }
@@ -63,6 +97,12 @@ final class PoolAppState: ObservableObject {
     let settings: PoolSettingsStore
 
     @Published var route: PoolRoute = .pool
+    /// Pool 第二栏当前是 Deliver Files 还是 Accept Files。
+    @Published private(set) var boardTab: PoolBoardTab = .deliver
+    /// Pool 第三栏当前看文件，还是看这台设备的消息。
+    @Published private(set) var detailTab: PoolDetailTab = .files
+    private var lastDeliverDeviceID: String?
+    private var lastAcceptDeviceID: String?
     /// Pool 里有新收到、还没点开过的文件。
     @Published private(set) var hasUnreadPoolFiles = false
     /// 已经看过的收件文件 ID，跨重启保留。
@@ -175,25 +215,29 @@ final class PoolAppState: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 Task { @MainActor in
-                    guard let self, self.route == .messages else { return }
-                    if let target = self.activeMessageDeviceID {
-                        self.messages.markRead(from: target)
-                    }
+                    guard let self,
+                          self.route == .pool,
+                          self.detailTab == .message,
+                          let target = self.currentPoolDeviceID else { return }
+                    self.messages.markRead(from: target)
                 }
             }
             .store(in: &nestedObservers)
     }
 
-    /// 点模块栏统一走这里：进 Pool 清文件红点，进 Message 清消息红点。
+    /// 点模块栏统一走这里：进 Pool 清文件红点。消息红点在第三栏切到 Message 时清。
     func open(_ route: PoolRoute) {
         self.route = route
         if route == .pool {
             markPoolRead()
-        } else if route == .messages {
-            if let target = activeMessageDeviceID {
-                messages.markRead(from: target)
-            }
         }
+    }
+
+    /// 菜单栏「全部」等入口：直接落到 Pool，并打开当前设备的消息栏。
+    func showMessageTab() {
+        route = .pool
+        selectInitialPoolDeviceIfNeeded()
+        selectDetailTab(.message)
     }
 
     // MARK: - Pool 新文件红点
@@ -249,6 +293,7 @@ final class PoolAppState: ObservableObject {
             return
         }
         await library.start()
+        selectInitialPoolDeviceIfNeeded()
         establishIncomingBaselineIfNeeded()
         timed.start()
         sync.start()
@@ -271,7 +316,7 @@ final class PoolAppState: ObservableObject {
             route = .devices
         }
         if ProcessInfo.processInfo.arguments.contains("-openMessages") {
-            open(.messages)
+            showMessageTab()
         }
         if ProcessInfo.processInfo.arguments.contains("-openSettings") {
             route = .settings
@@ -390,18 +435,77 @@ final class PoolAppState: ObservableObject {
     }
 
     func select(deviceID: String) {
+        boardTab = .accept
+        lastAcceptDeviceID = deviceID
+        selectedMessageDeviceID = deviceID
         scope = .device(deviceID)
         selectedFolder = nil
         // 设备视角看到的是 Accept 里那台送来的文件，检查器要按收件读。
         selectingIncoming = true
         selectedFileID = filesInScope.first?.id
+        if detailTab == .message {
+            messages.markRead(from: deviceID)
+        }
     }
 
     func selectShareDevice(_ deviceID: String) {
+        boardTab = .deliver
+        lastDeliverDeviceID = deviceID
+        selectedMessageDeviceID = deviceID
         scope = .shareDevice(deviceID)
         selectedFolder = nil
         selectingIncoming = false
         selectedFileID = filesInScope.first?.id
+        if detailTab == .message {
+            messages.markRead(from: deviceID)
+        }
+    }
+
+    /// 第二栏左右切换：同一台设备在 Deliver / Accept 下各有自己的文件视角，
+    /// 消息对话则跟着设备走，不复制一份。
+    func selectBoardTab(_ tab: PoolBoardTab) {
+        guard boardTab != tab else { return }
+        boardTab = tab
+        let devices = poolDevices
+        switch tab {
+        case .deliver:
+            if let id = lastDeliverDeviceID, devices.contains(where: { $0.id == id }) {
+                selectShareDevice(id)
+            } else if let device = devices.first(where: \.isOnline) ?? devices.first {
+                selectShareDevice(device.id)
+            } else {
+                clearPoolDeviceSelection()
+            }
+        case .accept:
+            if let id = lastAcceptDeviceID, devices.contains(where: { $0.id == id }) {
+                select(deviceID: id)
+            } else if let device = devices.first {
+                select(deviceID: device.id)
+            } else {
+                clearPoolDeviceSelection()
+            }
+        }
+    }
+
+    func selectDetailTab(_ tab: PoolDetailTab) {
+        detailTab = tab
+        guard tab == .message, let target = currentPoolDeviceID else { return }
+        messages.markRead(from: target)
+    }
+
+    /// 首次进 Pool 时给第二栏一个默认设备，避免右栏空着。
+    func selectInitialPoolDeviceIfNeeded() {
+        guard scope == .pool, let device = poolDevices.first(where: \.isOnline) ?? poolDevices.first else {
+            return
+        }
+        selectShareDevice(device.id)
+    }
+
+    private func clearPoolDeviceSelection() {
+        scope = .pool
+        selectedFolder = nil
+        selectingIncoming = false
+        selectedFileID = nil
     }
 
     private func selectDefaultFileIfNeeded() {
@@ -642,12 +746,30 @@ final class PoolAppState: ObservableObject {
         delete(file)
     }
 
+    /// 第二栏的设备和第三栏的 Message 共用同一个当前设备。
+    var poolDevices: [PoolDevice] {
+        library.prioritizedDevices.filter { !$0.isLocal }
+    }
+
+    var currentPoolDeviceID: String? {
+        scope.shareDeviceID ?? scope.deviceID
+    }
+
+    var currentPoolDevice: PoolDevice? {
+        guard let id = currentPoolDeviceID else { return nil }
+        return poolDevices.first { $0.id == id }
+    }
+
     /// 消息页的设备一览：所有已配对远端设备，离线也保留，方便看排队消息。
     var messageDevices: [PoolDevice] {
         library.prioritizedDevices.filter { !$0.isLocal }
     }
 
     var activeMessageDeviceID: String? {
+        if let id = currentPoolDeviceID,
+           messageDevices.contains(where: { $0.id == id }) {
+            return id
+        }
         if let selectedMessageDeviceID,
            messageDevices.contains(where: { $0.id == selectedMessageDeviceID }) {
             return selectedMessageDeviceID

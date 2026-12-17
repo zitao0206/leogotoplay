@@ -67,14 +67,11 @@ struct PoolRootView: View {
                     .padding(.bottom, 10)
                 columnDivider
                     .padding(.vertical, 10)
-                PoolFileListPane()
+                PoolWorkspacePane()
                     // 标题栏已让出：内容自己留出与红绿灯平齐的顶部留白。
                     .padding(.top, 30)
             }
             .background(PoolTheme.canvas)
-        case .messages:
-            PoolMessagesPane()
-                .padding(.top, 30)
         case .devices:
             PoolDevicesPane()
                 .padding(.top, 30)
@@ -107,6 +104,93 @@ struct PoolRootView: View {
                     state.toast = nil
                 }
         }
+    }
+}
+
+/// Pool 的第三栏：同一台设备，要么看文件，要么和它说话。
+///
+/// 顶部只放 `Files / Message` 两个视角；设备是谁由第二栏决定，不在这里再选一次。
+struct PoolWorkspacePane: View {
+    @EnvironmentObject private var state: PoolAppState
+
+    var body: some View {
+        VStack(spacing: 0) {
+            detailTabs
+
+            Rectangle()
+                .fill(PoolTheme.hairline)
+                .frame(height: 1)
+
+            switch state.detailTab {
+            case .files:
+                PoolFileListPane()
+            case .message:
+                PoolMessageThreadPane()
+            }
+        }
+        .background(PoolTheme.canvas)
+    }
+
+    private var detailTabs: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 4) {
+                ForEach(PoolDetailTab.allCases) { tab in
+                    detailTabButton(tab)
+                }
+            }
+
+            Spacer(minLength: 12)
+
+            if let device = state.currentPoolDevice {
+                HStack(spacing: 5) {
+                    PoolDot(tone: device.isOnline ? .online : .offline, size: 6)
+                    Text(device.displayName)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: 240, alignment: .trailing)
+                .help(PoolL("文件与消息都只针对 %@。", device.displayName))
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 42)
+        .background(PoolTheme.canvas)
+    }
+
+    private func detailTabButton(_ tab: PoolDetailTab) -> some View {
+        let selected = state.detailTab == tab
+        let unread = tab == .message
+            ? (state.currentPoolDeviceID.map { state.threadUnreadCount(for: $0) } ?? 0)
+            : 0
+        return Button {
+            state.selectDetailTab(tab)
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: tab.systemImage)
+                    .font(.system(size: 11, weight: .medium))
+                Text(tab.title)
+                    .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+                if unread > 0 {
+                    Circle()
+                        .fill(PoolTheme.danger)
+                        .frame(width: 6, height: 6)
+                }
+            }
+            .foregroundStyle(selected ? Color.primary : Color.secondary)
+            .padding(.horizontal, 6)
+            .frame(height: 42)
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(selected ? PoolTheme.accent : Color.clear)
+                    .frame(height: 2)
+                    .clipShape(Capsule())
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(tab == .files ? PoolL("看这台设备的文件") : PoolL("只和这台设备对话"))
     }
 }
 
@@ -174,8 +258,8 @@ struct PoolRail: View {
 
     private func railButton(_ route: PoolRoute) -> some View {
         let selected = state.route == route
-        let showsBadge = (route == .pool && state.hasUnreadPoolFiles)
-            || (route == .messages && state.hasUnreadMessages)
+        let showsBadge = route == .pool
+            && (state.hasUnreadPoolFiles || state.hasUnreadMessages)
         return Button {
             state.open(route)
         } label: {
