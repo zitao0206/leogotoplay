@@ -13,7 +13,11 @@ let package = Package(
     targets: [
         .target(
             name: "LeoCore",
-            path: "Sources/LeoCore"
+            path: "Sources/LeoCore",
+            exclude: [
+                "iOS/README.md",
+                "macOS/README.md"
+            ]
         ),
         .testTarget(
             name: "LeoCoreTests",

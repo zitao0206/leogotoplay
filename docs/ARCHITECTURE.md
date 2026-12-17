@@ -18,13 +18,16 @@
         通用工具 / Keychain / 可配置订阅引擎
 ```
 
-- **LeoCore**：全家族公共核心。只放端无关、与具体 App 无关的能力：`AppLanguage`、`DateText`、`TextTemplate`、按 service 配置的 `KeychainStore`、以及由 `SubscriptionConfiguration` 注入商品与文案的 `SubscriptionStore`。这里不出现 LeoCool / LeoPool 的商品 ID、Bundle ID 或业务文案。
+- **LeoCore**：全家族公共核心。只放与具体 App 无关的能力：`AppLanguage`、`DateText`、`TextTemplate`、按 service 配置的 `KeychainStore`、以及由 `SubscriptionConfiguration` 注入商品与文案的 `SubscriptionStore`。这里不出现 LeoCool / LeoPool 的商品 ID、Bundle ID 或业务文案。
+  - `Sources/LeoCore/Shared/`：iOS 与 macOS 都能编译的代码，不依赖 UIKit / AppKit。
+  - `Sources/LeoCore/iOS/`：所有 Leo iOS App 通用、macOS 不需要的代码；每个文件整体包在 `#if os(iOS)` 里。
+  - `Sources/LeoCore/macOS/`：所有 Leo macOS App 通用、iOS 不需要的代码；每个文件整体包在 `#if os(macOS)` 里。
 - **LeogotoCoolKit**：LeoCool 的共享实现。现有视频模型、LibraryStore、导入/导出/缩略图、账号等仍在这里；后续可按 `LeoMedia` 等边界继续下沉。它依赖 LeoCore，并把 LeoCore 的公共类型 re-export 给 App。
 - **LeogotoPoolKit**：LeoPool 的素材池域。`PoolItem` + `PoolStore` 负责本地索引与文件副本，不依赖 LeoCool。
 - **apps/leocool-ios、apps/leocool-macos**：LeoCool 的平台外壳。
 - **apps/leopool-ios、apps/leopool-macos**：LeoPool 的平台外壳，只做文件选择、列表、删除与 Finder/分享等平台交互。
 
-判断新代码放哪：**只服务一个 App 的进它的 Kit；所有 Leo App 都能用的才进 LeoCore。** LeoCore 里出现某个 App 的商品 ID、目录名或业务中文文案，都算破线。
+判断新代码放哪：**只服务一个 App 的进它的 Kit；所有 Leo App 都能用的才进 LeoCore。** 进 LeoCore 后再按平台落位：两端都能用的放 `Shared/`，只在 iOS 用的放 `iOS/`，只在 macOS 用的放 `macOS/`；平台目录里的 Swift 文件必须整体用 `#if os(...)` 包住。LeoCore 里出现某个 App 的商品 ID、目录名或业务中文文案，都算破线。
 
 ## 分层
 
