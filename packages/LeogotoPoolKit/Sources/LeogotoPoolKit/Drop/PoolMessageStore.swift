@@ -12,6 +12,8 @@ public struct PoolMessage: Identifiable, Codable, Hashable, Sendable {
     /// 是不是我发的。决定气泡靠哪边、以及显示「已收到」还是来源设备。
     public var isMine: Bool
     public var sentAt: Date
+    /// 收到的那条是否已经看过。自己发的永远算已读。
+    public var isRead: Bool
     /// 归档过的消息，即使超过保留期也不会被清理。
     public var isArchived: Bool
     /// 已确认收到的设备数（不含本机）。
@@ -28,6 +30,7 @@ public struct PoolMessage: Identifiable, Codable, Hashable, Sendable {
         senderName: String,
         isMine: Bool,
         sentAt: Date = Date(),
+        isRead: Bool = true,
         isArchived: Bool = false,
         deliveredCount: Int = 0,
         pendingDeviceIDs: [String] = [],
@@ -39,6 +42,7 @@ public struct PoolMessage: Identifiable, Codable, Hashable, Sendable {
         self.senderName = senderName
         self.isMine = isMine
         self.sentAt = sentAt
+        self.isRead = isRead
         self.isArchived = isArchived
         self.deliveredCount = deliveredCount
         self.pendingDeviceIDs = pendingDeviceIDs
@@ -54,6 +58,8 @@ public struct PoolMessage: Identifiable, Codable, Hashable, Sendable {
         senderName = try container.decodeIfPresent(String.self, forKey: .senderName) ?? "另一台设备"
         isMine = try container.decodeIfPresent(Bool.self, forKey: .isMine) ?? false
         sentAt = try container.decodeIfPresent(Date.self, forKey: .sentAt) ?? Date()
+        // 升级前的历史消息没有已读字段，一律当成已读，避免一装新版本满屏红点。
+        isRead = try container.decodeIfPresent(Bool.self, forKey: .isRead) ?? true
         isArchived = try container.decodeIfPresent(Bool.self, forKey: .isArchived) ?? false
         deliveredDeviceIDs = try container.decodeIfPresent([String].self, forKey: .deliveredDeviceIDs) ?? []
         pendingDeviceIDs = try container.decodeIfPresent([String].self, forKey: .pendingDeviceIDs) ?? []
@@ -61,7 +67,7 @@ public struct PoolMessage: Identifiable, Codable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, text, senderDeviceID, senderName, isMine, sentAt, isArchived
+        case id, text, senderDeviceID, senderName, isMine, sentAt, isRead, isArchived
         case deliveredCount, pendingDeviceIDs, deliveredDeviceIDs
     }
 
@@ -73,6 +79,7 @@ public struct PoolMessage: Identifiable, Codable, Hashable, Sendable {
         try container.encode(senderName, forKey: .senderName)
         try container.encode(isMine, forKey: .isMine)
         try container.encode(sentAt, forKey: .sentAt)
+        try container.encode(isRead, forKey: .isRead)
         try container.encode(isArchived, forKey: .isArchived)
         try container.encode(deliveredDeviceIDs, forKey: .deliveredDeviceIDs)
         try container.encode(pendingDeviceIDs, forKey: .pendingDeviceIDs)
@@ -128,7 +135,18 @@ public final class PoolMessageStore: ObservableObject {
 
     /// 未读别人的消息数，给模块栏红点用。
     public var incomingCount: Int {
-        messages.filter { !$0.isMine }.count
+        messages.filter { !$0.isMine && !$0.isRead }.count
+    }
+
+    /// 进入消息页时把收到的消息全部标成已读。
+    public func markAllRead() {
+        var changed = false
+        for index in messages.indices where !messages[index].isMine && !messages[index].isRead {
+            messages[index].isRead = true
+            changed = true
+        }
+        guard changed else { return }
+        save()
     }
 
     /// 发一条。发送零动作：打开就是输入框，回车即发。
@@ -160,7 +178,8 @@ public final class PoolMessageStore: ObservableObject {
                 senderDeviceID: deviceID,
                 senderName: deviceName,
                 isMine: false,
-                sentAt: sentAt
+                sentAt: sentAt,
+                isRead: false
             )
         )
         trim()

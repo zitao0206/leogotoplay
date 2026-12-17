@@ -185,7 +185,7 @@ struct PoolSettingsView: View {
                         model.toast = "已是最新版本 \(versionText)"
                     }
                     .font(.system(size: 13))
-                    .foregroundStyle(Color.poolAccent)
+                    .foregroundStyle(Color.poolInk)
                     .buttonStyle(.plain)
                 }
                 .frame(minHeight: 54)
@@ -203,7 +203,7 @@ struct PoolSettingsView: View {
         PoolSettingRow(action: action, showsDivider: showsDivider) {
             Text(title)
                 .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Color.poolAccent)
+                .foregroundStyle(Color.poolInk)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(minHeight: 54)
         }

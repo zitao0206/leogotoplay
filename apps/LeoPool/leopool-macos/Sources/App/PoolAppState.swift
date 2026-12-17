@@ -63,6 +63,13 @@ final class PoolAppState: ObservableObject {
     let settings: PoolSettingsStore
 
     @Published var route: PoolRoute = .pool
+    /// Pool 里有新收到、还没点开过的文件。
+    @Published private(set) var hasUnreadPoolFiles = false
+    /// 已经看过的收件文件 ID，跨重启保留。
+    private var seenIncomingIDs: Set<String> = []
+    private var hasIncomingBaseline = false
+    /// 刚导入、还没走完投递的文件。只影响当前设备视角的列表显示。
+    @Published private(set) var pendingSharePaths: [String: Set<String>] = [:]
     /// nil 表示「全部文件」。
     @Published var selectedFolder: String?
     @Published var scope: PoolScope = .pool
@@ -83,6 +90,7 @@ final class PoolAppState: ObservableObject {
     static let incomingPrefix = "__incoming:"
     /// 老版本收下、没记来源的那批。
     static let unassignedIncomingKey = "__incoming"
+    private static let seenIncomingKey = "leopool.pool.seenIncomingIDs.v1"
 
     static func incomingKey(deviceID: String) -> String { incomingPrefix + deviceID }
 
@@ -104,6 +112,11 @@ final class PoolAppState: ObservableObject {
         self.timed = timed
         self.sync = sync
         self.settings = PoolSettingsStore.shared
+
+        if let saved = UserDefaults.standard.stringArray(forKey: Self.seenIncomingKey) {
+            seenIncomingIDs = Set(saved)
+            hasIncomingBaseline = true
+        }
 
         // 到点揭示后发通知；迟到的不补发，只把文件放进去。
         timed.onReveal = { item, wasLate in
@@ -148,6 +161,73 @@ final class PoolAppState: ObservableObject {
                 }
                 .store(in: &nestedObservers)
         }
+
+        library.$incoming
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] files in
+                Task { @MainActor in self?.refreshPoolUnread(files) }
+            }
+            .store(in: &nestedObservers)
+
+        messages.$messages
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.route == .messages else { return }
+                    self.messages.markAllRead()
+                }
+            }
+            .store(in: &nestedObservers)
+    }
+
+    /// 点模块栏统一走这里：进 Pool 清文件红点，进 Message 清消息红点。
+    func open(_ route: PoolRoute) {
+        self.route = route
+        if route == .pool {
+            markPoolRead()
+        } else if route == .messages {
+            messages.markAllRead()
+        }
+    }
+
+    // MARK: - Pool 新文件红点
+
+    /// 第一次启动把已有的收件当成基线；之后只有真正新进来的文件才亮红点。
+    private func establishIncomingBaselineIfNeeded() {
+        guard !hasIncomingBaseline else { return }
+        hasIncomingBaseline = true
+        seenIncomingIDs = Set(library.incoming.map(\.id))
+        persistSeenIncoming()
+    }
+
+    private func refreshPoolUnread(_ files: [PoolFile]) {
+        guard hasIncomingBaseline else { return }
+        let current = Set(files.map(\.id))
+        seenIncomingIDs.formIntersection(current)
+        let fresh = current.subtracting(seenIncomingIDs)
+        if fresh.isEmpty {
+            hasUnreadPoolFiles = false
+            return
+        }
+        if route == .pool {
+            // 人就在 Pool 里，列表已经把新文件亮出来了，不用再挂红点。
+            seenIncomingIDs.formUnion(current)
+            persistSeenIncoming()
+            hasUnreadPoolFiles = false
+        } else {
+            hasUnreadPoolFiles = true
+        }
+    }
+
+    func markPoolRead() {
+        let current = Set(library.incoming.map(\.id))
+        seenIncomingIDs.formUnion(current)
+        persistSeenIncoming()
+        hasUnreadPoolFiles = false
+    }
+
+    private func persistSeenIncoming() {
+        UserDefaults.standard.set(Array(seenIncomingIDs), forKey: Self.seenIncomingKey)
     }
 
     // MARK: - 启动
@@ -163,6 +243,7 @@ final class PoolAppState: ObservableObject {
             return
         }
         await library.start()
+        establishIncomingBaselineIfNeeded()
         timed.start()
         sync.start()
         sync.refreshBlockingReason()
@@ -184,11 +265,20 @@ final class PoolAppState: ObservableObject {
             route = .devices
         }
         if ProcessInfo.processInfo.arguments.contains("-openMessages") {
-            route = .messages
+            open(.messages)
         }
         if ProcessInfo.processInfo.arguments.contains("-openSettings") {
             route = .settings
         }
+        #if DEBUG
+        // 截图/联调：直接落到某台设备的 Share 视角，忽略在线状态。
+        if let raw = ProcessInfo.processInfo.arguments
+            .first(where: { $0.hasPrefix("-openShareDevice=") })?
+            .dropFirst("-openShareDevice=".count) {
+            route = .pool
+            selectShareDevice(String(raw))
+        }
+        #endif
         #if DEBUG
         // 联调：-pushFile=<Share 相对路径>，等发现完成后推给第一台已配对设备。
         if let relative = ProcessInfo.processInfo.arguments
@@ -252,8 +342,18 @@ final class PoolAppState: ObservableObject {
             return library.unassignedIncoming
         }
         if let deviceID = scope.shareDeviceID {
-            // Share 下面按设备看：只列已经投递到这台设备的文件。
-            return library.deliveredFiles(to: deviceID)
+            // Share 下面按设备看：已经投递的，加上刚导入、正在传的那批。
+            // 后者必须立刻出现在列表里，否则点完「添加」像没反应。
+            let delivered = library.deliveredFiles(to: deviceID)
+            let pendingPaths = pendingSharePaths[deviceID] ?? []
+            let pending = library.files.filter {
+                $0.originDeviceID == nil
+                    && (pendingPaths.contains($0.relativePath)
+                        || library.transferProgress[$0.relativePath] != nil)
+            }
+            var seen = Set<String>()
+            return (delivered + pending).filter { seen.insert($0.relativePath).inserted }
+                .sorted { $0.modifiedAt > $1.modifiedAt }
         }
         if let deviceID = scope.deviceID {
             // 设备视角是「它发过来的」，不是「我这边的 Share」。
@@ -314,37 +414,77 @@ final class PoolAppState: ObservableObject {
         panel.allowsMultipleSelection = true
         panel.prompt = PoolL("投递给这台设备")
         guard panel.runModal() == .OK else { return }
-        Task {
-            let imported = await library.importFiles(panel.urls)
-            if imported.isEmpty, let error = library.errorMessage {
-                toast = error
-            } else {
-                await sync.pushFiles(imported, to: deviceID)
-                toast = sync.lastSummary ?? PoolL("已投递 %lld 个文件", imported.count)
-            }
-        }
+        importDroppedFiles(panel.urls, to: deviceID)
     }
 
     /// 拖进 Share 设备视图的文件：先放进内部 Share，再定向投递给当前设备。
     func importDroppedFiles(_ urls: [URL], to deviceID: String) {
         guard !urls.isEmpty else { return }
         Task {
-            let imported = await library.importFiles(urls)
-            if imported.isEmpty, let error = library.errorMessage {
-                toast = error
-                return
-            }
-            await sync.pushFiles(imported, to: deviceID)
-            toast = sync.lastSummary ?? PoolL("已投递 %lld 个文件", imported.count)
+            await importAndPush(urls, to: deviceID)
         }
+    }
+
+    /// 相册选出来的图片：先落一份临时文件，再走和本地文件完全相同的导入链路。
+    func importPhotoData(_ photos: [(name: String, data: Data)], to deviceID: String) {
+        guard !photos.isEmpty else { return }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LeoPoolPhotos-\(UUID().uuidString)", isDirectory: true)
+        var urls: [URL] = []
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            for photo in photos {
+                let url = directory.appendingPathComponent(photo.name)
+                try photo.data.write(to: url, options: .atomic)
+                urls.append(url)
+            }
+        } catch {
+            toast = error.localizedDescription
+            return
+        }
+        Task {
+            await importAndPush(urls, to: deviceID)
+            try? FileManager.default.removeItem(at: directory)
+        }
+    }
+
+    private func importAndPush(_ urls: [URL], to deviceID: String) async {
+        let imported = await library.importFiles(urls)
+        guard !imported.isEmpty else {
+            toast = library.errorMessage ?? PoolL("没能放进池子")
+            return
+        }
+
+        // 导入成功就立刻挂进这台设备的列表，并标成传输中；
+        // 真实字节进度随后由同步引擎一条条覆盖。
+        pendingSharePaths[deviceID, default: []].formUnion(imported)
+        for path in imported {
+            library.setTransferProgress(0, for: path)
+        }
+        selectedFileID = imported.first
+        selectingIncoming = false
+        await library.scan()
+
+        await sync.pushFiles(imported, to: deviceID)
+        let delivered = Set(library.deliveredFiles(to: deviceID).map(\.relativePath))
+        pendingSharePaths[deviceID]?.subtract(delivered)
+        if pendingSharePaths[deviceID]?.isEmpty == true {
+            pendingSharePaths[deviceID] = nil
+        }
+        toast = sync.lastSummary
+            ?? sync.errorMessage
+            ?? PoolL("已投递 %lld 个文件", imported.count)
     }
 
     /// 右键「再次投递」：不看清单，强制再发一次。
     func resend(_ file: PoolFile) {
         guard let deviceID = scope.shareDeviceID else { return }
+        pendingSharePaths[deviceID, default: []].insert(file.relativePath)
         Task {
             await sync.pushFiles([file.relativePath], to: deviceID, force: true)
-            toast = sync.lastSummary ?? PoolL("已再次投递")
+            let delivered = Set(library.deliveredFiles(to: deviceID).map(\.relativePath))
+            pendingSharePaths[deviceID]?.subtract(delivered)
+            toast = sync.lastSummary ?? sync.errorMessage ?? PoolL("已再次投递")
         }
     }
 
@@ -548,6 +688,10 @@ final class PoolAppState: ObservableObject {
 
     var messageBadge: Int {
         messages.incomingCount
+    }
+
+    var hasUnreadMessages: Bool {
+        messages.incomingCount > 0
     }
 
     var awaitingCount: Int {

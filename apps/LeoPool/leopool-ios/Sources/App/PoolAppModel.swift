@@ -100,6 +100,10 @@ final class PoolAppModel: ObservableObject {
     @Published private(set) var isScanning = false
     @Published private(set) var lastScanNote: String?
     @Published private(set) var messages: [PoolNote] = []
+    /// 有对端发来、还没点开消息页看过的消息。
+    @Published private(set) var hasUnreadMessages = false
+    /// Accept 里进了新文件、还没点开 Pool 看过。
+    @Published private(set) var hasUnreadPoolFiles = false
     /// 池子当前正在看的设备。跨 Tab 保留，设备被解除后自动切到下一台。
     @Published var selectedPeerID: String?
 
@@ -143,6 +147,11 @@ final class PoolAppModel: ObservableObject {
     private var sentDates: [String: Double] = [:]
     /// 上一轮在线的设备，用来判断「刚上线」这一刻。
     private var lastOnlinePeers: Set<String> = []
+    /// 看过的消息 ID / 收件路径，跨启动保留。
+    private var readMessageIDs: Set<String> = []
+    private var seenIncomingPaths: Set<String> = []
+    private var hasMessageReadBaseline = false
+    private var hasIncomingBaseline = false
 
     init(roots: PoolRoots = .makeDefault()) {
         self.roots = roots
@@ -163,10 +172,20 @@ final class PoolAppModel: ObservableObject {
         )
         self.appLanguage = UserDefaults.standard.string(forKey: Self.languageKey) ?? "简体中文"
         loadSentRecords()
+        if let saved = UserDefaults.standard.stringArray(forKey: Self.readMessagesKey) {
+            readMessageIDs = Set(saved)
+            hasMessageReadBaseline = true
+        }
+        if let saved = UserDefaults.standard.stringArray(forKey: Self.seenIncomingKey) {
+            seenIncomingPaths = Set(saved)
+            hasIncomingBaseline = true
+        }
     }
 
     private static let deviceNameKey = "leopool.device.name.v1"
     private static let languageKey = "leopool.interface.language.v1"
+    private static let readMessagesKey = "leopool.messages.read.v1"
+    private static let seenIncomingKey = "leopool.pool.seenIncoming.v1"
 
     /// 改名：落盘 + 广播 + 后续推送一起换，Mac 下次发现/推送就按新名字建目录。
     /// 返回是否真的改了。
@@ -270,6 +289,7 @@ final class PoolAppModel: ObservableObject {
     private func startHeartbeat() {
         guard started, heartbeatTask == nil else { return }
         heartbeatTask = Task { [weak self] in
+            var beat = 0
             while !Task.isCancelled {
                 guard let self else { return }
                 let peers: [(String, String?, UInt16?)] = self.devices.compactMap { peer in
@@ -279,6 +299,11 @@ final class PoolAppModel: ObservableObject {
                 for (id, host, port) in peers {
                     if Task.isCancelled { break }
                     await self.pusher.sendPresence(to: id, host: host, port: port)
+                }
+                beat += 1
+                // 对端推送失败时也要靠这里补拉，红点才不会等到下次进消息页才出现。
+                if beat % 2 == 0 {
+                    self.refreshMessages()
                 }
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
             }
@@ -349,6 +374,7 @@ final class PoolAppModel: ObservableObject {
         refreshed = purgeExpiredShareEntries(refreshed)
         entries = refreshed.sorted { $0.modified > $1.modified }
         rebuildAcceptGroups()
+        refreshPoolUnread()
 
         // 「写时零动作」：文件出现在 Share 里就该走，不管是从 App 里放的
         // 还是别的 App 拷进来的。
@@ -397,6 +423,36 @@ final class PoolAppModel: ObservableObject {
             if rhs.folderName == PoolPaths.unknownSenderFolderName { return true }
             return lhs.folderName.localizedStandardCompare(rhs.folderName) == .orderedAscending
         }
+    }
+
+    /// Accept 里所有收件的相对路径。
+    private var incomingPaths: Set<String> {
+        Set(acceptGroups.flatMap { $0.entries.map(\.relativePath) })
+    }
+
+    /// 第一次启动把已有收件当基线，之后只有新进来的才亮红点。
+    private func refreshPoolUnread() {
+        let current = incomingPaths
+        guard hasIncomingBaseline else {
+            hasIncomingBaseline = true
+            seenIncomingPaths = current
+            persistSeenIncoming()
+            hasUnreadPoolFiles = false
+            return
+        }
+        seenIncomingPaths.formIntersection(current)
+        hasUnreadPoolFiles = !current.subtracting(seenIncomingPaths).isEmpty
+    }
+
+    /// 点 Pool 页时清掉新文件红点。
+    func markPoolRead() {
+        seenIncomingPaths.formUnion(incomingPaths)
+        persistSeenIncoming()
+        hasUnreadPoolFiles = false
+    }
+
+    private func persistSeenIncoming() {
+        UserDefaults.standard.set(Array(seenIncomingPaths), forKey: Self.seenIncomingKey)
     }
 
     private func acceptEntry(at url: URL) -> PoolEntry? {
@@ -621,6 +677,7 @@ final class PoolAppModel: ObservableObject {
 
     private func push(path: String, to peers: [PoolPeer]) async {
         guard let entry = entries.first(where: { $0.relativePath == path }) else { return }
+        let startedAt = Date()
         let fileURL = roots.url(forRelativePath: path)
         var delivered: [PoolPeer] = []
         var failures: [String] = []
@@ -648,6 +705,7 @@ final class PoolAppModel: ObservableObject {
         }
 
         if delivered.count == peers.count {
+            await holdProgress(since: startedAt)
             update(path) { $0.transfer = .sent }
             if let entry = entries.first(where: { $0.relativePath == path }) {
                 rememberSent(entry)
@@ -678,6 +736,7 @@ final class PoolAppModel: ObservableObject {
             toast = "这台设备不在线"
             return
         }
+        let startedAt = Date()
         update(entry.relativePath) { $0.transfer = .sending(0) }
         let path = entry.relativePath
         Task { [weak self] in
@@ -690,8 +749,10 @@ final class PoolAppModel: ObservableObject {
                     host: peer.host,
                     port: peer.port
                 ) { [weak self] progress in
-                    self?.update(path) { $0.transfer = .sending(progress) }
+                    self?.update(path) { $0.transfer = .sending(min(0.98, progress)) }
                 }
+                // 小文件一秒内就传完；进度条至少留 1 秒再切到「已送达」。
+                await self.holdProgress(since: startedAt)
                 self.update(path) { $0.transfer = .sent }
                 if let current = self.entries.first(where: { $0.relativePath == path }) {
                     self.rememberDelivery(current, to: peer)
@@ -706,6 +767,14 @@ final class PoolAppModel: ObservableObject {
 
     func retry(_ entry: PoolEntry) {
         send(entry)
+    }
+
+    /// 进度条至少展示一段时间，避免瞬间完成时一闪而过。
+    private func holdProgress(since start: Date, minimum: TimeInterval = 1.05) async {
+        let remaining = minimum - Date().timeIntervalSince(start)
+        if remaining > 0 {
+            try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
+        }
     }
 
     func remove(_ entry: PoolEntry) {
@@ -1139,7 +1208,9 @@ final class PoolAppModel: ObservableObject {
             peerName: devices.first?.name ?? "未配对设备"
         )
         messages.append(note)
+        readMessageIDs.insert(note.id)
         saveMessages()
+        refreshMessageUnread()
 
         let targets = messagePeerIDs()
         guard !targets.isEmpty else {
@@ -1188,6 +1259,7 @@ final class PoolAppModel: ObservableObject {
                 }
                 if added {
                     saveMessages()
+                    refreshMessageUnread()
                 }
             }
         }
@@ -1204,13 +1276,16 @@ final class PoolAppModel: ObservableObject {
             peerName: incoming.senderName
         ))
         saveMessages()
+        refreshMessageUnread()
     }
 
     /// 多选删除。
     func removeMessages(ids: Set<String>) {
         guard !ids.isEmpty else { return }
         messages.removeAll { ids.contains($0.id) }
+        readMessageIDs.subtract(ids)
         saveMessages()
+        refreshMessageUnread()
     }
 
     private static let messagesKey = "leopool.messages.v1"
@@ -1225,9 +1300,36 @@ final class PoolAppModel: ObservableObject {
     }
 
     private func loadMessages() {
-        guard let data = UserDefaults.standard.data(forKey: Self.messagesKey),
-              let decoded = try? JSONDecoder().decode([PoolNote].self, from: data) else { return }
-        messages = decoded
+        if let data = UserDefaults.standard.data(forKey: Self.messagesKey),
+           let decoded = try? JSONDecoder().decode([PoolNote].self, from: data) {
+            messages = decoded
+        }
+        if !hasMessageReadBaseline {
+            hasMessageReadBaseline = true
+            readMessageIDs = Set(messages.map(\.id))
+            persistReadMessages()
+        }
+        refreshMessageUnread()
+    }
+
+    func markMessagesRead() {
+        guard !messages.isEmpty else {
+            hasUnreadMessages = false
+            return
+        }
+        readMessageIDs.formUnion(messages.map(\.id))
+        persistReadMessages()
+        hasUnreadMessages = false
+    }
+
+    private func refreshMessageUnread() {
+        hasUnreadMessages = messages.contains {
+            !$0.isMine && !readMessageIDs.contains($0.id)
+        }
+    }
+
+    private func persistReadMessages() {
+        UserDefaults.standard.set(Array(readMessageIDs), forKey: Self.readMessagesKey)
     }
 
     // MARK: 演示数据

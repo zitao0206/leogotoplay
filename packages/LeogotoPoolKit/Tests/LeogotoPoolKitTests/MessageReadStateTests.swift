@@ -1,0 +1,62 @@
+import XCTest
+@testable import LeogotoPoolKit
+
+@MainActor
+final class MessageReadStateTests: XCTestCase {
+    private var root: URL!
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LeogotoPoolRead-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("Share", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("Accept", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+    }
+
+    override func tearDown() async throws {
+        if let root { try? FileManager.default.removeItem(at: root) }
+        root = nil
+    }
+
+    private func makeStore() -> PoolMessageStore {
+        let paths = PoolPaths(
+            shareRoot: root.appendingPathComponent("Share", isDirectory: true),
+            acceptRoot: root.appendingPathComponent("Accept", isDirectory: true)
+        )
+        return PoolMessageStore(paths: paths, deviceID: "MAC-TEST", deviceName: "Mac 测试机")
+    }
+
+    func testIncomingMessageStartsUnreadAndMarkAllReadPersists() throws {
+        let store = makeStore()
+        store.receive(
+            id: UUID(),
+            text: "未读消息",
+            from: "IOS-TEST",
+            deviceName: "iPhone 测试机",
+            sentAt: Date()
+        )
+
+        XCTAssertEqual(store.incomingCount, 1)
+        XCTAssertEqual(store.messages.last?.isRead, false)
+
+        store.markAllRead()
+        XCTAssertEqual(store.incomingCount, 0)
+        XCTAssertEqual(store.messages.last?.isRead, true)
+
+        let reloaded = makeStore()
+        XCTAssertEqual(reloaded.incomingCount, 0)
+        XCTAssertEqual(reloaded.messages.last?.isRead, true)
+    }
+
+    func testOwnMessagesNeverCountAsUnread() throws {
+        let store = makeStore()
+        store.send("自己发的")
+        XCTAssertEqual(store.incomingCount, 0)
+        XCTAssertEqual(store.messages.last?.isRead, true)
+    }
+}

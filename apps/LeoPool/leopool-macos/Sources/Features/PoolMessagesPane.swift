@@ -167,31 +167,41 @@ struct PoolMessagesPane: View {
 
     private var composer: some View {
         VStack(spacing: 6) {
-            TextEditor(text: $draft)
-                .font(.system(size: 13))
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: 46, maxHeight: 90)
-                .padding(6)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.primary.opacity(0.05))
-                )
-                .overlay(alignment: .topLeading) {
-                    if draft.isEmpty {
-                        Text("回一句，或把 Mac 上的东西发给 iPhone…")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.tertiary)
-                            .padding(.leading, 11)
-                            .padding(.top, 14)
-                            .allowsHitTesting(false)
-                    }
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $draft)
+                    .font(.system(size: 13))
+                    .scrollContentBackground(.hidden)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 7)
+                    .frame(minHeight: 54, maxHeight: 96)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.primary.opacity(0.05))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                    )
+
+                if draft.isEmpty {
+                    Text("回一句，或把 Mac 上的东西发给 iPhone…")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 12)
+                        .padding(.trailing, 12)
+                        .padding(.top, 9)
+                        .allowsHitTesting(false)
                 }
+            }
 
             HStack {
                 Text("⌘↩ 发送 · 文字只存本地，不生成文件")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
-                Spacer()
+                    .lineLimit(1)
+                Spacer(minLength: 8)
                 Button {
                     send()
                 } label: {

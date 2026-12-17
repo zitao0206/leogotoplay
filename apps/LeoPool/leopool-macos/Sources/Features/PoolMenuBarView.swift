@@ -117,7 +117,7 @@ struct PoolMenuBarView: View {
                 Text("最近投递").font(.system(size: 10.5)).foregroundStyle(.tertiary)
                 Spacer()
                 Button("全部") {
-                    state.route = .messages
+                    state.open(.messages)
                     openMainWindow()
                 }
                 .buttonStyle(.plain)

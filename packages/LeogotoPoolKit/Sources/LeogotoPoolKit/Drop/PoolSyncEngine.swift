@@ -199,12 +199,18 @@ final class FrameChannel {
     ///
     /// 早先这里直接 `send(data)` 却让对端按裸字节读，会把 4 字节长度头当成内容，
     /// 结果每个文件都错位 4 字节、尾部截断。内容和命令必须走同一套帧。
-    func sendFileBytes(_ data: Data, chunkSize: Int = 1 << 20) async throws {
+    func sendFileBytes(
+        _ data: Data,
+        chunkSize: Int = 1 << 20,
+        onProgress: ((Double) -> Void)? = nil
+    ) async throws {
         var offset = data.startIndex
+        let total = max(data.count, 1)
         while offset < data.endIndex {
             let end = min(offset + chunkSize, data.endIndex)
             try await send(Data(data[offset..<end]))
             offset = end
+            onProgress?(Double(offset - data.startIndex) / Double(total))
         }
     }
 
@@ -941,7 +947,14 @@ public final class PoolSyncEngine: ObservableObject {
             errorMessage = "\(device.name) 当前离线"
             return
         }
-        guard !phase.isBusy else { return }
+        // 正在同步时不要静默丢掉用户刚点的投递：等当前这轮收尾，最多等 10 秒。
+        for _ in 0..<100 where phase.isBusy {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        guard !phase.isBusy else {
+            errorMessage = "正在同步，稍后再试"
+            return
+        }
 
         do {
             let connection = NWConnection(to: endpoint, using: .tcp)
@@ -955,6 +968,8 @@ public final class PoolSyncEngine: ObservableObject {
                 let url = library.paths.url(forRelativePath: path)
                 guard let data = try? Data(contentsOf: url) else { continue }
                 phase = .syncing("把 \(path) 投递给 \(device.name)")
+                let startedAt = Date()
+                library.setTransferProgress(0.02, for: path)
                 try await channel.sendJSON(
                     SyncRequest(
                         method: SyncMethod.pushFile.rawValue,
@@ -965,11 +980,21 @@ public final class PoolSyncEngine: ObservableObject {
                         listenPort: listeningPort
                     )
                 )
-                try await channel.sendFileBytes(data)
+                try await channel.sendFileBytes(data) { [weak self] fraction in
+                    // 小文件会瞬间传完；进度至少走满这一格，别让条一闪而过。
+                    self?.library.setTransferProgress(0.05 + fraction * 0.9, for: path)
+                }
+                library.setTransferProgress(0.98, for: path)
                 let ack = try await channel.receiveJSON(SyncResponse.self)
                 guard ack.ok else {
                     throw PoolActionError.transferFailed(ack.error ?? "对方没接收这个文件")
                 }
+                // 需求：重发也要看得见进度条，至少展示 1 秒。
+                let elapsed = Date().timeIntervalSince(startedAt)
+                if elapsed < 1.0 {
+                    try? await Task.sleep(nanoseconds: UInt64((1.0 - elapsed) * 1_000_000_000))
+                }
+                library.setTransferProgress(1.0, for: path)
                 library.markDelivered(path, to: deviceID)
                 sent += 1
             }
@@ -980,8 +1005,12 @@ public final class PoolSyncEngine: ObservableObject {
             phase = .done(Date())
             await library.scan()
         } catch {
+            for path in relativePaths {
+                library.setTransferProgress(nil, for: path)
+            }
             phase = .failed(error.localizedDescription)
             errorMessage = error.localizedDescription
+            await library.scan()
         }
     }
 

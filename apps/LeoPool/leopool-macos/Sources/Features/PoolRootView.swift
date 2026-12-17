@@ -174,26 +174,29 @@ struct PoolRail: View {
 
     private func railButton(_ route: PoolRoute) -> some View {
         let selected = state.route == route
+        let showsBadge = (route == .pool && state.hasUnreadPoolFiles)
+            || (route == .messages && state.hasUnreadMessages)
         return Button {
-            state.route = route
+            state.open(route)
         } label: {
             HStack(spacing: 9) {
                 Image(systemName: route.systemImage)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(selected ? Color.primary : PoolTheme.accent)
                     .frame(width: 20)
+                    .overlay(alignment: .topTrailing) {
+                        if showsBadge {
+                            Circle()
+                                .fill(PoolTheme.danger)
+                                .frame(width: 7, height: 7)
+                                .overlay(Circle().stroke(PoolTheme.sidebarBackground, lineWidth: 1.5))
+                                .offset(x: 3, y: -3)
+                        }
+                    }
                 Text(route.title)
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(.primary)
                 Spacer(minLength: 0)
-                if route == .messages && state.messageBadge > 0 {
-                    Text("\(state.messageBadge)")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 5)
-                        .frame(minWidth: 16, minHeight: 16)
-                        .background(Capsule().fill(PoolTheme.danger))
-                }
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 10)

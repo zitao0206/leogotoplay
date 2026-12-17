@@ -1,4 +1,5 @@
 import LeogotoPoolKit
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -16,6 +17,7 @@ struct PoolFileListPane: View {
     @State private var selection: Set<String> = []
     @State private var confirmDelete = false
     @State private var dropTargeted = false
+    @State private var photoItems: [PhotosPickerItem] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -57,54 +59,88 @@ struct PoolFileListPane: View {
     // MARK: - 顶部
 
     private var header: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 8) {
             Spacer(minLength: 0)
-            HStack(spacing: 6) {
-                if !state.filesInScope.isEmpty {
-                    if selecting {
-                        Button("完成") {
-                            selecting = false
-                            selection.removeAll()
-                        }
-                        .controlSize(.small)
-                    } else {
-                        Button("选择") { selecting = true }
-                            .controlSize(.small)
-                    }
-                }
 
-                if !selecting {
-                    if isAcceptScope {
-                        Button {
-                            state.revealScopeFolder()
-                        } label: {
-                            Label("在 Finder 中显示", systemImage: "folder")
-                        }
-                        .controlSize(.small)
+            if !state.filesInScope.isEmpty {
+                if selecting {
+                    Button("完成") {
+                        selecting = false
+                        selection.removeAll()
                     }
-
-                    // Share 已收进 App 内部，只有设备视角可以往里放；Accept 仍然只读。
-                    if isShareDeviceScope {
-                        Button {
-                            state.importViaPanel()
-                        } label: {
-                            Label("添加", systemImage: "plus")
-                        }
+                    .controlSize(.small)
+                } else {
+                    Button("选择") { selecting = true }
                         .controlSize(.small)
-                    }
                 }
             }
-            .padding(.horizontal, 5)
-            .padding(.vertical, 4)
-            .overlay {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.26), lineWidth: 1)
+
+            if !selecting {
+                if isAcceptScope {
+                    Button {
+                        state.revealScopeFolder()
+                    } label: {
+                        pillLabel("在 Finder 中显示", icon: "folder")
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                // Share 已收进 App 内部，只有设备视角可以往里放；Accept 仍然只读。
+                if isShareDeviceScope {
+                    PhotosPicker(
+                        selection: $photoItems,
+                        maxSelectionCount: 20,
+                        matching: .images
+                    ) {
+                        pillLabel("相册添加", icon: "photo.on.rectangle")
+                    }
+                    .buttonStyle(.plain)
+                    .help("从照片图库挑图片，投递给当前设备")
+
+                    Button {
+                        state.importViaPanel()
+                    } label: {
+                        pillLabel("本地添加", icon: "plus")
+                    }
+                    .buttonStyle(.plain)
+                    .help("从 Finder 选文件，投递给当前设备")
+                }
             }
         }
-        .tint(.white)
         .padding(.horizontal, 14)
         .padding(.top, 8)
         .padding(.bottom, 4)
+        .onChange(of: photoItems) { items in
+            guard !items.isEmpty, let deviceID = state.scope.shareDeviceID else { return }
+            loadPhotos(items, to: deviceID)
+        }
+    }
+
+    private func pillLabel(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(Color.white.opacity(0.08)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+            .contentShape(Capsule())
+    }
+
+    /// 相册条目是异步取数据的：先读成 Data，再交给状态层落临时文件、导入池子。
+    private func loadPhotos(_ items: [PhotosPickerItem], to deviceID: String) {
+        photoItems = []
+        Task {
+            var photos: [(name: String, data: Data)] = []
+            for (index, item) in items.enumerated() {
+                guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+                let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+                let stamp = Int(Date().timeIntervalSince1970)
+                photos.append(("相册-\(stamp)-\(index + 1).\(ext)", data))
+            }
+            guard !photos.isEmpty else { return }
+            state.importPhotoData(photos, to: deviceID)
+        }
     }
 
     /// Share 下面的设备视角：可以拖入/添加，投递给当前设备。
@@ -120,6 +156,11 @@ struct PoolFileListPane: View {
     private var allSelected: Bool {
         let all = Set(state.filesInScope.map(\.id))
         return !all.isEmpty && selection == all
+    }
+
+    private func isDelivered(_ file: PoolFile) -> Bool {
+        guard let deviceID = state.scope.shareDeviceID else { return false }
+        return state.library.isDelivered(file.relativePath, to: deviceID)
     }
 
     private var selectionBar: some View {
@@ -266,7 +307,7 @@ struct PoolFileListPane: View {
                                     ? state.library.paths.acceptURL(forRelativePath: file.relativePath)
                                     : state.library.paths.url(forRelativePath: file.relativePath),
                                 incoming: state.isIncomingScope,
-                                delivered: isShareDeviceScope,
+                                delivered: isDelivered(file),
                                 selecting: selecting,
                                 selected: selecting && selection.contains(file.id),
                                 onSelect: {
@@ -417,6 +458,8 @@ struct PoolFileRow: View {
                         text: PoolL("已收到"),
                         color: PoolTheme.positive
                     )
+                } else if case .transferring = file.status {
+                    PoolStatusCell(status: file.status)
                 } else if delivered {
                     PoolStatusBadge(
                         icon: "checkmark.circle.fill",
@@ -494,16 +537,17 @@ struct PoolStatusCell: View {
     var body: some View {
         switch status {
         case .transferring(let progress):
-            HStack(spacing: 5) {
-                ProgressView(value: progress)
+            HStack(spacing: 6) {
+                ProgressView(value: min(1, max(0, progress)))
                     .progressViewStyle(.linear)
-                    .frame(width: 24)
-                Text("传输中")
-                    .font(.system(size: 9.5, weight: .medium))
+                    .tint(PoolTheme.warning)
+                    .frame(width: 58)
+                Text("\(Int(min(1, max(0, progress)) * 100))%")
+                    .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
             }
             .foregroundStyle(PoolTheme.warning)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
             .background(Capsule().fill(PoolTheme.warning.opacity(0.10)))
             .overlay(Capsule().strokeBorder(PoolTheme.warning.opacity(0.22), lineWidth: 1))
         case .synced(let count):

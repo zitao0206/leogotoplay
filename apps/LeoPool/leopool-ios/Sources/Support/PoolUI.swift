@@ -131,8 +131,8 @@ enum PoolTab: String, CaseIterable, Identifiable {
 
     var systemImage: String {
         switch self {
-        case .pool: return "tray"
-        case .messages: return "bubble.left"
+        case .pool: return "folder"
+        case .messages: return "tray"
         case .devices: return "laptopcomputer"
         case .settings: return "gearshape"
         }
@@ -141,11 +141,15 @@ enum PoolTab: String, CaseIterable, Identifiable {
 
 struct PoolTabBar: View {
     @Binding var selection: PoolTab
+    var messageBadge = false
+    var poolBadge = false
+    var onSelect: ((PoolTab) -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(PoolTab.allCases) { tab in
                 Button {
+                    onSelect?(tab)
                     guard selection != tab else { return }
                     withAnimation(.easeOut(duration: 0.16)) { selection = tab }
                 } label: {
@@ -153,6 +157,15 @@ struct PoolTabBar: View {
                         Image(systemName: tab.systemImage)
                             .font(.system(size: 21, weight: .regular))
                             .frame(height: 23)
+                            .overlay(alignment: .topTrailing) {
+                                if showsBadge(tab) {
+                                    Circle()
+                                        .fill(Color.poolRed)
+                                        .frame(width: 7, height: 7)
+                                        .overlay(Circle().stroke(Color.poolBg, lineWidth: 1.5))
+                                        .offset(x: 4, y: -2)
+                                }
+                            }
                         Text(tab.title)
                             .font(.system(size: 10))
                     }
@@ -172,6 +185,14 @@ struct PoolTabBar: View {
             Rectangle()
                 .fill(Color.poolLine)
                 .frame(height: 0.5)
+        }
+    }
+
+    private func showsBadge(_ tab: PoolTab) -> Bool {
+        switch tab {
+        case .pool: return poolBadge
+        case .messages: return messageBadge
+        default: return false
         }
     }
 }
@@ -395,13 +416,19 @@ struct PoolWorkspaceFileRow: View {
                     .font(.system(size: 10.5))
                     .foregroundStyle(Color.poolInk3)
             case .sending(let progress):
-                Text("\(Int(min(1, max(0, progress)) * 100))%")
-                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Color(poolHex: 0xFF8A72))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(Color.poolAccent.opacity(0.12))
-                    .clipShape(Capsule())
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text("\(Int(min(1, max(0, progress)) * 100))%")
+                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(Color(poolHex: 0xFF8A72))
+                    ProgressView(value: min(1, max(0, progress)))
+                        .progressViewStyle(.linear)
+                        .tint(Color(poolHex: 0xFF8A72))
+                        .frame(width: 64)
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 4)
+                .background(Color.poolAccent.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             case .sent:
                 HStack(spacing: 3) {
                     Image(systemName: "checkmark")

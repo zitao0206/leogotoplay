@@ -22,13 +22,31 @@ struct PoolRootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .zIndex(2)
 
-            PoolTabBar(selection: $selection)
-                .background(Color.poolBg.ignoresSafeArea(edges: .bottom))
-                .zIndex(0)
+            PoolTabBar(
+                selection: $selection,
+                messageBadge: model.hasUnreadMessages,
+                poolBadge: model.hasUnreadPoolFiles,
+                onSelect: { tab in
+                    if tab == .messages { model.markMessagesRead() }
+                    if tab == .pool { model.markPoolRead() }
+                }
+            )
+            .background(Color.poolBg.ignoresSafeArea(edges: .bottom))
+            .zIndex(0)
         }
         .background(Color.poolBg.ignoresSafeArea())
         .tint(Color.poolAccent)
         .preferredColorScheme(.dark)
+        .onChange(of: model.hasUnreadMessages) { _, unread in
+            if unread, selection == .messages { model.markMessagesRead() }
+        }
+        .onChange(of: model.hasUnreadPoolFiles) { _, unread in
+            if unread, selection == .pool { model.markPoolRead() }
+        }
+        .onAppear {
+            if selection == .messages { model.markMessagesRead() }
+            if selection == .pool { model.markPoolRead() }
+        }
         .onChange(of: scenePhase) { _, phase in
             model.handleScenePhase(phase)
         }
