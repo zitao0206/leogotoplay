@@ -94,7 +94,15 @@ struct PoolShareView: View {
             Color.poolBg.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                PoolTopBar(title: "池子") {
+                // 标题靠左，在线设备入口放在顶栏正中间，点一下展开已配对设备列表。
+                ZStack {
+                    HStack {
+                        Text(PoolL("池子"))
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(Color.poolInk)
+                        Spacer(minLength: 0)
+                    }
+
                     if peer != nil {
                         Button {
                             toggleDeviceMenu()
@@ -112,6 +120,8 @@ struct PoolShareView: View {
                         .buttonStyle(.plain)
                     }
                 }
+                .frame(height: 46)
+                .padding(.horizontal, 16)
 
                 if let peer {
                     workspace(for: peer)
@@ -238,7 +248,7 @@ struct PoolShareView: View {
     }
 
     private func toggleDeviceMenu() {
-        guard !model.onlinePeers.isEmpty else {
+        guard !model.devices.isEmpty else {
             showPairing = true
             return
         }
@@ -477,12 +487,12 @@ struct PoolShareView: View {
     private func deviceMenu(current: PoolPeer) -> some View {
         VStack(spacing: 0) {
             HStack {
-                Text(PoolL("在线设备"))
+                Text(phrase("已配对设备", "Paired devices"))
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(0.45)
                     .foregroundStyle(Color(poolHex: 0x6F6F78))
                 Spacer()
-                Text(String(format: PoolL("%lld 台可切换"), model.onlinePeers.count))
+                Text(phrase("\(model.devices.count) 台已配对", "\(model.devices.count) paired"))
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(Color.poolGreen)
             }
@@ -490,7 +500,7 @@ struct PoolShareView: View {
             .padding(.top, 3)
             .padding(.bottom, 7)
 
-            ForEach(model.onlinePeers) { peer in
+            ForEach(model.devices) { peer in
                 Button {
                     model.selectedPeerID = peer.id
                     closeDeviceMenu()
@@ -503,8 +513,8 @@ struct PoolShareView: View {
                                 .foregroundStyle(Color.poolInk)
                                 .lineLimit(1)
                             HStack(spacing: 5) {
-                                PoolStatusDot(online: true)
-                                Text(peer.addressText)
+                                PoolStatusDot(online: peer.isOnline)
+                                Text(peer.isOnline ? peer.addressText : PoolL("离线"))
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(Color.poolInk3)
                                     .lineLimit(1)
@@ -559,7 +569,8 @@ struct PoolShareView: View {
                     .padding(.top, 4)
             }
 
-            Text(PoolL("只显示当前在线、且已经配对的设备。"))
+            Text(phrase("显示全部已配对设备；离线设备上线后会自动同步。",
+                        "All paired devices are shown. Offline devices sync when they come online."))
                 .font(.system(size: 10))
                 .foregroundStyle(Color(poolHex: 0x5F5F67))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -578,6 +589,10 @@ struct PoolShareView: View {
 
     private func closeDeviceMenu() {
         showDeviceMenu = false
+    }
+
+    private func phrase(_ zh: String, _ en: String) -> String {
+        model.appLanguage == "简体中文" ? zh : en
     }
 
     // MARK: - FAB
