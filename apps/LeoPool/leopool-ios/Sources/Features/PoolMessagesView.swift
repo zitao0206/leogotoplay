@@ -33,10 +33,11 @@ struct PoolMessageThreadView: View {
                 thread
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             composer
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .background(Color.poolSelected)
         .scrollDismissesKeyboard(.immediately)
         .onAppear {
