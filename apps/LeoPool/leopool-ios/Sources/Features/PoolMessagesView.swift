@@ -10,8 +10,6 @@ struct PoolMessageThreadView: View {
     let peer: PoolPeer
 
     @State private var draft = ""
-    @State private var selecting = false
-    @State private var selection: Set<String> = []
     @FocusState private var isComposing: Bool
 
     private var visibleMessages: [PoolNote] { model.messages(for: peer) }
@@ -36,11 +34,7 @@ struct PoolMessageThreadView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
-            if selecting {
-                deleteBar
-            } else {
-                composer
-            }
+            composer
         }
         .background(Color.poolSelected)
         .scrollDismissesKeyboard(.immediately)
@@ -49,8 +43,6 @@ struct PoolMessageThreadView: View {
             model.markMessagesRead(for: peer)
         }
         .onChange(of: peer.id) { _, _ in
-            selecting = false
-            selection.removeAll()
             isComposing = false
             model.markMessagesRead(for: peer)
         }
@@ -132,12 +124,6 @@ struct PoolMessageThreadView: View {
 
     private func noteBubble(_ note: PoolNote) -> some View {
         HStack(alignment: .bottom, spacing: 8) {
-            if selecting {
-                Image(systemName: selection.contains(note.id) ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20))
-                    .foregroundStyle(selection.contains(note.id) ? Color.poolAccent : Color.poolInk3)
-            }
-
             if note.isMine { Spacer(minLength: 44) }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -165,45 +151,6 @@ struct PoolMessageThreadView: View {
             .frame(maxWidth: 300, alignment: note.isMine ? .trailing : .leading)
 
             if !note.isMine { Spacer(minLength: 44) }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard selecting else { return }
-            if selection.contains(note.id) {
-                selection.remove(note.id)
-            } else {
-                selection.insert(note.id)
-            }
-        }
-    }
-
-    private var deleteBar: some View {
-        HStack(spacing: 12) {
-            Text(selection.isEmpty ? "点消息选中" : "已选 \(selection.count) 条")
-                .font(.system(size: 13))
-                .foregroundStyle(Color.poolInk2)
-            Spacer()
-            Button("全选") {
-                selection = Set(visibleMessages.map(\.id))
-            }
-            .font(.system(size: 13))
-            .foregroundStyle(Color.poolInk2)
-
-            Button("删除") {
-                model.removeMessages(ids: selection)
-                selection.removeAll()
-                selecting = false
-            }
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(selection.isEmpty ? Color.poolInk3 : Color.poolRed)
-            .disabled(selection.isEmpty)
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .padding(.bottom, 12)
-        .background(Color.poolSelected)
-        .overlay(alignment: .top) {
-            Rectangle().fill(Color.poolLine).frame(height: 0.5)
         }
     }
 
@@ -244,25 +191,14 @@ struct PoolMessageThreadView: View {
                     .stroke(Color.poolLine, lineWidth: 0.5)
             )
 
-            HStack(spacing: 8) {
-                Text(peer.isOnline
-                     ? "消息只在你和这台设备之间传输。"
-                     : "这台设备当前离线，消息会在它回网后补发。")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(Color(poolHex: 0x5F5F67))
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                if !visibleMessages.isEmpty {
-                    Button(selecting ? "取消" : "选择") {
-                        selecting.toggle()
-                        selection.removeAll()
-                        isComposing = false
-                    }
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(selecting ? Color.poolInk2 : Color.poolAccent)
-                }
-            }
-            .padding(.horizontal, 2)
+            Text(peer.isOnline
+                 ? "消息只在你和这台设备之间传输。"
+                 : "这台设备当前离线，消息会在它回网后补发。")
+                .font(.system(size: 10.5))
+                .foregroundStyle(Color(poolHex: 0x5F5F67))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 2)
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
