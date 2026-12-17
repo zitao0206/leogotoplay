@@ -65,6 +65,14 @@ struct PoolPeer: Identifiable, Hashable, Codable {
     /// 手动添加的直连地址。mDNS 认出设备时这两项为空。
     var host: String? = nil
     var port: UInt16? = nil
+    /// 最近一次是通过 mDNS 发现的；此时地址可能变，界面别再显示旧的手输地址。
+    var discoveredByBonjour: Bool? = nil
+}
+
+extension PoolPeer {
+    var addressText: String {
+        discoveredByBonjour == true ? "同一局域网" : (host ?? "同一局域网")
+    }
 }
 
 struct PoolNote: Identifiable, Hashable, Codable {
@@ -236,8 +244,12 @@ final class PoolAppModel: ObservableObject {
             guard let self else { return false }
             return self.devices.contains { $0.peerID == senderID }
         }
+        responder.acceptRoot = roots.acceptDirectory
         responder.onMessage = { [weak self] incoming in
             self?.receiveMessage(incoming)
+        }
+        responder.onFileReceived = { [weak self] _ in
+            self?.reload()
         }
         responder.$listeningPort
             .receive(on: DispatchQueue.main)
@@ -859,9 +871,16 @@ final class PoolAppModel: ObservableObject {
 
     private func syncPeers(_ peers: [PoolPeerInfo]) {
         let online = Set(peers.map(\.id))
+        let byID = Dictionary(uniqueKeysWithValues: peers.map { ($0.id, $0) })
         for index in devices.indices {
-            if let peerID = devices[index].peerID {
-                devices[index].isOnline = online.contains(peerID)
+            if let peerID = devices[index].peerID,
+               let info = byID[peerID] {
+                devices[index].isOnline = true
+                // mDNS 端点会随着端口/网段变化；只把「是不是直连地址」更新给界面，
+                // host/port 仍留作 Bonjour 不可用时的兜底。
+                devices[index].discoveredByBonjour = (info.host == nil)
+                if let host = info.host { devices[index].host = host }
+                if let port = info.port { devices[index].port = port }
             } else {
                 devices[index].isOnline = false
             }

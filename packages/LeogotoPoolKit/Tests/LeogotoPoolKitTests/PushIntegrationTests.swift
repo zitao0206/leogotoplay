@@ -86,4 +86,66 @@ final class PushIntegrationTests: XCTestCase {
         let fileURL = try XCTUnwrap(acceptedURL)
         XCTAssertEqual(try Data(contentsOf: fileURL), payload)
     }
+
+    func testMacPushesFileAndMessageToIPhoneResponder() async throws {
+        let accept = root.appendingPathComponent("iPhoneAccept", isDirectory: true)
+        try FileManager.default.createDirectory(at: accept, withIntermediateDirectories: true)
+
+        var receivedFile: URL?
+        var receivedMessage: String?
+        let responder = PoolPresenceResponder(
+            deviceID: "IOS-TEST",
+            deviceName: "iPhone 测试机",
+            rootPath: "Documents/LeoPool",
+            preferredPort: 59217
+        )
+        responder.acceptRoot = accept
+        responder.acceptsSender = { _ in true }
+        responder.onFileReceived = { receivedFile = $0 }
+        responder.onMessage = { receivedMessage = $0.text }
+        responder.start()
+        defer { responder.stop() }
+
+        var port: UInt16?
+        for _ in 0..<100 {
+            if let listening = responder.listeningPort {
+                port = listening
+                break
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        let listeningPort = try XCTUnwrap(port)
+
+        let client = PoolPushClient(localDeviceID: "MAC-TEST", localDeviceName: "Mac 测试机")
+        client.addManualPeer(
+            id: "IOS-TEST",
+            name: "iPhone 测试机",
+            host: "127.0.0.1",
+            port: listeningPort
+        )
+
+        let payload = Data(repeating: 0x33, count: 2 * 1024 * 1024)
+        let source = root.appendingPathComponent("mac-to-iphone.bin")
+        try payload.write(to: source)
+        try await client.push(
+            fileAt: source,
+            relativePath: "mac-to-iphone.bin",
+            to: "IOS-TEST"
+        ) { _ in }
+
+        let fileURL = try XCTUnwrap(receivedFile)
+        XCTAssertEqual(try Data(contentsOf: fileURL), payload)
+        XCTAssertTrue(fileURL.path.contains("Mac 测试机"))
+
+        try await client.pushMessage(
+            id: UUID().uuidString,
+            text: "Mac 到 iPhone",
+            sentAt: Date(),
+            to: "IOS-TEST"
+        )
+        for _ in 0..<50 where receivedMessage == nil {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertEqual(receivedMessage, "Mac 到 iPhone")
+    }
 }

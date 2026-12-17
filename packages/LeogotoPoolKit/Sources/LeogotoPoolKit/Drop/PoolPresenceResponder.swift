@@ -4,9 +4,8 @@ import Network
 
 /// 让这台设备「可被敲门」。
 ///
-/// iPhone 这一版不做接收，但必须能被发现：否则 Mac 的浏览器永远看不到它，
-/// 加上路由器常挡 mDNS，两边就成了互相盲。这里只做一件事——
-/// 监听固定端口、回一个带身份的 `hello`，别的请求一律礼貌拒绝。
+/// iPhone 侧要能被发现、能收消息，也要能接住 Mac 推来的文件；
+/// 文件落到 `Accept/<发送方>/`，和 Mac 的接收根结构保持一致。
 @MainActor
 /// 别处推过来的一条消息（iPhone 侧只负责落地，怎么展示是上层的事）。
 public struct PoolIncomingMessage: Sendable {
@@ -25,7 +24,11 @@ public final class PoolPresenceResponder: ObservableObject {
 
     /// 收到一条推送来的消息。
     public var onMessage: ((PoolIncomingMessage) -> Void)?
-    /// 只让白名单里的设备推消息进来；没设置就当谁都不许。
+    /// 收到一个文件后回调，参数是落盘后的绝对路径。
+    public var onFileReceived: ((URL) -> Void)?
+    /// 接收根。Mac 推来的文件按发送方建目录，落在它下面。
+    public var acceptRoot: URL?
+    /// 只让白名单里的设备推消息/文件进来；没设置就当谁都不许。
     public var acceptsSender: ((String) -> Bool)?
 
     private var listener: NWListener?
@@ -68,7 +71,7 @@ public final class PoolPresenceResponder: ObservableObject {
             txt["kind"] = kind
             txt["path"] = rootPath
             listener.service = NWListener.Service(
-                name: "LeoPool-" + String(deviceID.prefix(8)),
+                name: PoolBonjourName.make(deviceID: deviceID),
                 type: Self.serviceType,
                 txtRecord: txt.data
             )
@@ -124,7 +127,7 @@ public final class PoolPresenceResponder: ObservableObject {
             txt["kind"] = kind
             txt["path"] = rootPath
             listener.service = NWListener.Service(
-                name: "LeoPool-" + String(deviceID.prefix(8)),
+                name: PoolBonjourName.make(deviceID: deviceID),
                 type: Self.serviceType,
                 txtRecord: txt.data
             )
@@ -169,6 +172,22 @@ public final class PoolPresenceResponder: ObservableObject {
         listeningPort = nil
     }
 
+    /// 同名不覆盖：第二次落成「名字（1）.扩展名」。
+    private func uniqueDestination(in folder: URL, name: String) -> URL {
+        let fm = FileManager.default
+        let base = (name as NSString).deletingPathExtension
+        let ext = (name as NSString).pathExtension
+        var candidate = folder.appendingPathComponent(name)
+        var index = 1
+        while fm.fileExists(atPath: candidate.path) {
+            let numbered = "\(base)（\(index)）"
+            let fileName = ext.isEmpty ? numbered : "\(numbered).\(ext)"
+            candidate = folder.appendingPathComponent(fileName)
+            index += 1
+        }
+        return candidate
+    }
+
     private func accept(_ connection: NWConnection) {
         let channel = FrameChannel(connection: connection)
         Task {
@@ -199,10 +218,39 @@ public final class PoolPresenceResponder: ObservableObject {
                     return
                 }
 
+                if request.method == SyncMethod.pushFile.rawValue {
+                    let sender = request.deviceID ?? ""
+                    guard acceptsSender?(sender) ?? false else {
+                        try await channel.sendJSON(SyncResponse(ok: false, error: "还没和这台配对"))
+                        return
+                    }
+                    guard let acceptRoot,
+                          let byteCount = request.byteCount,
+                          byteCount >= 0 else {
+                        try await channel.sendJSON(SyncResponse(ok: false, error: "接收目录还没准备好"))
+                        return
+                    }
+
+                    let data = try await channel.receiveFileBytes(count: byteCount)
+                    let senderName = request.deviceName ?? "另一台设备"
+                    let folder = acceptRoot.appendingPathComponent(
+                        PoolPaths.deviceFolderName(from: senderName),
+                        isDirectory: true
+                    )
+                    try PoolDirectoryGuard.ensure(folder)
+                    let rawName = (request.path as NSString?)?.lastPathComponent
+                    let fileName = (rawName?.isEmpty == false ? rawName! : "未命名文件")
+                    let destination = uniqueDestination(in: folder, name: fileName)
+                    try data.write(to: destination, options: .atomic)
+                    onFileReceived?(destination)
+                    try await channel.sendJSON(SyncResponse(ok: true))
+                    return
+                }
+
                 guard request.method == SyncMethod.hello.rawValue
                         || request.method == SyncMethod.presence.rawValue else {
                     try await channel.sendJSON(
-                        SyncResponse(ok: false, error: "这台只往外发，不接受投递")
+                        SyncResponse(ok: false, error: "这台只往外发消息，不接受这个请求")
                     )
                     return
                 }

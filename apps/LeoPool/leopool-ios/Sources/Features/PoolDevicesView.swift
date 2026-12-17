@@ -145,7 +145,7 @@ struct PoolDevicesView: View {
                             .lineLimit(1)
                         HStack(spacing: 6) {
                             PoolStatusDot(online: peer.isOnline)
-                            Text("\(peer.isOnline ? "在线" : "离线") · \(peer.host ?? "同一局域网")")
+                            Text("\(peer.isOnline ? "在线" : "离线") · \(peer.addressText)")
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(Color.poolInk3)
                                 .lineLimit(1)
@@ -446,7 +446,7 @@ private struct PoolDeviceDetailSheet: View {
             case .actions:
                 PoolSheetHeader(
                     title: model.shortName(peer.name),
-                    subtitle: "\(peer.isOnline ? "在线" : "离线") · \(peer.host ?? "同一局域网")"
+                    subtitle: "\(peer.isOnline ? "在线" : "离线") · \(peer.addressText)"
                 )
 
                 PoolActionCard {

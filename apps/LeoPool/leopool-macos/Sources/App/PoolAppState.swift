@@ -189,6 +189,23 @@ final class PoolAppState: ObservableObject {
         if ProcessInfo.processInfo.arguments.contains("-openSettings") {
             route = .settings
         }
+        #if DEBUG
+        // 联调：-pushFile=<Share 相对路径>，等发现完成后推给第一台已配对设备。
+        if let relative = ProcessInfo.processInfo.arguments
+            .first(where: { $0.hasPrefix("-pushFile=") })?
+            .dropFirst("-pushFile=".count) {
+            Task { [weak self] in
+                // 等 Bonjour 发现完成，避免启动瞬间设备列表还是空的。
+                for _ in 0..<25 {
+                    if let device = self?.library.remoteDevices.first(where: { !$0.isLocal && $0.isOnline }) {
+                        await self?.sync.pushFiles([String(relative)], to: device.id, force: true)
+                        return
+                    }
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                }
+            }
+        }
+        #endif
         // 联调：-sendMessage=<文字> 等价于在消息页敲一条发出去。
         if let text = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-sendMessage=") })?
             .dropFirst("-sendMessage=".count) {

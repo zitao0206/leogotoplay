@@ -390,7 +390,7 @@ public final class PoolSyncEngine: ObservableObject {
             // 实例名只做兜底称呼：真实名字走 TXT。带空格/中文的实例名
             // 在个别解析路径上会被转义搞坏，所以这里用一段稳定 ASCII。
             listener.service = NWListener.Service(
-                name: "LeoPool-" + String(library.localDevice.id.prefix(8)),
+                name: PoolBonjourName.make(deviceID: library.localDevice.id),
                 type: serviceType,
                 txtRecord: txt.data
             )
@@ -696,17 +696,29 @@ public final class PoolSyncEngine: ObservableObject {
         var browsed: [String: PoolDevice] = [:]
 
         for result in results {
-            guard case .service = result.endpoint else { continue }
-            var deviceID: String?
+            guard case let .service(name, _, _, _) = result.endpoint else { continue }
+            var deviceID = PoolBonjourName.fullDeviceID(from: name)
             var displayName = "另一台设备"
             var kind = "mac"
             var path = "/LeoPool"
 
+            if deviceID == nil, let legacy = PoolBonjourName.legacyPrefix(from: name) {
+                deviceID = library.remoteDevices.first {
+                    $0.id.replacingOccurrences(of: "-", with: "").hasPrefix(legacy)
+                }?.id ?? library.pairedDeviceIDs.first {
+                    $0.replacingOccurrences(of: "-", with: "").hasPrefix(legacy)
+                }
+            }
             if case let .bonjour(txt) = result.metadata {
                 if let value = txt["deviceID"] { deviceID = value }
                 if let value = txt["name"] { displayName = value }
                 if let value = txt["kind"] { kind = value }
                 if let value = txt["path"] { path = value }
+            }
+            if let deviceID, let known = library.remoteDevices.first(where: { $0.id == deviceID }) {
+                if displayName == "另一台设备" { displayName = known.name }
+                kind = known.kind.rawValue
+                path = known.rootPath
             }
 
             guard let deviceID, deviceID != currentDeviceID else { continue }
@@ -766,7 +778,12 @@ public final class PoolSyncEngine: ObservableObject {
                 if request.method == SyncMethod.presence.rawValue, library.isPaired(sender) {
                     heartbeatSeen[sender] = Date()
                 }
-                if let host, let port = request.listenPort, let endpointPort = NWEndpoint.Port(rawValue: port) {
+                // 对方主动连进来时，remoteHost 只是它连过来的出口地址（模拟器里常是
+                // 127.0.0.1），不能当成它监听的地址。已经有 Bonjour 端点就保留，
+                // 只有完全没发现过时才用这次接触兜底。
+                if peers[sender] == nil,
+                   let host, let port = request.listenPort,
+                   let endpointPort = NWEndpoint.Port(rawValue: port) {
                     peers[sender] = .hostPort(host: NWEndpoint.Host(host), port: endpointPort)
                 }
                 rebuildNearby()
@@ -942,7 +959,10 @@ public final class PoolSyncEngine: ObservableObject {
                     SyncRequest(
                         method: SyncMethod.pushFile.rawValue,
                         path: path,
-                        byteCount: Int64(data.count)
+                        byteCount: Int64(data.count),
+                        deviceID: library.localDevice.id,
+                        deviceName: library.localDevice.name,
+                        listenPort: listeningPort
                     )
                 )
                 try await channel.sendFileBytes(data)

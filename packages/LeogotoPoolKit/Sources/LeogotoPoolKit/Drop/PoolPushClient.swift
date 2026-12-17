@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import Network
+import os
 
 /// 局域网里发现到的一台设备（只有发现信息，不含信任关系）。
 public struct PoolPeerInfo: Identifiable, Hashable, Sendable {
@@ -23,6 +24,32 @@ public struct PoolPeerInfo: Identifiable, Hashable, Sendable {
     }
 }
 
+/// Bonjour 实例名里带完整设备 ID。
+///
+/// iOS 26 的 NWBrowser 有时只给 `.service`，不给 TXT metadata；只靠 TXT 取
+/// deviceID 会让两台都在广播的机器互相“看不见”。实例名本身是稳定的 ASCII，
+/// 所以把完整 ID 放进去，TXT 只作为名字等附加信息。
+enum PoolBonjourName {
+    static let prefix = "LeoPool-"
+
+    static func make(deviceID: String) -> String {
+        prefix + deviceID
+    }
+
+    /// 新格式返回完整 UUID；旧格式（8 位前缀）返回 nil，由调用方按已知设备匹配。
+    static func fullDeviceID(from name: String) -> String? {
+        guard name.hasPrefix(prefix) else { return nil }
+        let suffix = String(name.dropFirst(prefix.count))
+        return suffix.count >= 32 ? suffix : nil
+    }
+
+    static func legacyPrefix(from name: String) -> String? {
+        guard name.hasPrefix(prefix) else { return nil }
+        let suffix = String(name.dropFirst(prefix.count))
+        return suffix.count == 8 ? suffix : nil
+    }
+}
+
 /// 投递端的推送客户端。
 ///
 /// iOS 这一侧只做一件事：把共享根里的文件推到对端。它不拉、不同步全量，
@@ -41,6 +68,7 @@ public final class PoolPushClient: ObservableObject {
     private var manualPeers: [String: PoolPeerInfo] = [:]
     private var manualEndpoints: [String: NWEndpoint] = [:]
     private var discovered: [PoolPeerInfo] = []
+    private let log = Logger(subsystem: "com.leogotocool.leopool", category: "discovery")
     private let localDeviceID: String
     private var localDeviceName: String
     /// 本机监听端口。每次请求都带上，对端才能反过来找到我们。
@@ -69,9 +97,11 @@ public final class PoolPushClient: ObservableObject {
                 switch state {
                 case .ready:
                     self.isBrowsing = true
+                    self.log.notice("browser ready local=\(self.localDeviceID, privacy: .public)")
                 case .failed(let error):
                     self.isBrowsing = false
                     self.lastError = "搜索设备失败：\(error.localizedDescription)"
+                    self.log.error("browser failed: \(error.localizedDescription, privacy: .public)")
                 case .cancelled:
                     self.isBrowsing = false
                 default:
@@ -81,7 +111,12 @@ public final class PoolPushClient: ObservableObject {
         }
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             Task { @MainActor in
-                self?.apply(results)
+                guard let self else { return }
+                self.log.notice("browse results=\(results.count, privacy: .public)")
+                for result in results {
+                    self.log.notice("candidate endpoint=\(String(describing: result.endpoint), privacy: .public) metadata=\(String(describing: result.metadata), privacy: .public)")
+                }
+                self.apply(results)
             }
         }
         browser.start(queue: .global(qos: .utility))
@@ -108,11 +143,24 @@ public final class PoolPushClient: ObservableObject {
             var kind = "mac"
             var path = "~/LeoPool"
 
+            if case let .service(name, _, _, _) = result.endpoint {
+                deviceID = PoolBonjourName.fullDeviceID(from: name)
+                if deviceID == nil, let legacy = PoolBonjourName.legacyPrefix(from: name) {
+                    deviceID = manualPeers.keys.first {
+                        $0.replacingOccurrences(of: "-", with: "").hasPrefix(legacy)
+                    }
+                }
+            }
             if case let .bonjour(txt) = result.metadata {
                 if let value = txt["deviceID"] { deviceID = value }
                 if let value = txt["name"] { displayName = value }
                 if let value = txt["kind"] { kind = value }
                 if let value = txt["path"] { path = value }
+            }
+            if let deviceID, let known = manualPeers[deviceID] ?? manualPeers.values.first(where: { $0.id == deviceID }) {
+                if displayName == "另一台设备" { displayName = known.name }
+                kind = known.kind
+                path = known.rootPath
             }
 
             // 自己广播的自己不认，否则会把文件推给自己。

@@ -291,7 +291,7 @@ struct PoolShareView: View {
     }
 
     private func statusLine(_ peer: PoolPeer) -> String {
-        let whereText = peer.host ?? "同一局域网"
+        let whereText = peer.addressText
         return peer.isOnline ? "在线 · \(whereText)" : "离线 · \(whereText)"
     }
 
@@ -484,7 +484,7 @@ struct PoolShareView: View {
                                 .lineLimit(1)
                             HStack(spacing: 5) {
                                 PoolStatusDot(online: true)
-                                Text(peer.host ?? "同一局域网")
+                                Text(peer.addressText)
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(Color.poolInk3)
                                     .lineLimit(1)
