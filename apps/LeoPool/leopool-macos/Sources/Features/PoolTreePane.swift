@@ -70,15 +70,21 @@ struct PoolTreePane: View {
 
     private func deliverRow(_ device: PoolDevice) -> some View {
         let delivered = state.library.deliveredFiles(to: device.id).count
+        let unsent = state.unsentShareCount(to: device.id)
         let unread = state.threadUnreadCount(for: device.id)
-        let base = delivered == 0
-            ? PoolL("等待投递")
-            : PoolL("已投递 %lld 个", delivered)
+        let base: String
+        if delivered > 0 {
+            base = PoolL("已投递 %lld 个", delivered)
+        } else if unsent > 0 {
+            base = PoolUnsentCountText(unsent)
+        } else {
+            base = PoolL("等待投递")
+        }
         return senderRow(
             icon: device.kind.systemImage,
             title: device.displayName,
             subtitle: unreadSuffix(base, unread: unread),
-            count: delivered,
+            count: delivered + unsent,
             selected: state.scope.shareDeviceID == device.id,
             online: device.isOnline,
             help: PoolL("把文件拖到右侧，会直接投递给 %@。", device.displayName)

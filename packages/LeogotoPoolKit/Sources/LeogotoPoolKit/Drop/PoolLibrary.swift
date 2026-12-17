@@ -641,6 +641,8 @@ public final class PoolLibrary: ObservableObject {
     }
 
     public func removeRemoteDevice(id: String) {
+        state.pendingTo[id] = nil
+        saveState()
         remoteDevices.removeAll { $0.id == id }
         remoteManifests[id] = nil
         Task { await scan() }
@@ -664,12 +666,32 @@ public final class PoolLibrary: ObservableObject {
             || remoteManifests[deviceID]?.entries.contains(where: { $0.relativePath == relativePath }) == true
     }
 
+    /// 把文件加入某台设备的待投递队列。设备离线、App 重启都不会丢。
+    public func enqueueDelivery(_ relativePaths: [String], to deviceID: String) {
+        guard deviceID != localDevice.id, !relativePaths.isEmpty else { return }
+        var queued = Set(state.pendingTo[deviceID] ?? [])
+        queued.formUnion(relativePaths)
+        state.pendingTo[deviceID] = queued.sorted()
+        saveState()
+    }
+
+    /// 这台设备还没送达的文件。调用方应再过滤掉已投递或已不存在的路径。
+    public func pendingDeliveries(to deviceID: String) -> [String] {
+        state.pendingTo[deviceID] ?? []
+    }
+
     /// 某台设备确认收到后记一笔。台账负责重启后的展示，远端清单负责状态列与立即删除。
     public func markDelivered(_ relativePath: String, to deviceID: String) {
         guard deviceID != localDevice.id else { return }
         var ledger = Set(state.deliveredTo[deviceID] ?? [])
         if ledger.insert(relativePath).inserted {
             state.deliveredTo[deviceID] = ledger.sorted()
+        }
+        if state.pendingTo[deviceID]?.contains(relativePath) == true {
+            state.pendingTo[deviceID] = state.pendingTo[deviceID]?.filter { $0 != relativePath }
+            if state.pendingTo[deviceID]?.isEmpty == true {
+                state.pendingTo[deviceID] = nil
+            }
         }
 
         var manifest = remoteManifests[deviceID]
@@ -692,6 +714,9 @@ public final class PoolLibrary: ObservableObject {
     private func forgetDelivered(_ relativePath: String) {
         for (deviceID, paths) in state.deliveredTo where paths.contains(relativePath) {
             state.deliveredTo[deviceID] = paths.filter { $0 != relativePath }
+        }
+        for (deviceID, paths) in state.pendingTo where paths.contains(relativePath) {
+            state.pendingTo[deviceID] = paths.filter { $0 != relativePath }
         }
     }
 

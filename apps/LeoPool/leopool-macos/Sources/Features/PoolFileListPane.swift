@@ -308,6 +308,7 @@ struct PoolFileListPane: View {
                                     : state.library.paths.url(forRelativePath: file.relativePath),
                                 incoming: state.isIncomingScope,
                                 delivered: isDelivered(file),
+                                unsent: state.scope.shareDeviceID != nil && !isDelivered(file),
                                 selecting: selecting,
                                 selected: selecting && selection.contains(file.id),
                                 onSelect: {
@@ -415,6 +416,8 @@ struct PoolFileRow: View {
     var incoming: Bool = false
     /// Share 设备视角：这行是已经投递到当前设备的文件。
     var delivered: Bool = false
+    /// Share 设备视角：这行还没投递到当前设备（对端离线或尚未发送）。
+    var unsent: Bool = false
     var selecting: Bool = false
     var selected: Bool
     var onSelect: () -> Void
@@ -465,6 +468,12 @@ struct PoolFileRow: View {
                         icon: "checkmark.circle.fill",
                         text: PoolL("已投递"),
                         color: PoolTheme.positive
+                    )
+                } else if unsent {
+                    PoolStatusBadge(
+                        icon: "clock",
+                        text: PoolUnsentText(),
+                        color: PoolTheme.warning
                     )
                 } else {
                     PoolStatusCell(status: file.status)

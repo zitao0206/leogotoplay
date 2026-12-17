@@ -173,6 +173,8 @@ final class PoolAppModel: ObservableObject {
     /// 只有最近一次 presence 收到对端应答，才算在线。
     /// Bonjour 发现、配对记录、存过的 IP 都可能过期，不能单独作为在线依据。
     private var reachablePeerIDs: Set<String> = []
+    /// 心跳确认在线后，补发待发文件的节流。
+    private var lastPendingRetry: Date = .distantPast
     /// 看过的消息 ID / 收件路径，跨启动保留。
     private var readMessageIDs: Set<String> = []
     private var seenIncomingPaths: Set<String> = []
@@ -343,6 +345,7 @@ final class PoolAppModel: ObservableObject {
                 if Task.isCancelled { return }
                 self.reachablePeerIDs = reachable
                 self.applyOnlineState()
+                self.retryPendingTransfersIfNeeded()
                 beat += 1
                 // 对端推送失败时也要靠这里补拉，红点才不会等到下次进消息页才出现。
                 if beat % 2 == 0 {
@@ -1072,6 +1075,17 @@ final class PoolAppModel: ObservableObject {
             retryFailed()
         }
         ensureSelection()
+    }
+
+    /// 心跳每轮确认完在线后，把仍处于 idle / failed 的 Share 文件补发一次。
+    /// 这样不依赖「在线集合刚好发生变化」，对端先在线、这台后上线也能追上。
+    private func retryPendingTransfersIfNeeded() {
+        guard devices.contains(where: \.isOnline) else { return }
+        let now = Date()
+        guard now.timeIntervalSince(lastPendingRetry) > 10 else { return }
+        lastPendingRetry = now
+        sendPendingEntries()
+        retryFailed()
     }
 
     private func launchValue(_ flag: String) -> String? {

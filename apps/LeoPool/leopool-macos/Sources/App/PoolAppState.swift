@@ -397,14 +397,12 @@ final class PoolAppState: ObservableObject {
             return library.unassignedIncoming
         }
         if let deviceID = scope.shareDeviceID {
-            // Share 下面按设备看：已经投递的，加上刚导入、正在传的那批。
-            // 后者必须立刻出现在列表里，否则点完「添加」像没反应。
+            // Share 下面按设备看：已经投递的，加上已经加入这台设备、但还没送达的。
+            // 后者落盘在 pendingTo 里，对端离线时显示「未发送」，上线后自动补发。
             let delivered = library.deliveredFiles(to: deviceID)
-            let pendingPaths = pendingSharePaths[deviceID] ?? []
+            let pendingPaths = Set(library.pendingDeliveries(to: deviceID))
             let pending = library.files.filter {
-                $0.originDeviceID == nil
-                    && (pendingPaths.contains($0.relativePath)
-                        || library.transferProgress[$0.relativePath] != nil)
+                $0.originDeviceID == nil && pendingPaths.contains($0.relativePath)
             }
             var seen = Set<String>()
             return (delivered + pending).filter { seen.insert($0.relativePath).inserted }
@@ -417,6 +415,14 @@ final class PoolAppState: ObservableObject {
         }
         // 不再提供「全部 Share」这个总入口：Share 在 App 内部，只按在线设备看。
         return []
+    }
+
+    /// 这台设备视角下已经排队、但还没送达的 Share 文件数。
+    func unsentShareCount(to deviceID: String) -> Int {
+        let existing = Set(library.files.map(\.relativePath))
+        return library.pendingDeliveries(to: deviceID).filter {
+            existing.contains($0) && !library.isDelivered($0, to: deviceID)
+        }.count
     }
 
     var selectedFile: PoolFile? {
@@ -596,6 +602,7 @@ final class PoolAppState: ObservableObject {
         // 导入成功就立刻挂进这台设备的列表，并标成传输中；
         // 真实字节进度随后由同步引擎一条条覆盖。
         pendingSharePaths[deviceID, default: []].formUnion(imported)
+        library.enqueueDelivery(imported, to: deviceID)
         for path in imported {
             library.setTransferProgress(0, for: path)
         }
@@ -618,6 +625,7 @@ final class PoolAppState: ObservableObject {
     func resend(_ file: PoolFile) {
         guard let deviceID = scope.shareDeviceID else { return }
         pendingSharePaths[deviceID, default: []].insert(file.relativePath)
+        library.enqueueDelivery([file.relativePath], to: deviceID)
         Task {
             await sync.pushFiles([file.relativePath], to: deviceID, force: true)
             let delivered = Set(library.deliveredFiles(to: deviceID).map(\.relativePath))

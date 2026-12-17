@@ -308,6 +308,9 @@ public final class PoolSyncEngine: ObservableObject {
     private var pairingTimer: Task<Void, Never>?
     /// 自动投递的节流，别让浏览回调每跳一次就开一轮连接。
     private var lastAutoFlush: Date = .distantPast
+    /// 文件自动补发的节流：同一台设备至少隔 5 秒再试，失败后下一轮心跳还能重来。
+    private var lastAutoFileFlush: [String: Date] = [:]
+    private var autoFileTask: Task<Void, Never>?
 
     public init(library: PoolLibrary, messages: PoolMessageStore) {
         self.library = library
@@ -350,6 +353,9 @@ public final class PoolSyncEngine: ObservableObject {
         scanTask?.cancel()
         presenceTask?.cancel()
         presenceTask = nil
+        autoFileTask?.cancel()
+        autoFileTask = nil
+        lastAutoFileFlush.removeAll()
         heartbeatSeen.removeAll()
         listener?.cancel()
         listener = nil
@@ -682,9 +688,44 @@ public final class PoolSyncEngine: ObservableObject {
         }
         refreshBlockingReason()
 
-        // 配对过、又同时在线的设备：该发的消息自己发，不用等用户点同步。
+        // 配对过、又同时在线的设备：消息和文件都自己补发，不用等用户点同步。
         if library.remoteDevices.contains(where: { !$0.isLocal && $0.isOnline }) {
             autoFlushMessages()
+            autoFlushFiles()
+        }
+    }
+
+    /// 设备上线/心跳到达后，把它缺失的 Share 文件补发一次。
+    /// 不依赖用户点「同步」，也不依赖导入时对端刚好在线。
+    private func autoFlushFiles() {
+        guard autoFileTask == nil, !phase.isBusy else { return }
+        let now = Date()
+        var work: [(String, [String])] = []
+
+        for device in library.remoteDevices where !device.isLocal && device.isOnline && library.isPaired(device.id) {
+            guard endpoint(for: device) != nil else { continue }
+            if let last = lastAutoFileFlush[device.id], now.timeIntervalSince(last) < 5 { continue }
+            let existing = Set(library.files.map(\.relativePath))
+            let paths = library.pendingDeliveries(to: device.id).filter {
+                existing.contains($0) && !library.isDelivered($0, to: device.id)
+            }
+            guard !paths.isEmpty else { continue }
+            lastAutoFileFlush[device.id] = now
+            work.append((device.id, paths))
+        }
+        guard !work.isEmpty else { return }
+
+        autoFileTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.autoFileTask = nil }
+            for (deviceID, paths) in work {
+                if Task.isCancelled { return }
+                while self.phase.isBusy {
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                    if Task.isCancelled { return }
+                }
+                await self.pushFiles(paths, to: deviceID)
+            }
         }
     }
 
@@ -944,6 +985,11 @@ public final class PoolSyncEngine: ObservableObject {
             return
         }
         guard let endpoint = endpoint(for: device) else {
+            // 文件留在 Share / 未发送里，等对端上线后由 autoFlushFiles 补发。
+            for path in relativePaths {
+                library.setTransferProgress(nil, for: path)
+            }
+            lastSummary = "\(device.name) 离线，文件已放入未发送"
             errorMessage = "\(device.name) 当前离线"
             return
         }
@@ -996,6 +1042,9 @@ public final class PoolSyncEngine: ObservableObject {
                 }
                 library.setTransferProgress(1.0, for: path)
                 library.markDelivered(path, to: deviceID)
+                // 交付完成就收掉进度，状态列随即变成「已投递」；
+                // 进度本身在传输中已经展示，且小文件至少停留 1 秒。
+                library.setTransferProgress(nil, for: path)
                 sent += 1
             }
 
@@ -1008,6 +1057,7 @@ public final class PoolSyncEngine: ObservableObject {
             for path in relativePaths {
                 library.setTransferProgress(nil, for: path)
             }
+            lastSummary = "投递失败：\(error.localizedDescription)"
             phase = .failed(error.localizedDescription)
             errorMessage = error.localizedDescription
             await library.scan()

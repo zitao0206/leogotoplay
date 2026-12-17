@@ -86,6 +86,28 @@ func PoolL(_ key: String, _ args: CVarArg...) -> String {
     String(format: PoolL(key), arguments: args)
 }
 
+/// 「未发送」是这次新增的状态，旧版 xcstrings 里还没有对应条目；
+/// 先按当前界面语言直接给文案，避免英文界面回退成中文。
+func PoolUnsentText() -> String {
+    switch PoolLanguageStore.shared.current {
+    case .zh: return "未发送"
+    case .en: return "Not sent"
+    case .de: return "Nicht gesendet"
+    case .fr: return "Non envoyé"
+    case .es: return "No enviado"
+    }
+}
+
+func PoolUnsentCountText(_ count: Int) -> String {
+    switch PoolLanguageStore.shared.current {
+    case .zh: return "未发送 \(count) 个"
+    case .en: return "Not sent: \(count)"
+    case .de: return "Nicht gesendet: \(count)"
+    case .fr: return "Non envoyés : \(count)"
+    case .es: return "No enviados: \(count)"
+    }
+}
+
 /// 设备在线状态：Kit 里只给中文，这里按当前语言重写。
 func PoolPresenceText(_ device: PoolDevice, now: Date = Date()) -> String {
     if device.isLocal { return PoolL("本机") }

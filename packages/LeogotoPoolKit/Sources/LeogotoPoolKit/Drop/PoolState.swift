@@ -22,6 +22,9 @@ public struct PoolState: Codable, Sendable {
     public var sharedAt: [String: Date]
     /// 已投递台账：deviceID → 已确认送达的相对路径。重启后仍能按设备展示「已投递」。
     public var deliveredTo: [String: [String]]
+    /// 待投递队列：deviceID → 已加入这台设备「已发送」、但还没送达的相对路径。
+    /// 设备离线时先落盘，等上线后的心跳自动补发，重启也不丢。
+    public var pendingTo: [String: [String]]
     /// 用户右键删掉的接收目录。设备记录还在，但目录不再自动重建，直到它再次发来文件。
     public var hiddenIncomingFolders: [String]
 
@@ -35,6 +38,7 @@ public struct PoolState: Codable, Sendable {
         receivedFrom: [String: String] = [:],
         sharedAt: [String: Date] = [:],
         deliveredTo: [String: [String]] = [:],
+        pendingTo: [String: [String]] = [:],
         hiddenIncomingFolders: [String] = []
     ) {
         self.deviceID = deviceID
@@ -46,6 +50,7 @@ public struct PoolState: Codable, Sendable {
         self.receivedFrom = receivedFrom
         self.sharedAt = sharedAt
         self.deliveredTo = deliveredTo
+        self.pendingTo = pendingTo
         self.hiddenIncomingFolders = hiddenIncomingFolders
     }
 
@@ -61,6 +66,7 @@ public struct PoolState: Codable, Sendable {
         receivedFrom = try container.decodeIfPresent([String: String].self, forKey: .receivedFrom) ?? [:]
         sharedAt = try container.decodeIfPresent([String: Date].self, forKey: .sharedAt) ?? [:]
         deliveredTo = try container.decodeIfPresent([String: [String]].self, forKey: .deliveredTo) ?? [:]
+        pendingTo = try container.decodeIfPresent([String: [String]].self, forKey: .pendingTo) ?? [:]
         hiddenIncomingFolders = try container.decodeIfPresent([String].self, forKey: .hiddenIncomingFolders) ?? []
     }
 
