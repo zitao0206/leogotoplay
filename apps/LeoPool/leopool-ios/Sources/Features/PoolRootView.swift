@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LeogotoPoolKit
 
 /// 页面常驻、只切换显隐，保留各页滚动位置和弹层状态。
@@ -7,6 +8,7 @@ struct PoolRootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var selection: PoolTab = PoolTab.launchDefault
     @State private var toastText: String?
+    @State private var keyboardVisible = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,15 +24,18 @@ struct PoolRootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .zIndex(2)
 
-            PoolTabBar(
-                selection: $selection,
-                poolBadge: model.hasUnreadPoolFiles || model.hasUnreadMessages,
-                onSelect: { tab in
-                    if tab == .pool { model.markPoolRead() }
-                }
-            )
-            .background(Color.poolBg.ignoresSafeArea(edges: .bottom))
-            .zIndex(0)
+            if !keyboardVisible {
+                PoolTabBar(
+                    selection: $selection,
+                    poolBadge: model.hasUnreadPoolFiles || model.hasUnreadMessages,
+                    onSelect: { tab in
+                        if tab == .pool { model.markPoolRead() }
+                    }
+                )
+                .background(Color.poolBg.ignoresSafeArea(edges: .bottom))
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .zIndex(0)
+            }
         }
         .background(Color.poolBg.ignoresSafeArea())
         .tint(Color.poolAccent)
@@ -46,7 +51,13 @@ struct PoolRootView: View {
         }
         .overlay(alignment: .bottom) {
             toast
-                .padding(.bottom, 104)
+                .padding(.bottom, keyboardVisible ? 18 : 104)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.18)) { keyboardVisible = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.18)) { keyboardVisible = false }
         }
         .onChange(of: model.toast) { _, value in
             guard let value, !value.isEmpty else { return }

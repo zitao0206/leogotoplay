@@ -8,14 +8,24 @@ import LeogotoPoolKit
 struct PoolMessageThreadView: View {
     @EnvironmentObject private var model: PoolAppModel
     let peer: PoolPeer
+    let onAddFiles: () -> Void
 
     @State private var draft = ""
+    @State private var showEmojiPanel = false
     @FocusState private var isComposing: Bool
 
-    private var visibleMessages: [PoolNote] { model.messages(for: peer) }
-    private var canSend: Bool {
-        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    init(peer: PoolPeer, onAddFiles: @escaping () -> Void = {}) {
+        self.peer = peer
+        self.onAddFiles = onAddFiles
     }
+
+    private var visibleMessages: [PoolNote] { model.messages(for: peer) }
+
+    private static let quickEmojis = [
+        "😀", "😄", "😁", "😂", "😊", "😍", "😘", "😎",
+        "🤔", "😅", "😭", "😡", "👍", "👏", "🙏", "💪",
+        "🎉", "❤️", "🔥", "✨", "✅", "👌", "🤝", "🚀",
+    ]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -51,12 +61,8 @@ struct PoolMessageThreadView: View {
         .onChange(of: visibleMessages.count) { _, _ in
             model.markMessagesRead(for: peer)
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("完成") { isComposing = false }
-                    .font(.system(size: 15, weight: .medium))
-            }
+        .onChange(of: isComposing) { _, focused in
+            if focused { showEmojiPanel = false }
         }
     }
 
@@ -95,11 +101,23 @@ struct PoolMessageThreadView: View {
             .onChange(of: visibleMessages.last?.id) { _, _ in
                 scheduleScrollToLatest(proxy, animated: true)
             }
+            .onChange(of: isComposing) { _, focused in
+                if focused {
+                    scheduleScrollToLatest(proxy, animated: true, delay: 0.32)
+                }
+            }
+            .onChange(of: showEmojiPanel) { _, _ in
+                scheduleScrollToLatest(proxy, animated: true, delay: 0.24)
+            }
         }
     }
 
-    private func scheduleScrollToLatest(_ proxy: ScrollViewProxy, animated: Bool) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+    private func scheduleScrollToLatest(
+        _ proxy: ScrollViewProxy,
+        animated: Bool,
+        delay: Double = 0.08
+    ) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             scrollToLatest(proxy, animated: animated)
         }
     }
@@ -159,7 +177,6 @@ struct PoolMessageThreadView: View {
     private func sendDraft() {
         model.sendMessage(draft, to: peer)
         draft = ""
-        isComposing = false
     }
 
     private var composer: some View {
@@ -173,39 +190,87 @@ struct PoolMessageThreadView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 2)
 
-            HStack(spacing: 8) {
+            HStack(alignment: .bottom, spacing: 8) {
+                composerCircle(icon: "waveform", tint: Color.poolInk2) {
+                    model.toast = "语音输入暂未开放"
+                }
+
                 TextField("发给 \(model.shortName(peer.name))…", text: $draft)
                     .focused($isComposing)
                     .submitLabel(.send)
                     .onSubmit(sendDraft)
                     .font(.system(size: 14))
                     .foregroundStyle(Color.poolInk)
-                    .padding(.leading, 14)
-                    .padding(.vertical, 7)
+                    .lineLimit(1)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 36)
+                    .background(Color.poolCard)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(Color.poolLine, lineWidth: 0.5)
+                    )
 
-                Button(action: sendDraft) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(canSend ? .white : Color(poolHex: 0x6B6B74))
-                        .frame(width: 32, height: 32)
-                        .background(canSend ? Color.poolAccent : Color(poolHex: 0x31323A))
-                        .clipShape(Circle())
+                composerCircle(
+                    icon: "face.smiling",
+                    tint: showEmojiPanel ? Color.poolAccent : Color.poolInk2
+                ) {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        showEmojiPanel.toggle()
+                    }
                 }
-                .buttonStyle(.plain)
-                .disabled(!canSend)
-                .padding(.trailing, 6)
+
+                composerCircle(icon: "plus", tint: Color.poolInk2) {
+                    isComposing = false
+                    showEmojiPanel = false
+                    onAddFiles()
+                }
             }
-            .background(Color.poolCard)
-            .clipShape(Capsule())
-            .overlay(
-                Capsule()
-                    .stroke(Color.poolLine, lineWidth: 0.5)
-            )
+
+            if showEmojiPanel {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(Self.quickEmojis, id: \.self) { emoji in
+                            Button {
+                                draft.append(emoji)
+                            } label: {
+                                Text(emoji)
+                                    .font(.system(size: 23))
+                                    .frame(width: 36, height: 36)
+                                    .background(Color.poolCard)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 2)
+                }
+                .scrollIndicators(.hidden)
+                .frame(height: 40)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.top, 8)
         .padding(.bottom, 8)
         .background(Color.poolSelected)
+    }
+
+    private func composerCircle(
+        icon: String,
+        tint: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(tint)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Color.poolCard))
+                .overlay(Circle().stroke(Color.poolLine, lineWidth: 0.5))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
