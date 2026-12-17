@@ -238,17 +238,27 @@ public final class PoolPushClient: ObservableObject {
         return (deviceID, response.deviceName ?? "另一台设备", response.rootPath ?? "/LeoPool")
     }
 
-    /// 轻量心跳：Mac 收到后会把本机标成在线；不拉清单，不触发全量同步。
+    /// 轻量心跳：Mac 收到后会把本机标成在线；不拉清单，也不触发全量同步。
+    /// 返回是否真的收到了「目标设备」的应答——只“发出去”不代表同一局域网。
     /// 找不到当前端点时，允许用配对时留下的 host/port 兜底。
-    public func sendPresence(to peerID: String, host: String? = nil, port: UInt16? = nil) async {
+    /// - Parameter expectedDeviceID: 期望的对端身份。模拟器里 127.0.0.1 可能连回自己，
+    ///   或旧地址被别的设备占用；只有应答身份对得上才算在线。
+    @discardableResult
+    public func sendPresence(
+        to peerID: String,
+        host: String? = nil,
+        port: UInt16? = nil,
+        expectedDeviceID: String? = nil
+    ) async -> Bool {
         var endpoint = endpoints[peerID] ?? manualEndpoints[peerID]
         if endpoint == nil, let host, let port, let nwPort = NWEndpoint.Port(rawValue: port) {
             endpoint = .hostPort(host: NWEndpoint.Host(host), port: nwPort)
         }
-        guard let endpoint else { return }
+        guard let endpoint else { return false }
 
         let connection = NWConnection(to: endpoint, using: .tcp)
         let channel = FrameChannel(connection: connection)
+        defer { channel.close() }
         do {
             try await channel.start(timeout: 3)
             try await channel.sendJSON(
@@ -259,11 +269,18 @@ public final class PoolPushClient: ObservableObject {
                     listenPort: localListenPort
                 )
             )
-            _ = try await channel.receiveJSON(SyncResponse.self)
+            let response = try await channel.receiveJSON(SyncResponse.self)
+            guard response.ok, let responderID = response.deviceID else { return false }
+            // 连回自己不算对端在线。
+            guard responderID != localDeviceID else { return false }
+            if let expectedDeviceID {
+                return responderID == expectedDeviceID
+            }
+            return true
         } catch {
             // 对方暂时不在线；下一轮心跳再试，不在 UI 上刷错误。
+            return false
         }
-        channel.close()
     }
 
     // MARK: 消息

@@ -71,7 +71,8 @@ struct PoolPeer: Identifiable, Hashable, Codable {
 
 extension PoolPeer {
     var addressText: String {
-        discoveredByBonjour == true ? "同一局域网" : (host ?? "同一局域网")
+        guard isOnline else { return host ?? "未连接" }
+        return discoveredByBonjour == true ? "同一局域网" : (host ?? "同一局域网")
     }
 }
 
@@ -147,6 +148,9 @@ final class PoolAppModel: ObservableObject {
     private var sentDates: [String: Double] = [:]
     /// 上一轮在线的设备，用来判断「刚上线」这一刻。
     private var lastOnlinePeers: Set<String> = []
+    /// 只有最近一次 presence 收到对端应答，才算在线。
+    /// Bonjour 发现、配对记录、存过的 IP 都可能过期，不能单独作为在线依据。
+    private var reachablePeerIDs: Set<String> = []
     /// 看过的消息 ID / 收件路径，跨启动保留。
     private var readMessageIDs: Set<String> = []
     private var seenIncomingPaths: Set<String> = []
@@ -296,10 +300,25 @@ final class PoolAppModel: ObservableObject {
                     guard let id = peer.peerID else { return nil }
                     return (id, peer.host, peer.port)
                 }
+                var reachable: Set<String> = []
                 for (id, host, port) in peers {
                     if Task.isCancelled { break }
-                    await self.pusher.sendPresence(to: id, host: host, port: port)
+                    // 必须收到对端应答才算在线；配过对、存过地址都不算。
+                    // 手输地址在配对前没有真实身份，只能退一步要求「不是自己」。
+                    let expected = id.hasPrefix("manual-") ? nil : id
+                    if await self.pusher.sendPresence(
+                        to: id,
+                        host: host,
+                        port: port,
+                        expectedDeviceID: expected
+                    ) {
+                        reachable.insert(id)
+                    }
                 }
+                // 退后台时任务被取消；这一轮迟到的结果不能再把在线状态写回来。
+                if Task.isCancelled { return }
+                self.reachablePeerIDs = reachable
+                self.applyOnlineState()
                 beat += 1
                 // 对端推送失败时也要靠这里补拉，红点才不会等到下次进消息页才出现。
                 if beat % 2 == 0 {
@@ -321,6 +340,10 @@ final class PoolAppModel: ObservableObject {
             startHeartbeat()
         case .background:
             stopHeartbeat()
+            // 退后台就断开确认链路，别把最后一次在线状态带到另一张网络里。
+            reachablePeerIDs.removeAll()
+            lastOnlinePeers.removeAll()
+            applyOnlineState()
         default:
             break
         }
@@ -939,31 +962,27 @@ final class PoolAppModel: ObservableObject {
     #endif
 
     private func syncPeers(_ peers: [PoolPeerInfo]) {
-        let online = Set(peers.map(\.id))
         let byID = Dictionary(uniqueKeysWithValues: peers.map { ($0.id, $0) })
         for index in devices.indices {
-            if let peerID = devices[index].peerID,
-               let info = byID[peerID] {
-                devices[index].isOnline = true
-                // mDNS 端点会随着端口/网段变化；只把「是不是直连地址」更新给界面，
-                // host/port 仍留作 Bonjour 不可用时的兜底。
-                devices[index].discoveredByBonjour = (info.host == nil)
-                if let host = info.host { devices[index].host = host }
-                if let port = info.port { devices[index].port = port }
-            } else {
-                devices[index].isOnline = false
+            if let peerID = devices[index].peerID {
+                if let info = byID[peerID] {
+                    // mDNS 端点会随着端口/网段变化；只把「是不是直连地址」更新给界面，
+                    // host/port 仍留作 Bonjour 不可用时的兜底。
+                    devices[index].discoveredByBonjour = (info.host == nil)
+                    if let host = info.host { devices[index].host = host }
+                    if let port = info.port { devices[index].port = port }
+                } else {
+                    devices[index].discoveredByBonjour = false
+                }
             }
         }
 
+        // 手输地址只是“备用的路”，Bonjour 结果也只是“附近可能有谁”；
+        // 真正在线与否统一由心跳应答决定。
         let paired = Set(devices.compactMap(\.peerID))
         nearbyCount = peers.filter { !paired.contains($0.id) }.count
 
-        // 配对过、又同时在线的设备：不用再点任何按钮，池子里的东西直接往外走。
-        if online != lastOnlinePeers {
-            lastOnlinePeers = online
-            sendPendingEntries()
-            retryFailed()
-        }
+        applyOnlineState()
 
         // 联调参数：发现了就自动配一台，省去手输配对码。
         if ProcessInfo.processInfo.arguments.contains("-autoPair"),
@@ -1009,13 +1028,23 @@ final class PoolAppModel: ObservableObject {
         }
 
         ensureSelection()
+    }
 
-        // 之前因为没有在线设备而失败的，条件一变就补发。
-        if devices.contains(where: \.isOnline) {
-            for entry in entries where entry.kind == .share && isFailed(entry.transfer) {
-                send(entry)
-            }
+    /// 在线 = presence 真收到应答。mDNS 只负责找路，不负责证明对方还在。
+    private func applyOnlineState() {
+        let online = reachablePeerIDs
+        for index in devices.indices {
+            let isOnline = devices[index].peerID.map { online.contains($0) } ?? false
+            devices[index].isOnline = isOnline
         }
+
+        // 配对过、又同时在线的设备：不用再点任何按钮，池子里的东西直接往外走。
+        if online != lastOnlinePeers {
+            lastOnlinePeers = online
+            sendPendingEntries()
+            retryFailed()
+        }
+        ensureSelection()
     }
 
     private func launchValue(_ flag: String) -> String? {
@@ -1480,7 +1509,12 @@ final class PoolAppModel: ObservableObject {
     private func loadDevices() {
         guard let data = UserDefaults.standard.data(forKey: Self.devicesKey),
               let list = try? JSONDecoder().decode([PoolPeer].self, from: data) else { return }
-        devices = list
+        // 上次退出时的在线状态不能信：先一律离线，等发现或心跳确认。
+        devices = list.map { peer in
+            var copy = peer
+            copy.isOnline = false
+            return copy
+        }
         ensureSelection()
     }
 

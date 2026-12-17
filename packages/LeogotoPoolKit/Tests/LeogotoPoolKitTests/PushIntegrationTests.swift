@@ -124,6 +124,25 @@ final class PushIntegrationTests: XCTestCase {
             port: listeningPort
         )
 
+        // presence 必须拿到对端应答；仅握着地址不算在线。
+        let reachable = await client.sendPresence(to: "IOS-TEST")
+        XCTAssertTrue(reachable)
+        // 应答身份必须和配对身份一致，避免旧地址连到别的设备也显示在线。
+        let matched = await client.sendPresence(to: "IOS-TEST", expectedDeviceID: "IOS-TEST")
+        XCTAssertTrue(matched)
+        let mismatched = await client.sendPresence(to: "IOS-TEST", expectedDeviceID: "OTHER")
+        XCTAssertFalse(mismatched)
+        // 模拟器里 127.0.0.1 可能连回自己：同一个 deviceID 的应答不能算对端在线。
+        let loopbackClient = PoolPushClient(localDeviceID: "IOS-TEST", localDeviceName: "自己")
+        loopbackClient.addManualPeer(
+            id: "IOS-TEST",
+            name: "自己",
+            host: "127.0.0.1",
+            port: listeningPort
+        )
+        let loopback = await loopbackClient.sendPresence(to: "IOS-TEST")
+        XCTAssertFalse(loopback)
+
         let payload = Data(repeating: 0x33, count: 2 * 1024 * 1024)
         let source = root.appendingPathComponent("mac-to-iphone.bin")
         try payload.write(to: source)
@@ -147,5 +166,9 @@ final class PushIntegrationTests: XCTestCase {
             try await Task.sleep(nanoseconds: 100_000_000)
         }
         XCTAssertEqual(receivedMessage, "Mac 到 iPhone")
+
+        responder.stop()
+        let stillReachable = await client.sendPresence(to: "IOS-TEST")
+        XCTAssertFalse(stillReachable)
     }
 }
