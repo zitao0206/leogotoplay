@@ -7,11 +7,13 @@ import LeogotoPoolKit
 private enum PoolPoolSegment: String, CaseIterable {
     case share
     case accept
+    case message
 
     var title: String {
         switch self {
-        case .share: return "Share"
-        case .accept: return "Accept"
+        case .share: return "Deliver Files"
+        case .accept: return "Accept Files"
+        case .message: return "Message"
         }
     }
 
@@ -197,7 +199,13 @@ struct PoolShareView: View {
         VStack(spacing: 0) {
             deviceBar(peer)
             poolTabs(for: peer)
-            fileWorkspace
+
+            if segment == .message {
+                PoolMessageThreadView(peer: peer)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                fileWorkspace
+            }
         }
         .background(Color.poolCard)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -300,6 +308,9 @@ struct PoolShareView: View {
         HStack(spacing: 2) {
             poolTab(.share, count: model.deliveredCount(for: peer))
             poolTab(.accept, count: acceptGroup?.entries.count ?? 0)
+            poolTab(.message, count: model.unreadMessageCount(for: peer) > 0
+                    ? model.unreadMessageCount(for: peer)
+                    : nil)
         }
         .padding(.horizontal, 8)
         .background(Color.poolTabBar)
@@ -310,22 +321,26 @@ struct PoolShareView: View {
         }
     }
 
-    private func poolTab(_ item: PoolPoolSegment, count: Int) -> some View {
+    private func poolTab(_ item: PoolPoolSegment, count: Int?) -> some View {
         let selected = segment == item
         return Button {
             guard segment != item else { return }
             withAnimation(.easeOut(duration: 0.16)) { segment = item }
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
                 Text(item.title)
-                    .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                Text("\(count)")
-                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(selected ? Color(poolHex: 0xFF9C88) : Color(poolHex: 0x8D8D96))
-                    .padding(.horizontal, 6)
-                    .frame(minWidth: 20, minHeight: 19)
-                    .background(selected ? Color.poolAccent.opacity(0.16) : Color.white.opacity(0.06))
-                    .clipShape(Capsule())
+                    .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                if let count {
+                    Text("\(count)")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(selected ? Color(poolHex: 0xFF9C88) : Color(poolHex: 0x8D8D96))
+                        .padding(.horizontal, 6)
+                        .frame(minWidth: 20, minHeight: 19)
+                        .background(selected ? Color.poolAccent.opacity(0.16) : Color.white.opacity(0.06))
+                        .clipShape(Capsule())
+                }
             }
             .foregroundStyle(selected ? Color.poolInk : Color.poolInk3)
             .frame(maxWidth: .infinity)
@@ -364,7 +379,7 @@ struct PoolShareView: View {
 
                     if segment == .share {
                         shareList
-                    } else {
+                    } else if segment == .accept {
                         acceptList
                     }
                 }
@@ -473,7 +488,6 @@ struct PoolShareView: View {
             ForEach(model.onlinePeers) { peer in
                 Button {
                     model.selectedPeerID = peer.id
-                    segment = .share
                     closeDeviceMenu()
                 } label: {
                     HStack(spacing: 10) {

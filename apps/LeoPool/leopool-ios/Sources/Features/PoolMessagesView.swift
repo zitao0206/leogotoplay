@@ -1,80 +1,61 @@
 import SwiftUI
 import LeogotoPoolKit
 
-struct PoolMessagesView: View {
+/// Pool 第三栏 Message：只显示当前设备的对话。
+///
+/// 设备由 Pool 顶部的设备栏决定，这里不再做第二套设备列表。
+/// 发送、未读、已读都跟着 `peer` 走。
+struct PoolMessageThreadView: View {
     @EnvironmentObject private var model: PoolAppModel
-    @State private var openedPeerID: String?
+    let peer: PoolPeer
+
     @State private var draft = ""
     @State private var selecting = false
     @State private var selection: Set<String> = []
-    @State private var showPairing = false
     @FocusState private var isComposing: Bool
 
-    private var chatPeer: PoolPeer? {
-        guard let openedPeerID else { return nil }
-        return model.devices.first { $0.id == openedPeerID }
+    private var visibleMessages: [PoolNote] { model.messages(for: peer) }
+    private var canSend: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var peer: PoolPeer? { chatPeer }
-    private var visibleMessages: [PoolNote] { model.messages(for: peer) }
-
     var body: some View {
-        ZStack {
-            Color.poolBg.ignoresSafeArea()
+        VStack(spacing: 0) {
+            if visibleMessages.isEmpty {
+                Spacer(minLength: 0)
+                PoolEmptyState(
+                    icon: "bubble.left",
+                    title: "和 \(model.shortName(peer.name)) 还没有消息",
+                    detail: peer.isOnline
+                        ? "发一句试试；消息只在这两台设备之间传输。"
+                        : "这台设备当前离线，消息会排队，回网后补发。"
+                )
+                Spacer(minLength: 0)
+            } else {
+                thread
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
 
-            VStack(spacing: 0) {
-                if let peer = chatPeer {
-                    chatHeader(peer)
-
-                    if visibleMessages.isEmpty {
-                        Spacer(minLength: 0)
-                        PoolEmptyState(
-                            icon: "bubble.left",
-                            title: "和 \(model.shortName(peer.name)) 还没有消息",
-                            detail: peer.isOnline
-                                ? "发一句试试；消息只在这两台设备之间传输。"
-                                : "这台设备当前离线，消息会排队，回网后补发。"
-                        )
-                        Spacer(minLength: 0)
-                    } else {
-                        thread
-                            .id(peer.id)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-
-                    if selecting {
-                        deleteBar
-                    } else {
-                        composer(peer)
-                    }
-                } else {
-                    deviceListView
-                }
+            if selecting {
+                deleteBar
+            } else {
+                composer
             }
         }
+        .background(Color.poolSelected)
         .scrollDismissesKeyboard(.immediately)
-        .task { model.refreshMessages() }
-        .onChange(of: peer?.id) { _, _ in
+        .onAppear {
+            model.refreshMessages()
+            model.markMessagesRead(for: peer)
+        }
+        .onChange(of: peer.id) { _, _ in
             selecting = false
             selection.removeAll()
             isComposing = false
-        }
-        .onChange(of: visibleMessages.count) { _, _ in
-            guard let peer = chatPeer else { return }
             model.markMessagesRead(for: peer)
         }
-        .onChange(of: model.devices.map(\.id)) { _, ids in
-            if let openedPeerID, !ids.contains(openedPeerID) {
-                closeChat()
-            }
-        }
-        .sheet(isPresented: $showPairing) {
-            PoolPairingFlowSheet()
-                .environmentObject(model)
-                .presentationDetents([.fraction(0.47)])
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(22)
-                .presentationBackground(Color.poolSheet)
+        .onChange(of: visibleMessages.count) { _, _ in
+            model.markMessagesRead(for: peer)
         }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -83,210 +64,6 @@ struct PoolMessagesView: View {
                     .font(.system(size: 15, weight: .medium))
             }
         }
-    }
-
-    // MARK: - 设备一览
-
-    private var deviceListView: some View {
-        VStack(spacing: 0) {
-            PoolTopBar(title: "消息") {
-                if !model.devices.isEmpty {
-                    PoolOnlineBadge(count: model.devices.filter(\.isOnline).count)
-                }
-            }
-
-            if model.devices.isEmpty {
-                Spacer(minLength: 0)
-                PoolEmptyState(
-                    icon: "bubble.left",
-                    title: "还没有可对话的设备",
-                    detail: "先配对一台 Mac、iPhone 或 iPad，消息会按设备分开存放。",
-                    actionTitle: "配对新设备",
-                    action: { showPairing = true }
-                )
-                Spacer(minLength: 0)
-            } else {
-                ScrollView {
-                    VStack(spacing: 10) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("设备")
-                                .font(.system(size: 10, weight: .semibold))
-                                .tracking(0.45)
-                                .foregroundStyle(Color(poolHex: 0x6F6F78))
-                            Spacer(minLength: 0)
-                            Text("\(model.devices.count) 台已配对")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(Color.poolInk3)
-                        }
-                        .padding(.horizontal, 4)
-                        .padding(.top, 2)
-
-                        ForEach(model.devices) { device in
-                            deviceRow(device)
-                        }
-
-                        Text("消息按设备分开保存；点一台设备进入它自己的对话。")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(Color(poolHex: 0x5F5F67))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 3)
-                            .padding(.horizontal, 4)
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, 20)
-                }
-                .scrollIndicators(.hidden)
-            }
-        }
-    }
-
-    private func deviceRow(_ device: PoolPeer) -> some View {
-        let notes = model.messages(for: device)
-        let last = notes.last
-        let unread = model.unreadMessageCount(for: device)
-        let preview: String = {
-            guard let last else {
-                return device.isOnline ? "在线 · 还没有消息" : "离线 · 还没有消息"
-            }
-            let body = last.body.replacingOccurrences(of: "\n", with: " ")
-            return (last.isMine ? "我：" : "") + body
-        }()
-
-        return Button {
-            withAnimation(.easeOut(duration: 0.18)) {
-                openedPeerID = device.id
-                model.selectMessagePeer(device)
-            }
-            selecting = false
-            selection.removeAll()
-            isComposing = false
-        } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(device.isOnline
-                              ? Color.poolAccent.opacity(0.15)
-                              : Color(poolHex: 0x26272E))
-                    Image(systemName: deviceIcon(device.name))
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(device.isOnline ? Color.poolAccent : Color.poolInk3)
-                }
-                .frame(width: 44, height: 44)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(model.shortName(device.name))
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(Color.poolInk)
-                            .lineLimit(1)
-                        PoolStatusDot(online: device.isOnline)
-                    }
-
-                    Text(preview)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Color.poolInk3)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 8)
-
-                VStack(alignment: .trailing, spacing: 6) {
-                    if let last {
-                        Text(last.at.formatted(date: .omitted, time: .shortened))
-                            .font(.system(size: 9.5).monospacedDigit())
-                            .foregroundStyle(Color.poolInk3)
-                    }
-                    if unread > 0 {
-                        unreadBadge(unread)
-                    }
-                }
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 70)
-            .background(Color.poolCard)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.poolLine, lineWidth: 0.5)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func unreadBadge(_ count: Int) -> some View {
-        Text(count > 9 ? "9+" : "\(count)")
-            .font(.system(size: 9.5, weight: .bold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 4.5)
-            .frame(minWidth: 16, minHeight: 16)
-            .background(Color.poolAccent)
-            .clipShape(Capsule())
-    }
-
-    private func chatHeader(_ peer: PoolPeer) -> some View {
-        HStack(spacing: 8) {
-            Button {
-                closeChat()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.poolInk)
-                    .frame(width: 32, height: 32)
-                    .background(Color.poolCard)
-                    .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("返回设备列表")
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.shortName(peer.name))
-                    .font(.system(size: 15.5, weight: .semibold))
-                    .foregroundStyle(Color.poolInk)
-                    .lineLimit(1)
-                HStack(spacing: 5) {
-                    PoolStatusDot(online: peer.isOnline)
-                    Text(peer.isOnline ? "在线 · 只和这台设备对话" : "离线 · 消息会排队")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(Color.poolInk3)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer(minLength: 6)
-
-            if !visibleMessages.isEmpty {
-                Button(selecting ? "取消" : "选择") {
-                    selecting.toggle()
-                    selection.removeAll()
-                    isComposing = false
-                }
-                .font(.system(size: 13))
-                .foregroundStyle(selecting ? Color.poolInk2 : Color.poolAccent)
-            }
-        }
-        .frame(height: 46)
-        .padding(.horizontal, 16)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Color.poolLine).frame(height: 0.5)
-        }
-    }
-
-    private func closeChat() {
-        openedPeerID = nil
-        selecting = false
-        selection.removeAll()
-        isComposing = false
-    }
-
-    private func deviceIcon(_ name: String) -> String {
-        let lower = name.lowercased()
-        if lower.contains("ipad") { return "ipad" }
-        if lower.contains("mac") || lower.contains("book") || lower.contains("imac") {
-            return "laptopcomputer"
-        }
-        return "iphone"
     }
 
     // MARK: - 对话
@@ -311,7 +88,7 @@ struct PoolMessagesView: View {
                     }
                     Color.clear.frame(height: 1).id(Self.bottomAnchor)
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 16)
                 .padding(.top, 10)
                 .padding(.bottom, 14)
             }
@@ -385,7 +162,7 @@ struct PoolMessagesView: View {
                         .stroke(Color.poolLine, lineWidth: 0.5)
                 }
             }
-            .frame(maxWidth: 290, alignment: note.isMine ? .trailing : .leading)
+            .frame(maxWidth: 300, alignment: note.isMine ? .trailing : .leading)
 
             if !note.isMine { Spacer(minLength: 44) }
         }
@@ -421,23 +198,22 @@ struct PoolMessagesView: View {
             .foregroundStyle(selection.isEmpty ? Color.poolInk3 : Color.poolRed)
             .disabled(selection.isEmpty)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 12)
-        .background(Color.poolBg)
+        .background(Color.poolSelected)
         .overlay(alignment: .top) {
             Rectangle().fill(Color.poolLine).frame(height: 0.5)
         }
     }
 
     private func sendDraft() {
-        guard let peer else { return }
         model.sendMessage(draft, to: peer)
         draft = ""
         isComposing = false
     }
 
-    private func composer(_ peer: PoolPeer) -> some View {
+    private var composer: some View {
         VStack(spacing: 7) {
             HStack(spacing: 8) {
                 TextField("发给 \(model.shortName(peer.name))…", text: $draft)
@@ -468,28 +244,30 @@ struct PoolMessagesView: View {
                     .stroke(Color.poolLine, lineWidth: 0.5)
             )
 
-            Text(peer.isOnline
-                 ? "消息只在你和这台设备之间传输。"
-                 : "这台设备当前离线，消息会在它回网后补发。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(Color(poolHex: 0x5F5F67))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 2)
+            HStack(spacing: 8) {
+                Text(peer.isOnline
+                     ? "消息只在你和这台设备之间传输。"
+                     : "这台设备当前离线，消息会在它回网后补发。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Color(poolHex: 0x5F5F67))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if !visibleMessages.isEmpty {
+                    Button(selecting ? "取消" : "选择") {
+                        selecting.toggle()
+                        selection.removeAll()
+                        isComposing = false
+                    }
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(selecting ? Color.poolInk2 : Color.poolAccent)
+                }
+            }
+            .padding(.horizontal, 2)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 12)
-        .background(
-            LinearGradient(
-                colors: [Color.poolBg.opacity(0), Color.poolBg],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        )
-    }
-
-    private var canSend: Bool {
-        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        .background(Color.poolSelected)
     }
 }
 

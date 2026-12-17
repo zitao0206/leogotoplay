@@ -24,8 +24,7 @@ struct PoolRootView: View {
 
             PoolTabBar(
                 selection: $selection,
-                messageBadge: model.hasUnreadMessages,
-                poolBadge: model.hasUnreadPoolFiles,
+                poolBadge: model.hasUnreadPoolFiles || model.hasUnreadMessages,
                 onSelect: { tab in
                     if tab == .pool { model.markPoolRead() }
                 }
@@ -64,7 +63,6 @@ struct PoolRootView: View {
     private func tabContent(_ tab: PoolTab) -> some View {
         switch tab {
         case .pool: PoolShareView()
-        case .messages: PoolMessagesView()
         case .devices: PoolDevicesView()
         case .settings: PoolSettingsView()
         }
@@ -94,9 +92,11 @@ extension PoolTab {
     /// 截图和联调时直开某个 tab：`-startTab devices`。
     static var launchDefault: PoolTab {
         let args = ProcessInfo.processInfo.arguments
-        if let index = args.firstIndex(of: "-startTab"), index + 1 < args.count,
-           let parsed = PoolTab(rawValue: args[index + 1]) {
-            return parsed
+        if let index = args.firstIndex(of: "-startTab"), index + 1 < args.count {
+            if args[index + 1] == "messages" { return .pool }
+            if let parsed = PoolTab(rawValue: args[index + 1]) {
+                return parsed
+            }
         }
         return .pool
     }

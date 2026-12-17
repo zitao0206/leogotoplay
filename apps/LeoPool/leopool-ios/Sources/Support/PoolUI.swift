@@ -114,7 +114,6 @@ struct PoolOnlineBadge: View {
 
 enum PoolTab: String, CaseIterable, Identifiable {
     case pool
-    case messages
     case devices
     case settings
 
@@ -123,7 +122,6 @@ enum PoolTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .pool: return "池子"
-        case .messages: return "消息"
         case .devices: return "设备"
         case .settings: return "Me"
         }
@@ -132,7 +130,6 @@ enum PoolTab: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .pool: return "folder"
-        case .messages: return "tray"
         case .devices: return "laptopcomputer"
         case .settings: return "gearshape"
         }
@@ -141,7 +138,6 @@ enum PoolTab: String, CaseIterable, Identifiable {
 
 struct PoolTabBar: View {
     @Binding var selection: PoolTab
-    var messageBadge = false
     var poolBadge = false
     var onSelect: ((PoolTab) -> Void)? = nil
 
@@ -191,7 +187,6 @@ struct PoolTabBar: View {
     private func showsBadge(_ tab: PoolTab) -> Bool {
         switch tab {
         case .pool: return poolBadge
-        case .messages: return messageBadge
         default: return false
         }
     }
