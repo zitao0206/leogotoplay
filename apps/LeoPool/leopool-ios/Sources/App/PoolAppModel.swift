@@ -1368,30 +1368,35 @@ final class PoolAppModel: ObservableObject {
 
     /// 拉一次对方的消息。Mac 那边能发的它自己发，我们只补拉。
     func refreshMessages() {
+        Task { @MainActor [weak self] in
+            await self?.syncAllMessages()
+        }
+    }
+
+    /// 同步所有消息会话：逐个已配对设备拉取对方发来的消息。
+    /// 供消息页的「同步」按钮直接等待完成。
+    func syncAllMessages() async {
         let targets = messagePeerIDs()
         guard !targets.isEmpty else { return }
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            for peerID in targets {
-                guard let incoming = try? await pusher.pullMessages(from: peerID) else { continue }
-                var added = false
-                for remote in incoming where !messages.contains(where: { $0.id == remote.id.uuidString }) {
-                    let body = remote.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !body.isEmpty else { continue }
-                    messages.append(PoolNote(
-                        id: remote.id.uuidString,
-                        body: body,
-                        isMine: false,
-                        at: remote.sentAt,
-                        peerName: remote.senderName,
-                        peerKey: peerKey(forSenderID: remote.senderDeviceID, name: remote.senderName)
-                    ))
-                    added = true
-                }
-                if added {
-                    saveMessages()
-                    refreshMessageUnread()
-                }
+        for peerID in targets {
+            guard let incoming = try? await pusher.pullMessages(from: peerID) else { continue }
+            var added = false
+            for remote in incoming where !messages.contains(where: { $0.id == remote.id.uuidString }) {
+                let body = remote.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !body.isEmpty else { continue }
+                messages.append(PoolNote(
+                    id: remote.id.uuidString,
+                    body: body,
+                    isMine: false,
+                    at: remote.sentAt,
+                    peerName: remote.senderName,
+                    peerKey: peerKey(forSenderID: remote.senderDeviceID, name: remote.senderName)
+                ))
+                added = true
+            }
+            if added {
+                saveMessages()
+                refreshMessageUnread()
             }
         }
     }

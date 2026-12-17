@@ -9,6 +9,7 @@ import SwiftUI
 struct PoolMessageThreadPane: View {
     @EnvironmentObject private var state: PoolAppState
     @State private var draft = ""
+    @State private var isSyncing = false
     /// 多选删除：进选择态后每条气泡前面出现勾选框。
     @State private var selecting = false
     @State private var selection: Set<UUID> = []
@@ -266,6 +267,22 @@ struct PoolMessageThreadPane: View {
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 Button {
+                    syncMessages()
+                } label: {
+                    if isSyncing {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .frame(width: 14, height: 14)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .help(PoolLanguageStore.shared.current == .zh ? "同步所有消息会话" : "Sync all message conversations")
+                .disabled(isSyncing)
+
+                Button {
                     send()
                 } label: {
                     Text("发送")
@@ -289,6 +306,16 @@ struct PoolMessageThreadPane: View {
         guard let id = state.currentPoolDeviceID else { return }
         state.sendDraft(draft, to: id)
         draft = ""
+    }
+
+    /// 同步按钮：和所有对端交换消息会话，转圈期间禁止重复点击。
+    private func syncMessages() {
+        guard !isSyncing else { return }
+        isSyncing = true
+        Task { @MainActor in
+            await state.syncAllMessages()
+            isSyncing = false
+        }
     }
 }
 

@@ -1282,6 +1282,43 @@ public final class PoolSyncEngine: ObservableObject {
         return result
     }
 
+    /// 消息页的「同步」按钮：逐台交换消息，不触发文件清单和传输。
+    public func syncMessagesNow() async {
+        let targets = library.remoteDevices.filter {
+            !$0.isLocal && ($0.isOnline || $0.lastKnownPort != nil)
+        }
+        for device in targets {
+            guard let endpoint = endpoint(for: device) else { continue }
+            let connection = NWConnection(to: endpoint, using: .tcp)
+            let channel = FrameChannel(connection: connection)
+            do {
+                try await channel.start(timeout: 3)
+                // 先拉对方发出来的，再推本机待发的；和 sync(with:) 的第 4 步一致。
+                try await channel.sendJSON(
+                    SyncRequest(method: SyncMethod.pullMessages.rawValue, deviceID: library.localDevice.id)
+                )
+                if let response = try? await channel.receiveJSON(SyncResponse.self),
+                   let remoteMessages = response.messages {
+                    for remote in remoteMessages where !messages.contains(id: remote.id) {
+                        messages.receive(
+                            id: remote.id,
+                            text: remote.text,
+                            from: remote.senderDeviceID,
+                            deviceName: remote.senderName,
+                            sentAt: remote.sentAt
+                        )
+                    }
+                }
+                for message in messages.messagesPending(for: device.id) {
+                    try? await push(message: message, over: channel, to: device.id)
+                }
+            } catch {
+                // 这台暂时够不着，继续下一台；不在 UI 上刷错误。
+            }
+            channel.close()
+        }
+    }
+
     /// 发完消息立刻推一次，不用等用户点同步。离线的那几台留在待发里。
     public func flushMessages() async {
         let targets = library.remoteDevices.filter {

@@ -11,18 +11,12 @@ struct PoolMessageThreadView: View {
     let peer: PoolPeer
 
     @State private var draft = ""
-    @State private var showEmojiPanel = false
+    @State private var isSyncing = false
     @State private var selecting = false
     @State private var selection: Set<String> = []
     @FocusState private var isComposing: Bool
 
     private var visibleMessages: [PoolNote] { model.messages(for: peer) }
-
-    private static let quickEmojis = [
-        "😀", "😄", "😁", "😂", "😊", "😍", "😘", "😎",
-        "🤔", "😅", "😭", "😡", "👍", "👏", "🙏", "💪",
-        "🎉", "❤️", "🔥", "✨", "✅", "👌", "🤝", "🚀",
-    ]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -66,9 +60,6 @@ struct PoolMessageThreadView: View {
         }
         .onChange(of: visibleMessages.count) { _, _ in
             model.markMessagesRead(for: peer)
-        }
-        .onChange(of: isComposing) { _, focused in
-            if focused { showEmojiPanel = false }
         }
         .onDisappear {
             endSelection()
@@ -115,9 +106,6 @@ struct PoolMessageThreadView: View {
                 if focused {
                     scheduleScrollToLatest(proxy, animated: true, delay: 0.32)
                 }
-            }
-            .onChange(of: showEmojiPanel) { _, _ in
-                scheduleScrollToLatest(proxy, animated: true, delay: 0.24)
             }
             .onChange(of: selecting) { _, on in
                 if on {
@@ -318,7 +306,6 @@ struct PoolMessageThreadView: View {
 
     private func beginSelection(with id: String) {
         isComposing = false
-        showEmojiPanel = false
         withAnimation(.easeOut(duration: 0.16)) {
             selecting = true
             selection = [id]
@@ -388,42 +375,38 @@ struct PoolMessageThreadView: View {
                     )
 
                 composerCircle(
-                    icon: "face.smiling",
-                    tint: showEmojiPanel ? Color.poolAccent : Color.poolInk2
+                    icon: "arrow.clockwise",
+                    tint: isSyncing ? Color.poolAccent : Color.poolInk2
                 ) {
-                    withAnimation(.easeOut(duration: 0.16)) {
-                        showEmojiPanel.toggle()
-                    }
+                    syncMessages()
                 }
-            }
-
-            if showEmojiPanel {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 6) {
-                        ForEach(Self.quickEmojis, id: \.self) { emoji in
-                            Button {
-                                draft.append(emoji)
-                            } label: {
-                                Text(emoji)
-                                    .font(.system(size: 23))
-                                    .frame(width: 36, height: 36)
-                                    .background(Color.poolCard)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 2)
-                }
-                .scrollIndicators(.hidden)
-                .frame(height: 40)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .rotationEffect(.degrees(isSyncing ? 360 : 0))
+                .animation(
+                    isSyncing
+                        ? .linear(duration: 0.9).repeatForever(autoreverses: false)
+                        : .default,
+                    value: isSyncing
+                )
+                .disabled(isSyncing)
+                .accessibilityLabel("Sync all messages")
             }
         }
         .padding(.horizontal, 14)
         .padding(.top, 8)
         .padding(.bottom, 8)
         .background(Color.poolSelected)
+    }
+
+    /// 同步按钮：拉取所有已配对设备的消息会话，完成后给一句提示。
+    private func syncMessages() {
+        guard !isSyncing else { return }
+        isComposing = false
+        isSyncing = true
+        Task { @MainActor in
+            await model.syncAllMessages()
+            isSyncing = false
+            model.toast = model.appLanguage == "简体中文" ? "已同步所有消息" : "All messages synced"
+        }
     }
 
     private func composerCircle(

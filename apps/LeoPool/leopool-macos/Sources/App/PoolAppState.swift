@@ -890,6 +890,12 @@ final class PoolAppState: ObservableObject {
         }
     }
 
+    /// 消息页的「同步」按钮：和所有对端交换消息（先拉后推），不动文件清单。
+    func syncAllMessages() async {
+        await sync.syncMessagesNow()
+        toast = PoolLanguageStore.shared.current == .zh ? "已同步所有消息" : "All messages synced"
+    }
+
     func syncNow() {
         Task {
             await sync.syncNow()
