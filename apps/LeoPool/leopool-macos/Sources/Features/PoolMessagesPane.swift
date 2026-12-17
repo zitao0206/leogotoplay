@@ -341,6 +341,7 @@ struct PoolMessageBubble: View {
                         Button {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(message.text, forType: .string)
+                            state.toast = PoolL("已复制")
                         } label: {
                             Image(systemName: "doc.on.doc").font(.system(size: 9))
                         }
@@ -373,6 +374,7 @@ struct PoolMessageBubble: View {
                         message.text.trimmingCharacters(in: .whitespacesAndNewlines),
                         forType: .string
                     )
+                    state.toast = PoolL("已复制")
                 }
                 Button("多选") {
                     onBeginSelection()

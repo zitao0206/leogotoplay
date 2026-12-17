@@ -460,7 +460,7 @@ private struct PoolDeviceDetailSheet: View {
                         mode = .rename
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { nameFocused = true }
                     }
-                    PoolActionRow(title: "关闭", icon: "xmark", showsDivider: false) {
+                    PoolActionRow(title: "取消", icon: "xmark", showsDivider: false) {
                         dismiss()
                     }
                 }
