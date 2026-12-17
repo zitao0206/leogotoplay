@@ -234,6 +234,7 @@ struct PoolShareView: View {
         .padding(.horizontal, 20)
         .padding(.top, 6)
         .padding(.bottom, segment == .message ? 0 : 10)
+        .simultaneousGesture(tabSwipeGesture)
     }
 
     private func toggleDeviceMenu() {
@@ -340,6 +341,24 @@ struct PoolShareView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    private var tabSwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 24)
+            .onEnded { value in
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard abs(dx) > 56, abs(dx) > abs(dy) * 1.4 else { return }
+
+                let order: [PoolPoolSegment] = [.share, .accept, .message]
+                guard let index = order.firstIndex(of: segment) else { return }
+                let target = dx < 0 ? index + 1 : index - 1
+                guard order.indices.contains(target) else { return }
+
+                withAnimation(.easeOut(duration: 0.2)) {
+                    segment = order[target]
+                }
+            }
     }
 
     @ViewBuilder
