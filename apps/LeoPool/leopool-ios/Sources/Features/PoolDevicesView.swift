@@ -503,7 +503,8 @@ struct PoolPairingFlowSheet: View {
         switch peer.kind.lowercased() {
         case "mac": return "Mac"
         case "pad", "ipad": return "iPad"
-        default: return "iPhone"
+        case "phone", "iphone": return "iPhone"
+        default: return "Device"
         }
     }
 

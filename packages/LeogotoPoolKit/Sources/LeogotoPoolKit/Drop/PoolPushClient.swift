@@ -40,7 +40,10 @@ enum PoolBonjourName {
     static func fullDeviceID(from name: String) -> String? {
         guard name.hasPrefix(prefix) else { return nil }
         let suffix = String(name.dropFirst(prefix.count))
-        return suffix.count >= 32 ? suffix : nil
+        // mDNS 重名冲突时实例名会变成 "LeoPool-<uuid> (2)"（转义为 \032）。
+        // 严格校验 UUID，避免把本机的冲突副本当成一台新设备。
+        guard suffix.count == 36, UUID(uuidString: suffix) != nil else { return nil }
+        return suffix
     }
 
     static func legacyPrefix(from name: String) -> String? {
@@ -68,6 +71,12 @@ public final class PoolPushClient: ObservableObject {
     private var manualPeers: [String: PoolPeerInfo] = [:]
     private var manualEndpoints: [String: NWEndpoint] = [:]
     private var discovered: [PoolPeerInfo] = []
+    /// hello 探测到的真实身份。浏览结果刷新时 TXT 仍然缺失，靠它避免名字被冲回占位。
+    private var resolvedIdentities: [String: PoolPeerInfo] = [:]
+    /// 占位身份（TXT 缺失）的候选需要连过去问一次 hello 才知道是 Mac 还是 iPhone。
+    /// 记录探测时间，避免每次浏览结果刷新都重新拨一遍。
+    private var identityProbedAt: [String: Date] = [:]
+    private var identityProbeInFlight: Set<String> = []
     private let log = Logger(subsystem: "com.leogotocool.leopool", category: "discovery")
     private let localDeviceID: String
     private var localDeviceName: String
@@ -140,7 +149,8 @@ public final class PoolPushClient: ObservableObject {
             guard case .service = result.endpoint else { continue }
             var deviceID: String?
             var displayName = "另一台设备"
-            var kind = "mac"
+            // TXT 缺失时不能猜类型：之前默认 "mac" 会把 iPhone 显示成 Mac。
+            var kind = "unknown"
             var path = "~/LeoPool"
 
             if case let .service(name, _, _, _) = result.endpoint {
@@ -162,6 +172,12 @@ public final class PoolPushClient: ObservableObject {
                 kind = known.kind
                 path = known.rootPath
             }
+            // TXT 这一轮没给到，就用之前 hello 问到的真实身份，别退回占位名。
+            if let deviceID, let resolved = resolvedIdentities[deviceID] {
+                if displayName == "另一台设备" { displayName = resolved.name }
+                if kind == "unknown" { kind = resolved.kind }
+                path = resolved.rootPath
+            }
 
             // 自己广播的自己不认，否则会把文件推给自己。
             guard let deviceID, deviceID != localDeviceID else { continue }
@@ -175,6 +191,61 @@ public final class PoolPushClient: ObservableObject {
         for (id, endpoint) in manualEndpoints where map[id] == nil { map[id] = endpoint }
         endpoints = map
         rebuildPeers()
+        probePlaceholderIdentities()
+    }
+
+    /// iOS 26 的 NWBrowser 经常只给 `.service` 不给 TXT，候选就只剩占位名和未知类型。
+    /// 对这些候选发一次 hello（协议里不需要配对即可应答），拿回真实的名字和类型。
+    private func probePlaceholderIdentities() {
+        let now = Date()
+        for peer in discovered where peer.name == "另一台设备" || peer.kind == "unknown" {
+            guard !identityProbeInFlight.contains(peer.id) else { continue }
+            if let last = identityProbedAt[peer.id], now.timeIntervalSince(last) < 60 { continue }
+            identityProbeInFlight.insert(peer.id)
+            identityProbedAt[peer.id] = now
+            Task { [weak self] in
+                guard let self else { return }
+                await self.probeIdentity(of: peer)
+                self.identityProbeInFlight.remove(peer.id)
+            }
+        }
+    }
+
+    private func probeIdentity(of peer: PoolPeerInfo) async {
+        guard let endpoint = endpoints[peer.id] else { return }
+        let connection = NWConnection(to: endpoint, using: .tcp)
+        let channel = FrameChannel(connection: connection)
+        defer { channel.close() }
+        do {
+            try await channel.start(timeout: 3)
+            try await channel.sendJSON(
+                SyncRequest(
+                    method: SyncMethod.hello.rawValue,
+                    deviceID: localDeviceID,
+                    deviceName: localDeviceName,
+                    listenPort: localListenPort
+                )
+            )
+            let response = try await channel.receiveJSON(SyncResponse.self)
+            // 应答身份必须对得上：模拟器里 127.0.0.1 可能连回自己或别的设备。
+            guard response.ok, response.deviceID == peer.id else { return }
+            let resolved = PoolPeerInfo(
+                id: peer.id,
+                name: response.deviceName ?? peer.name,
+                kind: response.kind ?? peer.kind,
+                rootPath: response.rootPath ?? peer.rootPath,
+                host: peer.host,
+                port: peer.port
+            )
+            resolvedIdentities[peer.id] = resolved
+            if let index = discovered.firstIndex(where: { $0.id == peer.id }) {
+                discovered[index] = resolved
+                rebuildPeers()
+                log.notice("identity resolved id=\(peer.id, privacy: .public) name=\(resolved.name, privacy: .public) kind=\(resolved.kind, privacy: .public)")
+            }
+        } catch {
+            // 对方暂时不应答；60 秒后再试，不在 UI 上刷错误。
+        }
     }
 
     /// 直接加一台知道地址的设备，不依赖 mDNS。
