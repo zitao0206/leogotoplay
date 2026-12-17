@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LeogotoPoolKit
 
 @main
@@ -36,23 +37,32 @@ struct LeoPoolApp: App {
     }
 }
 
-/// 和系统 LaunchScreen 使用同一套标记，避免冷启动时出现空白帧。
+/// 与系统 LaunchScreen 完全一致的黑底 + 440×956 启动图，避免冷启动交接时闪动。
 private struct PoolLaunchSplash: View {
+    private let designSize = CGSize(width: 440, height: 956)
+
     var body: some View {
         ZStack {
-            Color.poolBg.ignoresSafeArea()
+            Color.black
 
-            Image("LaunchMark")
+            Image("LaunchImage")
                 .resizable()
-                .scaledToFit()
-                .frame(width: 256, height: 256)
-
-            Text("LeoPool")
-                .font(.system(size: 25, weight: .semibold))
-                .foregroundStyle(Color.poolInk)
-                .tracking(0.2)
-                .offset(y: 170)
+                .frame(width: designSize.width, height: designSize.height)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .offset(y: Self.screenCenterOffset)
+        .ignoresSafeArea()
         .accessibilityHidden(true)
+    }
+
+    /// RootTabView 的 overlay 拿到的中心比整屏中心低 (top - bottom) / 2。
+    private static var screenCenterOffset: CGFloat {
+        guard let window = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .flatMap({ $0.windows })
+            .first(where: { $0.isKeyWindow }) else { return 0 }
+        let insets = window.safeAreaInsets
+        return (insets.bottom - insets.top) / 2
     }
 }
