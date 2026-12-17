@@ -290,6 +290,8 @@ public final class PoolPushClient: ObservableObject {
         guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID] else {
             throw PoolActionError.transferFailed("对方不在线了")
         }
+        let normalizedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedText.isEmpty else { return }
         let connection = NWConnection(to: endpoint, using: .tcp)
         let channel = FrameChannel(connection: connection)
         try await channel.start()
@@ -298,7 +300,7 @@ public final class PoolPushClient: ObservableObject {
         try await channel.sendJSON(
             SyncRequest(
                 method: SyncMethod.pushMessage.rawValue,
-                text: text,
+                text: normalizedText,
                 sentAt: sentAt,
                 deviceID: localDeviceID,
                 deviceName: localDeviceName,

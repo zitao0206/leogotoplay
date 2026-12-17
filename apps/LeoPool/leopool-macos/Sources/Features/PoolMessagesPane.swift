@@ -79,14 +79,6 @@ struct PoolMessageThreadPane: View {
             }
 
             Spacer(minLength: 8)
-
-            if !selecting, !visibleMessages.isEmpty {
-                Button("选择") {
-                    selecting = true
-                }
-                .controlSize(.small)
-                .help("多选后可复制或删除")
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
@@ -164,7 +156,8 @@ struct PoolMessageThreadPane: View {
                                 message: message,
                                 selecting: selecting,
                                 selected: selection.contains(message.id),
-                                onToggleSelect: { toggleSelection(message.id) }
+                                onToggleSelect: { toggleSelection(message.id) },
+                                onBeginSelection: { beginSelection(with: message.id) }
                             )
                             .id(message.id)
                         }
@@ -218,6 +211,11 @@ struct PoolMessageThreadPane: View {
         } else {
             action()
         }
+    }
+
+    private func beginSelection(with id: UUID) {
+        selecting = true
+        selection = [id]
     }
 
     private func toggleSelection(_ id: UUID) {
@@ -301,6 +299,7 @@ struct PoolMessageBubble: View {
     var selecting: Bool = false
     var selected: Bool = false
     var onToggleSelect: () -> Void = {}
+    var onBeginSelection: () -> Void = {}
     @State private var hovering = false
 
     var body: some View {
@@ -323,9 +322,8 @@ struct PoolMessageBubble: View {
                 .padding(.top, 3)
 
             VStack(alignment: message.isMine ? .trailing : .leading, spacing: 3) {
-                Text(message.text)
+                Text(message.text.trimmingCharacters(in: .whitespacesAndNewlines))
                     .font(.system(size: 12.5))
-                    .textSelection(.enabled)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
                     .background(
@@ -385,6 +383,24 @@ struct PoolMessageBubble: View {
         .onHover { hovering = $0 }
         .onTapGesture {
             if selecting { onToggleSelect() }
+        }
+        .contextMenu {
+            if !selecting {
+                Button("复制") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(
+                        message.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                        forType: .string
+                    )
+                }
+                Button("多选") {
+                    onBeginSelection()
+                }
+                Divider()
+                Button("删除", role: .destructive) {
+                    state.messages.delete(message)
+                }
+            }
         }
     }
 }

@@ -1333,9 +1333,11 @@ final class PoolAppModel: ObservableObject {
                 guard let incoming = try? await pusher.pullMessages(from: peerID) else { continue }
                 var added = false
                 for remote in incoming where !messages.contains(where: { $0.id == remote.id.uuidString }) {
+                    let body = remote.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !body.isEmpty else { continue }
                     messages.append(PoolNote(
                         id: remote.id.uuidString,
-                        body: remote.text,
+                        body: body,
                         isMine: false,
                         at: remote.sentAt,
                         peerName: remote.senderName,
@@ -1354,9 +1356,11 @@ final class PoolAppModel: ObservableObject {
     /// 对端推进来的一条（Mac 发完立刻推，不用等我们拉）。
     func receiveMessage(_ incoming: PoolIncomingMessage) {
         guard !messages.contains(where: { $0.id == incoming.id.uuidString }) else { return }
+        let body = incoming.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty else { return }
         messages.append(PoolNote(
             id: incoming.id.uuidString,
-            body: incoming.text,
+            body: body,
             isMine: false,
             at: incoming.sentAt,
             peerName: incoming.senderName,

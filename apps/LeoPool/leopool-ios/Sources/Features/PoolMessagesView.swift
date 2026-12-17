@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LeogotoPoolKit
 
 /// Pool 第三栏 Message：只显示当前设备的对话。
@@ -11,6 +12,8 @@ struct PoolMessageThreadView: View {
 
     @State private var draft = ""
     @State private var showEmojiPanel = false
+    @State private var selecting = false
+    @State private var selection: Set<String> = []
     @FocusState private var isComposing: Bool
 
     private var visibleMessages: [PoolNote] { model.messages(for: peer) }
@@ -23,6 +26,10 @@ struct PoolMessageThreadView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if selecting {
+                selectionHeader
+            }
+
             if visibleMessages.isEmpty {
                 Spacer(minLength: 0)
                 PoolEmptyState(
@@ -40,7 +47,11 @@ struct PoolMessageThreadView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            composer
+            if selecting {
+                selectionActions
+            } else {
+                composer
+            }
         }
         .background(Color.poolSelected)
         .scrollDismissesKeyboard(.immediately)
@@ -49,6 +60,7 @@ struct PoolMessageThreadView: View {
             model.markMessagesRead(for: peer)
         }
         .onChange(of: peer.id) { _, _ in
+            endSelection()
             isComposing = false
             model.markMessagesRead(for: peer)
         }
@@ -57,6 +69,10 @@ struct PoolMessageThreadView: View {
         }
         .onChange(of: isComposing) { _, focused in
             if focused { showEmojiPanel = false }
+        }
+        .onDisappear {
+            endSelection()
+            isComposing = false
         }
     }
 
@@ -77,7 +93,7 @@ struct PoolMessageThreadView: View {
                     }
 
                     ForEach(visibleMessages) { note in
-                        noteBubble(note)
+                        interactiveBubble(note)
                             .id(note.id)
                     }
                     Color.clear.frame(height: 1).id(Self.bottomAnchor)
@@ -102,6 +118,11 @@ struct PoolMessageThreadView: View {
             }
             .onChange(of: showEmojiPanel) { _, _ in
                 scheduleScrollToLatest(proxy, animated: true, delay: 0.24)
+            }
+            .onChange(of: selecting) { _, on in
+                if on {
+                    scheduleScrollToLatest(proxy, animated: true, delay: 0.3)
+                }
             }
         }
     }
@@ -136,12 +157,48 @@ struct PoolMessageThreadView: View {
         return date.formatted(.dateTime.month().day())
     }
 
+    @ViewBuilder
+    private func interactiveBubble(_ note: PoolNote) -> some View {
+        if selecting {
+            noteBubble(note)
+                .onTapGesture { toggleSelection(note.id) }
+        } else {
+            noteBubble(note)
+                .contextMenu {
+                    Button {
+                        copyToPasteboard([note])
+                    } label: {
+                        Label("复制", systemImage: "doc.on.doc")
+                    }
+                    Button {
+                        beginSelection(with: note.id)
+                    } label: {
+                        Label("多选", systemImage: "checkmark.circle")
+                    }
+                    Divider()
+                    Button(role: .destructive) {
+                        model.removeMessages(ids: [note.id])
+                    } label: {
+                        Label("删除", systemImage: "trash")
+                    }
+                }
+        }
+    }
+
     private func noteBubble(_ note: PoolNote) -> some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            if note.isMine { Spacer(minLength: 44) }
+        HStack(alignment: .bottom, spacing: selecting ? 6 : 8) {
+            if note.isMine { Spacer(minLength: selecting ? 24 : 44) }
+
+            if selecting {
+                Image(systemName: selection.contains(note.id) ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20, weight: .regular))
+                    .foregroundStyle(selection.contains(note.id) ? Color.poolAccent : Color.poolInk3)
+                    .frame(width: 24)
+                    .transition(.scale.combined(with: .opacity))
+            }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(note.body)
+                Text(bodyText(note))
                     .font(.system(size: 13.5))
                     .foregroundStyle(note.isMine ? .white : Color.poolInk)
                     .lineSpacing(2)
@@ -164,12 +221,134 @@ struct PoolMessageThreadView: View {
             }
             .frame(maxWidth: 300, alignment: note.isMine ? .trailing : .leading)
 
-            if !note.isMine { Spacer(minLength: 44) }
+            if !note.isMine { Spacer(minLength: selecting ? 24 : 44) }
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var selectionHeader: some View {
+        HStack(spacing: 8) {
+            Button("取消") { endSelection() }
+                .foregroundStyle(Color.poolInk2)
+
+            Spacer(minLength: 8)
+
+            Text(selection.isEmpty ? "选择消息" : "已选 \(selection.count) 条")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(Color.poolInk)
+
+            Spacer(minLength: 8)
+
+            Button(selection.count == visibleMessages.count ? "取消全选" : "全选") {
+                if selection.count == visibleMessages.count {
+                    selection.removeAll()
+                } else {
+                    selection = Set(visibleMessages.map(\.id))
+                }
+            }
+            .foregroundStyle(Color.poolAccent)
+        }
+        .font(.system(size: 12.5))
+        .padding(.horizontal, 16)
+        .frame(height: 40)
+        .background(Color.poolSelected)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color.poolLine)
+                .frame(height: 0.5)
+        }
+    }
+
+    private var selectionActions: some View {
+        HStack(spacing: 0) {
+            selectionAction(title: "复制", icon: "doc.on.doc") {
+                let notes = visibleMessages.filter { selection.contains($0.id) }
+                copyToPasteboard(notes)
+                endSelection()
+            }
+
+            Rectangle()
+                .fill(Color.poolLine)
+                .frame(width: 0.5, height: 24)
+
+            selectionAction(title: "删除", icon: "trash", destructive: true) {
+                model.removeMessages(ids: selection)
+                endSelection()
+            }
+        }
+        .frame(height: 54)
+        .background(Color.poolSelected)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Color.poolLine)
+                .frame(height: 0.5)
+        }
+    }
+
+    private func selectionAction(
+        title: String,
+        icon: String,
+        destructive: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .medium))
+                Text(title)
+                    .font(.system(size: 10.5))
+            }
+            .foregroundStyle(destructive ? Color.poolRed : Color.poolInk)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(selection.isEmpty)
+        .opacity(selection.isEmpty ? 0.35 : 1)
+    }
+
+    private func bodyText(_ note: PoolNote) -> String {
+        note.body.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func copyToPasteboard(_ notes: [PoolNote]) {
+        guard !notes.isEmpty else { return }
+        UIPasteboard.general.string = notes.map(bodyText).joined(separator: "\n")
+    }
+
+    private func beginSelection(with id: String) {
+        isComposing = false
+        showEmojiPanel = false
+        withAnimation(.easeOut(duration: 0.16)) {
+            selecting = true
+            selection = [id]
+        }
+    }
+
+    private func toggleSelection(_ id: String) {
+        if selection.contains(id) {
+            selection.remove(id)
+        } else {
+            selection.insert(id)
+        }
+    }
+
+    private func endSelection() {
+        withAnimation(.easeOut(duration: 0.16)) {
+            selecting = false
+            selection.removeAll()
         }
     }
 
     private func sendDraft() {
-        model.sendMessage(draft, to: peer)
+        let trimmed = draft.replacingOccurrences(of: "\r", with: "")
+            .replacingOccurrences(of: "\n", with: "")
+            .trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else {
+            draft = ""
+            return
+        }
+        model.sendMessage(trimmed, to: peer)
         draft = ""
     }
 
@@ -189,6 +368,13 @@ struct PoolMessageThreadView: View {
                     .focused($isComposing)
                     .submitLabel(.send)
                     .onSubmit(sendDraft)
+                    .onChange(of: draft) { _, value in
+                        if value.contains(where: \.isNewline) {
+                            draft = value
+                                .replacingOccurrences(of: "\r", with: "")
+                                .replacingOccurrences(of: "\n", with: "")
+                        }
+                    }
                     .font(.system(size: 14))
                     .foregroundStyle(Color.poolInk)
                     .lineLimit(1)
