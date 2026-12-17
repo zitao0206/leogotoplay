@@ -8,16 +8,10 @@ import LeogotoPoolKit
 struct PoolMessageThreadView: View {
     @EnvironmentObject private var model: PoolAppModel
     let peer: PoolPeer
-    let onAddFiles: () -> Void
 
     @State private var draft = ""
     @State private var showEmojiPanel = false
     @FocusState private var isComposing: Bool
-
-    init(peer: PoolPeer, onAddFiles: @escaping () -> Void = {}) {
-        self.peer = peer
-        self.onAddFiles = onAddFiles
-    }
 
     private var visibleMessages: [PoolNote] { model.messages(for: peer) }
 
@@ -191,10 +185,6 @@ struct PoolMessageThreadView: View {
                 .padding(.horizontal, 2)
 
             HStack(alignment: .bottom, spacing: 8) {
-                composerCircle(icon: "waveform", tint: Color.poolInk2) {
-                    model.toast = "语音输入暂未开放"
-                }
-
                 TextField("发给 \(model.shortName(peer.name))…", text: $draft)
                     .focused($isComposing)
                     .submitLabel(.send)
@@ -218,12 +208,6 @@ struct PoolMessageThreadView: View {
                     withAnimation(.easeOut(duration: 0.16)) {
                         showEmojiPanel.toggle()
                     }
-                }
-
-                composerCircle(icon: "plus", tint: Color.poolInk2) {
-                    isComposing = false
-                    showEmojiPanel = false
-                    onAddFiles()
                 }
             }
 

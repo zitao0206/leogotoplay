@@ -218,11 +218,8 @@ struct PoolShareView: View {
             poolTabs(for: peer)
 
             if segment == .message {
-                PoolMessageThreadView(peer: peer) {
-                    withAnimation(.easeOut(duration: 0.16)) { segment = .share }
-                    showAddSheet = true
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                PoolMessageThreadView(peer: peer)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             } else {
                 fileWorkspace
             }
