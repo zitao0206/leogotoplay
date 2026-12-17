@@ -124,17 +124,6 @@ struct PoolSettingsView: View {
                 }
             }
 
-            PoolSettingRow(title: tabOrderTitle, action: { sheet = .tabOrder }) {
-                HStack(spacing: 6) {
-                    Text(tabOrderSummary)
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(Color.poolInk3)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.poolInk3)
-                }
-            }
-
             PoolSettingRow(showsDivider: false) {
                 HStack(spacing: 10) {
                     Text(PoolL("本地缓存"))
@@ -156,13 +145,24 @@ struct PoolSettingsView: View {
         }
     }
 
-    // MARK: - 发送
+    // MARK: - 池子
 
     private var sendGroup: some View {
-        PoolSettingsGroup(label: "发送") {
+        PoolSettingsGroup(label: "池子") {
             PoolSettingRow(title: "发送后处理", action: { sheet = .afterSend }) {
                 HStack(spacing: 6) {
                     Text(PoolL(afterSendTitle))
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(Color.poolInk3)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.poolInk3)
+                }
+            }
+
+            PoolSettingRow(title: tabOrderTitle, action: { sheet = .tabOrder }) {
+                HStack(spacing: 6) {
+                    Text(tabOrderSummary)
                         .font(.system(size: 13.5))
                         .foregroundStyle(Color.poolInk3)
                     Image(systemName: "chevron.right")
