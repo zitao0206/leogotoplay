@@ -300,18 +300,17 @@ struct PoolShareView: View {
     }
 
     private func poolTabs(for peer: PoolPeer) -> some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             poolTab(.share, count: model.deliveredCount(for: peer))
             poolTab(.accept, count: acceptGroup?.entries.count ?? 0)
             poolTab(.message, count: model.unreadMessageCount(for: peer) > 0
                     ? model.unreadMessageCount(for: peer)
                     : nil)
         }
-        .padding(.horizontal, 8)
-        .background(Color.poolTabBar)
-        .overlay(alignment: .top) {
+        .padding(.horizontal, 14)
+        .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(Color.white.opacity(0.055))
+                .fill(Color.white.opacity(0.07))
                 .frame(height: 0.5)
         }
     }
@@ -322,37 +321,21 @@ struct PoolShareView: View {
             guard segment != item else { return }
             withAnimation(.easeOut(duration: 0.16)) { segment = item }
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Text(item.title)
-                    .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? Color.poolInk : Color.poolInk3)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.82)
+                    .minimumScaleFactor(0.8)
+
                 if let count {
                     Text("\(count)")
-                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(selected ? Color(poolHex: 0xFF9C88) : Color(poolHex: 0x8D8D96))
-                        .padding(.horizontal, 6)
-                        .frame(minWidth: 20, minHeight: 19)
-                        .background(selected ? Color.poolAccent.opacity(0.16) : Color.white.opacity(0.06))
-                        .clipShape(Capsule())
+                        .font(.system(size: 12, weight: selected ? .medium : .regular).monospacedDigit())
+                        .foregroundStyle(selected ? Color.poolInk : Color.poolInk3)
                 }
             }
-            .foregroundStyle(selected ? Color.poolInk : Color.poolInk3)
             .frame(maxWidth: .infinity)
-            .frame(height: 46)
-            .background {
-                if selected {
-                    PoolTopRoundedRectangle(radius: 11)
-                        .fill(Color.poolSelected)
-                }
-            }
-            .overlay(alignment: .top) {
-                if selected {
-                    Capsule()
-                        .fill(Color.poolAccent)
-                        .frame(width: 38, height: 2)
-                }
-            }
+            .frame(height: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
