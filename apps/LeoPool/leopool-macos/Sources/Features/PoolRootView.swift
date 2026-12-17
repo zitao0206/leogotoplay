@@ -109,33 +109,35 @@ struct PoolRootView: View {
 
 /// Pool 的第三栏：同一台设备，要么看文件，要么和它说话。
 ///
-/// 顶部只放 `Files / Message` 两个视角；设备是谁由第二栏决定，不在这里再选一次。
+/// 顶部 `Deliver Files / Accept Files / Message` 同级切换；
+/// 设备是谁由第二栏决定，这里不再选一次。
 struct PoolWorkspacePane: View {
     @EnvironmentObject private var state: PoolAppState
 
     var body: some View {
         VStack(spacing: 0) {
-            detailTabs
+            boardTabs
 
             Rectangle()
                 .fill(PoolTheme.hairline)
                 .frame(height: 1)
 
-            switch state.detailTab {
-            case .files:
+            switch state.boardTab {
+            case .deliver, .accept:
                 PoolFileListPane()
             case .message:
                 PoolMessageThreadPane()
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(PoolTheme.canvas)
     }
 
-    private var detailTabs: some View {
+    private var boardTabs: some View {
         HStack(spacing: 0) {
             HStack(spacing: 4) {
-                ForEach(PoolDetailTab.allCases) { tab in
-                    detailTabButton(tab)
+                ForEach(PoolBoardTab.allCases) { tab in
+                    boardTabButton(tab)
                 }
             }
 
@@ -159,20 +161,16 @@ struct PoolWorkspacePane: View {
         .background(PoolTheme.canvas)
     }
 
-    private func detailTabButton(_ tab: PoolDetailTab) -> some View {
-        let selected = state.detailTab == tab
-        let unread = tab == .message
-            ? (state.currentPoolDeviceID.map { state.threadUnreadCount(for: $0) } ?? 0)
-            : 0
+    private func boardTabButton(_ tab: PoolBoardTab) -> some View {
+        let selected = state.boardTab == tab
+        let unread = tab == .message ? state.hasUnreadMessages : false
         return Button {
-            state.selectDetailTab(tab)
+            state.selectBoardTab(tab)
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: tab.systemImage)
-                    .font(.system(size: 11, weight: .medium))
                 Text(tab.title)
                     .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
-                if unread > 0 {
+                if unread {
                     Circle()
                         .fill(PoolTheme.danger)
                         .frame(width: 6, height: 6)
@@ -190,7 +188,15 @@ struct PoolWorkspacePane: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(tab == .files ? PoolL("看这台设备的文件") : PoolL("只和这台设备对话"))
+        .help(helpText(for: tab))
+    }
+
+    private func helpText(for tab: PoolBoardTab) -> String {
+        switch tab {
+        case .deliver: return PoolL("看已经投递给这台设备的文件")
+        case .accept: return PoolL("看这台设备发来的文件")
+        case .message: return PoolL("只和这台设备对话")
+        }
     }
 }
 

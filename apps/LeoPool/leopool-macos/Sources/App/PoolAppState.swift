@@ -29,10 +29,13 @@ enum PoolRoute: String, CaseIterable, Identifiable {
     }
 }
 
-/// Pool 第二栏的两个方向。
+/// Pool 第三栏顶部的三个视角：投递、接收、消息。
+///
+/// 三者共用同一台当前设备；消息不再单独占一组二级 Tab。
 enum PoolBoardTab: String, CaseIterable, Identifiable {
     case deliver
     case accept
+    case message
 
     var id: String { rawValue }
 
@@ -40,6 +43,7 @@ enum PoolBoardTab: String, CaseIterable, Identifiable {
         switch self {
         case .deliver: return "Deliver Files"
         case .accept: return "Accept Files"
+        case .message: return "Message"
         }
     }
 }
@@ -237,7 +241,7 @@ final class PoolAppState: ObservableObject {
     func showMessageTab() {
         route = .pool
         selectInitialPoolDeviceIfNeeded()
-        selectDetailTab(.message)
+        selectBoardTab(.message)
     }
 
     // MARK: - Pool 新文件红点
@@ -461,14 +465,15 @@ final class PoolAppState: ObservableObject {
         }
     }
 
-    /// 第二栏左右切换：同一台设备在 Deliver / Accept 下各有自己的文件视角，
-    /// 消息对话则跟着设备走，不复制一份。
+    /// 第三栏顶部切换：同一台设备在 Deliver / Accept / Message 下各看各的内容。
+    /// 消息对话跟着设备走，不复制一份。
     func selectBoardTab(_ tab: PoolBoardTab) {
         guard boardTab != tab else { return }
         boardTab = tab
         let devices = poolDevices
         switch tab {
         case .deliver:
+            detailTab = .files
             if let id = lastDeliverDeviceID, devices.contains(where: { $0.id == id }) {
                 selectShareDevice(id)
             } else if let device = devices.first(where: \.isOnline) ?? devices.first {
@@ -477,6 +482,7 @@ final class PoolAppState: ObservableObject {
                 clearPoolDeviceSelection()
             }
         case .accept:
+            detailTab = .files
             if let id = lastAcceptDeviceID, devices.contains(where: { $0.id == id }) {
                 select(deviceID: id)
             } else if let device = devices.first {
@@ -484,13 +490,35 @@ final class PoolAppState: ObservableObject {
             } else {
                 clearPoolDeviceSelection()
             }
+        case .message:
+            detailTab = .message
+            let candidate = currentPoolDeviceID ?? selectedMessageDeviceID
+            if let id = candidate, devices.contains(where: { $0.id == id }) {
+                bindMessageDevice(id)
+            } else if let device = devices.first(where: \.isOnline) ?? devices.first {
+                bindMessageDevice(device.id)
+            } else {
+                clearPoolDeviceSelection()
+            }
         }
     }
 
-    func selectDetailTab(_ tab: PoolDetailTab) {
-        detailTab = tab
-        guard tab == .message, let target = currentPoolDeviceID else { return }
-        messages.markRead(from: target)
+    /// 在 Pool 的 Message 列表里点一台设备：只换对话对象，不切走当前分栏。
+    func selectMessageDeviceInPool(_ deviceID: String) {
+        boardTab = .message
+        detailTab = .message
+        bindMessageDevice(deviceID)
+    }
+
+    /// 消息设备同时也是当前设备：之后切回 Deliver Files 还停在同一台上。
+    private func bindMessageDevice(_ deviceID: String) {
+        selectedMessageDeviceID = deviceID
+        lastDeliverDeviceID = deviceID
+        scope = .shareDevice(deviceID)
+        selectedFolder = nil
+        selectingIncoming = false
+        selectedFileID = filesInScope.first?.id
+        messages.markRead(from: deviceID)
     }
 
     /// 首次进 Pool 时给第二栏一个默认设备，避免右栏空着。

@@ -1,23 +1,19 @@
 import LeogotoPoolKit
 import SwiftUI
 
-/// 第二栏：先选方向，再选设备。
+/// 第二栏：设备列表。看哪种内容由第三栏顶部的
+/// `Deliver Files / Accept Files / Message` 决定。
 ///
-/// - **Deliver Files**：列出所有已配对设备，按「已经投递给它的文件」计数；
-/// - **Accept Files**：列出所有已配对设备，按「它发给我的文件」计数。
+/// - **Deliver Files**：按「已经投递给它的文件」计数；
+/// - **Accept Files**：按「它发给我的文件」计数；
+/// - **Message**：按「和它的对话」预览与未读数。
 ///
-/// 每台设备只有一份消息对话；第三栏切到 Message 时，跟着这里选中的设备走。
+/// 每台设备只有一份消息对话；右栏内容始终跟着这里选中的设备走。
 struct PoolTreePane: View {
     @EnvironmentObject private var state: PoolAppState
 
     var body: some View {
         VStack(spacing: 0) {
-            boardTabs
-
-            Rectangle()
-                .fill(PoolTheme.hairline)
-                .frame(height: 1)
-
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     switch state.boardTab {
@@ -25,11 +21,13 @@ struct PoolTreePane: View {
                         deliverList
                     case .accept:
                         acceptList
+                    case .message:
+                        messageList
                     }
                 }
                 .padding(.top, 6)
                 .padding(.bottom, 10)
-                // 两个分栏的设备行身份相同；显式换 identity，避免 LazyVStack
+                // 三个分栏的设备行身份相同；显式换 identity，避免 LazyVStack
                 // 复用旧行，切到 Accept 后副标题还停留在“等待投递”。
                 .id(state.boardTab)
             }
@@ -42,39 +40,6 @@ struct PoolTreePane: View {
         .onChange(of: state.poolDevices.map(\.id)) { _ in
             state.selectInitialPoolDeviceIfNeeded()
         }
-    }
-
-    // MARK: - 方向 Tab
-
-    private var boardTabs: some View {
-        HStack(spacing: 2) {
-            ForEach(PoolBoardTab.allCases) { tab in
-                let selected = state.boardTab == tab
-                Button {
-                    state.selectBoardTab(tab)
-                } label: {
-                    Text(tab.title)
-                        .font(.system(size: 10.5, weight: selected ? .semibold : .regular))
-                        .foregroundStyle(selected ? Color.primary : Color.secondary)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(selected ? Color.primary.opacity(0.10) : Color.clear)
-                        )
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(3)
-        .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(Color.primary.opacity(0.05))
-        )
-        .padding(.horizontal, 8)
-        .padding(.bottom, 8)
     }
 
     // MARK: - Deliver Files
@@ -177,6 +142,50 @@ struct PoolTreePane: View {
             Button("删除接收目录…", role: .destructive) {
                 state.deleteIncomingFolder(device)
             }
+        }
+    }
+
+    // MARK: - Message
+
+    @ViewBuilder
+    private var messageList: some View {
+        if state.poolDevices.isEmpty {
+            Text("还没有配对的设备")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.tertiary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+        } else {
+            ForEach(state.poolDevices) { device in
+                messageRow(device)
+            }
+        }
+    }
+
+    private func messageRow(_ device: PoolDevice) -> some View {
+        let notes = state.threadMessages(for: device.id)
+        let last = notes.last
+        let unread = state.threadUnreadCount(for: device.id)
+        let preview: String = {
+            guard let last else {
+                return device.isOnline ? PoolL("在线 · 还没有消息") : PoolL("离线 · 还没有消息")
+            }
+            let body = last.text.replacingOccurrences(of: "\n", with: " ")
+            return (last.isMine ? PoolL("我：") : "") + body
+        }()
+        return senderRow(
+            icon: device.kind.systemImage,
+            title: device.displayName,
+            subtitle: preview,
+            count: unread,
+            selected: state.scope.shareDeviceID == device.id,
+            online: device.isOnline,
+            help: PoolL("只和 %@ 对话；切换设备不会换掉这份聊天记录。", device.displayName)
+        ) {
+            state.selectMessageDeviceInPool(device.id)
+        }
+        .contextMenu {
+            Button("重命名…") { state.beginRenameDevice(device) }
         }
     }
 
