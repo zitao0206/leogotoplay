@@ -36,6 +36,7 @@ struct PoolMessageThreadView: View {
 
             composer
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .background(Color.poolSelected)
         .scrollDismissesKeyboard(.immediately)
         .onAppear {
@@ -161,7 +162,16 @@ struct PoolMessageThreadView: View {
     }
 
     private var composer: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 6) {
+            Text(peer.isOnline
+                 ? "消息只在你和这台设备之间传输。"
+                 : "这台设备当前离线，消息会在它回网后补发。")
+                .font(.system(size: 10.5))
+                .foregroundStyle(Color(poolHex: 0x5F5F67))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 2)
+
             HStack(spacing: 8) {
                 TextField("发给 \(model.shortName(peer.name))…", text: $draft)
                     .focused($isComposing)
@@ -190,19 +200,10 @@ struct PoolMessageThreadView: View {
                 Capsule()
                     .stroke(Color.poolLine, lineWidth: 0.5)
             )
-
-            Text(peer.isOnline
-                 ? "消息只在你和这台设备之间传输。"
-                 : "这台设备当前离线，消息会在它回网后补发。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(Color(poolHex: 0x5F5F67))
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 2)
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
-        .padding(.bottom, 12)
+        .padding(.bottom, 8)
         .background(Color.poolSelected)
     }
 }

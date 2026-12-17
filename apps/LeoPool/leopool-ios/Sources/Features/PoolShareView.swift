@@ -27,7 +27,7 @@ private enum PoolPoolSegment: String, CaseIterable {
     }
 }
 
-private struct DeviceBarFrameKey: PreferenceKey {
+private struct DeviceSwitcherFrameKey: PreferenceKey {
     static var defaultValue: CGRect = .zero
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
         value = nextValue()
@@ -40,7 +40,7 @@ struct PoolShareView: View {
 
     @State private var segment: PoolPoolSegment = .launchDefault
     @State private var showDeviceMenu = false
-    @State private var deviceBarFrame: CGRect = .zero
+    @State private var deviceSwitcherFrame: CGRect = .zero
     @State private var showAddSheet = false
     @State private var showPairing = false
     @State private var showPhotoPicker = false
@@ -94,7 +94,24 @@ struct PoolShareView: View {
             Color.poolBg.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                PoolTopBar(title: "池子")
+                PoolTopBar(title: "池子") {
+                    if peer != nil {
+                        Button {
+                            toggleDeviceMenu()
+                        } label: {
+                            switcher
+                                .background(
+                                    GeometryReader { proxy in
+                                        Color.clear.preference(
+                                            key: DeviceSwitcherFrameKey.self,
+                                            value: proxy.frame(in: .named("poolRoot"))
+                                        )
+                                    }
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
 
                 if let peer {
                     workspace(for: peer)
@@ -124,7 +141,7 @@ struct PoolShareView: View {
                         .padding(.horizontal, 20)
                     Spacer(minLength: 0)
                 }
-                .padding(.top, max(deviceBarFrame.maxY + 8, 167))
+                .padding(.top, max(deviceSwitcherFrame.maxY + 6, 58))
                 .transition(.opacity.combined(with: .move(edge: .top)))
                 .zIndex(21)
             }
@@ -137,7 +154,7 @@ struct PoolShareView: View {
             }
         }
         .coordinateSpace(name: "poolRoot")
-        .onPreferenceChange(DeviceBarFrameKey.self) { deviceBarFrame = $0 }
+        .onPreferenceChange(DeviceSwitcherFrameKey.self) { deviceSwitcherFrame = $0 }
         .animation(.easeOut(duration: 0.16), value: showDeviceMenu)
         .animation(.easeOut(duration: 0.16), value: segment)
         .sheet(isPresented: $showAddSheet) {
@@ -202,7 +219,7 @@ struct PoolShareView: View {
 
             if segment == .message {
                 PoolMessageThreadView(peer: peer)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             } else {
                 fileWorkspace
             }
@@ -216,61 +233,40 @@ struct PoolShareView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .padding(.horizontal, 20)
         .padding(.top, 6)
-        .padding(.bottom, 10)
+        .padding(.bottom, segment == .message ? 0 : 10)
+    }
+
+    private func toggleDeviceMenu() {
+        guard !model.onlinePeers.isEmpty else {
+            showPairing = true
+            return
+        }
+        showDeviceMenu.toggle()
     }
 
     private func deviceBar(_ peer: PoolPeer) -> some View {
-        Button {
-            guard !model.onlinePeers.isEmpty else {
-                showPairing = true
-                return
-            }
-            showDeviceMenu.toggle()
-        } label: {
-            VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    Text("当前设备")
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(0.45)
-                        .foregroundStyle(Color(poolHex: 0x6F6F78))
-                    Spacer(minLength: 0)
-                    switcher
-                }
+        HStack(spacing: 10) {
+            PoolDeviceGlyph(name: peer.name, size: 38)
 
-                HStack(spacing: 12) {
-                    PoolDeviceGlyph(name: peer.name, size: 44)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(model.shortName(peer.name))
-                            .font(.system(size: 15.5, weight: .semibold))
-                            .foregroundStyle(Color.poolInk)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        HStack(spacing: 5) {
-                            PoolStatusDot(online: peer.isOnline)
-                            Text(statusLine(peer))
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(Color.poolInk3)
-                                .lineLimit(1)
-                        }
-                    }
-                    Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(model.shortName(peer.name))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.poolInk)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                HStack(spacing: 5) {
+                    PoolStatusDot(online: peer.isOnline)
+                    Text(statusLine(peer))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color.poolInk3)
+                        .lineLimit(1)
                 }
             }
-            .padding(.top, 12)
-            .padding(.horizontal, 14)
-            .padding(.bottom, 11)
-            .contentShape(Rectangle())
-            .background(showDeviceMenu ? Color.white.opacity(0.025) : Color.clear)
+
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
-        .background(
-            GeometryReader { proxy in
-                Color.clear.preference(
-                    key: DeviceBarFrameKey.self,
-                    value: proxy.frame(in: .named("poolRoot"))
-                )
-            }
-        )
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
     }
 
     private var switcher: some View {
@@ -300,8 +296,7 @@ struct PoolShareView: View {
     }
 
     private func statusLine(_ peer: PoolPeer) -> String {
-        let whereText = peer.addressText
-        return peer.isOnline ? "在线 · \(whereText)" : "离线 · \(whereText)"
+        peer.isOnline ? "在线 · 同一局域网" : "离线"
     }
 
     private func poolTabs(for peer: PoolPeer) -> some View {
