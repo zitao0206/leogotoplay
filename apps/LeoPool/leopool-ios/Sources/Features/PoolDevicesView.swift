@@ -196,6 +196,7 @@ struct PoolPairingFlowSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var target: PoolPeerInfo?
+    @State private var directCodeEntry = false
     @State private var code = ""
     @State private var errorText: String?
     @State private var isPairing = false
@@ -206,6 +207,8 @@ struct PoolPairingFlowSheet: View {
 
             if let target {
                 codeEntry(target)
+            } else if directCodeEntry {
+                codeEntry(nil)
             } else {
                 nearbyList
             }
@@ -247,17 +250,18 @@ struct PoolPairingFlowSheet: View {
                 VStack(spacing: 0) {
                     ForEach(Array(peers.enumerated()), id: \.element.id) { index, peer in
                         HStack(spacing: 11) {
-                            PoolDeviceGlyph(name: peer.name, size: 38, accented: false)
+                            PoolDeviceGlyph(name: peerTitle(peer), size: 38, accented: false)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(model.shortName(peer.name))
+                                Text(peerTitle(peer))
                                     .font(.system(size: 13.5, weight: .semibold))
                                     .foregroundStyle(Color.poolInk)
                                     .lineLimit(1)
                                 HStack(spacing: 5) {
                                     PoolStatusDot(online: true)
-                                    Text(PoolL("同一 Wi-Fi · 可配对"))
+                                    Text("\(peerKindLabel(peer)) · \(peerIDSuffix(peer)) · \(PoolL("同一 Wi-Fi · 可配对"))")
                                         .font(.system(size: 10.5))
                                         .foregroundStyle(Color.poolInk3)
+                                        .lineLimit(1)
                                 }
                             }
                             Spacer(minLength: 0)
@@ -296,6 +300,37 @@ struct PoolPairingFlowSheet: View {
                 .padding(.horizontal, 16)
             }
 
+            Button {
+                target = nil
+                code = ""
+                errorText = nil
+                directCodeEntry = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "number.square")
+                        .font(.system(size: 14, weight: .medium))
+                    Text(phrase("不知道选哪台？直接输入配对码",
+                                "Not sure which one? Enter the pairing code"))
+                        .font(.system(size: 11.5, weight: .medium))
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.poolInk3)
+                }
+                .foregroundStyle(Color.poolInk2)
+                .padding(.horizontal, 14)
+                .frame(height: 42)
+                .background(Color.poolSheetRow)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.white.opacity(0.07), lineWidth: 0.5)
+                )
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+
             PoolSheetNote(text: "只展示附近可被发现、且尚未配对的设备。")
                 .padding(.horizontal, 4)
 
@@ -305,38 +340,46 @@ struct PoolPairingFlowSheet: View {
         }
     }
 
-    private func codeEntry(_ target: PoolPeerInfo) -> some View {
+    private func codeEntry(_ target: PoolPeerInfo?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             PoolSheetHeader(
                 title: "输入配对码",
-                subtitle: "在 \(model.shortName(target.name)) 上查看并输入 6 位配对码。"
+                subtitle: target.map {
+                    "在 \(model.shortName($0.name)) 上查看并输入 6 位配对码。"
+                } ?? phrase(
+                    "输入目标设备上显示的 6 位配对码，LeoPool 会自动找到它。",
+                    "Enter the 6-digit code shown on the target device; LeoPool will find it automatically."
+                )
             )
 
-            HStack(spacing: 11) {
-                PoolDeviceGlyph(name: target.name, size: 38, accented: false)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(model.shortName(target.name))
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(Color.poolInk)
-                        .lineLimit(1)
-                    HStack(spacing: 5) {
-                        PoolStatusDot(online: true)
-                        Text(PoolL("同一 Wi-Fi · 等待确认"))
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(Color.poolInk3)
+            if let target {
+                HStack(spacing: 11) {
+                    PoolDeviceGlyph(name: peerTitle(target), size: 38, accented: false)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(peerTitle(target))
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(Color.poolInk)
+                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            PoolStatusDot(online: true)
+                            Text("\(peerKindLabel(target)) · \(peerIDSuffix(target)) · \(PoolL("同一 Wi-Fi · 等待确认"))")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(Color.poolInk3)
+                                .lineLimit(1)
+                        }
                     }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(Color.poolSheetRow)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(Color.white.opacity(0.07), lineWidth: 0.5)
+                )
+                .padding(.horizontal, 16)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(Color.poolSheetRow)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.white.opacity(0.07), lineWidth: 0.5)
-            )
-            .padding(.horizontal, 16)
 
             ZStack {
                 TextField("", text: $code)
@@ -395,9 +438,21 @@ struct PoolPairingFlowSheet: View {
                     isLoading: isPairing,
                     isDisabled: code.count != 6
                 ) {
-                    pair(with: target)
+                    if let target {
+                        pair(with: target)
+                    } else {
+                        pairByCode()
+                    }
                 }
-                PoolSheetButton(title: "取消", style: .ghost) { dismiss() }
+                if target == nil {
+                    PoolSheetButton(title: phrase("返回", "Back"), style: .ghost) {
+                        directCodeEntry = false
+                        code = ""
+                        errorText = nil
+                    }
+                } else {
+                    PoolSheetButton(title: "取消", style: .ghost) { dismiss() }
+                }
             }
         }
     }
@@ -412,11 +467,55 @@ struct PoolPairingFlowSheet: View {
             if ok {
                 dismiss()
             } else {
-                errorText = model.toast ?? "配对没成，再试一次"
+                errorText = model.toast ?? phrase("配对没成，再试一次", "Pairing failed. Try again.")
                 code = ""
                 codeFocused = true
             }
         }
+    }
+
+    /// 不知道列表里哪台是目标设备时，只拿配对码让 LeoPool 逐台试。
+    private func pairByCode() {
+        guard !isPairing, code.count == 6 else { return }
+        isPairing = true
+        errorText = nil
+        Task { @MainActor in
+            let ok = await model.completePairing(pin: code)
+            isPairing = false
+            if ok {
+                dismiss()
+            } else {
+                errorText = model.toast ?? phrase(
+                    "配对码不对，或目标设备不在附近。",
+                    "The code is wrong, or the target device is not nearby."
+                )
+                code = ""
+                codeFocused = true
+            }
+        }
+    }
+
+    private func phrase(_ zh: String, _ en: String) -> String {
+        model.appLanguage == "简体中文" ? zh : en
+    }
+
+    private func peerKindLabel(_ peer: PoolPeerInfo) -> String {
+        switch peer.kind.lowercased() {
+        case "mac": return "Mac"
+        case "pad", "ipad": return "iPad"
+        default: return "iPhone"
+        }
+    }
+
+    private func peerIDSuffix(_ peer: PoolPeerInfo) -> String {
+        String(peer.id.suffix(4)).uppercased()
+    }
+
+    private func peerTitle(_ peer: PoolPeerInfo) -> String {
+        let name = model.shortName(peer.name).trimmingCharacters(in: .whitespacesAndNewlines)
+        let generic: Set<String> = ["", "另一台设备", "Another device", "Unknown device"]
+        guard generic.contains(name) else { return name }
+        return "\(peerKindLabel(peer)) \(peerIDSuffix(peer))"
     }
 }
 
