@@ -339,8 +339,8 @@ struct DropShareView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    /// 首页就是三种发送方式 + 待发送入口，三种方式均分掉设备头以下的全部高度，
-    /// 不用再点右下角的 + 才能开始。
+    /// 首页就是三种发送方式 + 待发送入口：三张卡高度收一半后整体垂直居中，
+    /// 待发送仍是贴底的一行入口。
     private func shareHome(_ peer: DropPeer) -> some View {
         VStack(spacing: 12) {
             addSourceRow(
@@ -348,8 +348,7 @@ struct DropShareView: View {
                 tint: Color(dropHex: 0x7FD6B0),
                 background: Color(dropHex: 0x34C759).opacity(0.16),
                 title: "发送文字",
-                subtitle: "粘贴或输入一段文字",
-                expands: true
+                subtitle: "粘贴或输入一段文字"
             ) {
                 showCompose = true
             }
@@ -359,8 +358,7 @@ struct DropShareView: View {
                 tint: Color(dropHex: 0xE8AE55),
                 background: Color(dropHex: 0xF5A623).opacity(0.13),
                 title: "发送本地文件",
-                subtitle: "从「文件」里选任意文件",
-                expands: true
+                subtitle: "从「文件」里选任意文件"
             ) {
                 showFileImporter = true
             }
@@ -370,18 +368,20 @@ struct DropShareView: View {
                 tint: Color(dropHex: 0xB49BFF),
                 background: Color(dropHex: 0x8B5CF6).opacity(0.16),
                 title: "发送相册文件",
-                subtitle: "照片和视频",
-                expands: true
+                subtitle: "照片和视频"
             ) {
                 showPhotoPicker = true
             }
-
-            outboxEntry(peer)
         }
         .padding(.horizontal, 18)
         .padding(.top, 14)
         .padding(.bottom, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            outboxEntry(peer)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 16)
+        }
     }
 
     /// 待发送不再占首页版面，收成一行入口，点开才是列表。
