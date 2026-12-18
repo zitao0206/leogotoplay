@@ -44,10 +44,9 @@ struct DropTreePane: View {
             state.queueDropped(providers, to: device)
         }
         .contextMenu {
-            Toggle(DropL("置顶"), isOn: Binding(
-                get: { state.isPinned(device.id) },
-                set: { _ in state.togglePin(device.id) }
-            ))
+            Button(state.isPinned(device.id) ? DropL("取消置顶") : DropL("置顶")) {
+                state.togglePin(device.id)
+            }
             Divider()
             Button("重命名…") { state.beginRenameDevice(device) }
             Button("在 Finder 中显示") {
