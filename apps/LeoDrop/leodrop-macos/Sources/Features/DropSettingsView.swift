@@ -56,6 +56,7 @@ struct DropSettingsView: View {
         }
         .sheet(item: $infoPage) { page in
             DropInfoView(page, localize: DropL)
+                .tint(DropTheme.accent)
         }
         .alert(DropL("暂时无法打开评分"), isPresented: $reviewUnavailable) {
             Button(DropL("关闭"), role: .cancel) {}

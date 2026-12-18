@@ -136,6 +136,7 @@ struct DropSettingsView: View {
         }
         .navigationDestination(isPresented: $showSupport) {
             DropInfoView(.support, localize: DropL)
+                .tint(DropTheme.accent)
                 .background(Color.dropBg.ignoresSafeArea())
                 .navigationTitle(DropL("支持 LeoDrop"))
                 .navigationBarTitleDisplayMode(.inline)

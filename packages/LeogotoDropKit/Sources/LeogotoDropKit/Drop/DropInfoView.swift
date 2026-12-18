@@ -80,10 +80,10 @@ public struct DropInfoView: View {
                         Text(localize("赞赏") + " US$" + String(amount)).monospacedDigit()
                     }
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Color(red: 0.02, green: 0.19, blue: 0.17))
+                    .foregroundStyle(Color.black.opacity(0.86))
                     .padding(.horizontal, 18).padding(.vertical, 8)
                     .frame(minWidth: 188, minHeight: 46)
-                    .background(Color(red: 0.51, green: 0.84, blue: 0.79), in: Capsule())
+                    .background(.tint, in: Capsule())
                     .contentShape(Capsule())
                 }.buttonStyle(.plain)
             }
