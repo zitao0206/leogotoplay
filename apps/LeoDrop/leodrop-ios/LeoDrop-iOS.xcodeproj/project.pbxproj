@@ -3,42 +3,42 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 56;
+	objectVersion = 60;
 	objects = {
 
 /* Begin PBXBuildFile section */
-		C606DC3D864BA0538498EAA4 /* LeoDropApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BC8E5864E459F554AE35790 /* LeoDropApp.swift */; };
+		00F9635908B0D3B328DADA21 /* DropFolderBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02688C8C4BA7CDAB7FAB73E5 /* DropFolderBrowser.swift */; };
+		0F56184317D102A8AE63E075 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 94C41BB8685E37A07CA871EC /* Assets.xcassets */; };
+		299DE427A22E1F1F459DDA7C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2C4F562BA1015C668674D31D /* Localizable.xcstrings */; };
+		3767B47DB4F6E900C24861B8 /* DropShareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 869BA9B67B9D2C1D0E159F1D /* DropShareView.swift */; };
 		4EE00CAC08DB0E3710BE17A0 /* DropAppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3183B90D0509E3F42D04A1D1 /* DropAppModel.swift */; };
-		A72F7E42E2181B329FAA3227 /* DropDevicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F5AFD3D3B9162477F7145D /* DropDevicesView.swift */; };
-		E6B297323F704B3A158F132E /* DropMessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9796DAE369D0099775EBF694 /* DropMessagesView.swift */; };
 		63FB653E5CCF1F835786010C /* DropRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CE9E2A36F5EF7865B24C4A7 /* DropRootView.swift */; };
 		7939795CB7CBC2DF741FBD6A /* DropSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED51F1C0E0F8B46DBD7DC82D /* DropSettingsView.swift */; };
-		3767B47DB4F6E900C24861B8 /* DropShareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 869BA9B67B9D2C1D0E159F1D /* DropShareView.swift */; };
-		00F9635908B0D3B328DADA21 /* DropFolderBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02688C8C4BA7CDAB7FAB73E5 /* DropFolderBrowser.swift */; };
-		C96FC77C8131598303F12D11 /* DropUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07C1F32E9A4F3C7679833BCC /* DropUI.swift */; };
-		0F56184317D102A8AE63E075 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 94C41BB8685E37A07CA871EC /* Assets.xcassets */; };
-		E536EFDFA4E861BD609040A1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */; };
-		299DE427A22E1F1F459DDA7C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2C4F562BA1015C668674D31D /* Localizable.xcstrings */; };
 		A1B2C3D4E5F60718293A4B5C /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* LaunchScreen.storyboard */; };
+		A72F7E42E2181B329FAA3227 /* DropDevicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F5AFD3D3B9162477F7145D /* DropDevicesView.swift */; };
 		BD4571F05F8C159D53D849B0 /* LeogotoDropKit in Frameworks */ = {isa = PBXBuildFile; productRef = 3751306B83791336079107CB /* LeogotoDropKit */; };
+		C606DC3D864BA0538498EAA4 /* LeoDropApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BC8E5864E459F554AE35790 /* LeoDropApp.swift */; };
+		C96FC77C8131598303F12D11 /* DropUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07C1F32E9A4F3C7679833BCC /* DropUI.swift */; };
+		E536EFDFA4E861BD609040A1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */; };
+		E6B297323F704B3A158F132E /* DropMessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9796DAE369D0099775EBF694 /* DropMessagesView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		0BC8E5864E459F554AE35790 /* LeoDropApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoDropApp.swift; sourceTree = "<group>"; };
-		3183B90D0509E3F42D04A1D1 /* DropAppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropAppModel.swift; sourceTree = "<group>"; };
-		A7F5AFD3D3B9162477F7145D /* DropDevicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropDevicesView.swift; sourceTree = "<group>"; };
-		9796DAE369D0099775EBF694 /* DropMessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropMessagesView.swift; sourceTree = "<group>"; };
-		0CE9E2A36F5EF7865B24C4A7 /* DropRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropRootView.swift; sourceTree = "<group>"; };
-		ED51F1C0E0F8B46DBD7DC82D /* DropSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropSettingsView.swift; sourceTree = "<group>"; };
-		869BA9B67B9D2C1D0E159F1D /* DropShareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropShareView.swift; sourceTree = "<group>"; };
 		02688C8C4BA7CDAB7FAB73E5 /* DropFolderBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropFolderBrowser.swift; sourceTree = "<group>"; };
 		07C1F32E9A4F3C7679833BCC /* DropUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropUI.swift; sourceTree = "<group>"; };
-		94C41BB8685E37A07CA871EC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = file; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		2C4F562BA1015C668674D31D /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
-		B2C3D4E5F60718293A4B5C6D /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
-		456C6728C1730902596DECE8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
+		0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		0BC8E5864E459F554AE35790 /* LeoDropApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoDropApp.swift; sourceTree = "<group>"; };
+		0CE9E2A36F5EF7865B24C4A7 /* DropRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropRootView.swift; sourceTree = "<group>"; };
 		281A836633285E5C491D227F /* LeoDrop.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LeoDrop.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2C4F562BA1015C668674D31D /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		3183B90D0509E3F42D04A1D1 /* DropAppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropAppModel.swift; sourceTree = "<group>"; };
+		456C6728C1730902596DECE8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		869BA9B67B9D2C1D0E159F1D /* DropShareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropShareView.swift; sourceTree = "<group>"; };
+		94C41BB8685E37A07CA871EC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		9796DAE369D0099775EBF694 /* DropMessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropMessagesView.swift; sourceTree = "<group>"; };
+		A7F5AFD3D3B9162477F7145D /* DropDevicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropDevicesView.swift; sourceTree = "<group>"; };
+		B2C3D4E5F60718293A4B5C6D /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		ED51F1C0E0F8B46DBD7DC82D /* DropSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropSettingsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -53,13 +53,24 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		8F801C834D9E675469D2B87E = {
+		2422CBF3B5C0EDF41BEAA05D /* Sources */ = {
 			isa = PBXGroup;
 			children = (
-				2422CBF3B5C0EDF41BEAA05D /* Sources */,
-				651CF3A69A0863C5E8577B03 /* Packages */,
-				33A2D0C45F35892202A1C357 /* Products */,
+				3157EC5F95B18969C1735541 /* App */,
+				7C7A721F283FB9E6C38F14B0 /* Features */,
+				7085B9CE01D20BB440BF6471 /* Resources */,
+				5A00C98DBCBDE6F7871DD3CA /* Support */,
 			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		3157EC5F95B18969C1735541 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				0BC8E5864E459F554AE35790 /* LeoDropApp.swift */,
+				3183B90D0509E3F42D04A1D1 /* DropAppModel.swift */,
+			);
+			path = App;
 			sourceTree = "<group>";
 		};
 		33A2D0C45F35892202A1C357 /* Products */ = {
@@ -70,65 +81,53 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
+		5A00C98DBCBDE6F7871DD3CA /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				02688C8C4BA7CDAB7FAB73E5 /* DropFolderBrowser.swift */,
+				07C1F32E9A4F3C7679833BCC /* DropUI.swift */,
+			);
+			path = Support;
+			sourceTree = "<group>";
+		};
 		651CF3A69A0863C5E8577B03 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				// LeogotoDropKit 由 packageProductDependencies 提供
 			);
 			name = Packages;
-			sourceTree = "<group>";
-		};
-		3157EC5F95B18969C1735541 /* App */ = {
-			isa = PBXGroup;
-			children = (
-				0BC8E5864E459F554AE35790 /* child */,
-				3183B90D0509E3F42D04A1D1 /* child */,
-			);
-			path = App;
-			sourceTree = "<group>";
-		};
-		7C7A721F283FB9E6C38F14B0 /* Features */ = {
-			isa = PBXGroup;
-			children = (
-				A7F5AFD3D3B9162477F7145D /* child */,
-				9796DAE369D0099775EBF694 /* child */,
-				0CE9E2A36F5EF7865B24C4A7 /* child */,
-				ED51F1C0E0F8B46DBD7DC82D /* child */,
-				869BA9B67B9D2C1D0E159F1D /* child */,
-			);
-			path = Features;
 			sourceTree = "<group>";
 		};
 		7085B9CE01D20BB440BF6471 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
-				94C41BB8685E37A07CA871EC /* child */,
-				456C6728C1730902596DECE8 /* child */,
-				2C4F562BA1015C668674D31D /* child */,
-				0AF68D7309F3EEF4F9DC19CE /* child */,
-				B2C3D4E5F60718293A4B5C6D /* child */,
+				94C41BB8685E37A07CA871EC /* Assets.xcassets */,
+				456C6728C1730902596DECE8 /* Info.plist */,
+				2C4F562BA1015C668674D31D /* Localizable.xcstrings */,
+				0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */,
+				B2C3D4E5F60718293A4B5C6D /* LaunchScreen.storyboard */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
 		};
-		5A00C98DBCBDE6F7871DD3CA /* Support */ = {
+		7C7A721F283FB9E6C38F14B0 /* Features */ = {
 			isa = PBXGroup;
 			children = (
-				02688C8C4BA7CDAB7FAB73E5 /* child */,
-				07C1F32E9A4F3C7679833BCC /* child */,
+				A7F5AFD3D3B9162477F7145D /* DropDevicesView.swift */,
+				9796DAE369D0099775EBF694 /* DropMessagesView.swift */,
+				0CE9E2A36F5EF7865B24C4A7 /* DropRootView.swift */,
+				ED51F1C0E0F8B46DBD7DC82D /* DropSettingsView.swift */,
+				869BA9B67B9D2C1D0E159F1D /* DropShareView.swift */,
 			);
-			path = Support;
+			path = Features;
 			sourceTree = "<group>";
 		};
-		2422CBF3B5C0EDF41BEAA05D /* Sources */ = {
+		8F801C834D9E675469D2B87E = {
 			isa = PBXGroup;
 			children = (
-				3157EC5F95B18969C1735541 /* child */,
-				7C7A721F283FB9E6C38F14B0 /* child */,
-				7085B9CE01D20BB440BF6471 /* child */,
-				5A00C98DBCBDE6F7871DD3CA /* child */,
+				2422CBF3B5C0EDF41BEAA05D /* Sources */,
+				651CF3A69A0863C5E8577B03 /* Packages */,
+				33A2D0C45F35892202A1C357 /* Products */,
 			);
-			path = Sources;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -169,14 +168,14 @@
 					};
 				};
 			};
-			buildConfigurationList = 06E343E50A1EEBC2CB0EC695 /* Build configuration list for PBXProject "LeoDrop" */;
+			buildConfigurationList = 06E343E50A1EEBC2CB0EC695 /* Build configuration list for PBXProject "LeoDrop-iOS" */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
 				Base,
-				zh-Hans,
+				"zh-Hans",
 				de,
 				fr,
 				es,
@@ -228,61 +227,55 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
-		FD3E4026CB403C61D95BBCBE /* Debug */ = {
+		1FFBE24B70D637C96F0E6382 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ALWAYS_SEARCH_USER_PATHS = NO;
-				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CLANG_ENABLE_OBJC_WEAK = YES;
-				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
-				CLANG_WARN_BOOL_CONVERSION = YES;
-				CLANG_WARN_COMMA = YES;
-				CLANG_WARN_CONSTANT_CONVERSION = YES;
-				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
-				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
-				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
-				CLANG_WARN_EMPTY_BODY = YES;
-				CLANG_WARN_ENUM_CONVERSION = YES;
-				CLANG_WARN_INFINITE_RECURSION = YES;
-				CLANG_WARN_INT_CONVERSION = YES;
-				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
-				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
-				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
-				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
-				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
-				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
-				CLANG_WARN_STRICT_PROTOTYPES = YES;
-				CLANG_WARN_SUSPICIOUS_MOVE = YES;
-				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
-				CLANG_WARN_UNREACHABLE_CODE = YES;
-				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				COPY_PHASE_STRIP = NO;
-				DEBUG_INFORMATION_FORMAT = dwarf;
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				ENABLE_TESTABILITY = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu17;
-				GCC_DYNAMIC_NO_PIC = NO;
-				GCC_NO_COMMON_BLOCKS = YES;
-				GCC_OPTIMIZATION_LEVEL = 0;
-				GCC_PREPROCESSOR_DEFINITIONS = ("DEBUG=1", "$(inherited)");
-				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
-				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
-				GCC_WARN_UNDECLARED_SELECTOR = YES;
-				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
-				GCC_WARN_UNUSED_FUNCTION = YES;
-				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
-				MTL_FAST_MATH = YES;
-				ONLY_ACTIVE_ARCH = YES;
-				SDKROOT = iphoneos;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = F928GFBZ5T;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = LeoDrop;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.6;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.leogotodrop.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		3658A8E05371B39129D78883 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = F928GFBZ5T;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = LeoDrop;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.6;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.leogotodrop.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};
@@ -344,54 +337,71 @@
 			};
 			name = Release;
 		};
-		3658A8E05371B39129D78883 /* Debug */ = {
+		FD3E4026CB403C61D95BBCBE /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
-				DEVELOPMENT_TEAM = F928GFBZ5T;
-				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = Sources/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = LeoDrop;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.leogotocool.leodrop;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
 			name = Debug;
-		};
-		1FFBE24B70D637C96F0E6382 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
-				DEVELOPMENT_TEAM = F928GFBZ5T;
-				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = Sources/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = LeoDrop;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.leogotocool.leodrop;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		06E343E50A1EEBC2CB0EC695 /* Build configuration list for PBXProject "LeoDrop" */ = {
+		06E343E50A1EEBC2CB0EC695 /* Build configuration list for PBXProject "LeoDrop-iOS" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				FD3E4026CB403C61D95BBCBE /* Debug */,
@@ -421,8 +431,8 @@
 /* Begin XCSwiftPackageProductDependency section */
 		3751306B83791336079107CB /* LeogotoDropKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = LeogotoDropKit;
 			package = 30A86DAB756C13C9583A995E /* XCLocalSwiftPackageReference "../../../packages/LeogotoDropKit" */;
+			productName = LeogotoDropKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
