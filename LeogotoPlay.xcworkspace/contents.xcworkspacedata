@@ -3,6 +3,6 @@
    version = "1.0">
    <FileRef location = "group:apps/LeoCool/leocool-ios/LeoCool-iOS.xcodeproj"></FileRef>
    <FileRef location = "group:apps/LeoCool/leocool-macos/LeoCool-MacOS.xcodeproj"></FileRef>
-   <FileRef location = "group:apps/LeoPool/leopool-ios/LeoPool-iOS.xcodeproj"></FileRef>
-   <FileRef location = "group:apps/LeoPool/leopool-macos/LeoPool-MacOS.xcodeproj"></FileRef>
+   <FileRef location = "group:apps/LeoDrop/leodrop-ios/LeoDrop-iOS.xcodeproj"></FileRef>
+   <FileRef location = "group:apps/LeoDrop/leodrop-macos/LeoDrop-MacOS.xcodeproj"></FileRef>
 </Workspace>
