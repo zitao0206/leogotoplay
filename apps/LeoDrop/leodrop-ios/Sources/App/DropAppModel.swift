@@ -1842,14 +1842,39 @@ final class DropAppModel: ObservableObject {
         flushOutbox()
     }
 
+    /// 「文件」App 或别的 App 交来的地址是 security-scoped 的，不声明访问权限就拷不动；
+    /// iCloud 里还没下载到本机的文件还需要协调器去取。两件事都在这里做掉。
+    private func copyExternalFile(at url: URL, to target: URL) throws {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+        var readError: NSError?
+        var copyError: Error?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &readError) { readURL in
+            if FileManager.default.fileExists(atPath: target.path) {
+                try? FileManager.default.removeItem(at: target)
+            }
+            do {
+                try FileManager.default.copyItem(at: readURL, to: target)
+            } catch {
+                copyError = error
+            }
+        }
+        if let copyError { throw copyError }
+        if let readError { throw readError }
+    }
+
     @discardableResult
     func enqueueFile(at url: URL, to peer: DropPeer) -> Bool {
         try? FileManager.default.createDirectory(at: outboxDirectory, withIntermediateDirectories: true)
         let id = UUID().uuidString
         let target = outboxDirectory.appendingPathComponent(id + "-" + url.lastPathComponent)
         do {
-            try FileManager.default.copyItem(at: url, to: target)
+            try copyExternalFile(at: url, to: target)
         } catch {
+            #if DEBUG
+            print("[LeoDrop] enqueueFile copy failed:", error)
+            #endif
             toast = DropL("读取文件失败")
             return false
         }
