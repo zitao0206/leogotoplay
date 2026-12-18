@@ -236,7 +236,7 @@ struct DropShareView: View {
                 if peer != nil {
                     Button { openMailbox(.accept) } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: "tray.and.arrow.down")
+                            Image(systemName: "tray")
                             Text(DropL("收件箱"))
                             if unread > 0 {
                                 Text(unread > 99 ? "99+" : String(unread))
@@ -380,11 +380,6 @@ struct DropShareView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(selectionMode)
         .toolbar {
-            if selectionMode {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(DropL(allSelected ? "全不选" : "全选")) { toggleSelectAll() }
-                }
-            }
             ToolbarItem(placement: .principal) {
                 if selectionMode {
                     Text(String(format: DropL("已选 %lld 项"), selectionCount)).font(.headline)
@@ -430,18 +425,28 @@ struct DropShareView: View {
 
     private var filterBar: some View {
         HStack(spacing: 8) {
-            if segment == .accept {
-                ForEach(DropListFilter.allCases) { item in
-                    filterChip(item.title, selected: inboxFilter == item) { inboxFilter = item }
-                }
-            } else {
-                ForEach(QueueFilter.allCases, id: \.self) { item in
-                    filterChip(item.title, selected: shareFilter == item) { shareFilter = item }
+            Group {
+                if segment == .accept {
+                    ForEach(DropListFilter.allCases) { item in
+                        filterChip(item.title, selected: inboxFilter == item) { inboxFilter = item }
+                    }
+                } else {
+                    ForEach(QueueFilter.allCases, id: \.self) { item in
+                        filterChip(item.title, selected: shareFilter == item) { shareFilter = item }
+                    }
                 }
             }
+            .allowsHitTesting(!selectionMode)
+            .accessibilityHidden(selectionMode)
             Spacer(minLength: 0)
+            if selectionMode {
+                filterChip(DropL(allSelected ? "全不选" : "全选"), selected: true) {
+                    toggleSelectAll()
+                }
+                .layoutPriority(1)
+                .disabled(visibleRowIDs.isEmpty)
+            }
         }
-        .disabled(selectionMode)
         .padding(.horizontal, 16).padding(.vertical, 10)
     }
 

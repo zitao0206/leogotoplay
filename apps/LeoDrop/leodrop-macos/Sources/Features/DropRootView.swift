@@ -6,12 +6,10 @@ import SwiftUI
 /// 主窗口：可调宽的模块栏 + 内容。
 struct DropRootView: View {
     @EnvironmentObject private var state: DropAppState
-    @Environment(\.openWindow) private var openWindow
     /// 侧栏折叠态与会话一起留下，和 LeoCool 的侧栏开关一致。
     @AppStorage("drop.rail.collapsed") private var railCollapsed = false
     /// 栏宽也持久化：下次打开仍是用户拖出来的布局。
-    @AppStorage("drop.rail.width") private var railWidth = Double(DropTheme.railWidth + 4)
-    @AppStorage("drop.tree.width") private var treeWidth = Double(DropTheme.treeWidth)
+    @AppStorage("drop.devices.width") private var railWidth = 232.0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -27,7 +25,7 @@ struct DropRootView: View {
                             .padding(.top, 6)
                             .padding(.bottom, 10)
                             .transition(.move(edge: .leading).combined(with: .opacity))
-                        DropResizeHandle(width: $railWidth, range: 160...300)
+                        DropResizeHandle(width: $railWidth, range: 200...310)
                             .padding(.vertical, 14)
                     }
                     content
@@ -36,13 +34,17 @@ struct DropRootView: View {
                 .background(DropTheme.windowBackdrop)
             }
         }
-        .frame(minWidth: 1_150, minHeight: 680)
+        .frame(minWidth: 860, minHeight: 560)
         .ignoresSafeArea(.container, edges: .top)
         .background(
             DropTrafficLightInset(horizontal: 14, vertical: 9)
         )
         .navigationTitle(state.route.title)
-        .task { await state.start() }
+        .task {
+            await state.start()
+            state.selectInitialDropDeviceIfNeeded()
+        }
+        .onChange(of: state.dropDevices.map(\.id)) { _ in state.selectInitialDropDeviceIfNeeded() }
         .overlay(alignment: .topLeading) {
             // 收起后侧栏本身没了，按钮浮到红绿灯右侧，随时能再展开。
             if railCollapsed {
@@ -81,17 +83,7 @@ struct DropRootView: View {
     private var content: some View {
         switch state.route {
         case .drop:
-            HStack(spacing: 0) {
-                DropTreePane(width: treeWidth)
-                    .padding(.top, 10)
-                    .padding(.bottom, 10)
-                DropResizeHandle(width: $treeWidth, range: 150...340)
-                    .padding(.vertical, 10)
-                DropWorkspacePane()
-                    // 标题栏已让出：内容自己留出与红绿灯平齐的顶部留白。
-                    .padding(.top, 30)
-            }
-            .background(DropTheme.canvas)
+            DropWorkspacePane().padding(.top, 30)
         case .devices:
             DropDevicesPane()
                 .padding(.top, 30)
@@ -119,86 +111,30 @@ struct DropRootView: View {
     }
 }
 
-/// Drop 的第三栏：同一台设备，要么看文件，要么和它说话。
-///
-/// 顶部 `Deliver Files / Accept Files / Message` 同级切换；
-/// 设备是谁由第二栏决定，这里不再选一次。
 struct DropWorkspacePane: View {
     @EnvironmentObject private var state: DropAppState
 
     var body: some View {
-        VStack(spacing: 0) {
-            boardTabs
-
-            Rectangle()
-                .fill(DropTheme.hairline)
-                .frame(height: 1)
-
-            switch state.boardTab {
-            case .deliver:
-                DropOutboxPane()
-            case .accept:
+        Group {
+            if state.selectedFolder == DropAppState.timedFolderKey {
+                DropTimedList()
+            } else if state.selectedFolder == DropAppState.unassignedIncomingKey {
                 DropInboxPane()
+            } else if let device = state.currentDropDevice {
+                DropOutboxPane(device: device).id(device.id)
+            } else {
+                VStack(spacing: 16) {
+                    Image(systemName: "laptopcomputer.and.iphone").font(.system(size: 44)).foregroundStyle(DropTheme.accent)
+                    Text(DropL("还没有配对的设备")).font(.title2.bold())
+                    Button(DropL("添加设备")) { state.open(.devices) }
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(DropTheme.canvas)
-    }
-
-    private var boardTabs: some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 4) {
-                ForEach(DropBoardTab.allCases) { tab in
-                    boardTabButton(tab)
-                }
-            }
-
-            Spacer(minLength: 12)
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 42)
-        .background(DropTheme.canvas)
-    }
-
-    private func boardTabButton(_ tab: DropBoardTab) -> some View {
-        let selected = state.boardTab == tab
-        let unread = tab == .accept ? state.hasUnreadMessages : false
-        return Button {
-            state.selectBoardTab(tab)
-        } label: {
-            HStack(spacing: 5) {
-                Text(DropBoardTabTitle(tab))
-                    .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
-                if unread {
-                    Circle()
-                        .fill(DropTheme.danger)
-                        .frame(width: 6, height: 6)
-                }
-            }
-            .foregroundStyle(selected ? Color.primary : Color.secondary)
-            .padding(.horizontal, 6)
-            .frame(height: 42)
-            .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(selected ? DropTheme.accent : Color.clear)
-                    .frame(height: 2)
-                    .clipShape(Capsule())
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(helpText(for: tab))
-    }
-
-    private func helpText(for tab: DropBoardTab) -> String {
-        switch tab {
-        case .deliver: return DropL("待发送的文字和文件，设备上线后自动发出")
-        case .accept: return DropL("这台设备送来的文字和文件")
-        }
     }
 }
 
-/// 侧栏折叠开关：图标与 LeoCool 一致，无底色，悬停时显示提示。
 struct DropRailToggle: View {
     @Binding var collapsed: Bool
 
@@ -276,20 +212,17 @@ struct DropRail: View {
             .padding(.horizontal, 8)
             .padding(.top, 14)
 
-            Text("LEODROP")
-                .font(.system(size: 11, weight: .bold))
-                .kerning(0.5)
+            Text("LeoDrop").font(.system(size: 21, weight: .bold))
+                .padding(.horizontal, 14).padding(.vertical, 12)
+            Text(DropL("我的设备"))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 12)
-                .padding(.top, 4)
-                .padding(.bottom, 6)
-
-            ForEach(DropRoute.allCases) { route in
-                railButton(route)
-            }
-            .offset(x: 5, y: 5)
-
-            Spacer(minLength: 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+            DropTreePane()
+            Divider().padding(10)
+            railButton(.devices)
+            railButton(.settings).padding(.bottom, 12)
         }
         .padding(.leading, 4)
         .frame(width: width)
@@ -307,8 +240,6 @@ struct DropRail: View {
 
     private func railButton(_ route: DropRoute) -> some View {
         let selected = state.route == route
-        let showsBadge = route == .drop
-            && (state.hasUnreadDropFiles || state.hasUnreadMessages)
         return Button {
             state.open(route)
         } label: {
@@ -317,16 +248,7 @@ struct DropRail: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(selected ? Color.primary : DropTheme.accent)
                     .frame(width: 20)
-                    .overlay(alignment: .topTrailing) {
-                        if showsBadge {
-                            Circle()
-                                .fill(DropTheme.danger)
-                                .frame(width: 7, height: 7)
-                                .overlay(Circle().stroke(DropTheme.sidebarBackground, lineWidth: 1.5))
-                                .offset(x: 3, y: -3)
-                        }
-                    }
-                Text(route.title)
+                Text(route == .devices ? DropL("设备管理") : route.title)
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(.primary)
                 Spacer(minLength: 0)
@@ -378,130 +300,235 @@ struct DropFolderGate: View {
 
 // MARK: - 发送：待发送列表
 
-/// Deliver 一栏改成「待发送列表」：文字和文件混排，离线先落本地，设备上线自动发。
+/// 发送首页和两个箱页共用设备标题及投递目标。
 struct DropOutboxPane: View {
     @EnvironmentObject private var state: DropAppState
+    let device: DropDevice
     @State private var draft = ""
     @State private var dropTargeted = false
-    @State private var entryOpen = false
     @State private var composing = false
-
-    private var target: DropDevice? { state.currentDropDevice }
-
-    /// 只显示当前选中设备的待发送内容，切设备时列表跟着切。
-    private var items: [DropOutboxItem] {
-        guard let target else { return state.outbox.items }
-        return state.outbox.items.filter { $0.deviceID == target.id }
-    }
+    @State private var previewURLs: [URL] = []
+    @State private var previewOpen = false
+    @State private var pastedPNG: Data?
+    private var items: [DropOutboxItem] { state.outbox.items.filter { $0.deviceID == device.id } }
+    private var mailbox: Bool { state.boardTab == .accept || state.showingQueue }
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            toolbar
+            Divider()
+            if !mailbox {
+                home
+            } else if state.boardTab == .accept {
+                DropInboxPane()
+            } else {
+                queue
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(DropTheme.canvas)
+        .overlay {
+            if dropTargeted {
+                RoundedRectangle(cornerRadius: 16).fill(DropTheme.canvas.opacity(0.94))
+                    .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(DropTheme.accent, lineWidth: 2))
+                    .overlay(Text(DropL("发送给 %@", device.displayName)).font(.title2.bold()))
+                    .padding(14).allowsHitTesting(false)
+            }
+        }
+        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { state.queueDropped($0, to: device) }
+        .sheet(isPresented: $composing, onDismiss: { draft = "" }) { composeSheet }
+        .confirmationDialog(DropL("发送给 %@", device.displayName), isPresented: $previewOpen, titleVisibility: .visible) {
+            Button(DropL("发送")) { sendPaste() }
+            Button(DropL("取消"), role: .cancel) { pastedPNG = nil }
+        } message: {
+            Text(pastedPNG == nil ? previewURLs.map(\.lastPathComponent).joined(separator: "\n") : DropL("发送剪贴板中的图片？"))
+        }
+        .background {
+            Group {
+                Button("Home") { state.selectShareDevice(device.id) }.keyboardShortcut("1")
+                Button("Inbox") { state.selectBoardTab(.accept) }.keyboardShortcut("2")
+                Button("Outbox") { state.selectBoardTab(.deliver) }.keyboardShortcut("3")
+            }.hidden()
+        }
+    }
 
-            Rectangle().fill(DropTheme.hairline).frame(height: 1)
+    private var toolbar: some View {
+        let receiving = state.boardTab == .accept
+        let unread = state.unreadItems(for: device.id)
+        return HStack(spacing: 14) {
+            if state.showingQueue {
+                Button { state.selectShareDevice(device.id) } label: {
+                    Image(systemName: "chevron.left").frame(width: 26, height: 30)
+                }.buttonStyle(.plain).help(DropL("传输"))
+            }
+            Text(DropL(receiving ? "接收" : "发送"))
+                .font(.system(size: 24, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            HStack(spacing: 2) {
+                modeButton("发送", selected: !receiving) {
+                    if mailbox { state.selectShareDevice(device.id) }
+                }
+                modeButton("接收", selected: receiving, count: unread) {
+                    if !receiving { state.selectBoardTab(.accept) }
+                }
+            }
+            .padding(3)
+            .background(DropTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+        }.padding(.horizontal, 26).frame(height: 66)
+    }
 
+    private func modeButton(_ title: String, selected: Bool, count: Int = 0,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(DropL(title))
+                    .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+                if count > 0 { DropBadge(count: count, highlighted: true) }
+            }
+            .padding(.horizontal, 12)
+            .frame(minWidth: 68, minHeight: 28)
+            .background(selected ? Color.primary.opacity(0.13) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var home: some View {
+        VStack(spacing: 18) {
+            Button { state.selectBoardTab(.deliver) } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "paperplane").foregroundStyle(DropTheme.accent)
+                    Text(DropL("待发送（%lld）", items.count)).font(.headline)
+                    Spacer()
+                    if let active = items.first(where: { $0.state == .sending }) {
+                        ProgressView(value: active.progress).frame(width: 100)
+                        Text(active.stateHint)
+                    } else if items.contains(where: { $0.state == .failed }) {
+                        Text(DropL("发送失败")).foregroundStyle(DropTheme.danger)
+                    } else if let first = items.first { Text(first.stateHint).foregroundStyle(.secondary) }
+                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                }.padding(.horizontal, 18).frame(height: 52)
+                .background(DropTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+            }.buttonStyle(.plain)
+            HStack(spacing: 14) {
+                action("发送文字", "text.alignleft", .mint, "⌘N") { composing = true }.keyboardShortcut("n")
+                action("发送文件", "folder", .orange, "⌘O") { pickFiles(photosOnly: false) }.keyboardShortcut("o")
+            }
+            Button { pickFiles(photosOnly: false) } label: {
+                VStack(spacing: 12) {
+                    Image(systemName: "square.and.arrow.down").font(.system(size: 34, weight: .medium))
+                        .foregroundStyle(DropTheme.accent).frame(width: 78, height: 78)
+                        .background(DropTheme.accent.opacity(0.11), in: Circle())
+                    Text(DropL("将文件拖放到这里")).font(.system(size: 21, weight: .semibold))
+                    Text(DropL(device.isOnline ? "或点击选择文件" : "设备离线，上线后自动发送"))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(DropTheme.surface.opacity(0.48), in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.secondary.opacity(0.38), style: StrokeStyle(lineWidth: 1.3, dash: [7, 6])))
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            HStack(spacing: 24) {
+                Button { pickFiles(photosOnly: true) } label: { Label(DropL("照片和视频"), systemImage: "photo") }
+                Button { paste() } label: { Label(DropL("从剪贴板粘贴") + "  ⌘V", systemImage: "doc.on.clipboard") }
+                    .keyboardShortcut("v").disabled(composing)
+            }.foregroundStyle(.secondary).buttonStyle(.plain)
+        }.padding(26)
+    }
+
+    private func action(_ title: String, _ icon: String, _ color: Color, _ key: String,
+                        perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.title2).foregroundStyle(color)
+                    .frame(width: 44, height: 44).background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
+                Text(DropL(title)).font(.headline)
+                Spacer()
+                Text(key).foregroundStyle(.secondary)
+            }.padding(.horizontal, 18).frame(maxWidth: .infinity, minHeight: 86)
+                .background(DropTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    @State private var filter: MailboxFilter = .all
+
+    private var queue: some View {
+        let visible = items.filter { item in
+            switch filter {
+            case .all: return true
+            case .text: return item.kind == .text
+            case .file: return item.kind == .file
+            }
+        }
+        return VStack(spacing: 0) {
+            MailboxFilters(filter: $filter)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            Divider()
             ScrollView {
                 LazyVStack(spacing: 8) {
                     if items.isEmpty {
                         emptyState
-                    } else {
-                        ForEach(items) { item in
-                            DropOutboxCard(item: item) {
-                                state.outbox.retry(item.id)
-                            } onDelete: {
-                                state.outbox.remove(item.id)
-                            }
+                    } else if visible.isEmpty {
+                        Text("\(DropL(filter.title))（0）")
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 48)
+                    }
+                    ForEach(visible) { item in
+                        DropOutboxCard(item: item) {
+                            state.outbox.retry(item.id)
+                        } onDelete: {
+                            state.outbox.remove(item.id)
                         }
                     }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .padding(.bottom, 64)
-            }
-            .scrollIndicators(.hidden)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(dropTargeted ? DropTheme.accent.opacity(0.08) : Color.clear)
-            .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
-                addFiles(providers)
+                }.padding(16)
             }
         }
-        .background(DropTheme.canvas)
-        .overlay(alignment: .bottomTrailing) { sendEntry }
-        .sheet(isPresented: $composing) { composeSheet }
+        .onDisappear { filter = .all }
     }
 
-    // MARK: 右下角发送入口
-
-    private var sendEntry: some View {
-        VStack(alignment: .trailing, spacing: 10) {
-            if entryOpen {
-                VStack(spacing: 0) {
-                    entryRow(title: "发送文字", icon: "text.alignleft") {
-                        entryOpen = false
-                        composing = true
-                    }
-                    entryRow(title: "发送本地文件", icon: "folder") {
-                        entryOpen = false
-                        pickFiles(photosOnly: false)
-                    }
-                    entryRow(title: "发送相册文件", icon: "photo.on.rectangle") {
-                        entryOpen = false
-                        pickFiles(photosOnly: true)
-                    }
-                }
-                .frame(width: 186)
-                .background(DropTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(DropTheme.hairline, lineWidth: 1)
-                )
-                .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-
-            Button {
-                withAnimation(.easeOut(duration: 0.16)) { entryOpen.toggle() }
-            } label: {
-                Image(systemName: entryOpen ? "xmark" : "plus")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 48, height: 48)
-                    .background(
-                        Circle().fill(DropTheme.accent)
-                    )
-                    .shadow(color: DropTheme.accent.opacity(0.45), radius: 10, y: 4)
-            }
-            .buttonStyle(.plain)
-            .help("发送文字或文件")
-        }
-        .padding(.trailing, 20)
-        .padding(.bottom, 18)
+    private func paste() {
+        let board = NSPasteboard.general
+        pastedPNG = nil
+        previewURLs = []
+        if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            previewURLs = urls
+            previewOpen = true
+        } else if let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation,
+                  let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            pastedPNG = data
+            previewOpen = true
+        } else if let text = board.string(forType: .string), !text.isEmpty {
+            draft = text
+            composing = true
+        } else { state.toast = DropL("剪贴板中没有可发送的内容") }
     }
 
-    private func entryRow(title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 9) {
-                Image(systemName: icon)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(DropTheme.accent)
-                    .frame(width: 16)
-                Text(title)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 38)
-            .contentShape(Rectangle())
+    private func sendPaste() {
+        guard let png = pastedPNG else {
+            state.queueFiles(previewURLs, to: device)
+            return
         }
-        .buttonStyle(.plain)
+        pastedPNG = nil
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Clipboard-\(UUID().uuidString).png")
+        do {
+            try png.write(to: url, options: .atomic)
+            defer { try? FileManager.default.removeItem(at: url) }
+            state.queueFiles([url], to: device)
+        } catch { state.toast = error.localizedDescription }
     }
 
     // MARK: 发送文字
 
     private var composeSheet: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(target.map { DropL("发送给 %@", $0.displayName) } ?? DropL("发送文字"))
+            Text(DropL("发送给 %@", device.displayName))
                 .font(.system(size: 13, weight: .semibold))
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
@@ -554,13 +581,9 @@ struct DropOutboxPane: View {
     }
 
     private func sendComposed() {
-        guard let target else {
-            state.toast = DropL("先在左侧选一台设备")
-            return
-        }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        state.outbox.enqueue(text: text, device: target)
+        state.outbox.enqueue(text: text, device: device)
         draft = ""
         composing = false
     }
@@ -573,7 +596,7 @@ struct DropOutboxPane: View {
             Text(DropL("待发送是空的"))
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(.secondary)
-            Text("点右下角 + 发送文字或文件；设备离线也先存在本地。")
+            Text(DropL("返回传输页发送文字或文件"))
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
         }
@@ -582,10 +605,6 @@ struct DropOutboxPane: View {
     }
 
     private func pickFiles(photosOnly: Bool) {
-        guard let target else {
-            state.toast = DropL("先在左侧选一台设备")
-            return
-        }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
@@ -593,65 +612,92 @@ struct DropOutboxPane: View {
         if photosOnly { panel.allowedContentTypes = [.image, .movie] }
         panel.prompt = DropL("发送")
         guard panel.runModal() == .OK else { return }
-        for url in panel.urls {
-            _ = state.outbox.enqueue(file: url, device: target)
+        state.queueFiles(panel.urls, to: device)
+    }
+}
+
+extension DropAppState {
+    func queueFiles(_ urls: [URL], to device: DropDevice) {
+        guard dropDevices.contains(where: { $0.id == device.id }) else { return }
+        var added = 0
+        for url in urls {
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            guard url.isFileURL, (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+            if outbox.enqueue(file: url, device: device) { added += 1 }
         }
+        toast = added == urls.count ? DropL("发送给 %@", device.displayName) : DropL("部分文件无法添加，请检查文件权限")
     }
 
-    private func addFiles(_ providers: [NSItemProvider]) -> Bool {
-        guard let target else { return false }
-        var handled = false
-        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-            handled = true
-            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
-                var url: URL?
-                if let data = item as? Data {
-                    url = URL(dataRepresentation: data, relativeTo: nil)
-                } else if let raw = item as? URL {
-                    url = raw
-                }
-                guard let url else { return }
-                DispatchQueue.main.async {
-                    _ = state.outbox.enqueue(file: url, device: target)
+    func queueDropped(_ providers: [NSItemProvider], to device: DropDevice) -> Bool {
+        let files = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        for provider in files {
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { [weak self] item, _ in
+                let url = (item as? URL) ?? (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
+                Task { @MainActor in
+                    if let url { self?.queueFiles([url], to: device) }
+                    else { self?.toast = DropL("部分文件无法添加，请检查文件权限") }
                 }
             }
         }
-        return handled
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Text(DropL("待发送（%lld）", items.count))
-                .font(.system(size: 12.5, weight: .semibold))
-            Spacer(minLength: 8)
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 40)
+        return !files.isEmpty
     }
 }
 
 // MARK: - 接收：文字与文件混排
 
+private enum MailboxFilter: String, CaseIterable, Identifiable {
+    case all, text, file
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: return "全部"
+        case .text: return "文本"
+        case .file: return "文件"
+        }
+    }
+}
+
+private struct MailboxFilters: View {
+    @Binding var filter: MailboxFilter
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(MailboxFilter.allCases) { item in
+                chip(item)
+            }
+        }
+    }
+
+    private func chip(_ item: MailboxFilter) -> some View {
+        let selected = filter == item
+        return Button {
+            filter = item
+        } label: {
+            Text(DropL(item.title))
+                .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Color.primary : Color.secondary)
+                .padding(.horizontal, 10)
+                .frame(height: 22)
+                .background(
+                    Capsule().fill(selected ? DropTheme.accent.opacity(0.16) : Color.white.opacity(0.05))
+                )
+                .overlay(
+                    Capsule().stroke(selected ? DropTheme.accent.opacity(0.45) : DropTheme.hairline, lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 /// Accept 一栏改成收件箱：当前设备送来的文字和文件按时间混排。
 struct DropInboxPane: View {
     @EnvironmentObject private var state: DropAppState
-    @State private var filter: Filter = .all
+    @State private var filter: MailboxFilter = .all
     @State private var confirmClear = false
     @State private var selecting = false
     @State private var selection: Set<String> = []
     @State private var confirmDeleteSelection = false
-
-    enum Filter: String, CaseIterable, Identifiable {
-        case all, text, file
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .all: return "全部"
-            case .text: return "文本"
-            case .file: return "文件"
-            }
-        }
-    }
 
     private var device: DropDevice? { state.currentDropDevice }
 
@@ -773,30 +819,21 @@ struct DropInboxPane: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(DropL("收件箱"))
-                    .font(.system(size: 12.5, weight: .semibold))
-                Spacer(minLength: 8)
-                if !texts.isEmpty {
+        HStack(spacing: 6) {
+            MailboxFilters(filter: $filter)
+            Spacer(minLength: 8)
+            if selecting {
+                pill(allSelected ? "全不选" : "全选") { toggleSelectAll() }
+                pill("取消", emphasized: true) { cancelSelection() }
+            } else if !entries.isEmpty {
+                if filter != .file && !texts.isEmpty {
                     Button("清空文本") { confirmClear = true }
                         .buttonStyle(.plain)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
+                        .padding(.trailing, 6)
                 }
-            }
-
-            HStack(spacing: 6) {
-                ForEach(Filter.allCases) { item in
-                    chip(item)
-                }
-                Spacer(minLength: 8)
-                if selecting {
-                    pill(allSelected ? "全不选" : "全选") { toggleSelectAll() }
-                    pill("取消", emphasized: true) { cancelSelection() }
-                } else if !entries.isEmpty {
-                    pill("选择") { beginSelection() }
-                }
+                pill("选择") { beginSelection() }
             }
         }
         .padding(.horizontal, 14)
@@ -818,26 +855,6 @@ struct DropInboxPane: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 38)
-    }
-
-    private func chip(_ item: Filter) -> some View {
-        let selected = filter == item
-        return Button {
-            filter = item
-        } label: {
-            Text(item.title)
-                .font(.system(size: 11, weight: selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Color.primary : Color.secondary)
-                .padding(.horizontal, 10)
-                .frame(height: 22)
-                .background(
-                    Capsule().fill(selected ? DropTheme.accent.opacity(0.16) : Color.white.opacity(0.05))
-                )
-                .overlay(
-                    Capsule().stroke(selected ? DropTheme.accent.opacity(0.45) : DropTheme.hairline, lineWidth: 1)
-                )
-        }
-        .buttonStyle(.plain)
     }
 
     private func pill(_ title: String, emphasized: Bool = false, action: @escaping () -> Void) -> some View {

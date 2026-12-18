@@ -101,12 +101,12 @@ final class DropAppState: ObservableObject {
     let outbox = DropOutboxStore()
 
     @Published var route: DropRoute = .drop
-    /// Drop 第二栏当前是 Deliver Files 还是 Accept Files。
+    /// 同一设备的发送首页与发件箱共用 deliver 视角。
+    @Published private(set) var showingQueue = false
     @Published private(set) var boardTab: DropBoardTab = .deliver
     /// Drop 第三栏当前看文件，还是看这台设备的消息。
     @Published private(set) var detailTab: DropDetailTab = .files
-    private var lastDeliverDeviceID: String?
-    private var lastAcceptDeviceID: String?
+    private static let lastTargetKey = "leodrop.mac.lastTransferTarget"
     /// Drop 里有新收到、还没点开过的文件。
     @Published private(set) var hasUnreadDropFiles = false
     /// 已经看过的收件文件 ID，跨重启保留。
@@ -276,26 +276,22 @@ final class DropAppState: ObservableObject {
         guard hasIncomingBaseline else { return }
         let current = Set(files.map(\.id))
         seenIncomingIDs.formIntersection(current)
-        let fresh = current.subtracting(seenIncomingIDs)
-        if fresh.isEmpty {
-            hasUnreadDropFiles = false
-            return
-        }
-        if route == .drop {
-            // 人就在 Drop 里，列表已经把新文件亮出来了，不用再挂红点。
-            seenIncomingIDs.formUnion(current)
-            persistSeenIncoming()
-            hasUnreadDropFiles = false
+        if route == .drop && boardTab == .accept && isIncomingScope {
+            markDropRead()
         } else {
-            hasUnreadDropFiles = true
+            hasUnreadDropFiles = !current.isSubset(of: seenIncomingIDs)
         }
     }
 
+    func unreadItems(for id: String) -> Int {
+        threadUnreadCount(for: id) + library.incomingFiles(from: id).filter { !seenIncomingIDs.contains($0.id) }.count
+    }
+
     func markDropRead() {
-        let current = Set(library.incoming.map(\.id))
-        seenIncomingIDs.formUnion(current)
+        guard boardTab == .accept, isIncomingScope else { return }
+        seenIncomingIDs.formUnion(filesInScope.map(\.id))
         persistSeenIncoming()
-        hasUnreadDropFiles = false
+        hasUnreadDropFiles = library.incoming.contains { !seenIncomingIDs.contains($0.id) }
     }
 
     private func persistSeenIncoming() {
@@ -386,10 +382,7 @@ final class DropAppState: ObservableObject {
         }
         // 联调/演示：直接落到收件区看对端推进来的东西。
         if ProcessInfo.processInfo.arguments.contains("-openIncoming") {
-            selectedFolder = Self.unassignedIncomingKey
-            scope = .drop
-            selectingIncoming = true
-            selectedFileID = library.unassignedIncoming.first?.id
+            openUnassignedInbox()
         } else if let deviceID = launchDeviceArgument() {
             // 联调/演示：直接看某台设备发过来的东西。
             select(deviceID: deviceID)
@@ -471,21 +464,32 @@ final class DropAppState: ObservableObject {
         return folder.hasPrefix(Self.incomingPrefix) || folder == Self.unassignedIncomingKey
     }
 
-    func select(deviceID: String) {
+    func openUnassignedInbox() {
+        route = .drop
+        showingQueue = false
         boardTab = .accept
-        lastAcceptDeviceID = deviceID
+        select(folder: Self.unassignedIncomingKey)
+        markDropRead()
+    }
+
+    func select(deviceID: String) {
+        showingQueue = false
+        boardTab = .accept
+        UserDefaults.standard.set(deviceID, forKey: Self.lastTargetKey)
         selectedMessageDeviceID = deviceID
         scope = .device(deviceID)
         selectedFolder = nil
         // 设备视角看到的是 Accept 里那台送来的文件，检查器要按收件读。
         selectingIncoming = true
         selectedFileID = filesInScope.first?.id
+        markDropRead()
         messages.markRead(from: deviceID)
     }
 
     func selectShareDevice(_ deviceID: String) {
+        showingQueue = false
         boardTab = .deliver
-        lastDeliverDeviceID = deviceID
+        UserDefaults.standard.set(deviceID, forKey: Self.lastTargetKey)
         selectedMessageDeviceID = deviceID
         scope = .shareDevice(deviceID)
         selectedFolder = nil
@@ -493,31 +497,13 @@ final class DropAppState: ObservableObject {
         selectedFileID = filesInScope.first?.id
     }
 
-    /// 第三栏顶部切换：同一台设备在 Deliver / Accept / Message 下各看各的内容。
-    /// 消息对话跟着设备走，不复制一份。
     func selectBoardTab(_ tab: DropBoardTab) {
-        guard boardTab != tab else { return }
-        boardTab = tab
-        let devices = dropDevices
-        switch tab {
-        case .deliver:
-            detailTab = .files
-            if let id = lastDeliverDeviceID, devices.contains(where: { $0.id == id }) {
-                selectShareDevice(id)
-            } else if let device = devices.first(where: \.isOnline) ?? devices.first {
-                selectShareDevice(device.id)
-            } else {
-                clearDropDeviceSelection()
-            }
-        case .accept:
-            detailTab = .files
-            if let id = lastAcceptDeviceID, devices.contains(where: { $0.id == id }) {
-                select(deviceID: id)
-            } else if let device = devices.first {
-                select(deviceID: device.id)
-            } else {
-                clearDropDeviceSelection()
-            }
+        guard let id = currentDropDevice?.id ?? dropDevices.first?.id else { return }
+        if tab == .accept {
+            select(deviceID: id)
+        } else {
+            selectShareDevice(id)
+            showingQueue = true
         }
     }
 
@@ -527,19 +513,14 @@ final class DropAppState: ObservableObject {
         messages.markRead(from: deviceID)
     }
 
-    /// 首次进 Drop 时给第二栏一个默认设备，避免右栏空着。
+    /// 在线状态变化不改变用户选择，离线设备仍可排队。
     func selectInitialDropDeviceIfNeeded() {
-        guard scope == .drop, let device = dropDevices.first(where: \.isOnline) ?? dropDevices.first else {
-            return
+        guard currentDropDevice == nil, selectedFolder == nil else { return }
+        let preferred = UserDefaults.standard.string(forKey: Self.lastTargetKey)
+        if let device = dropDevices.first(where: { $0.id == preferred })
+            ?? dropDevices.first(where: \.isOnline) ?? dropDevices.first {
+            selectShareDevice(device.id)
         }
-        selectShareDevice(device.id)
-    }
-
-    private func clearDropDeviceSelection() {
-        scope = .drop
-        selectedFolder = nil
-        selectingIncoming = false
-        selectedFileID = nil
     }
 
     private func selectDefaultFileIfNeeded() {
