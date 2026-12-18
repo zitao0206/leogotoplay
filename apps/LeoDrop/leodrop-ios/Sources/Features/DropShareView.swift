@@ -382,10 +382,10 @@ struct DropShareView: View {
                     Text(DropL("待发送")).font(.headline)
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(DropL(selectionMode ? "取消" : "选择")) {
-                    if selectionMode { cancelSelection() } else { beginSelection() }
-                }.disabled(!selectionMode && visibleRowIDs.isEmpty)
+            if selectionMode {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(DropL("取消")) { cancelSelection() }
+                }
             }
         }
     }
@@ -434,11 +434,10 @@ struct DropShareView: View {
             .allowsHitTesting(!selectionMode)
             .accessibilityHidden(selectionMode)
             Spacer(minLength: 0)
-            if segment == .accept && !selectionMode {
+            if !selectionMode {
                 filterChip(DropL("选择"), selected: false) { beginSelection() }
                     .disabled(visibleRowIDs.isEmpty)
-            }
-            if selectionMode {
+            } else {
                 filterChip(DropL(allSelected ? "全不选" : "全选"), selected: true) {
                     toggleSelectAll()
                 }
