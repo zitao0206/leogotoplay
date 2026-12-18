@@ -70,19 +70,19 @@ struct DropTreePane: View {
         let delivered = state.library.deliveredFiles(to: device.id).count
         let unsent = state.unsentShareCount(to: device.id)
         let unread = state.threadUnreadCount(for: device.id)
-        let base: String
-        if delivered > 0 {
-            base = DropL("已送达 %lld 项", delivered)
-        } else if unsent > 0 {
-            base = DropUnsentCountText(unsent)
-        } else {
-            base = DropL("等待发送")
-        }
         let presence = device.isOnline ? DropL("在线") : DropL("离线")
+        let detail: String
+        if delivered > 0 {
+            detail = "\(presence) · " + DropL("已送达 %lld 项", delivered)
+        } else if unsent > 0 {
+            detail = "\(presence) · " + DropUnsentCountText(unsent)
+        } else {
+            detail = presence
+        }
         return senderRow(
             icon: device.kind.systemImage,
             title: device.displayName,
-            subtitle: unreadSuffix("\(presence) · \(base)", unread: unread),
+            subtitle: unreadSuffix(detail, unread: unread),
             count: delivered + unsent,
             selected: state.scope.shareDeviceID == device.id,
             online: device.isOnline,
