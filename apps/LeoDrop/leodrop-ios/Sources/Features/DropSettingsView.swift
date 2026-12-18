@@ -190,7 +190,7 @@ struct DropSettingsView: View {
     private var supportGroup: some View {
         DropSettingsGroup(label: "其他") {
             supportLink("关于 LeoDrop") { sheet = .about }
-            supportLink("支持 LeoDrop") { showSupport = true }
+            supportLink("支持 LeoDrop", detail: DropL("赞赏")) { showSupport = true }
             supportLink("联系作者") {
                 if let url = URL(string: "mailto:leogotocool@qq.com?subject=LeoDrop") {
                     UIApplication.shared.open(url) { ok in
@@ -209,15 +209,19 @@ struct DropSettingsView: View {
 
     private func supportLink(
         _ title: String,
-        showsDivider: Bool = true,
+        detail: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
-        DropSettingRow(action: action, showsDivider: showsDivider) {
-            Text(DropL(title))
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Color.dropInk)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(minHeight: 54)
+        DropSettingRow(title: title, action: action) {
+            HStack(spacing: 6) {
+                if let detail {
+                    Text(detail).font(.system(size: 13.5))
+                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(Color.dropInk3)
         }
     }
 
