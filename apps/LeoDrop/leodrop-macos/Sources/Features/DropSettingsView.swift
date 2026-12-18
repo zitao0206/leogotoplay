@@ -158,7 +158,6 @@ struct DropSettingsView: View {
                 }
                 .buttonStyle(.plain)
             }
-            Divider()
             if state.folderAccess.needsAuthorization {
                 Divider()
                 settingRow(
