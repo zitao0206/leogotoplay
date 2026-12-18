@@ -22,8 +22,6 @@ struct PoolTreePane: View {
                         deliverList
                     case .accept:
                         acceptList
-                    case .message:
-                        messageList
                     }
                 }
                 .padding(.top, 6)
@@ -74,11 +72,11 @@ struct PoolTreePane: View {
         let unread = state.threadUnreadCount(for: device.id)
         let base: String
         if delivered > 0 {
-            base = PoolL("已投递 %lld 个", delivered)
+            base = PoolL("已送达 %lld 项", delivered)
         } else if unsent > 0 {
             base = PoolUnsentCountText(unsent)
         } else {
-            base = PoolL("等待投递")
+            base = PoolL("等待发送")
         }
         return senderRow(
             icon: device.kind.systemImage,
