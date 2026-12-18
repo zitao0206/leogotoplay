@@ -78,10 +78,11 @@ struct DropTreePane: View {
         } else {
             base = DropL("等待发送")
         }
+        let presence = device.isOnline ? DropL("在线") : DropL("离线")
         return senderRow(
             icon: device.kind.systemImage,
             title: device.displayName,
-            subtitle: unreadSuffix(base, unread: unread),
+            subtitle: unreadSuffix("\(base) · \(presence)", unread: unread),
             count: delivered + unsent,
             selected: state.scope.shareDeviceID == device.id,
             online: device.isOnline,
@@ -125,10 +126,11 @@ struct DropTreePane: View {
         let base = received == 0
             ? DropL("还没发过东西")
             : DropL("发来 %lld 个", received)
+        let presence = device.isOnline ? DropL("在线") : DropL("离线")
         return senderRow(
             icon: device.kind.systemImage,
             title: device.displayName,
-            subtitle: unreadSuffix(base, unread: unread),
+            subtitle: unreadSuffix("\(base) · \(presence)", unread: unread),
             count: received,
             selected: state.scope.deviceID == device.id,
             online: device.isOnline,
