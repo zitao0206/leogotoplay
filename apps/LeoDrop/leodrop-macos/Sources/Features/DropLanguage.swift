@@ -9,7 +9,7 @@ typealias DropLanguageStore = InterfaceLanguageStore
 extension InterfaceLanguageStore {
     /// LeoDrop 的偏好键。老版本存的也是 rawValue，可以直接沿用。
     static let drop = InterfaceLanguageStore(
-        preference: InterfaceLanguagePreference(defaultsKey: "drop.language", fallback: .en)
+        preference: InterfaceLanguagePreference(defaultsKey: "drop.language", legacyKeys: ["leocore.interface.language.v1"], fallback: .en)
     )
 }
 

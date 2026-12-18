@@ -202,7 +202,15 @@ struct DropSettingsView: View {
             supportLink("隐私政策") { sheet = .legal(.privacy) }
             supportLink("用户协议") { sheet = .legal(.terms) }
             DropSettingRow(title: "版本号", showsDivider: false) {
-                Text(versionText).font(.subheadline.monospacedDigit()).foregroundStyle(Color.dropInk3)
+                HStack(spacing: 10) {
+                    Text(versionText).font(.subheadline.monospacedDigit()).foregroundStyle(Color.dropInk3)
+                        .fixedSize()
+                    DropUpdateButton(localize: DropL)
+                        .font(.subheadline)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.dropAccent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
@@ -212,7 +220,7 @@ struct DropSettingsView: View {
         detail: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
-        DropSettingRow(title: title, action: action) {
+        DropSettingRow(title: title, titleColor: .dropAccent, action: action) {
             HStack(spacing: 6) {
                 if let detail {
                     Text(detail).font(.system(size: 13.5))
@@ -247,7 +255,7 @@ struct DropSettingsView: View {
         DropThumbnailLoader.shared.clear()
         URLCache.shared.removeAllCachedResponses()
         refreshCache()
-        model.toast = "已清除 \(old) 本地缓存"
+        model.toast = String(format: DropL("已清除 %@ 本地缓存"), old)
     }
 
     // MARK: - 版本
@@ -342,6 +350,7 @@ private struct DropSettingRow<Content: View>: View {
 
     init(
         title: String,
+        titleColor: Color = .dropInk,
         action: (() -> Void)? = nil,
         showsDivider: Bool = true,
         @ViewBuilder trailing: () -> Content
@@ -352,7 +361,7 @@ private struct DropSettingRow<Content: View>: View {
             HStack(spacing: 0) {
                 Text(DropL(title))
                     .font(.system(size: 14.5))
-                    .foregroundStyle(Color.dropInk)
+                    .foregroundStyle(titleColor)
                 Spacer(minLength: 12)
                 trailing()
             }

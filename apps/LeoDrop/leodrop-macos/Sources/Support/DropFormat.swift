@@ -20,7 +20,7 @@ enum DropFormat {
     static func listTime(_ date: Date, now: Date = Date()) -> String {
         let calendar = Calendar.current
         let formatter = DateFormatter()
-        formatter.locale = DropLanguageStore.shared.current.locale
+        formatter.locale = DropLanguageStore.drop.current.locale
 
         if calendar.isDateInToday(date) {
             formatter.dateFormat = "HH:mm"
@@ -32,7 +32,7 @@ enum DropFormat {
         }
         let days = calendar.dateComponents([.day], from: date, to: now).day ?? 0
         if days >= 0 && days < 7 {
-            formatter.dateFormat = DropLanguageStore.shared.current == .en ? "EEE HH:mm" : "EEEE HH:mm"
+            formatter.dateFormat = DropLanguageStore.drop.current == .en ? "EEE HH:mm" : "EEEE HH:mm"
             return formatter.string(from: date)
         }
         formatter.setLocalizedDateFormatFromTemplate("MMMd")
@@ -51,7 +51,7 @@ enum DropFormat {
     /// 检查器里的完整时间。
     static func detailTime(_ date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.locale = DropLanguageStore.shared.current.locale
+        formatter.locale = DropLanguageStore.drop.current.locale
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
         return formatter.string(from: date)

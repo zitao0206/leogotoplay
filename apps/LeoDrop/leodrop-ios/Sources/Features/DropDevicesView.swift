@@ -24,7 +24,7 @@ struct DropDevicesView: View {
                         HStack {
                             Text(String(format: DropL("%lld 台已配对"), model.devices.count))
                             Spacer()
-                            Text(model.devices.isEmpty ? "还没有设备" : "点卡查看详情")
+                            Text(DropL(model.devices.isEmpty ? "还没有设备" : "点卡查看详情"))
                         }
                         .font(.system(size: 11))
                         .foregroundStyle(Color.dropInk3)
@@ -326,7 +326,7 @@ struct DropPairingFlowSheet: View {
                             .tint(Color.dropInk2)
                             .padding(.bottom, 2)
                     }
-                    Text(model.isScanning ? "正在搜索附近设备…" : "附近没有新的可配对设备。")
+                    Text(DropL(model.isScanning ? "正在搜索附近设备…" : "附近没有新的可配对设备。"))
                     Text(DropL("让另一台设备打开 LeoDrop 后再试。"))
                 }
                 .font(.system(size: 11.5))

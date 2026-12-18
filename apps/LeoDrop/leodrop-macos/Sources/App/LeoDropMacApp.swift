@@ -12,7 +12,7 @@ struct LeoDropMacApp: App {
     static let launchedAt = Date()
 
     @StateObject private var state = DropAppState()
-    @ObservedObject private var language = DropLanguageStore.shared
+    @ObservedObject private var language = DropLanguageStore.drop
 
     var body: some Scene {
         WindowGroup("LeoDrop", id: "main") {

@@ -42,7 +42,7 @@ struct DropRootView: View {
         }
         .onChange(of: model.toast) { _, value in
             guard let value, !value.isEmpty else { return }
-            withAnimation(.easeOut(duration: 0.2)) { toastText = value }
+            withAnimation(.easeOut(duration: 0.2)) { toastText = DropL(value) }
             model.toast = nil
             Task {
                 try? await Task.sleep(nanoseconds: 1_900_000_000)

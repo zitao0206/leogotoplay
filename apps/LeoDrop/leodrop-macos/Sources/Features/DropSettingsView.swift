@@ -11,7 +11,7 @@ struct DropSettingsView: View {
     var embedded: Bool = false
 
     @AppStorage(DropShareRetention.defaultsKey) private var retentionRaw = DropShareRetention.never.rawValue
-    @ObservedObject private var language = DropLanguageStore.shared
+    @ObservedObject private var language = DropLanguageStore.drop
 
     @State private var showLanguage = false
     @State private var infoPage: DropInfoPage?
@@ -215,9 +215,12 @@ struct DropSettingsView: View {
             }
             Divider()
             settingRow(DropL("版本号")) {
-                Text(Self.versionText)
-                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    Text(Self.versionText)
+                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    DropUpdateButton(localize: DropL).buttonStyle(.link).font(.system(size: 12))
+                }
             }
         }
     }

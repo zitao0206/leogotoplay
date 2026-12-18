@@ -279,7 +279,7 @@ struct DropMessageThreadPane: View {
                 }
                 .buttonStyle(.borderless)
                 .controlSize(.small)
-                .help(DropLanguageStore.shared.current == .zh ? "同步所有消息会话" : "Sync all message conversations")
+                .help(DropL("同步所有消息会话"))
                 .disabled(isSyncing)
 
                 Button {
