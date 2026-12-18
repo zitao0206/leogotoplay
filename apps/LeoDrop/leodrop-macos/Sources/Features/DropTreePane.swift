@@ -43,13 +43,6 @@ struct DropTreePane: View {
             state.queueDropped(providers, to: device)
         }
         .contextMenu {
-            Button(DropL("收件箱")) { state.select(deviceID: device.id); state.open(.drop) }
-            Button(DropL("发件箱")) {
-                state.selectShareDevice(device.id)
-                state.selectBoardTab(.deliver)
-                state.open(.drop)
-            }
-            Divider()
             Button("重命名…") { state.beginRenameDevice(device) }
             Button("在 Finder 中显示") {
                 let folder = state.library.paths.acceptRoot
