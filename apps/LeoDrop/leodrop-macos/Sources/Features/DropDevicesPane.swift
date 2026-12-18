@@ -11,6 +11,10 @@ struct DropDevicesPane: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 pairingCodeCard
+                Text(DropL("双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。"))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 pairedList
             }
             .padding(18)
@@ -212,7 +216,7 @@ struct DropPairingSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("前提").font(.system(size: 11)).foregroundStyle(.tertiary)
                 bullet("双端都开机，App 在运行")
-                bullet("接在同一个 Wi-Fi（不同网段要打开「允许跨网段直连」）")
+                bullet("双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。")
                 bullet("iPhone 端保持前台：iOS 不能后台常驻，同步只在它在前台或你点的那一刻发生")
             }
 

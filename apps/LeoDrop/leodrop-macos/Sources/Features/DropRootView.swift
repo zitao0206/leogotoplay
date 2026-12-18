@@ -225,14 +225,12 @@ private struct DropResizeHandle: View {
     @State private var dragStartWidth: Double?
     @State private var hovering = false
 
-    private var active: Bool { hovering || dragStartWidth != nil }
-
     var body: some View {
         ZStack {
             Color.clear
             Rectangle()
-                .fill(active ? DropTheme.accent.opacity(0.75) : DropTheme.hairline)
-                .frame(width: active ? 1.5 : 1)
+                .fill(DropTheme.hairline)
+                .frame(width: 1)
         }
         .frame(width: 7)
         .frame(maxHeight: .infinity)

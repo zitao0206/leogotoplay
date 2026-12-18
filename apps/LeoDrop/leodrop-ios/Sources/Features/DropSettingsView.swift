@@ -40,7 +40,7 @@ struct DropSettingsView: View {
             switch self {
             case .privacy:
                 return [
-                    DropL("LeoDrop 的文件传输只在你确认配对的设备之间、同一局域网内进行。文件保存在设备本机，不经过 LeoDrop 服务器。"),
+                    DropL("LeoDrop 的文件传输只在你确认配对的设备之间、通过局域网或点对点 Wi-Fi 进行。文件保存在设备本机，不经过 LeoDrop 服务器。"),
                     DropL("为了发现附近设备，App 会使用本地网络权限，并读取当前网络中的设备名称与地址。我们不会上传文件内容、文件名或设备标识。"),
                     DropL("你可以随时在「设备」中解除配对，解除后不会继续建立连接。")
                 ]

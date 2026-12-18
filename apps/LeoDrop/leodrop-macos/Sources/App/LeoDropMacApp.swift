@@ -21,6 +21,11 @@ struct LeoDropMacApp: App {
                 .environment(\.locale, language.current.locale)
                 .id(language.current)
                 .tint(DropTheme.accent)
+                .background(
+                    DropWindowConfigurator { window in
+                        DropWindowCorners.apply(to: window)
+                    }
+                )
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1_180, height: 730)

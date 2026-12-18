@@ -32,7 +32,7 @@
 		<string>_leodrop._udp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>在同一个 Wi-Fi 下发现并投递文件到已配对的设备。</string>
+	<string>发现附近或局域网中的设备，并与已配对设备互传文件。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>选择相册里的照片和视频放进池子。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

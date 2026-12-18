@@ -104,10 +104,11 @@ struct DropDevicesView: View {
                     Text(DropL("配对新设备"))
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(Color.dropInk)
-                    Text(DropL("搜索同一 Wi-Fi 下的 Mac、iPhone 或 iPad"))
+                    Text(DropL("双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。"))
                         .font(.system(size: 10.5))
                         .foregroundStyle(Color.dropInk3)
-                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Spacer(minLength: 0)
@@ -282,7 +283,7 @@ struct DropPairingFlowSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             DropSheetHeader(
                 title: "配对新设备",
-                subtitle: "确保设备在同一 Wi-Fi，并已打开 LeoDrop。"
+                subtitle: DropL("双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。")
             )
 
             let peers = model.unpairedNearbyPeers
@@ -315,7 +316,7 @@ struct DropPairingFlowSheet: View {
                                     .lineLimit(1)
                                 HStack(spacing: 5) {
                                     DropStatusDot(online: true)
-                                    Text("\(peerKindLabel(peer)) · \(peerIDSuffix(peer)) · \(DropL("同一 Wi-Fi · 可配对"))")
+                                    Text("\(peerKindLabel(peer)) · \(peerIDSuffix(peer)) · \(DropL("可配对"))")
                                         .font(.system(size: 10.5))
                                         .foregroundStyle(Color.dropInk3)
                                         .lineLimit(1)
@@ -417,7 +418,7 @@ struct DropPairingFlowSheet: View {
                             .lineLimit(1)
                         HStack(spacing: 5) {
                             DropStatusDot(online: true)
-                            Text("\(peerKindLabel(target)) · \(peerIDSuffix(target)) · \(DropL("同一 Wi-Fi · 等待确认"))")
+                            Text("\(peerKindLabel(target)) · \(peerIDSuffix(target)) · \(DropL("等待确认"))")
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(Color.dropInk3)
                                 .lineLimit(1)

@@ -1,6 +1,142 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open LeoDrop on both devices. Turn on Wi-Fi and Bluetooth for nearby transfers without joining the same Wi-Fi network. You can also use the same local network."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne LeoDrop auf beiden Geräten. Aktiviere WLAN und Bluetooth für Übertragungen in der Nähe ohne gemeinsames WLAN. Du kannst auch dasselbe lokale Netzwerk nutzen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez LeoDrop sur les deux appareils. Activez le Wi-Fi et le Bluetooth pour transférer à proximité sans Wi-Fi commun. Vous pouvez aussi utiliser le même réseau local."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre LeoDrop en ambos dispositivos. Activa Wi-Fi y Bluetooth para transferir de cerca sin compartir una red Wi-Fi. También puedes usar la misma red local."
+          }
+        }
+      }
+    },
+    "可配对": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可配对"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready to pair"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereit zum Koppeln"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jumelage possible"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo para enlazar"
+          }
+        }
+      }
+    },
+    "等待确认": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待确认"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Awaiting confirmation"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bestätigung ausstehend"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En attente de confirmation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando confirmación"
+          }
+        }
+      }
+    },
+    "附近设备": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附近设备"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nearby devices"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geräte in der Nähe"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appareils à proximité"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispositivos cercanos"
+          }
+        }
+      }
+    },
     "": {
       "localizations": {
         "en": {
@@ -6558,37 +6694,37 @@
         }
       }
     },
-    "LeoDrop 的文件传输只在你确认配对的设备之间、同一局域网内进行。文件保存在设备本机，不经过 LeoDrop 服务器。": {
+    "LeoDrop 的文件传输只在你确认配对的设备之间、通过局域网或点对点 Wi-Fi 进行。文件保存在设备本机，不经过 LeoDrop 服务器。": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transfers happen only between devices you have paired, on the same local network. Files stay on the devices and never pass through a LeoDrop server."
+            "value": "Transfers happen only between devices you have paired, over a local network or peer-to-peer Wi-Fi. Files stay on the devices and never pass through a LeoDrop server."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "LeoDrop 的文件传输只在你确认配对的设备之间、同一局域网内进行。文件保存在设备本机，不经过 LeoDrop 服务器。"
+            "value": "LeoDrop 的文件传输只在你确认配对的设备之间、通过局域网或点对点 Wi-Fi 进行。文件保存在设备本机，不经过 LeoDrop 服务器。"
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Transfers happen only between devices you have paired, on the same local network. Files stay on the devices and never pass through a LeoDrop server."
+            "value": "Transfers happen only between devices you have paired, over a local network or peer-to-peer Wi-Fi. Files stay on the devices and never pass through a LeoDrop server."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Transfers happen only between devices you have paired, on the same local network. Files stay on the devices and never pass through a LeoDrop server."
+            "value": "Transfers happen only between devices you have paired, over a local network or peer-to-peer Wi-Fi. Files stay on the devices and never pass through a LeoDrop server."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Transfers happen only between devices you have paired, on the same local network. Files stay on the devices and never pass through a LeoDrop server."
+            "value": "Transfers happen only between devices you have paired, over a local network or peer-to-peer Wi-Fi. Files stay on the devices and never pass through a LeoDrop server."
           }
         }
       }

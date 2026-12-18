@@ -76,7 +76,7 @@ struct DropPeer: Identifiable, Hashable, Codable {
 extension DropPeer {
     var addressText: String {
         guard isOnline else { return host ?? "未连接" }
-        return discoveredByBonjour == true ? "同一局域网" : (host ?? "同一局域网")
+        return discoveredByBonjour == true ? "附近设备" : (host ?? "附近设备")
     }
 }
 

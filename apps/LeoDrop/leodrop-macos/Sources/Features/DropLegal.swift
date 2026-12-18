@@ -44,7 +44,7 @@ enum DropLegalText {
             · The app broadcasts a Bonjour service on the local network so paired devices can find it. The broadcast contains the device name and port only.
 
             Network access
-            · Transfers go directly between devices on the same local network over TCP.
+            · Transfers go directly between devices over a local network or peer-to-peer Wi-Fi over TCP.
             · No cloud relay, analytics SDK, advertising SDK, or crash-reporting service is included.
             · The app does not request access to contacts, photos, the microphone, or the camera.
 
@@ -64,7 +64,7 @@ enum DropLegalText {
         · App 会在局域网广播 Bonjour 服务，方便已配对设备发现；广播内容只有设备名称和端口。
 
         网络访问
-        · 传输只在同一局域网内的设备之间通过 TCP 直连。
+        · 传输只在局域网或点对点 Wi-Fi 连接的设备之间通过 TCP 直连。
         · 没有云端中转、统计 SDK、广告 SDK 或崩溃上报服务。
         · 不会请求通讯录、照片、麦克风或相机权限。
 
@@ -85,7 +85,7 @@ enum DropLegalText {
         }
         if isEnglish {
             return """
-            LeoDrop delivers files and short messages between devices you have paired on the same local network.
+            LeoDrop delivers files and short messages between devices you have paired over a local network or peer-to-peer Wi-Fi.
 
             Your responsibilities
             · Only pair devices you control or trust.
@@ -94,7 +94,7 @@ enum DropLegalText {
 
             How it works
             · Files placed in Share are visible to paired devices. Files received from a device are stored under Accept/<device name>/.
-            · Transfers require both devices to be powered on, online, and on the same local network.
+            · Transfers require both devices to be powered on, online, and connected via a local network or peer-to-peer Wi-Fi.
             · Drop files are read-only snapshots: they can be removed or moved out, but not edited in place.
 
             No warranty
@@ -108,7 +108,7 @@ enum DropLegalText {
             """
         }
         return """
-        LeoDrop 在同一局域网内、已配对的设备之间投递文件和短消息。
+        LeoDrop 在局域网或点对点 Wi-Fi 上已配对的设备之间投递文件和短消息。
 
         你需要负责
         · 只配对你自己控制或信任的设备。
@@ -117,7 +117,7 @@ enum DropLegalText {
 
         工作方式
         · 放进 Share 的文件对已配对设备可见；从某台设备收到的文件放在 Accept/<设备名>/ 下。
-        · 传输要求双端开机、在线，并处在同一局域网。
+        · 传输要求双端开机、在线，并可通过局域网或点对点 Wi-Fi 连接。
         · 池内文件是只读快照：可以删除或移出，不能在原地编辑。
 
         免责

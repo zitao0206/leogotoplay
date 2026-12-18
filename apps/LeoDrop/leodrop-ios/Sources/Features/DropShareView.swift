@@ -405,7 +405,7 @@ struct DropShareView: View {
     }
 
     private func statusLine(_ peer: DropPeer) -> String {
-        peer.isOnline ? DropL("在线 · 同一局域网") : DropL("离线")
+        peer.isOnline ? DropL("在线") : DropL("离线")
     }
 
     /// 列表标题靠左 + 一行筛选标签。
