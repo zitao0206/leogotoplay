@@ -27,7 +27,7 @@ struct LeoDropMacApp: App {
                     }
                 )
         }
-        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.unifiedCompact(showsTitle: false))
         .defaultSize(width: 1_180, height: 730)
 
         Window(DropL("投递"), id: "compose") {

@@ -20,7 +20,7 @@ struct DropRootView: View {
                 HStack(spacing: 0) {
                     if !railCollapsed {
                         // LeoCool 的侧栏是一块浮起来的圆角面板，不贴窗口边。
-                        DropRail(collapsed: $railCollapsed, width: railWidth)
+                        DropRail(width: railWidth)
                             .padding(.leading, 6)
                             .padding(.trailing, 8)
                             .padding(.top, 6)
@@ -36,18 +36,20 @@ struct DropRootView: View {
             }
         }
         .frame(minWidth: 860, minHeight: 560)
-        .overlay(alignment: .topLeading) {
-            // 与内容共用窗口顶部坐标，避开向右内移的系统窗口按钮。
-            if railCollapsed && !state.folderAccess.needsAuthorization {
-                DropRailToggle(collapsed: $railCollapsed)
-                    .padding(.leading, 104)
-                    .padding(.top, 13)
+        // 系统统一布局窗口按钮与侧栏开关，折叠时不替换工具栏项。
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                if !state.folderAccess.needsAuthorization {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) { railCollapsed.toggle() }
+                    } label: {
+                        Label(DropL(railCollapsed ? "展开侧栏" : "收起侧栏"), systemImage: "sidebar.left")
+                    }
+                    .labelStyle(.iconOnly)
+                    .help(DropL(railCollapsed ? "展开侧栏" : "收起侧栏"))
+                }
             }
         }
-        .ignoresSafeArea(.container, edges: .top)
-        .background(
-            DropTrafficLightInset(horizontal: 14, vertical: 9)
-        )
         .navigationTitle(state.route.title)
         .task {
             await state.start()
@@ -84,13 +86,11 @@ struct DropRootView: View {
     private var content: some View {
         switch state.route {
         case .drop:
-            DropWorkspacePane().padding(.top, 30)
+            DropWorkspacePane()
         case .devices:
             DropDevicesPane()
-                .padding(.top, 30)
         case .settings:
             DropSettingsView(embedded: true)
-                .padding(.top, 30)
         }
     }
 
@@ -133,24 +133,6 @@ struct DropWorkspacePane: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-struct DropRailToggle: View {
-    @Binding var collapsed: Bool
-
-    var body: some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.18)) { collapsed.toggle() }
-        } label: {
-            Image(systemName: "sidebar.left")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.secondary)
-                .frame(width: 26, height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(DropL(collapsed ? "展开侧栏" : "收起侧栏"))
     }
 }
 
@@ -200,19 +182,10 @@ private struct DropResizeHandle: View {
 /// 最左的模块栏，结构对齐 LeoCool：顶部应用名，下面是带图标和文字的整行入口。
 struct DropRail: View {
     @EnvironmentObject private var state: DropAppState
-    @Binding var collapsed: Bool
     var width: CGFloat = DropTheme.railWidth + 4
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            // 与红绿灯同一行：右侧放折叠按钮，和 LeoCool 的侧栏开关同位置。
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                DropRailToggle(collapsed: $collapsed)
-            }
-            .padding(.horizontal, 8)
-            .padding(.top, 14)
-
             Text("LeoDrop").font(.system(size: 21, weight: .bold))
                 .padding(.horizontal, 14).padding(.vertical, 12)
             Text(DropL("我的设备"))
