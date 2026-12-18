@@ -9,6 +9,7 @@ import Network
 /// 传文件时连发两帧：先一帧声明 byteCount，再一帧原始字节。
 /// 不引入 HTTP，是因为这里只需要「五条命令 + 一条流」，多一层协议只会多一处出错。
 struct SyncRequest: Codable, Sendable {
+    var reuseFileChannel: Bool?
     var checkFileAccess: Bool?
     var method: String
     var path: String?
@@ -40,6 +41,7 @@ struct SyncRequest: Codable, Sendable {
 }
 
 struct SyncResponse: Codable, Sendable {
+    var reuseFileChannel: Bool?
     var fileAccess: DropFileAccess?
     var ok: Bool
     var error: String?
@@ -161,17 +163,42 @@ final class FrameChannel {
         candidates = DropNetwork.connections(routes, mode: mode)
     }
 
-    // 独立 hello 兼容每次连接只处理一个请求的旧版 iOS。普通发现不查询配对状态。
     static func checkFileAccess(routes: [NWEndpoint], sender: String) async throws {
         let probe = FrameChannel(routes: routes, mode: .current)
         defer { probe.close() }
         try await probe.start()
+        _ = try await probe.probeFileAccess(sender: sender)
+    }
+
+    private func probeFileAccess(sender: String, target: String? = nil) async throws -> Bool {
         var request = SyncRequest(method: SyncMethod.hello.rawValue, deviceID: sender)
         request.checkFileAccess = true
-        try await probe.sendJSON(request)
-        let reply = try await probe.receiveJSON(SyncResponse.self)
+        request.reuseFileChannel = target == nil ? nil : true
+        try await sendJSON(request)
+        let reply = try await receiveJSON(SyncResponse.self)
+        if let target, reply.deviceID != target {
+            throw DropActionError.transferFailed("设备地址已变化，请重新连接")
+        }
         if let denial = reply.fileAccess { throw denial }
         guard reply.ok else { throw DropActionError.transferFailed(reply.error ?? "无法确认接收状态") }
+        return reply.reuseFileChannel == true
+    }
+
+    // 新版在验证过的连接上直接投递。旧版 iOS 在 hello 后关闭连接，仍需单独建连。
+    static func openFileChannel(routes: [NWEndpoint], sender: String, target: String,
+                                mode: DropTransferMode) async throws -> FrameChannel {
+        let channel = FrameChannel(routes: routes, mode: mode)
+        do {
+            try await channel.start()
+            if try await channel.probeFileAccess(sender: sender, target: target) { return channel }
+        } catch {
+            channel.close()
+            throw error
+        }
+        channel.close()
+        let legacy = FrameChannel(routes: routes, mode: mode)
+        try await legacy.start()
+        return legacy
     }
 
     var permitsLocalSend: Bool { DropTransferMode.current.permits(connection?.currentPath) }
@@ -1078,6 +1105,7 @@ public final class DropSyncEngine: ObservableObject {
                 if request.checkFileAccess == true, let id = request.deviceID {
                     response.fileAccess = DropFileAccess.denial(for: id, paired: library.isPaired(id))
                     response.ok = response.fileAccess == nil
+                    response.reuseFileChannel = request.reuseFileChannel
                 }
                 response.deviceID = library.localDevice.id
                 response.deviceName = library.localDevice.name
@@ -1377,10 +1405,11 @@ public final class DropSyncEngine: ObservableObject {
             return "读不到这个文件"
         }
         let name = url.lastPathComponent
-        let channel = FrameChannel(routes: endpoint, mode: .current)
         do {
-            try await FrameChannel.checkFileAccess(routes: endpoint, sender: library.localDevice.id)
-            try await channel.start()
+            let channel = try await FrameChannel.openFileChannel(
+                routes: endpoint, sender: library.localDevice.id, target: deviceID, mode: .current
+            )
+            defer { channel.close() }
             try await channel.sendJSON(
                 SyncRequest(
                     method: SyncMethod.pushFile.rawValue,
@@ -1395,14 +1424,12 @@ public final class DropSyncEngine: ObservableObject {
                 progress(fraction)
             }
             let ack = try await channel.receiveJSON(SyncResponse.self)
-            channel.close()
             guard ack.ok else {
                 return ack.error ?? "对方没接收这个文件"
             }
             progress(1)
             return nil
         } catch {
-            channel.close()
             return error.localizedDescription
         }
     }

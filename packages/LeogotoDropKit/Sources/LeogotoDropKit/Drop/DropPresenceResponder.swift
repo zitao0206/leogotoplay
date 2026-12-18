@@ -225,7 +225,16 @@ public final class DropPresenceResponder: ObservableObject {
             do {
                 // 从监听器拿到的连接也要显式 start，否则只能发不能收，读请求会一直挂着。
                 try await channel.start()
-                let request = try await channel.receiveJSON(SyncRequest.self)
+                var request = try await channel.receiveJSON(SyncRequest.self)
+                if request.method == SyncMethod.hello.rawValue, request.checkFileAccess == true,
+                   request.reuseFileChannel == true, let sender = request.deviceID {
+                    let denial = DropFileAccess.denial(for: sender, paired: acceptsSender?(sender) ?? false)
+                    try await channel.sendJSON(SyncResponse(reuseFileChannel: true, fileAccess: denial,
+                                                            ok: denial == nil, deviceID: deviceID))
+                    guard denial == nil else { return }
+                    request = try await channel.receiveJSON(SyncRequest.self)
+                    guard request.method == SyncMethod.pushFile.rawValue, request.deviceID == sender else { return }
+                }
 
                 if request.method == SyncMethod.presence.rawValue,
                    let sender = request.deviceID, !sender.isEmpty, sender != deviceID {

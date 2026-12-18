@@ -1012,6 +1012,7 @@ final class DropOutboxStore: ObservableObject {
     var onRevoked: (() -> Void)?
     private weak var sync: DropSyncEngine?
     private var flushing = false
+    private var pendingOnlineIDs = Set<String>()
     private var purgeTasks: [String: Task<Void, Never>] = [:]
     private let storeURL: URL
     private let filesDirectory: URL
@@ -1071,12 +1072,25 @@ final class DropOutboxStore: ObservableObject {
 
     /// 把能发的都发掉：只动目标设备在线、且还没送达的条目。
     func flush(onlineDevices: [DropDevice]) async {
-        guard let sync, !flushing else { return }
+        guard let sync else { return }
+        pendingOnlineIDs.formUnion(onlineDevices.filter(\.isOnline).map(\.id))
+        guard !flushing else { return }
         flushing = true
         defer { flushing = false }
 
-        for snapshot in items where snapshot.state == .waiting || (snapshot.state == .failed && snapshot.pairingRevoked != true) {
-            guard let device = onlineDevices.first(where: { $0.id == snapshot.deviceID }), device.isOnline else { continue }
+        // 网络回调和新入队可能在 await 时到达。续轮只处理待发，避免失败任务立即循环。
+        var includeFailed = true
+        while !pendingOnlineIDs.isEmpty {
+            let targets = pendingOnlineIDs
+            pendingOnlineIDs.removeAll()
+            await sendPending(to: targets, sync: sync, includeFailed: includeFailed)
+            includeFailed = false
+        }
+    }
+
+    private func sendPending(to targets: Set<String>, sync: DropSyncEngine, includeFailed: Bool) async {
+        for snapshot in items where snapshot.state == .waiting || (includeFailed && snapshot.state == .failed && snapshot.pairingRevoked != true) {
+            guard targets.contains(snapshot.deviceID) else { continue }
             guard let index = items.firstIndex(where: { $0.id == snapshot.id }) else { continue }
             items[index].state = .sending
             items[index].progress = 0

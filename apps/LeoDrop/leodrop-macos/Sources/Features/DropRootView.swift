@@ -493,6 +493,7 @@ struct DropOutboxPane: View {
                     ForEach(visible) { item in
                         DropOutboxCard(item: item) {
                             state.outbox.retry(item.id)
+                            Task { await state.outbox.flush(onlineDevices: [device]) }
                         } onDelete: {
                             state.outbox.remove(item.id)
                         }
