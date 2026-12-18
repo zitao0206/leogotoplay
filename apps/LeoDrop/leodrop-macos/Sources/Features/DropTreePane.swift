@@ -82,10 +82,11 @@ struct DropTreePane: View {
         return senderRow(
             icon: device.kind.systemImage,
             title: device.displayName,
-            subtitle: unreadSuffix("\(base) · \(presence)", unread: unread),
+            subtitle: unreadSuffix("\(presence) · \(base)", unread: unread),
             count: delivered + unsent,
             selected: state.scope.shareDeviceID == device.id,
             online: device.isOnline,
+            status: device.isOnline,
             help: DropL("把文件拖到右侧，会直接投递给 %@。", device.displayName)
         ) {
             state.selectShareDevice(device.id)
@@ -123,17 +124,18 @@ struct DropTreePane: View {
     private func acceptRow(_ device: DropDevice) -> some View {
         let received = state.library.incomingFiles(from: device.id).count
         let unread = state.threadUnreadCount(for: device.id)
-        let base = received == 0
-            ? DropL("还没发过东西")
-            : DropL("发来 %lld 个", received)
         let presence = device.isOnline ? DropL("在线") : DropL("离线")
+        let detail = received == 0
+            ? presence
+            : "\(presence) · " + DropL("发来 %lld 个", received)
         return senderRow(
             icon: device.kind.systemImage,
             title: device.displayName,
-            subtitle: unreadSuffix("\(base) · \(presence)", unread: unread),
+            subtitle: unreadSuffix(detail, unread: unread),
             count: received,
             selected: state.scope.deviceID == device.id,
             online: device.isOnline,
+            status: device.isOnline,
             help: DropL("%@ 发过来的文件，落在 ~/LeoDrop/Accept/%@/。", device.displayName, state.library.incomingFolderName(for: device.id))
         ) {
             state.select(deviceID: device.id)
@@ -174,9 +176,7 @@ struct DropTreePane: View {
         let last = notes.last
         let unread = state.threadUnreadCount(for: device.id)
         let preview: String = {
-            guard let last else {
-                return device.isOnline ? DropL("在线 · 还没有消息") : DropL("离线 · 还没有消息")
-            }
+            guard let last else { return DropL("还没有消息") }
             let body = last.text.replacingOccurrences(of: "\n", with: " ")
             return (last.isMine ? DropL("我：") : "") + body
         }()
@@ -187,6 +187,7 @@ struct DropTreePane: View {
             count: unread,
             selected: state.scope.shareDeviceID == device.id,
             online: device.isOnline,
+            status: device.isOnline,
             help: DropL("只和 %@ 对话；切换设备不会换掉这份聊天记录。", device.displayName)
         ) {
             state.selectMessageDeviceInDrop(device.id)
@@ -244,6 +245,7 @@ struct DropTreePane: View {
         count: Int,
         selected: Bool,
         online: Bool?,
+        status: Bool? = nil,
         help: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
@@ -259,22 +261,21 @@ struct DropTreePane: View {
                         .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
                         .lineLimit(1)
                         .layoutPriority(1)
-                    Text(DropL(subtitle))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        if let status {
+                            DropDot(tone: status ? .online : .offline, size: 5)
+                        }
+                        Text(DropL(subtitle))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
 
                 Spacer(minLength: 2)
 
                 if count > 0 {
                     DropBadge(count: count, highlighted: online != false)
-                }
-                if let online {
-                    DropDot(tone: online ? .online : .offline, size: 6)
-                } else {
-                    // 没有在线点也要占掉同样的宽度，徽标才和设备的右边对齐。
-                    Color.clear.frame(width: 6, height: 6)
                 }
             }
             .padding(.horizontal, 9)
