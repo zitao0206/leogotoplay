@@ -142,7 +142,7 @@ struct DropSettingsView: View {
                 }
             }
             Divider()
-            settingRow(DropL("传输方式"), detail: DropL(sendingMode.hint)) {
+            settingRow(DropL("传输方式")) {
                 Button {
                     showTransferMode = true
                 } label: {
