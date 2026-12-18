@@ -103,7 +103,10 @@ final class DropAppState: ObservableObject {
     @Published var route: DropRoute = .drop
     /// 同一设备的发送首页与发件箱共用 deliver 视角。
     @Published private(set) var showingQueue = false
-    @Published private(set) var boardTab: DropBoardTab = .deliver
+    @Published private(set) var boardTab: DropBoardTab = .deliver {
+        didSet { UserDefaults.standard.set(boardTab.rawValue, forKey: Self.lastBoardKey) }
+    }
+    private static let lastBoardKey = "leodrop.mac.lastBoardTab"
     /// Drop 第三栏当前看文件，还是看这台设备的消息。
     @Published private(set) var detailTab: DropDetailTab = .files
     private static let lastTargetKey = "leodrop.mac.lastTransferTarget"
@@ -526,7 +529,11 @@ final class DropAppState: ObservableObject {
         let preferred = UserDefaults.standard.string(forKey: Self.lastTargetKey)
         if let device = dropDevices.first(where: { $0.id == preferred })
             ?? dropDevices.first(where: \.isOnline) ?? dropDevices.first {
-            selectShareDevice(device.id)
+            if UserDefaults.standard.string(forKey: Self.lastBoardKey) == DropBoardTab.accept.rawValue {
+                select(deviceID: device.id)
+            } else {
+                selectShareDevice(device.id)
+            }
         }
     }
 
