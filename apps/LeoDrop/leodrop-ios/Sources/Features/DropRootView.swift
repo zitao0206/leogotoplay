@@ -14,12 +14,6 @@ struct DropRootView: View {
         .background(Color.dropBg.ignoresSafeArea())
         .tint(Color.dropAccent)
         .preferredColorScheme(.dark)
-        .onChange(of: model.hasUnreadDropFiles) { _, unread in
-            if unread { model.markDropRead() }
-        }
-        .onAppear {
-            model.markDropRead()
-        }
         .onChange(of: scenePhase) { _, phase in
             model.handleScenePhase(phase)
         }

@@ -9,13 +9,6 @@ private enum DropSegment: String, CaseIterable {
     case share
     case accept
 
-    var title: String {
-        switch self {
-        case .share: return DropLocalization.text("发送")
-        case .accept: return DropLocalization.receiveText()
-        }
-    }
-
     static var launchDefault: DropSegment {
         let args = ProcessInfo.processInfo.arguments
         if let index = args.firstIndex(of: "-startDropSegment"), index + 1 < args.count,
@@ -51,21 +44,34 @@ private enum DropListFilter: String, CaseIterable, Identifiable {
     }
 }
 
-private struct DeviceSwitcherFrameKey: PreferenceKey {
-    static var defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        value = nextValue()
+private enum QueueFilter: CaseIterable {
+    case all, waiting, failed
+
+    var title: String {
+        switch self {
+        case .all: return DropL("全部")
+        case .waiting: return DropL("待发送")
+        case .failed: return DropL("失败")
+        }
+    }
+
+    func includes(_ item: DropOutboxItem) -> Bool {
+        switch self {
+        case .all: return true
+        case .waiting: return item.state == .waiting || item.state == .sending
+        case .failed: return item.state == .failed
+        }
     }
 }
 
-/// 单设备工作台：设备头部、Share / Accept、当前设备的文件列表。
 struct DropShareView: View {
     @EnvironmentObject private var model: DropAppModel
 
     @State private var showDeviceMenu = false
-    @State private var deviceSwitcherFrame: CGRect = .zero
-    @State private var showOutbox = false
-    @State private var showInbox = false
+    @State private var showMailbox = false
+    @State private var afterDeviceMenu: DeviceAction?
+    @State private var batchShare: BatchShare?
+    private enum DeviceAction { case pair, manage }
     @State private var showCompose = false
     @State private var composeText = ""
     @State private var showPairing = false
@@ -100,11 +106,6 @@ struct DropShareView: View {
 
     private var peer: DropPeer? { model.currentPeer }
 
-    private var shareEntries: [DropEntry] {
-        guard let peer else { return [] }
-        return model.deliveredEntries(for: peer)
-    }
-
     private var acceptGroup: DropAcceptGroup? {
         guard let peer else { return nil }
         return model.acceptGroups.first {
@@ -117,7 +118,7 @@ struct DropShareView: View {
         return (acceptGroup?.entries.count ?? 0) + model.receivedNotes(for: peer).count
     }
 
-    @State private var shareFilter: DropListFilter = .all
+    @State private var shareFilter: QueueFilter = .all
     @State private var inboxFilter: DropListFilter = .all
 
     @State private var segment: DropSegment = .launchDefault
@@ -130,135 +131,33 @@ struct DropShareView: View {
     @State private var deleteRequest: DropDeleteRequest?
 
     var body: some View {
-        ZStack(alignment: .top) {
-            Color.dropBg.ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                // 标题靠左，在线设备入口放在顶栏正中间，设置收在右上角。
-                ZStack {
-                    HStack {
-                        Text(DropL("传输"))
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(Color.dropInk)
-                        Spacer(minLength: 0)
-
-                        if peer != nil {
-                            Button {
-                                segment = .accept
-                                showInbox = true
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: "tray.and.arrow.down")
-                                        .font(.system(size: 12, weight: .semibold))
-                                    Text(DropL("收件箱"))
-                                        .font(.system(size: 12.5, weight: .medium))
-                                    Text("\(receiveCount)")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(Color.dropInk3)
-                                }
-                                .foregroundStyle(Color.dropInk2)
-                                .padding(.horizontal, 11)
-                                .frame(height: 30)
-                                .background(
-                                    Capsule(style: .continuous)
-                                        .fill(Color(dropHex: 0x1B1C22))
-                                )
-                                .overlay(
-                                    Capsule(style: .continuous)
-                                        .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                                )
-                                .contentShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .opacity(selectionMode ? 0.45 : 1)
-                            .disabled(selectionMode)
-                            .accessibilityLabel("Receive")
-                        }
-                    }
-
-                    if peer != nil {
-                        Button {
-                            toggleDeviceMenu()
-                        } label: {
-                            switcher
-                                .background(
-                                    GeometryReader { proxy in
-                                        Color.clear.preference(
-                                            key: DeviceSwitcherFrameKey.self,
-                                            value: proxy.frame(in: .named("dropRoot"))
-                                        )
-                                    }
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
+        NavigationStack {
+            home
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(isPresented: $showMailbox) { mailbox }
+                .navigationDestination(isPresented: $showSettings) {
+                    DropSettingsView().navigationTitle(DropL("设置")).navigationBarTitleDisplayMode(.inline)
                 }
-                .frame(height: 46)
-                .padding(.horizontal, 16)
-
-                if let peer {
-                    workspace(for: peer)
-                } else {
-                    DropEmptyState(
-                        icon: "tray",
-                        title: "池子还没有设备",
-                        detail: "先配对一台 Mac、iPhone 或 iPad，文件只会投递给已配对的设备。",
-                        actionTitle: "配对新设备",
-                        action: { showPairing = true }
-                    )
-                    .padding(.horizontal, 20)
-                    .padding(.top, 24)
-                    Spacer(minLength: 0)
+                .navigationDestination(isPresented: $showDevices) {
+                    DropDevicesView().navigationTitle(DropL("设备")).navigationBarTitleDisplayMode(.inline)
                 }
-            }
-
-            if showDeviceMenu, let peer {
-                Color.black.opacity(0.58)
-                    .ignoresSafeArea()
-                    .onTapGesture { closeDeviceMenu() }
-                    .transition(.opacity)
-                    .zIndex(20)
-
-                VStack(spacing: 0) {
-                    deviceMenu(current: peer)
-                        .padding(.horizontal, 20)
-                    Spacer(minLength: 0)
-                }
-                .padding(.top, max(deviceSwitcherFrame.maxY + 6, 58))
-                .transition(.opacity.combined(with: .move(edge: .top)))
-                .zIndex(21)
-            }
-
         }
-        .overlay {
-            deleteConfirmOverlay
-        }
-        .coordinateSpace(name: "dropRoot")
-        .onPreferenceChange(DeviceSwitcherFrameKey.self) { deviceSwitcherFrame = $0 }
-        .animation(.easeOut(duration: 0.16), value: showDeviceMenu)
-        .animation(.easeOut(duration: 0.16), value: segment)
-        .sheet(isPresented: $showOutbox, onDismiss: { cancelSelection() }) {
-            if let peer {
-                outboxSheet(peer)
-                    .presentationDetents([.fraction(0.82)])
-                    .presentationDragIndicator(.visible)
-                    .presentationCornerRadius(26)
-                    .presentationBackground(Color(dropHex: 0x0E0E12))
+        .sheet(isPresented: $showDeviceMenu, onDismiss: {
+            switch afterDeviceMenu {
+            case .manage: showDevices = true
+            case .pair: showPairing = true
+            case nil: break
             }
-        }
-        .sheet(isPresented: $showInbox, onDismiss: {
-            segment = .share
-            cancelSelection()
+            afterDeviceMenu = nil
         }) {
             if let peer {
-                inboxSheet(peer)
-                    .presentationDetents([.fraction(0.86)])
+                deviceMenu(current: peer)
+                    .presentationDetents([.height(CGFloat(212 + min(model.devices.count, 4) * 68)), .large])
                     .presentationDragIndicator(.visible)
-                    .presentationCornerRadius(26)
-                    .presentationBackground(Color(dropHex: 0x0E0E12))
+                    .presentationBackground(Color.dropSheet)
             }
         }
-        .sheet(isPresented: $showCompose) {
+        .sheet(isPresented: $showCompose, onDismiss: { composeText = "" }) {
             composeSheet
                 .presentationDetents([.fraction(0.62)])
                 .presentationDragIndicator(.visible)
@@ -272,22 +171,6 @@ struct DropShareView: View {
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(22)
                 .presentationBackground(Color.dropSheet)
-        }
-        .sheet(isPresented: $showSettings) {
-            DropSettingsView()
-                .environmentObject(model)
-                .presentationDetents([.fraction(0.94)])
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(22)
-                .presentationBackground(Color.dropBg)
-        }
-        .sheet(isPresented: $showDevices) {
-            DropDevicesView()
-                .environmentObject(model)
-                .presentationDetents([.fraction(0.94)])
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(22)
-                .presentationBackground(Color.dropBg)
         }
         .sheet(item: $acceptSheet) { sheet in
             acceptSheetView(sheet)
@@ -307,8 +190,9 @@ struct DropShareView: View {
         )
         .onChange(of: photoItems) { _, items in
             guard !items.isEmpty else { return }
+            guard let target = peer else { return }
             Task {
-                for item in items { await importPhoto(item) }
+                for item in items { await importPhoto(item, to: target) }
                 photoItems = []
             }
         }
@@ -322,27 +206,105 @@ struct DropShareView: View {
             }
         }
         .onChange(of: model.selectedPeerID) { _, _ in
-            if acceptSheet != nil { acceptSheet = nil }
+            cancelSelection()
+            inboxFilter = .all
+            shareFilter = .all
+            acceptSheet = nil
+            if showMailbox { showMailbox = false }
         }
         .task { routeLaunchArgumentIfNeeded() }
     }
 
-    // MARK: - 工作台
-
-    private func workspace(for peer: DropPeer) -> some View {
-        VStack(spacing: 0) {
-            deviceBar(peer)
-            shareHome(peer)
-        }
-        // 单页结构：设备头、分段栏和内容直接铺满全屏，不再套圆角卡片。
-        .background(Color.dropCard)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    private var unread: Int {
+        guard let peer else { return 0 }
+        return model.unreadMessageCount(for: peer) + model.unreadFiles(in: acceptGroup)
     }
 
-    /// 首页就是三种发送方式 + 待发送入口：三张卡高度收一半后整体垂直居中，
-    /// 待发送仍是贴底的一行入口。
-    private func shareHome(_ peer: DropPeer) -> some View {
+    private func openMailbox(_ target: DropSegment) {
+        cancelSelection()
+        inboxFilter = .all
+        shareFilter = .all
+        segment = target
+        showMailbox = true
+    }
+
+    private var home: some View {
         VStack(spacing: 12) {
+            HStack(spacing: 10) {
+                Text("LeoDrop").font(.system(size: 23, weight: .bold))
+                Spacer()
+                if peer != nil {
+                    Button { openMailbox(.accept) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "tray.and.arrow.down")
+                            Text(DropL("收件箱"))
+                            if unread > 0 {
+                                Text(unread > 99 ? "99+" : String(unread))
+                                    .font(.caption2.bold()).foregroundStyle(.white)
+                                    .padding(.horizontal, 5).frame(minWidth: 19, minHeight: 19)
+                                    .background(Color.dropAccent, in: Capsule())
+                            }
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 12).frame(height: 34)
+                        .background(Color.dropCard, in: Capsule())
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                }
+                Button { showSettings = true } label: {
+                    Image(systemName: "gearshape").font(.title3)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(DropL("设置"))
+            }
+            .buttonStyle(.plain).padding(.leading, 18).padding(.trailing, 8)
+            if let peer {
+                ViewThatFits(in: .vertical) {
+                    workspace(peer)
+                    ScrollView { workspace(peer) }
+                }
+            } else {
+                DropEmptyState(icon: "laptopcomputer.and.iphone", title: "还没有配对设备",
+                    detail: "先配对一台 Mac、iPhone 或 iPad，文件只会投递给已配对的设备。",
+                    actionTitle: "配对新设备", action: { showPairing = true })
+                    .padding(20)
+                Spacer()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .foregroundStyle(Color.dropInk)
+        .background(Color.dropBg.ignoresSafeArea())
+    }
+
+    private func workspace(_ peer: DropPeer) -> some View {
+        VStack(spacing: 12) {
+            VStack(spacing: 0) {
+                Button { showDeviceMenu = true } label: {
+                    HStack(spacing: 12) {
+                        DropDeviceGlyph(name: peer.name, size: 40)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(peer.name).font(.headline).lineLimit(1).truncationMode(.middle)
+                            HStack(spacing: 5) {
+                                DropStatusDot(online: peer.isOnline)
+                                Text(DropL(peer.isOnline ? "在线" : "离线"))
+                            }.font(.caption).foregroundStyle(Color.dropInk3)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.down").font(.subheadline).foregroundStyle(Color.dropInk2)
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 72).contentShape(Rectangle())
+                }
+                .accessibilityHint(DropL("选择设备"))
+                let items = model.outboxList(for: peer)
+                if !items.isEmpty {
+                    Divider().padding(.horizontal, 16)
+                    outboxEntry(peer, items: items)
+                }
+            }
+            .buttonStyle(.plain)
+            .background(Color.dropCard, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.dropLine, lineWidth: 0.5))
+
             addSourceRow(
                 icon: "text.alignleft",
                 tint: Color(dropHex: 0x7FD6B0),
@@ -357,7 +319,7 @@ struct DropShareView: View {
                 icon: "folder",
                 tint: Color(dropHex: 0xE8AE55),
                 background: Color(dropHex: 0xF5A623).opacity(0.13),
-                title: "发送本地文件",
+                title: "发送文件",
                 subtitle: "从「文件」里选任意文件"
             ) {
                 showFileImporter = true
@@ -367,288 +329,130 @@ struct DropShareView: View {
                 icon: "photo.on.rectangle",
                 tint: Color(dropHex: 0xB49BFF),
                 background: Color(dropHex: 0x8B5CF6).opacity(0.16),
-                title: "发送相册文件",
-                subtitle: "照片和视频"
+                title: "发送照片与视频",
+                subtitle: "从相册中选取"
             ) {
                 showPhotoPicker = true
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 14)
-        .padding(.bottom, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .bottom) {
-            outboxEntry(peer)
-                .padding(.horizontal, 18)
-                .padding(.bottom, 16)
-        }
+        .padding(.horizontal, 18).padding(.bottom, 12)
     }
 
-    /// 待发送不再占首页版面，收成一行入口，点开才是列表。
-    private func outboxEntry(_ peer: DropPeer) -> some View {
-        let count = model.outboxList(for: peer).count
-        return Button {
-            segment = .share
-            showOutbox = true
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "paperplane")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.dropAccent)
-                    .frame(width: 30, height: 30)
-                    .background(Color.dropAccent.opacity(0.14))
-                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-
-                Text(DropL("待发送"))
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.dropInk)
-
-                Text("\(count)")
-                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Color.dropInk3)
-
-                Spacer(minLength: 0)
-
+    private func outboxEntry(_ peer: DropPeer, items: [DropOutboxItem]) -> some View {
+        let sending = items.first { $0.state == .sending }
+        let failed = items.filter { $0.state == .failed }.count
+        let active = items.filter { $0.state != .sent }.count
+        let title = sending != nil ? "正在发送" : active > 0 ? "待发送" : "已送达"
+        return Button { openMailbox(.share) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: failed > 0 ? "exclamationmark.circle" : "paperplane")
+                    .foregroundStyle(failed > 0 ? Color.dropRed : Color.dropAccent)
+                Text(DropL(title)).font(.subheadline.weight(.medium))
+                if active > 0 {
+                    Text(String(active)).monospacedDigit()
+                }
+                Spacer(minLength: 4)
+                if let sending {
+                    ProgressView(value: min(max(sending.progress, 0), 1)).frame(maxWidth: 84)
+                    Text(sending.progress.formatted(.percent.precision(.fractionLength(0))))
+                } else if failed > 0 {
+                    Text(String(format: DropL("%lld 项失败"), failed))
+                } else if !peer.isOnline && active > 0 {
+                    Text(DropL("上线后自动发送")).lineLimit(2)
+                }
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color(dropHex: 0x5C5C65))
             }
-            .padding(.horizontal, 14)
-            .frame(height: 58)
-            .background(Color(dropHex: 0x1B1C22))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color.white.opacity(0.07), lineWidth: 0.5)
-            )
-            .contentShape(Rectangle())
+            .font(.caption).foregroundStyle(Color.dropInk2)
+            .padding(.horizontal, 16).frame(minHeight: 48).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
     }
 
-    private func outboxSheet(_ peer: DropPeer) -> some View {
+    private var mailbox: some View {
         VStack(spacing: 0) {
-            workspaceHeader(for: peer)
-            fileWorkspace
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(dropHex: 0x0E0E12))
-    }
-
-    /// 收件箱同样收进蒙层：顶栏那颗胶囊只是入口，不再把首页切成两半。
-    private func inboxSheet(_ peer: DropPeer) -> some View {
-        VStack(spacing: 0) {
-            listHeader(
-                title: DropL("收件箱"),
-                count: receiveCount,
-                selected: inboxFilter
-            ) { item in
-                inboxFilter = item
+            if let peer {
+                Text(peer.name).font(.subheadline.weight(.medium))
+                    .lineLimit(1).truncationMode(.middle).padding(.horizontal).padding(.top, 8)
+                filterBar
+                fileWorkspace
             }
-            fileWorkspace
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(dropHex: 0x0E0E12))
-    }
-
-    private func toggleDeviceMenu() {
-        guard !model.devices.isEmpty else {
-            showPairing = true
-            return
-        }
-        showDeviceMenu.toggle()
-    }
-
-    private func deviceBar(_ peer: DropPeer) -> some View {
-        HStack(spacing: 10) {
-            DropDeviceGlyph(name: peer.name, size: 38)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(model.shortName(peer.name))
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.dropInk)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                HStack(spacing: 5) {
-                    DropStatusDot(online: peer.isOnline)
-                    Text(statusLine(peer))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Color.dropInk3)
-                        .lineLimit(1)
+        .background(Color.dropBg.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(selectionMode)
+        .toolbar {
+            if selectionMode {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(DropL(allSelected ? "全不选" : "全选")) { toggleSelectAll() }
                 }
             }
+            ToolbarItem(placement: .principal) {
+                if selectionMode {
+                    Text(String(format: DropL("已选 %lld 项"), selectionCount)).font(.headline)
+                } else {
+                    Picker(DropL("传输"), selection: $segment) {
+                        Text(DropL("收件箱") + " " + String(receiveCount)).tag(DropSegment.accept)
+                        Text(DropL("发件箱") + " " + String(model.outboxList(for: peer).count)).tag(DropSegment.share)
+                    }
+                    .pickerStyle(.segmented).frame(idealWidth: 204, maxWidth: 230)
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(DropL(selectionMode ? "取消" : "选择")) {
+                    if selectionMode { cancelSelection() } else { beginSelection() }
+                }.disabled(!selectionMode && visibleRowIDs.isEmpty)
+            }
+        }
+        .onAppear { markInboxRead() }
+        .onChange(of: segment) { _, _ in markInboxRead() }
+        .onChange(of: unread) { _, _ in markInboxRead() }
+        .onChange(of: visibleRowIDs) { _, ids in
+            if selectionMode {
+                if segment == .share { shareSelection.formIntersection(ids) }
+                else { inboxSelection.formIntersection(ids) }
+            }
+        }
+        .onDisappear { cancelSelection(); deleteRequest = nil }
+        .sheet(item: $batchShare) { BatchActivity(items: $0.items) }
+        .confirmationDialog(deleteRequest.map { String(format: DropL("删除选中的 %lld 项？"), $0.count) } ?? "",
+            isPresented: Binding(get: { deleteRequest != nil }, set: { if !$0 { deleteRequest = nil } }),
+            titleVisibility: .visible, presenting: deleteRequest) { request in
+                Button(DropL("删除"), role: .destructive) { request.action() }
+                Button(DropL("取消"), role: .cancel) {}
+            } message: { _ in
+                Text(DropL("只删除这台设备上的副本，其余设备那份不受影响，删除后不能恢复。"))
+            }
+    }
 
+    private func markInboxRead() {
+        guard showMailbox, segment == .accept, let peer, unread > 0 else { return }
+        model.markInboxRead(peer, group: acceptGroup)
+    }
+
+    private var filterBar: some View {
+        HStack(spacing: 8) {
+            if segment == .accept {
+                ForEach(DropListFilter.allCases) { item in
+                    filterChip(item.title, selected: inboxFilter == item) { inboxFilter = item }
+                }
+            } else {
+                ForEach(QueueFilter.allCases, id: \.self) { item in
+                    filterChip(item.title, selected: shareFilter == item) { shareFilter = item }
+                }
+            }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Color.white.opacity(0.07))
-                .frame(height: 0.5)
-        }
+        .disabled(selectionMode)
+        .padding(.horizontal, 16).padding(.vertical, 10)
     }
 
-    private var switcher: some View {
-        HStack(spacing: 6) {
-            Text(switcherText)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color.dropInk2)
-                .lineLimit(1)
-            Image(systemName: "chevron.down")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(Color.dropLabel)
-                .rotationEffect(.degrees(showDeviceMenu ? 180 : 0))
-        }
-        .padding(.horizontal, 10)
-        .frame(height: 32)
-        .background(Color.white.opacity(0.06))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(Color.white.opacity(0.075), lineWidth: 0.5)
-        )
-    }
-
-    private var switcherText: String {
-        let count = model.onlinePeers.count
-        let format = count > 1 ? "切换 · %lld 台在线" : "%lld 台在线"
-        return String(format: DropL(format), count)
-    }
-
-    private func statusLine(_ peer: DropPeer) -> String {
-        peer.isOnline ? DropL("在线") : DropL("离线")
-    }
-
-    /// 列表标题靠左 + 一行筛选标签。
-    private func workspaceHeader(for peer: DropPeer) -> some View {
-        let isShare = segment == .share
-        return listHeader(
-            title: isShare ? DropL("待发送") : DropL("收件箱"),
-            count: isShare ? model.outboxList(for: peer).count : receiveCount,
-            selected: isShare ? shareFilter : inboxFilter
-        ) { item in
-            if isShare {
-                shareFilter = item
-            } else {
-                inboxFilter = item
-            }
-        }
-    }
-
-    /// 标题靠左 + 一行筛选标签，发送页与收件箱蒙层共用。
-    private func listHeader(
-        title: String?,
-        count: Int,
-        selected: DropListFilter,
-        onSelect: @escaping (DropListFilter) -> Void
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                if let title {
-                    Text(title)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.dropInk)
-                    Text("\(count)")
-                        .font(.system(size: 12, weight: .medium).monospacedDigit())
-                        .foregroundStyle(Color.dropInk3)
-                }
-
-                Spacer(minLength: 0)
-            }
-
-            HStack(spacing: 8) {
-                ForEach(DropListFilter.allCases) { item in
-                    filterChip(item, selected: selected == item) {
-                        withAnimation(.easeOut(duration: 0.14)) { onSelect(item) }
-                    }
-                }
-                Spacer(minLength: 0)
-
-                // 列表为空时没有可选择的内容，不显示「选择」。
-                if !visibleRowIDs.isEmpty || selectionMode {
-                    Button {
-                        if selectionMode {
-                            cancelSelection()
-                        } else {
-                            beginSelection()
-                        }
-                    } label: {
-                        Text(selectionMode ? DropL("取消") : DropL("选择"))
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(selectionMode ? Color.dropInk : Color.dropInk2)
-                            .padding(.horizontal, 12)
-                            .frame(height: 30)
-                            .background(
-                                Capsule(style: .continuous)
-                                    .fill(selectionMode ? Color.white.opacity(0.12) : Color.clear)
-                            )
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .stroke(Color.white.opacity(0.1), lineWidth: 0.6)
-                            )
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-
-                    if selectionMode {
-                        Button {
-                            toggleSelectAll()
-                        } label: {
-                            Text(allSelected ? DropL("全不选") : DropL("全选"))
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(Color.dropInk2)
-                                .padding(.horizontal, 12)
-                                .frame(height: 30)
-                                .background(
-                                    Capsule(style: .continuous)
-                                        .fill(Color.white.opacity(0.06))
-                                )
-                                .overlay(
-                                    Capsule(style: .continuous)
-                                        .stroke(Color.white.opacity(0.1), lineWidth: 0.6)
-                                )
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .transition(.identity)
-                    }
-                }
-            }
-            .animation(nil, value: selectionMode)
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 10)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Color.white.opacity(0.07))
-                .frame(height: 0.5)
-        }
-    }
-
-    private func filterChip(
-        _ item: DropListFilter,
-        selected: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
+    private func filterChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(item.title)
-                .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+            Text(title).font(.system(size: 13, weight: selected ? .semibold : .regular))
                 .foregroundStyle(selected ? Color.dropInk : Color.dropInk3)
-                .padding(.horizontal, 14)
-                .frame(height: 30)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(selected ? Color.white.opacity(0.12) : Color.clear)
-                )
-                .overlay(
-                    Capsule(style: .continuous)
-                        .stroke(Color.white.opacity(0.1), lineWidth: 0.6)
-                )
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
+                .padding(.horizontal, 14).frame(minHeight: 30)
+                .background(selected ? Color.white.opacity(0.12) : Color.clear, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.1), lineWidth: 0.6))
+        }.buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -706,14 +510,14 @@ struct DropShareView: View {
     @ViewBuilder
     private var shareList: some View {
         let all = model.outboxList(for: peer)
-        let list = all.filter { shareFilter.matches(text: $0.isText) }
+        let list = all.filter { shareFilter.includes($0) }
         if list.isEmpty {
             if all.isEmpty {
                 listEmptyState(
                     DropEmptyState(
                         icon: "paperplane",
                         title: DropL("待发送是空的"),
-                        detail: "点右下角 +，发送文字或本地文件、相册文件；设备离线也先存在本机，上线后自动发出。"
+                        detail: "从首页发送的内容会在这里显示，送达后自动移除。"
                     )
                 )
             } else {
@@ -748,6 +552,7 @@ struct DropShareView: View {
                     requestDelete(count: 1) { model.removeOutbox(item.id) }
                 }
             )
+            .allowsHitTesting(!shareSelecting)
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -815,6 +620,7 @@ struct DropShareView: View {
                     showsDivider: true,
                     onActions: { openAcceptActions(entry) }
                 )
+                .allowsHitTesting(!inboxSelecting)
                 .onLongPressGesture(minimumDuration: 0.48) {
                     guard !inboxSelecting else { return }
                     openAcceptActions(entry)
@@ -884,7 +690,7 @@ struct DropShareView: View {
         switch segment {
         case .share:
             return model.outboxList(for: peer)
-                .filter { shareFilter.matches(text: $0.isText) }
+                .filter { shareFilter.includes($0) }
                 .map(\.id)
         case .accept:
             let entries = acceptGroup?.entries ?? []
@@ -960,11 +766,22 @@ struct DropShareView: View {
 
     private func selectionBar(count: Int, onDelete: @escaping () -> Void) -> some View {
         HStack(spacing: 12) {
-            Text(count > 0
-                 ? String(format: DropL("已选 %lld 项"), count)
-                 : DropL("点选要删除的内容"))
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(count > 0 ? Color.dropInk : Color.dropInk3)
+            if segment == .accept {
+                Button {
+                    let items: [Any] = mixedInbox(entries: acceptGroup?.entries ?? [],
+                        notes: peer.map { model.receivedNotes(for: $0) } ?? [])
+                        .filter { inboxSelection.contains($0.id) }
+                        .map { row -> Any in
+                            switch row {
+                            case .file(let file): return model.fileURL(for: file)
+                            case .note(let note): return note.body
+                            }
+                        }
+                    if !items.isEmpty { batchShare = BatchShare(items: items) }
+                } label: {
+                    Label(DropL("分享"), systemImage: "square.and.arrow.up")
+                }.disabled(count == 0)
+            }
 
             Spacer(minLength: 0)
 
@@ -994,78 +811,6 @@ struct DropShareView: View {
         }
     }
 
-    @ViewBuilder
-    private var deleteConfirmOverlay: some View {
-        if let request = deleteRequest {
-            ZStack {
-                Color.black.opacity(0.55)
-                    .ignoresSafeArea()
-                    .onTapGesture { deleteRequest = nil }
-
-                VStack(spacing: 6) {
-                    Text(request.count > 1
-                         ? String(format: DropL("删除选中的 %lld 项？"), request.count)
-                         : DropL("删除这一项？"))
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundStyle(Color.dropInk)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 20)
-
-                    Text(DropL("只删除这台设备上的副本，其余设备那份不受影响，删除后不能恢复。"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.dropInk3)
-                        .multilineTextAlignment(.center)
-                        .lineSpacing(3)
-                        .padding(.horizontal, 18)
-                        .padding(.top, 6)
-
-                    HStack(spacing: 10) {
-                        Button {
-                            deleteRequest = nil
-                        } label: {
-                            Text(DropL("取消"))
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(Color.dropInk)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 42)
-                                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.07)))
-                        }
-                        .buttonStyle(.plain)
-
-                        Button {
-                            let action = request.action
-                            deleteRequest = nil
-                            action()
-                        } label: {
-                            Text(DropL("删除"))
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Color.white)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 42)
-                                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.dropRed))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 18)
-                    .padding(.bottom, 16)
-                }
-                .frame(maxWidth: 300)
-                .background(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(Color(dropHex: 0x1A1A20))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                )
-                .padding(.horizontal, 40)
-            }
-            .transition(.opacity)
-        }
-    }
-
-    /// 收件箱蒙层里点文件：先收起蒙层，再由 onDismiss 弹出操作面板，避免两个 sheet 撞车。
     private func openAcceptActions(_ entry: DropEntry) {
         acceptSheet = .actions(entry)
     }
@@ -1077,118 +822,60 @@ struct DropShareView: View {
         return (files + texts).sorted { $0.date > $1.date }
     }
 
-    // MARK: - 设备切换浮层
-
     private func deviceMenu(current: DropPeer) -> some View {
-        VStack(spacing: 0) {
-            ForEach(model.devices) { peer in
-                Button {
-                    model.selectedPeerID = peer.id
-                    closeDeviceMenu()
-                } label: {
-                    HStack(spacing: 10) {
-                        DropDeviceGlyph(name: peer.name, size: 34, accented: peer.id == current.id)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(model.shortName(peer.name))
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(Color.dropInk)
-                                .lineLimit(1)
-                            HStack(spacing: 5) {
-                                DropStatusDot(online: peer.isOnline)
-                                Text(peer.isOnline ? peer.addressText : DropL("离线"))
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(Color.dropInk3)
-                                    .lineLimit(1)
+        let sorted = model.devices.sorted { a, b in
+            if a.id == current.id || b.id == current.id { return a.id == current.id && b.id != current.id }
+            return a.isOnline && !b.isOnline
+        }
+        return VStack(spacing: 12) {
+            HStack {
+                Text(DropL("选择设备")).font(.title3.bold())
+                Spacer()
+                Text(String(format: DropL("%lld 台在线"), model.onlinePeerCount))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }.padding(.horizontal, 20).padding(.top, 26)
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(sorted) { device in
+                        Button {
+                            if current.id != device.id {
+                                UISelectionFeedbackGenerator().selectionChanged()
+                                model.selectedPeerID = device.id
                             }
+                            showDeviceMenu = false
+                        } label: {
+                            HStack(spacing: 12) {
+                                DropDeviceGlyph(name: device.name, size: 38)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(device.name).font(.headline).lineLimit(1).truncationMode(.middle)
+                                    HStack(spacing: 5) {
+                                        DropStatusDot(online: device.isOnline)
+                                        Text(DropL(device.isOnline ? "在线" : "离线"))
+                                    }.font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if current.id == device.id {
+                                    Image(systemName: "checkmark").foregroundStyle(Color.dropAccent)
+                                }
+                            }.padding(12).contentShape(Rectangle())
                         }
-                        Spacer(minLength: 0)
-                        if peer.id == current.id {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(Color.dropGreen)
-                        } else {
-                            Text(DropL("切换"))
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(Color(dropHex: 0x6F6F78))
-                        }
+                        .accessibilityAddTraits(current.id == device.id ? .isSelected : [])
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(peer.id == current.id ? Color.dropAccent.opacity(0.075) : Color.clear)
-                    )
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                }.padding(.horizontal, 8)
             }
-
-            HStack(spacing: 8) {
-                menuActionRow(
-                    icon: "slider.horizontal.3",
-                    title: phrase("管理设备", "Manage devices")
-                ) {
-                    closeDeviceMenu()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                        showDevices = true
-                    }
-                }
-
-                menuActionRow(
-                    icon: "gearshape",
-                    title: phrase("设置", "Settings")
-                ) {
-                    closeDeviceMenu()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                        showSettings = true
-                    }
-                }
+            Divider()
+            ForEach([DeviceAction.pair, .manage], id: \.self) { action in
+                Button {
+                    afterDeviceMenu = action
+                    showDeviceMenu = false
+                } label: {
+                    Label(DropL(action == .pair ? "配对新设备" : "管理设备"),
+                          systemImage: action == .pair ? "plus" : "slider.horizontal.3")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }.padding(.horizontal, 22)
             }
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(Color.white.opacity(0.06))
-                    .frame(height: 0.5)
-                    .padding(.top, 2)
-            }
-        }
-        .padding(7)
-        .background(Color(dropHex: 0x1B1C22))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.white.opacity(0.09), lineWidth: 0.5)
-        )
-        .shadow(color: .black.opacity(0.55), radius: 30, x: 0, y: 22)
-    }
-
-    /// 设备菜单底部并排的动作行：等宽平分，行高比列表项高 30pt。
-    private func menuActionRow(
-        icon: String,
-        title: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 7) {
-                Image(systemName: icon)
-                    .font(.system(size: 12, weight: .semibold))
-                Text(title)
-                    .font(.system(size: 12.5))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(Color.dropInk2)
-            .frame(maxWidth: .infinity)
-            .frame(height: 65)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func closeDeviceMenu() {
-        showDeviceMenu = false
-    }
-
-    private func phrase(_ zh: String, _ en: String) -> String {
-        model.appLanguage == "简体中文" ? zh : en
+        }.buttonStyle(.plain).padding(.bottom, 12)
     }
 
     private func addSourceRow(
@@ -1197,14 +884,13 @@ struct DropShareView: View {
         background: Color,
         title: String,
         subtitle: String,
-        expands: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 16) {
                 RoundedRectangle(cornerRadius: 15, style: .continuous)
                     .fill(background)
-                    .frame(width: 56, height: 56)
+                    .frame(width: 52, height: 52)
                     .overlay(
                         Image(systemName: icon)
                             .font(.system(size: 24, weight: .regular))
@@ -1228,7 +914,7 @@ struct DropShareView: View {
             }
             .padding(.horizontal, 18)
             .frame(minHeight: 92)
-            .frame(maxHeight: expands ? .infinity : nil)
+            .frame(maxHeight: 160)
             .background(Color(dropHex: 0x16171C))
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(
@@ -1389,19 +1075,20 @@ struct DropShareView: View {
         guard !didRouteLaunchArgument else { return }
         didRouteLaunchArgument = true
         let args = ProcessInfo.processInfo.arguments
-        if args.contains("-openOutbox") { showOutbox = true }
         if args.contains("-openPairing") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showPairing = true }
         }
 
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_500_000_000)
-            if args.contains("-openFirstAccept") {
+            if args.contains("-openOutbox") {
+                openMailbox(.share)
+            } else if args.contains("-openFirstAccept") {
                 segment = .accept
                 if model.currentPeer == nil, let first = model.devices.first {
                     model.selectedPeerID = first.id
                 }
-                showInbox = true
+                openMailbox(.accept)
             } else if args.contains("-openEntryActions") {
                 if let first = acceptGroup?.entries.first {
                     acceptSheet = .actions(first)
@@ -1410,6 +1097,11 @@ struct DropShareView: View {
                 showDeviceMenu = true
             }
             #if DEBUG
+            if args.contains("-selectMailboxRows"), showMailbox {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                beginSelection()
+                toggleSelectAll()
+            }
             // 联调：-sendFile=<绝对路径> 启动后等设备就绪，直接入队一个文件，用于双端稳定性回归。
             if let raw = args.first(where: { $0.hasPrefix("-sendFile=") })?
                 .dropFirst("-sendFile=".count),
@@ -1440,8 +1132,7 @@ struct DropShareView: View {
 
     // MARK: - 相册导入
 
-    private func importPhoto(_ item: PhotosPickerItem) async {
-        guard let peer else { return }
+    private func importPhoto(_ item: PhotosPickerItem, to peer: DropPeer) async {
         guard let data = try? await item.loadTransferable(type: Data.self) else {
             model.toast = "读取相册内容失败"
             return
@@ -1763,4 +1454,17 @@ struct DropDeleteRequest: Identifiable {
     let id = UUID()
     let count: Int
     let action: () -> Void
+}
+
+private struct BatchShare: Identifiable {
+    let id = UUID()
+    let items: [Any]
+}
+
+private struct BatchActivity: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

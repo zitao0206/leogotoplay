@@ -174,8 +174,14 @@ final class DropAppModel: ObservableObject {
     @Published private(set) var hasUnreadMessages = false
     /// Accept 里进了新文件、还没点开 Drop 看过。
     @Published private(set) var hasUnreadDropFiles = false
-    /// 池子当前正在看的设备。跨 Tab 保留，设备被解除后自动切到下一台。
-    @Published var selectedPeerID: String?
+    /// 保留上次选择的目标，离线时也不切换到其他设备。
+    @Published var selectedPeerID: String? {
+        didSet {
+            if oldValue != selectedPeerID {
+                UserDefaults.standard.set(selectedPeerID, forKey: "leodrop.lastTarget")
+            }
+        }
+    }
     /// 消息页当前正在对话的设备。存 `DropPeer.id`，设备被解除时自动回落到默认设备。
     @Published var selectedMessagePeerID: String? {
         didSet {
@@ -597,11 +603,15 @@ final class DropAppModel: ObservableObject {
         hasUnreadDropFiles = !current.subtracting(seenIncomingPaths).isEmpty
     }
 
-    /// 点 Drop 页时清掉新文件红点。
-    func markDropRead() {
-        seenIncomingPaths.formUnion(incomingPaths)
+    func unreadFiles(in group: DropAcceptGroup?) -> Int {
+        group?.entries.filter { !seenIncomingPaths.contains($0.relativePath) }.count ?? 0
+    }
+
+    func markInboxRead(_ peer: DropPeer, group: DropAcceptGroup?) {
+        seenIncomingPaths.formUnion(group?.entries.map(\.relativePath) ?? [])
         persistSeenIncoming()
-        hasUnreadDropFiles = false
+        refreshDropUnread()
+        markMessagesRead(for: peer)
     }
 
     private func persistSeenIncoming() {
@@ -1328,7 +1338,6 @@ final class DropAppModel: ObservableObject {
         applyOnlineState()
         nearbyCount = max(0, nearbyCount - 1)
         ensureSelection()
-        markMessagesRead(for: messagePeer ?? peer)
         toast = "已与 \(shortName(request.deviceName)) 建立连接"
     }
 
@@ -1445,8 +1454,8 @@ final class DropAppModel: ObservableObject {
     }
 
     func unreadMessageCount(for peer: DropPeer) -> Int {
-        messages(for: peer).filter {
-            !$0.isMine && !readMessageIDs.contains($0.id)
+        receivedNotes(for: peer).filter {
+            !readMessageIDs.contains($0.id)
         }.count
     }
 
@@ -2044,6 +2053,7 @@ final class DropAppModel: ObservableObject {
             copy.isOnline = false
             return copy
         }
+        selectedPeerID = UserDefaults.standard.string(forKey: "leodrop.lastTarget")
         ensureSelection()
     }
 

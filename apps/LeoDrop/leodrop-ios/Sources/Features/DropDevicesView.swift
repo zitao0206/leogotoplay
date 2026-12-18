@@ -17,10 +17,6 @@ struct DropDevicesView: View {
             Color.dropBg.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                DropTopBar(title: "设备") {
-                    DropOnlineBadge(count: model.onlinePeerCount)
-                }
-
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         pairBar
@@ -55,6 +51,9 @@ struct DropDevicesView: View {
                 }
                 .scrollIndicators(.hidden)
             }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { DropOnlineBadge(count: model.onlinePeerCount) }
         }
         .sheet(isPresented: $showPairing) {
             DropPairingFlowSheet()

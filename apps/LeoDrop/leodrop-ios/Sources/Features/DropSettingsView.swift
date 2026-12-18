@@ -97,7 +97,6 @@ struct DropSettingsView: View {
             Color.dropBg.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                DropTopBar(title: DropL("设置"))
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
