@@ -216,6 +216,7 @@ struct DropSettingsView: View {
             HStack(spacing: 6) {
                 if let detail {
                     Text(detail).font(.system(size: 13.5))
+                        .foregroundStyle(Color.dropInk2)
                 }
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
