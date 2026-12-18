@@ -232,7 +232,14 @@ final class DropAppState: ObservableObject {
                 Task { @MainActor in
                     guard let self,
                           self.route == .drop,
+                          self.boardTab == .accept,
                           let target = self.currentDropDeviceID else { return }
+                    // 人就在收件箱里，新到的东西立刻算看过；但先让红点亮一下，
+                    // 否则“有未读”永远看不见。
+                    try? await Task.sleep(for: .seconds(2))
+                    guard self.route == .drop,
+                          self.boardTab == .accept,
+                          self.currentDropDeviceID == target else { return }
                     self.messages.markRead(from: target)
                 }
             }
@@ -473,6 +480,7 @@ final class DropAppState: ObservableObject {
         // 设备视角看到的是 Accept 里那台送来的文件，检查器要按收件读。
         selectingIncoming = true
         selectedFileID = filesInScope.first?.id
+        messages.markRead(from: deviceID)
     }
 
     func selectShareDevice(_ deviceID: String) {
