@@ -83,7 +83,10 @@ public struct DropInfoView: View {
                     .foregroundStyle(Color.black.opacity(0.86))
                     .padding(.horizontal, 18).padding(.vertical, 8)
                     .frame(minWidth: 188, minHeight: 46)
-                    .background(.tint, in: Capsule())
+                    .background {
+                        Capsule().fill(.tint)
+                            .overlay(Capsule().fill(.white.opacity(0.22)))
+                    }
                     .contentShape(Capsule())
                 }.buttonStyle(.plain)
             }
