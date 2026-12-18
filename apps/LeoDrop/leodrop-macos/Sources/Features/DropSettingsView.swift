@@ -16,50 +16,16 @@ struct DropSettingsView: View {
     @State private var showLanguage = false
     @State private var showPrivacy = false
     @State private var showTerms = false
+    @State private var showTransferMode = false
     @State private var cacheBytes: Int64 = 0
 
     @AppStorage(DropTransferMode.key) private var sendingMode: DropTransferMode = .smart
-
-    private var sendingModes: some View {
-        settingsCard(DropL("发送方式")) {
-            ForEach(DropTransferMode.allCases, id: \.self) { mode in
-                Button {
-                    sendingMode = mode
-                } label: {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(DropL(mode.title)).font(.body)
-                            Text(DropL(mode.hint))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .multilineTextAlignment(.leading)
-                        Spacer(minLength: 4)
-                        Image(systemName: sendingMode == mode ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(sendingMode == mode ? DropTheme.accent : Color.secondary)
-                    }
-                    .padding(.vertical, 10)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(sendingMode == mode ? .isSelected : [])
-                Divider()
-            }
-            Text(DropL("仅影响本机发送，不限制接收。"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 10)
-        }
-    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
                 generalCard
-                sendingModes
                 foldersCard
                 settingsRowsCard
             }
@@ -91,6 +57,9 @@ struct DropSettingsView: View {
         }
         .sheet(isPresented: $showTerms) {
             DropLegalSheet(title: DropLegalText.termsTitle, bodyText: DropLegalText.terms)
+        }
+        .sheet(isPresented: $showTransferMode) {
+            DropTransferModeSheet(mode: $sendingMode)
         }
     }
 
@@ -171,6 +140,23 @@ struct DropSettingsView: View {
                     Button(DropL("更改…")) { state.folderAccess.chooseFolder() }
                         .controlSize(.small)
                 }
+            }
+            Divider()
+            settingRow(DropL("传输方式"), detail: DropL(sendingMode.hint)) {
+                Button {
+                    showTransferMode = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(DropL(sendingMode.title))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
             Divider()
             if state.folderAccess.needsAuthorization {
@@ -299,6 +285,83 @@ struct DropSettingsView: View {
         }
         .frame(minHeight: 28)
         .padding(.vertical, 8)
+    }
+}
+
+
+/// 传输方式：设置页只留一行摘要，点开才是这一页。
+struct DropTransferModeSheet: View {
+    @Binding var mode: DropTransferMode
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(DropL("传输方式"))
+                    .font(.system(size: 17, weight: .semibold))
+                Text(DropL("仅影响本机发送，不限制接收。"))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 22)
+            .padding(.bottom, 16)
+
+            VStack(spacing: 0) {
+                ForEach(DropTransferMode.allCases, id: \.self) { item in
+                    Button {
+                        mode = item
+                    } label: {
+                        HStack(spacing: 14) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(DropL(item.title))
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                Text(DropL(item.hint))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            Spacer(minLength: 10)
+                            Image(systemName: mode == item ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 15))
+                                .foregroundStyle(mode == item ? DropTheme.accent : Color.secondary)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if item != DropTransferMode.allCases.last {
+                        Divider().padding(.leading, 14)
+                    }
+                }
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(DropTheme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(DropTheme.hairline, lineWidth: 1)
+            )
+            .padding(.horizontal, 22)
+
+            Spacer(minLength: 16)
+
+            HStack {
+                Spacer(minLength: 0)
+                Button(DropL("完成")) { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 20)
+        }
+        .frame(width: 460, height: 372)
+        .background(DropTheme.canvas)
     }
 }
 

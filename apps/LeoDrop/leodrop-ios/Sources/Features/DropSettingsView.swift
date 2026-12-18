@@ -57,7 +57,7 @@ struct DropSettingsView: View {
     @AppStorage(DropTransferMode.key) private var sendingMode: DropTransferMode = .smart
 
     private var sendingModes: some View {
-        DropSettingsGroup(label: "发送方式") {
+        DropSettingsGroup(label: "传输方式") {
             ForEach(DropTransferMode.allCases, id: \.self) { mode in
                 Button {
                     sendingMode = mode
