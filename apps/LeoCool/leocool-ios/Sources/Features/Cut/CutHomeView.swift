@@ -215,12 +215,12 @@ struct CutHomeView: View {
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(.white)
                 Spacer()
-                // V6.9：原「热门工具」的火苗图标换成订阅入口；已订阅就不推销，只留图标。
-                if subscription.isActive {
+                // 订阅功能已关闭：不再出现订阅入口，也不再出现皇冠图标
+                if LeoCoolSubscription.isEnabled, subscription.isActive {
                     Image(systemName: "crown.fill")
                         .font(.footnote.weight(.bold))
                         .foregroundStyle(Theme.accent.opacity(0.9))
-                } else {
+                } else if LeoCoolSubscription.isEnabled {
                     Button {
                         openSubscription()
                     } label: {

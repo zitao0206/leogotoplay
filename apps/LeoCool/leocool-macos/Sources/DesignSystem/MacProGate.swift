@@ -27,8 +27,10 @@ extension View {
 }
 
 /// 判断一次需要订阅的动作要不要放行：未订阅就打开付费墙并返回 false。
+/// 订阅总开关关闭时一律放行，避免付费墙后面的功能变成死路。
 @MainActor
 func requireSubscription(_ showAlert: Binding<Bool>) -> Bool {
+    guard LeoCoolSubscription.isEnabled else { return true }
     if LeoCoolSubscription.shared.isUnlocked { return true }
     showAlert.wrappedValue = true
     return false

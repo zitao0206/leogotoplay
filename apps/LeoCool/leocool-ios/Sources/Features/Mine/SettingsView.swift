@@ -10,8 +10,7 @@ struct SettingsView: View {
 
     @ObservedObject private var language = IOSLanguageStore.shared
 
-    // V6.3：LeoCool Pro 订阅状态（Me 页最上方卡片 + Tab 红点都读它）
-    @ObservedObject private var subscription = LeoCoolSubscription.shared
+    // 订阅功能已关闭（LeoCoolSubscription.isEnabled = false）：Me 页不再渲染订阅卡片，也不再启动 StoreKit。
 
     // 功能选择：Library / Cut 至少留一个
     @AppStorage(TabPrefs.showListKey) private var showLibrary = true
@@ -30,7 +29,8 @@ struct SettingsView: View {
     @State private var cacheBytes: Int64 = 0
     @State private var showPrivacy = false
     @State private var showTerms = false
-    @State private var showAbout = false
+    @State private var infoPage: CoolInfoPage?
+    @State private var reviewUnavailable = false
     @State private var toastMessage: String?
 
     /// V6.8：只显示语义版本（v1.0 / v1.0.1），不再把内部构建号拼在后面
@@ -42,7 +42,6 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            subscriptionSection
             globalSection
             librarySection
             cutSection
@@ -59,16 +58,12 @@ struct SettingsView: View {
         .sheet(isPresented: $showTerms) {
             LegalTextView(title: L("用户协议"), bodyText: IOSLegal.terms)
         }
-        .alert(L("关于"), isPresented: $showAbout) {
-            Button(L("知道了"), role: .cancel) {}
-        } message: {
-            Text("\(L("LeoCool")) \(appVersionText)\n\(L("本地视频管理与剪辑 · iPhone / iPad"))")
+        .sheet(item: $infoPage) { page in
+            CoolInfoView(page, localize: { L($0) })
+                .tint(Theme.accent)
         }
-        .task {
-            await subscription.start()
-        }
-        .onChange(of: subscription.message) { value in
-            if let value { toastMessage = L(value); subscription.message = nil }
+        .alert(L("暂时无法打开评分"), isPresented: $reviewUnavailable) {
+            Button(L("关闭"), role: .cancel) {}
         }
         .task {
             // 本地缓存实时显示：浏览视频会不断生成缩略图，2 秒刷一次
@@ -76,20 +71,6 @@ struct SettingsView: View {
                 cacheBytes = Self.thumbnailCacheSize()
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
-        }
-    }
-
-    // MARK: - 订阅（V6.3：Me 页最上方）
-
-    private var subscriptionSection: some View {
-        Section {
-            SubscriptionCardView(
-                store: subscription,
-                onTerms: { showTerms = true },
-                onPrivacy: { showPrivacy = true }
-            )
-            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-            .listRowBackground(Color.clear)
         }
     }
 
@@ -201,15 +182,27 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - 关于
+    // MARK: - 其他（对齐 LeoDrop：关于 / 支持 / 联系 / 打分 / 法务 / 版本）
 
     private var aboutSection: some View {
         Section {
+            Button(L("关于 LeoCool")) { infoPage = .about }
+            Button {
+                infoPage = .support
+            } label: {
+                HStack {
+                    Text(L("支持 LeoCool"))
+                    Spacer()
+                    Text(L("赞赏"))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Button(L("联系作者")) { openMail() }
+            Button(L("给 App 打分")) { openReviewPage() }
             Button(L("隐私政策")) { showPrivacy = true }
             Button(L("用户协议")) { showTerms = true }
-            Button(L("给 App 评分")) { requestReview() }
             HStack {
-                Text(L("版本"))
+                Text(L("版本号"))
                 Spacer()
                 Text(appVersionText)
                     .foregroundStyle(.secondary)
@@ -217,9 +210,8 @@ struct SettingsView: View {
                 Button(L("检查更新")) { checkUpdate() }
                     .buttonStyle(.borderless)
             }
-            Button(L("关于")) { showAbout = true }
         } header: {
-            Text(L("支持"))
+            Text(L("其他"))
         }
     }
 
@@ -240,14 +232,28 @@ struct SettingsView: View {
         return total
     }
 
-    private func requestReview() {
-        guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }) else {
-            toastMessage = L("评分窗口稍后可用")
+    /// 邮件反馈：一个 mailto 就够，带上主题方便筛反馈
+    private func openMail() {
+        var comps = URLComponents()
+        comps.scheme = "mailto"
+        comps.path = IOSLegal.contactEmail
+        comps.queryItems = [URLQueryItem(name: "subject", value: "LeoCool \(appVersionText)")]
+        guard let url = comps.url, UIApplication.shared.canOpenURL(url) else {
+            toastMessage = L("没有可用的邮件客户端，请直接发到 {1}", IOSLegal.contactEmail)
             return
         }
-        SKStoreReviewController.requestReview(in: scene)
+        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+    }
+
+    /// 评分：与 LeoDrop 一致，打开 App Store 的「写评价」页；拿不到 App ID 时给提示
+    private func openReviewPage() {
+        Task { @MainActor in
+            guard let url = await CoolInfoPage.reviewURL(), UIApplication.shared.canOpenURL(url) else {
+                reviewUnavailable = true
+                return
+            }
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        }
     }
 
     private func checkUpdate() {
@@ -284,9 +290,6 @@ struct LegalTextView: View {
 /// V6.0：界面语言选择页。英文排最上、中文排最下，点一行即时生效。
 struct LanguageSettingsView: View {
     @ObservedObject private var language = IOSLanguageStore.shared
-
-    // V6.3：LeoCool Pro 订阅状态（Me 页最上方卡片 + Tab 红点都读它）
-    @ObservedObject private var subscription = LeoCoolSubscription.shared
 
     var body: some View {
         List {

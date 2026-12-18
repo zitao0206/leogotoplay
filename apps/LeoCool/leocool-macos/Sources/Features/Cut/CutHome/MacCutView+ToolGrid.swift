@@ -13,12 +13,12 @@ extension MacCutView {
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(.white)
                 Spacer()
-                // V6.9：原火苗图标换成订阅入口；已订阅只留图标，不再推销
-                if subscription.isUnlocked {
+                // 订阅功能已关闭：不再出现订阅入口，也不再出现皇冠图标
+                if LeoCoolSubscription.isEnabled, subscription.isUnlocked {
                     Image(systemName: "crown.fill")
                         .font(.footnote.weight(.bold))
                         .foregroundStyle(MacTheme.accent.opacity(0.92))
-                } else {
+                } else if LeoCoolSubscription.isEnabled {
                     Button {
                         openSubscription()
                     } label: {

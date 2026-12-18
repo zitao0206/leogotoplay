@@ -5,6 +5,13 @@ import LeoCore
 /// 通用 StoreKit 生命周期留在 `LeoCore`。
 @MainActor
 public enum LeoCoolSubscription {
+    /// 订阅功能总开关。
+    ///
+    /// 关闭时：Me / 设置页不再出现订阅卡片，Cut 首页不再出现订阅入口，
+    /// 高级工具的「保存 / 导出 / 复制」也不再拦截 —— 所有功能免费。
+    /// 只隐藏入口、保留实现，随时可以改回 `true` 恢复订阅。
+    public static let isEnabled = false
+
     public static let shared = SubscriptionStore(configuration: .leoCool)
 }
 

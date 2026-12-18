@@ -67,9 +67,12 @@ struct RootTabView: View {
             tabBar
         }
         // 设置里关掉当前所在 Tab 时，自动落到第一个可见 Tab
-        .task { await subscription.start() }
+        .task {
+            guard LeoCoolSubscription.isEnabled else { return }
+            await subscription.start()
+        }
         .onChange(of: scenePhase) { phase in
-            guard phase == .active else { return }
+            guard phase == .active, LeoCoolSubscription.isEnabled else { return }
             Task { await subscription.refreshOnActive() }
         }
         .onChange(of: showList) { _ in ensureSelection() }

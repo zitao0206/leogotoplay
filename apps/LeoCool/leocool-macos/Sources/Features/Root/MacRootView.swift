@@ -153,7 +153,10 @@ struct MacRootView: View {
         }
         // V4.3.7：窗口标题跟着当前分区走（Library / Cut / Settings），不再固定 LeogotoPlay
         .navigationTitle(selection.title)
-        .task { await subscription.start() }
+        .task {
+            guard LeoCoolSubscription.isEnabled else { return }
+            await subscription.start()
+        }
         .onAppear {
             reconcileSelection()
             openPendingMediaFiles()

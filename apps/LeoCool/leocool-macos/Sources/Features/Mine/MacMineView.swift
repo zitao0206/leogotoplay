@@ -22,13 +22,12 @@ struct MacMineView: View {
     // V4.3：语言选择（默认 English，切换后整站文案即时换成对应语言）
     @ObservedObject private var language = MacLanguageStore.shared
 
-    // V6.3：订阅状态（Me 页最上方卡片）
-    @ObservedObject private var subscription = LeoCoolSubscription.shared
-
     // V4.2：隐私政策 / 用户协议 内置文本页；V6.2：联系作者走 mailto，评分走 StoreKit
     @State private var showLanguage = false
     @State private var showPrivacy = false
     @State private var showTerms = false
+    @State private var infoPage: CoolInfoPage?
+    @State private var reviewUnavailable = false
     @State private var toast: String?
     @State private var toastToken = 0
     @State private var isCheckingUpdate = false
@@ -43,12 +42,7 @@ struct MacMineView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                // V6.3：订阅信息放最上面
-                MacSubscriptionCardView(
-                    store: subscription,
-                    onTerms: { showTerms = true },
-                    onPrivacy: { showPrivacy = true }
-                )
+                // 订阅功能已关闭：这里不再渲染 MacSubscriptionCardView
                 globalCard
                 libraryCard
                 cutCard
@@ -66,6 +60,13 @@ struct MacMineView: View {
         .sheet(isPresented: $showTerms) {
             MacLegalSheet(title: T("用户协议"), bodyText: MacLegal.terms)
         }
+        .sheet(item: $infoPage) { page in
+            CoolInfoView(page, localize: { T($0) })
+                .tint(MacTheme.accent)
+        }
+        .alert(T("暂时无法打开评分"), isPresented: $reviewUnavailable) {
+            Button(T("关闭"), role: .cancel) {}
+        }
         .overlay(alignment: .bottom) {
             if let toast {
                 Text(toast)
@@ -77,15 +78,6 @@ struct MacMineView: View {
                     .overlay(Capsule().stroke(Color.white.opacity(0.1), lineWidth: 1))
                     .padding(.bottom, 22)
             }
-        }
-        .onChange(of: subscription.message) { value in
-            if let value { showToast(T(value)); subscription.message = nil }
-        }
-        .task {
-            await subscription.start()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await subscription.refreshOnActive() }
         }
         .task {
             #if DEBUG
@@ -161,10 +153,34 @@ struct MacMineView: View {
         }
     }
 
-    // MARK: - 设置
+    // MARK: - 其他（对齐 LeoDrop：关于 / 支持 / 联系 / 打分 / 法务 / 版本）
 
     private var settingsCard: some View {
-        settingCard(T("设置")) {
+        settingCard(T("其他")) {
+            settingRow(T("关于 LeoCool")) {
+                linkButton(T("查看")) { infoPage = .about }
+            }
+
+            Divider()
+
+            settingRow(T("支持 LeoCool")) {
+                linkButton(T("赞赏")) { infoPage = .support }
+            }
+
+            Divider()
+
+            settingRow(T("联系作者")) {
+                linkButton(T("发邮件")) { openMail() }
+            }
+
+            Divider()
+
+            settingRow(T("给 App 打分")) {
+                linkButton("App Store") { openReviewPage() }
+            }
+
+            Divider()
+
             settingRow(T("隐私政策")) {
                 linkButton(T("查看")) { showPrivacy = true }
             }
@@ -177,18 +193,6 @@ struct MacMineView: View {
 
             Divider()
 
-            settingRow(T("联系作者")) {
-                linkButton(T("发邮件")) { openMail() }
-            }
-
-            Divider()
-
-            settingRow(T("给 App 评分")) {
-                linkButton(T("去评分")) { requestReview() }
-            }
-
-            Divider()
-
             settingRow(T("版本号")) {
                 HStack(spacing: 10) {
                     Text(appVersionText)
@@ -196,14 +200,6 @@ struct MacMineView: View {
                         .foregroundStyle(.secondary)
                     linkButton(T("检查更新")) { checkUpdate() }
                 }
-            }
-
-            Divider()
-
-            settingRow(T("关于")) {
-                Text(T("本地视频管理与剪辑 · macOS"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -260,20 +256,6 @@ struct MacMineView: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
             }
-
-            #if DEBUG
-            Divider()
-
-            // 只在 Debug 构建出现：打开后忽略订阅状态，方便验收付费墙后面的功能
-            settingRow(T("关闭所有订阅")) {
-                Toggle("", isOn: Binding(
-                    get: { subscription.debugUnlockAll },
-                    set: { subscription.setDebugUnlockAll($0) }
-                ))
-                .labelsHidden()
-                .toggleStyle(.switch)
-            }
-            #endif
         }
     }
 
@@ -334,10 +316,14 @@ struct MacMineView: View {
         }
     }
 
-    /// 评分：Debug / 非 App Store 分发时系统不会弹框，兜个提示说明
-    private func requestReview() {
-        SKStoreReviewController.requestReview()
-        showToast(T("谢谢支持！如果没弹出评分框，说明当前是开发版，上架 App Store 后才会出现。"))
+    /// 评分：与 LeoDrop 一致，走 App Store 的「写评价」页；拿不到 App ID 时给提示。
+    private func openReviewPage() {
+        Task { @MainActor in
+            guard let url = await CoolInfoPage.reviewURL(), NSWorkspace.shared.open(url) else {
+                reviewUnavailable = true
+                return
+            }
+        }
     }
 
     /// 通过 App Store 查询真实版本，避免在未上架或查询失败时谎报“已是最新”。
