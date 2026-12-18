@@ -35,6 +35,14 @@ struct DropRootView: View {
             }
         }
         .frame(minWidth: 860, minHeight: 560)
+        .overlay(alignment: .topLeading) {
+            // 与内容共用窗口顶部坐标，避开向右内移的系统窗口按钮。
+            if railCollapsed && !state.folderAccess.needsAuthorization {
+                DropRailToggle(collapsed: $railCollapsed)
+                    .padding(.leading, 104)
+                    .padding(.top, 13)
+            }
+        }
         .ignoresSafeArea(.container, edges: .top)
         .background(
             DropTrafficLightInset(horizontal: 14, vertical: 9)
@@ -45,14 +53,6 @@ struct DropRootView: View {
             state.selectInitialDropDeviceIfNeeded()
         }
         .onChange(of: state.dropDevices.map(\.id)) { _ in state.selectInitialDropDeviceIfNeeded() }
-        .overlay(alignment: .topLeading) {
-            // 收起后侧栏本身没了，按钮浮到红绿灯右侧，随时能再展开。
-            if railCollapsed {
-                DropRailToggle(collapsed: $railCollapsed)
-                    .padding(.leading, 72)
-                    .padding(.top, -24)
-            }
-        }
         .overlay(alignment: .bottom) { toastView }
         .alert(
             "建立连接",
@@ -416,7 +416,7 @@ struct DropOutboxPane: View {
             }.buttonStyle(.plain)
             HStack(spacing: 14) {
                 action("发送文字", "text.alignleft", .mint, "⌘N") { composing = true }.keyboardShortcut("n")
-                action("发送文件", "folder", .orange, "⌘O") { pickFiles(photosOnly: false) }.keyboardShortcut("o")
+                action("相册发送", "photo", .purple, "⌘P") { pickFiles(photosOnly: true) }.keyboardShortcut("p")
             }
             Button { pickFiles(photosOnly: false) } label: {
                 VStack(spacing: 12) {
@@ -433,7 +433,6 @@ struct DropOutboxPane: View {
                 .contentShape(Rectangle())
             }.buttonStyle(.plain)
             HStack(spacing: 24) {
-                Button { pickFiles(photosOnly: true) } label: { Label(DropL("照片和视频"), systemImage: "photo") }
                 Button { paste() } label: { Label(DropL("从剪贴板粘贴") + "  ⌘V", systemImage: "doc.on.clipboard") }
                     .keyboardShortcut("v").disabled(composing)
             }.foregroundStyle(.secondary).buttonStyle(.plain)
