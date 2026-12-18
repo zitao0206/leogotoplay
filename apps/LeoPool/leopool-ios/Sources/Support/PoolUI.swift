@@ -31,7 +31,7 @@ enum PoolLocalization {
     /// 「接收」是这次改的栏位名，旧语言包里没有这个 key；
     /// 先按语言直接给文案，避免英文界面回退中文。
     static func receiveText() -> String {
-        selectedLanguage == "简体中文" ? "接收" : "Receive"
+        selectedLanguage == "简体中文" ? "收件箱" : "Inbox"
     }
 }
 
@@ -158,9 +158,9 @@ enum PoolTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .pool: return "Pool"
-        case .devices: return "Devices"
-        case .settings: return "Me"
+        case .pool: return PoolL("传输")
+        case .devices: return PoolL("设备")
+        case .settings: return PoolL("设置")
         }
     }
 
@@ -371,6 +371,30 @@ struct PoolFileIcon: View {
     }
 }
 
+/// 文本条目的类型图标：绿色底 + 三条绿色横线，对应「发送文字」入口的图形。
+struct PoolTextIcon: View {
+    var size: CGFloat = 38
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+            .fill(Color(poolHex: 0x11301F))
+            .frame(width: size, height: size)
+            .overlay(
+                VStack(alignment: .leading, spacing: size * 0.1) {
+                    Capsule()
+                        .fill(Color(poolHex: 0x63E08C))
+                        .frame(width: size * 0.46, height: size * 0.07)
+                    Capsule()
+                        .fill(Color(poolHex: 0x63E08C))
+                        .frame(width: size * 0.42, height: size * 0.07)
+                    Capsule()
+                        .fill(Color(poolHex: 0x63E08C))
+                        .frame(width: size * 0.3, height: size * 0.07)
+                }
+            )
+    }
+}
+
 struct PoolFileMetaText {
     static func line(for entry: PoolEntry) -> String {
         "\(PoolFileKind(ext: entry.ext).label) · \(entry.sizeText) · \(time(entry.modified))"
@@ -389,6 +413,38 @@ struct PoolFileMetaText {
         }
         return date.formatted(.dateTime.month().day())
     }
+}
+
+/// 文本条目的复制按钮：只用图标，点击后短暂变成对勾。
+struct PoolCopyIconButton: View {
+    let text: String
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = text
+            copied = true
+            Task {
+                try? await Task.sleep(nanoseconds: 1_400_000_000)
+                copied = false
+            }
+        } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(copied ? Color.poolGreen : Color.poolInk2)
+                .frame(width: 34, height: 34)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(PoolL("复制"))
+    }
+}
+
+/// 收发列表统一行高与分割线。
+enum PoolRowMetrics {
+    static let height: CGFloat = 76
+    static let divider = Color.white.opacity(0.14)
+    static let dividerHeight: CGFloat = 0.8
 }
 
 struct PoolWorkspaceFileRow: View {
@@ -418,13 +474,14 @@ struct PoolWorkspaceFileRow: View {
 
             trailing
         }
-        .padding(.vertical, 12)
+        .padding(.horizontal, 2)
+        .frame(height: PoolRowMetrics.height)
         .contentShape(Rectangle())
         .overlay(alignment: .bottom) {
             if showsDivider {
                 Rectangle()
-                    .fill(Color.white.opacity(0.055))
-                    .frame(height: 0.5)
+                    .fill(PoolRowMetrics.divider)
+                    .frame(height: PoolRowMetrics.dividerHeight)
             }
         }
     }

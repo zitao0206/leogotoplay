@@ -23,6 +23,19 @@ struct PoolRootView: View {
         .onChange(of: scenePhase) { _, phase in
             model.handleScenePhase(phase)
         }
+        .alert(
+            "建立连接",
+            isPresented: Binding(
+                get: { model.pendingPairRequest != nil },
+                set: { if !$0 { model.respondToPairRequest(accept: false) } }
+            ),
+            presenting: model.pendingPairRequest
+        ) { _ in
+            Button("确认") { model.respondToPairRequest(accept: true) }
+            Button("拒绝", role: .cancel) { model.respondToPairRequest(accept: false) }
+        } message: { request in
+            Text("\(request.deviceName) 想要与你建立连接")
+        }
         .overlay(alignment: .bottom) {
             toast
                 .padding(.bottom, keyboardVisible ? 18 : 40)

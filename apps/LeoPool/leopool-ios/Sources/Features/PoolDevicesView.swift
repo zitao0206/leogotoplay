@@ -196,6 +196,8 @@ struct PoolPairingFlowSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var target: PoolPeerInfo?
+    @State private var choicePeer: PoolPeerInfo?
+    @State private var requestingPeer: PoolPeerInfo?
     @State private var directCodeEntry = false
     @State private var code = ""
     @State private var errorText: String?
@@ -215,6 +217,61 @@ struct PoolPairingFlowSheet: View {
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .onAppear { model.scanNearby() }
+        .confirmationDialog(
+            phrase("和 \(choicePeer.map { model.shortName($0.name) } ?? "这台设备") 配对",
+                   "Pair with \(choicePeer.map { model.shortName($0.name) } ?? "this device")"),
+            isPresented: Binding(
+                get: { choicePeer != nil },
+                set: { if !$0 { choicePeer = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button(phrase("有对方的配对码，输入立即配对", "I have the pairing code")) {
+                if let peer = choicePeer {
+                    target = peer
+                    code = ""
+                    errorText = nil
+                }
+                choicePeer = nil
+            }
+            Button(phrase("没有配对码，让对方确认", "No code — ask the other device")) {
+                if let peer = choicePeer {
+                    requestPair(peer)
+                }
+                choicePeer = nil
+            }
+            Button(phrase("取消", "Cancel"), role: .cancel) { choicePeer = nil }
+        } message: {
+            Text(phrase("输入配对码可以立刻建立连接；没有码就请对方在弹框里点确认。",
+                        "Enter the code to connect instantly, or ask the other device to confirm."))
+        }
+        .overlay {
+            if let requestingPeer {
+                ZStack {
+                    Color.black.opacity(0.55).ignoresSafeArea()
+                    VStack(spacing: 10) {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(Color.poolInk2)
+                        Text(phrase("已向 \(model.shortName(requestingPeer.name)) 发起连接，等待对方确认…",
+                                    "Waiting for \(model.shortName(requestingPeer.name)) to confirm…"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.poolInk2)
+                            .multilineTextAlignment(.center)
+                        Button(phrase("取消", "Cancel")) {
+                            self.requestingPeer = nil
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.poolInk3)
+                        .buttonStyle(.plain)
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 280)
+                    .background(Color.poolSheetRow)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+            }
+        }
         .onChange(of: code) { _, value in
             let filtered = String(value.filter(\.isNumber).prefix(6))
             if filtered != value { code = filtered }
@@ -266,9 +323,7 @@ struct PoolPairingFlowSheet: View {
                             }
                             Spacer(minLength: 0)
                             Button {
-                                target = peer
-                                code = ""
-                                errorText = nil
+                                choicePeer = peer
                             } label: {
                                 Text(PoolL("配对"))
                                     .font(.system(size: 12, weight: .semibold))
@@ -470,6 +525,20 @@ struct PoolPairingFlowSheet: View {
                 errorText = model.toast ?? phrase("配对没成，再试一次", "Pairing failed. Try again.")
                 code = ""
                 codeFocused = true
+            }
+        }
+    }
+
+    /// 不用码：请对方弹框确认，确认后自动建立连接。
+    private func requestPair(_ peer: PoolPeerInfo) {
+        requestingPeer = peer
+        Task { @MainActor in
+            let ok = await model.requestPair(peer: peer)
+            requestingPeer = nil
+            if ok {
+                dismiss()
+            } else {
+                errorText = model.toast
             }
         }
     }
