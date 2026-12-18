@@ -1,5 +1,4 @@
 import SwiftUI
-import StoreKit
 import UIKit
 import LeogotoDropKit
 
@@ -7,6 +6,7 @@ struct DropSettingsView: View {
     @EnvironmentObject private var model: DropAppModel
 
     @State private var sheet: SettingsSheet?
+    @State private var showSupport = false
     @State private var cacheBytes = 0
 
     private enum SettingsSheet: Identifiable {
@@ -32,7 +32,7 @@ struct DropSettingsView: View {
         var title: String {
             switch self {
             case .privacy: return "隐私政策"
-            case .terms: return "使用条款"
+            case .terms: return "用户协议"
             }
         }
 
@@ -130,8 +130,15 @@ struct DropSettingsView: View {
             case "privacy": sheet = .legal(.privacy)
             case "terms": sheet = .legal(.terms)
             case "about": sheet = .about
+            case "support": showSupport = true
             default: break
             }
+        }
+        .navigationDestination(isPresented: $showSupport) {
+            DropInfoView(.support, localize: DropL)
+                .background(Color.dropBg.ignoresSafeArea())
+                .navigationTitle(DropL("支持 LeoDrop"))
+                .navigationBarTitleDisplayMode(.inline)
         }
         .sheet(item: $sheet) { item in
             settingsSheet(item)
@@ -180,31 +187,22 @@ struct DropSettingsView: View {
     // MARK: - Support
 
     private var supportGroup: some View {
-        DropSettingsGroup(label: "支持") {
-            supportLink("隐私政策") { sheet = .legal(.privacy) }
-            supportLink("使用条款") { sheet = .legal(.terms) }
-            supportLink("给 LeoDrop 评分") { rateApp() }
-
-            DropSettingRow {
-                HStack(spacing: 8) {
-                    Text(DropL("版本"))
-                        .font(.system(size: 14.5))
-                        .foregroundStyle(Color.dropInk)
-                    Spacer(minLength: 0)
-                    Text(versionText)
-                        .font(.system(size: 13).monospacedDigit())
-                        .foregroundStyle(Color.dropInk3)
-                    Button(DropL("检查更新")) {
-                        model.toast = "已是最新版本 \(versionText)"
+        DropSettingsGroup(label: "其他") {
+            supportLink("关于 LeoDrop") { sheet = .about }
+            supportLink("支持 LeoDrop") { showSupport = true }
+            supportLink("联系作者") {
+                if let url = URL(string: "mailto:leogotocool@qq.com?subject=LeoDrop") {
+                    UIApplication.shared.open(url) { ok in
+                        if !ok { model.toast = "leogotocool@qq.com" }
                     }
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color.dropInk)
-                    .buttonStyle(.plain)
                 }
-                .frame(minHeight: 54)
             }
-
-            supportLink("关于 LeoDrop", showsDivider: false) { sheet = .about }
+            supportLink("给 App 打分") { rateApp() }
+            supportLink("隐私政策") { sheet = .legal(.privacy) }
+            supportLink("用户协议") { sheet = .legal(.terms) }
+            DropSettingRow(title: "版本号", showsDivider: false) {
+                Text(versionText).font(.subheadline.monospacedDigit()).foregroundStyle(Color.dropInk3)
+            }
         }
     }
 
@@ -256,12 +254,11 @@ struct DropSettingsView: View {
     }
 
     private func rateApp() {
-        if let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }) {
-            SKStoreReviewController.requestReview(in: scene)
-        } else {
-            model.toast = "暂时无法打开评分"
+        Task {
+            guard let url = await DropInfoPage.reviewURL(), await UIApplication.shared.open(url) else {
+                model.toast = DropL("暂时无法打开评分")
+                return
+            }
         }
     }
 
@@ -296,8 +293,8 @@ struct DropSettingsView: View {
                 .presentationDetents([.fraction(0.48)])
 
         case .about:
-            DropAboutSheet(version: versionText)
-                .presentationDetents([.fraction(0.52)])
+            DropInfoView(.about, localize: DropL)
+                .presentationDetents([.large])
         }
     }
 }
@@ -500,96 +497,6 @@ private struct DropLegalSheet: View {
             }
 
             Spacer(minLength: 0)
-        }
-    }
-}
-
-private struct DropAboutSheet: View {
-    let version: String
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.dropAccent.opacity(0.12))
-                    .frame(width: 56, height: 56)
-                    .overlay(
-                        Image(systemName: "tray.full")
-                            .font(.system(size: 27, weight: .regular))
-                            .foregroundStyle(Color(dropHex: 0xFF8A72))
-                    )
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("LeoDrop")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(Color.dropInk)
-                    Text(DropL("局域网里的文件池"))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Color.dropInk3)
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 14)
-            .padding(.bottom, 15)
-
-            VStack(spacing: 0) {
-                aboutMetaRow("版本", version)
-                aboutMetaRow("开发者", "Leogoto")
-                aboutMetaRow("传输方式", "局域网 · 直连", showsDivider: false)
-            }
-            .background(Color.dropSheetRow)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(Color.white.opacity(0.07), lineWidth: 0.5)
-            )
-            .padding(.horizontal, 20)
-
-            Text(DropL("把文件放进池子，只投递给当前配对的设备。不上传云端，不经过第三方服务器。"))
-                .font(.system(size: 12))
-                .foregroundStyle(Color.dropInk2)
-                .lineSpacing(5)
-                .padding(.horizontal, 20)
-                .padding(.top, 14)
-
-            Text("© 2026 Leogoto")
-                .font(.system(size: 10.5))
-                .foregroundStyle(Color.dropLabel)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 9)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.white.opacity(0.045))
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-
-            DropSheetActions {
-                DropSheetButton(title: "关闭", style: .soft) { dismiss() }
-            }
-
-            Spacer(minLength: 0)
-        }
-    }
-
-    private func aboutMetaRow(_ title: String, _ value: String, showsDivider: Bool = true) -> some View {
-        HStack {
-            Text(DropL(title))
-                .font(.system(size: 12))
-                .foregroundStyle(Color.dropInk3)
-            Spacer()
-            Text(value)
-                .font(.system(size: 12))
-                .foregroundStyle(Color.dropInk2)
-        }
-        .padding(.horizontal, 13)
-        .frame(height: 40)
-        .overlay(alignment: .bottom) {
-            if showsDivider {
-                Rectangle()
-                    .fill(Color.white.opacity(0.055))
-                    .frame(height: 0.5)
-            }
         }
     }
 }

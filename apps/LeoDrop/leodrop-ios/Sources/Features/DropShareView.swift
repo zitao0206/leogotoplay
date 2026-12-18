@@ -1074,6 +1074,9 @@ struct DropShareView: View {
         guard !didRouteLaunchArgument else { return }
         didRouteLaunchArgument = true
         let args = ProcessInfo.processInfo.arguments
+        #if DEBUG
+        if args.contains("-openSettingsSheet") { showSettings = true }
+        #endif
         if args.contains("-openPairing") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showPairing = true }
         }

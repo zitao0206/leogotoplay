@@ -14,6 +14,8 @@ struct DropSettingsView: View {
     @ObservedObject private var language = DropLanguageStore.shared
 
     @State private var showLanguage = false
+    @State private var infoPage: DropInfoPage?
+    @State private var reviewUnavailable = false
     @State private var showPrivacy = false
     @State private var showTerms = false
     @State private var showTransferMode = false
@@ -51,6 +53,12 @@ struct DropSettingsView: View {
         .frame(minWidth: embedded ? 560 : 640, minHeight: embedded ? 460 : 560)
         .sheet(isPresented: $showLanguage) {
             DropLanguageSheet(language: language)
+        }
+        .sheet(item: $infoPage) { page in
+            DropInfoView(page, localize: DropL)
+        }
+        .alert(DropL("暂时无法打开评分"), isPresented: $reviewUnavailable) {
+            Button(DropL("关闭"), role: .cancel) {}
         }
         .sheet(isPresented: $showPrivacy) {
             DropLegalSheet(title: DropLegalText.privacyTitle, bodyText: DropLegalText.privacy)
@@ -173,36 +181,41 @@ struct DropSettingsView: View {
     // MARK: - 设置（对齐 LeoCool）
 
     private var settingsRowsCard: some View {
-        settingsCard(DropL("支持")) {
-            settingRow(DropL("隐私政策")) {
-                linkButton(DropL("查看")) { showPrivacy = true }
+        settingsCard(DropL("其他")) {
+            settingRow(DropL("关于 LeoDrop")) {
+                linkButton(DropL("查看")) { infoPage = .about }
             }
-
             Divider()
-
-            settingRow(DropL("用户协议")) {
-                linkButton(DropL("查看")) { showTerms = true }
+            settingRow(DropL("支持 LeoDrop")) {
+                linkButton(DropL("赞赏")) { infoPage = .support }
             }
-
             Divider()
-
             settingRow(DropL("联系作者")) {
                 linkButton(DropL("发邮件")) { openMail() }
             }
-
             Divider()
-
+            settingRow(DropL("给 App 打分")) {
+                linkButton("App Store") {
+                    Task {
+                        guard let url = await DropInfoPage.reviewURL(), NSWorkspace.shared.open(url) else {
+                            reviewUnavailable = true
+                            return
+                        }
+                    }
+                }
+            }
+            Divider()
+            settingRow(DropL("隐私政策")) {
+                linkButton(DropL("查看")) { showPrivacy = true }
+            }
+            Divider()
+            settingRow(DropL("用户协议")) {
+                linkButton(DropL("查看")) { showTerms = true }
+            }
+            Divider()
             settingRow(DropL("版本号")) {
                 Text(Self.versionText)
                     .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-
-            Divider()
-
-            settingRow(DropL("关于")) {
-                Text(DropL("局域网约定式投递 · macOS"))
-                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
         }

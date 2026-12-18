@@ -1,6 +1,601 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "关于 LeoDrop": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über LeoDrop"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About LeoDrop"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acerca de LeoDrop"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À propos de LeoDrop"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关于 LeoDrop"
+          }
+        }
+      }
+    },
+    "关闭": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
+    "其他": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonstiges"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otros"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autres"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他"
+          }
+        }
+      }
+    },
+    "发送端可选择智能、局域网或点对点传输。智能模式自动选择可用路径。近距离直连时，请在双方设备上开启 Wi-Fi 和蓝牙。": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle beim Senden Automatisch, LAN oder Direktverbindung. Für direkte Übertragungen WLAN und Bluetooth auf beiden Geräten aktivieren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sender chooses Smart, LAN or peer-to-peer. Smart automatically picks an available route. For nearby transfers, enable Wi-Fi and Bluetooth on both devices."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige el modo inteligente, red local o directo al enviar. Para transferencias directas, activa Wi-Fi y Bluetooth en ambos dispositivos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez le mode automatique, réseau local ou direct sur l’appareil émetteur. Pour un transfert direct, activez le Wi-Fi et le Bluetooth sur les deux appareils."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送端可选择智能、局域网或点对点传输。智能模式自动选择可用路径。近距离直连时，请在双方设备上开启 Wi-Fi 和蓝牙。"
+          }
+        }
+      }
+    },
+    "只与信任的设备配对。解除配对会阻止后续投递，已收到的文件仍留在本机。删除接收目录不会解除配对。": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopple nur vertrauenswürdige Geräte. Entkoppeln blockiert neue Übertragungen und behält empfangene Dateien. Das Löschen des Empfangsordners hebt die Kopplung nicht auf."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pair only with trusted devices. Unpairing blocks future deliveries and keeps received files. Deleting the receiving folder does not unpair a device."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vincula solo dispositivos de confianza. Al desvincular se bloquean nuevos envíos y se conservan los archivos recibidos. Eliminar la carpeta de recepción no desvincula el dispositivo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne jumelez que des appareils de confiance. Le déjumelage bloque les nouveaux envois et conserve les fichiers reçus. Supprimer le dossier de réception ne rompt pas le jumelage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只与信任的设备配对。解除配对会阻止后续投递，已收到的文件仍留在本机。删除接收目录不会解除配对。"
+          }
+        }
+      }
+    },
+    "在 Mac、iPhone 和 iPad 之间传送文字、文件、照片和视频。可在 Mac 上拖放文件或粘贴剪贴板内容。": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texte, Dateien, Fotos und Videos zwischen Mac, iPhone und iPad teilen. Auf dem Mac kannst du Dateien ziehen oder Inhalte einfügen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send text, files, photos and videos between Mac, iPhone and iPad. On Mac, drag files or paste from the clipboard."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparte texto, archivos, fotos y vídeos entre Mac, iPhone y iPad. En Mac puedes arrastrar archivos o pegar contenido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partagez textes, fichiers, photos et vidéos entre Mac, iPhone et iPad. Sur Mac, glissez des fichiers ou collez du contenu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Mac、iPhone 和 iPad 之间传送文字、文件、照片和视频。可在 Mac 上拖放文件或粘贴剪贴板内容。"
+          }
+        }
+      }
+    },
+    "如果 LeoDrop 让你在设备间传文件更方便，欢迎支持后续开发。": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn LeoDrop den Dateiaustausch für dich einfacher macht, kannst du die Weiterentwicklung unterstützen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If LeoDrop makes sharing files easier for you, you can help support its development."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si LeoDrop facilita tus transferencias, puedes apoyar su desarrollo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si LeoDrop facilite vos transferts, vous pouvez soutenir son développement."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果 LeoDrop 让你在设备间传文件更方便，欢迎支持后续开发。"
+          }
+        }
+      }
+    },
+    "按设备查看收到的文字和文件，支持筛选、复制和批量管理。传输内容不经过 LeoDrop 云端。": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empfangene Inhalte nach Gerät filtern, kopieren und verwalten. Die Übertragung erfolgt ohne LeoDrop-Cloud."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter, copy and manage received text and files by device. Transfers do not pass through a LeoDrop cloud server."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtra, copia y gestiona lo recibido por dispositivo. Los datos no pasan por la nube de LeoDrop."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtrez, copiez et gérez les contenus reçus par appareil. Les transferts ne passent pas par le cloud de LeoDrop."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按设备查看收到的文字和文件，支持筛选、复制和批量管理。传输内容不经过 LeoDrop 云端。"
+          }
+        }
+      }
+    },
+    "支持 LeoDrop": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoDrop unterstützen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Support LeoDrop"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apoyar a LeoDrop"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soutenir LeoDrop"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持 LeoDrop"
+          }
+        }
+      }
+    },
+    "暂时无法打开评分": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewertungen sind derzeit nicht verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ratings are currently unavailable."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las valoraciones no están disponibles."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les avis sont indisponibles pour le moment."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法打开评分"
+          }
+        }
+      }
+    },
+    "给 App 打分": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App bewerten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rate the App"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valorar la app"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noter l’app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给 App 打分"
+          }
+        }
+      }
+    },
+    "设备离线时，待发送内容保存在本机。双方打开 LeoDrop 并恢复连接后会尝试自动发送。你可以查看进度、重试或删除任务。": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufträge bleiben lokal und werden bei erneuter Verbindung beider Apps gesendet. Du kannst den Fortschritt prüfen, erneut senden oder Aufträge löschen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline items stay on this device. LeoDrop retries when both apps are open and connected. Check progress, retry or remove items in the queue."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los envíos pendientes se guardan en el dispositivo y se reintentan al conectar ambas apps. Consulta el progreso, reintenta o elimina tareas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les envois en attente restent sur cet appareil et reprennent dès que les deux apps sont ouvertes et connectées. Suivez, relancez ou supprimez les envois."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备离线时，待发送内容保存在本机。双方打开 LeoDrop 并恢复连接后会尝试自动发送。你可以查看进度、重试或删除任务。"
+          }
+        }
+      }
+    },
+    "设备间互传": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geräteübergreifend teilen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share between devices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir entre dispositivos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partage entre appareils"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备间互传"
+          }
+        }
+      }
+    },
+    "赞赏": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tip"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Donar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Donner"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "赞赏"
+          }
+        }
+      }
+    },
+    "赞赏完全自愿，不影响任何功能的使用。": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spenden sind freiwillig. Alle Funktionen bleiben verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tips are optional. All features work without a tip."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Donar es opcional. Todas las funciones siguen disponibles."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les dons sont facultatifs. Toutes les fonctions restent accessibles."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "赞赏完全自愿，不影响任何功能的使用。"
+          }
+        }
+      }
+    },
+    "赞赏暂未开放": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spenden sind noch nicht verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tips aren’t available yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las donaciones aún no están disponibles."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les dons ne sont pas encore disponibles."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "赞赏暂未开放"
+          }
+        }
+      }
+    },
+    "配对与隐私": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopplung und Datenschutz"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing and privacy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vinculación y privacidad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jumelage et confidentialité"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对与隐私"
+          }
+        }
+      }
+    },
     "发送方式": {
       "extractionState": "manual",
       "localizations": {
