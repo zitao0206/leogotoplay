@@ -68,7 +68,7 @@ struct DropShareView: View {
     @EnvironmentObject private var model: DropAppModel
 
     @State private var showDeviceMenu = false
-    @State private var showMailbox = false
+    @State private var showOutbox = false
     @State private var afterDeviceMenu: DeviceAction?
     @State private var batchShare: BatchShare?
     private enum DeviceAction { case pair, manage }
@@ -113,11 +113,6 @@ struct DropShareView: View {
         }
     }
 
-    private var receiveCount: Int {
-        guard let peer else { return 0 }
-        return (acceptGroup?.entries.count ?? 0) + model.receivedNotes(for: peer).count
-    }
-
     @State private var shareFilter: QueueFilter = .all
     @State private var inboxFilter: DropListFilter = .all
 
@@ -134,7 +129,7 @@ struct DropShareView: View {
         NavigationStack {
             home
                 .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(isPresented: $showMailbox) { mailbox }
+                .navigationDestination(isPresented: $showOutbox) { outboxPage }
                 .navigationDestination(isPresented: $showSettings) {
                     DropSettingsView().navigationTitle(DropL("设置")).navigationBarTitleDisplayMode(.inline)
                 }
@@ -210,7 +205,7 @@ struct DropShareView: View {
             inboxFilter = .all
             shareFilter = .all
             acceptSheet = nil
-            if showMailbox { showMailbox = false }
+            if showOutbox { showOutbox = false }
         }
         .task { routeLaunchArgumentIfNeeded() }
     }
@@ -225,7 +220,7 @@ struct DropShareView: View {
         inboxFilter = .all
         shareFilter = .all
         segment = target
-        showMailbox = true
+        showOutbox = target == .share
     }
 
     private var home: some View {
@@ -233,35 +228,39 @@ struct DropShareView: View {
             HStack(spacing: 10) {
                 Text(DropL("Drop")).font(.system(size: 23, weight: .bold))
                 Spacer()
-                if peer != nil {
-                    Button { openMailbox(.accept) } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "tray")
-                            Text(DropL("收件箱"))
-                            if unread > 0 {
-                                Text(unread > 99 ? "99+" : String(unread))
-                                    .font(.caption2.bold()).foregroundStyle(.white)
-                                    .padding(.horizontal, 5).frame(minWidth: 19, minHeight: 19)
-                                    .background(Color.dropAccent, in: Capsule())
-                            }
-                        }
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 12).frame(height: 34)
-                        .background(Color.dropCard, in: Capsule())
-                        .frame(minHeight: 44).contentShape(Rectangle())
+                if inboxSelecting {
+                    Text(String(format: DropL("已选 %lld 项"), selectionCount)).font(.subheadline)
+                    Button(DropL("取消")) { cancelSelection() }.frame(minHeight: 44)
+                } else {
+                    Button { showSettings = true } label: {
+                        Image(systemName: "gearshape").font(.title3)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
+                    .accessibilityLabel(DropL("设置"))
                 }
-                Button { showSettings = true } label: {
-                    Image(systemName: "gearshape").font(.title3)
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .accessibilityLabel(DropL("设置"))
             }
             .buttonStyle(.plain).padding(.leading, 18).padding(.trailing, 8)
             if let peer {
-                ViewThatFits(in: .vertical) {
-                    workspace(peer)
-                    ScrollView { workspace(peer) }
+                deviceCard(peer)
+                Picker(DropL("传输"), selection: $segment) {
+                    Text(DropL("发送")).tag(DropSegment.share)
+                    Text(DropL("接收") + (unread > 0 ? "  " + (unread > 99 ? "99+" : String(unread)) : ""))
+                        .tag(DropSegment.accept)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 18)
+                .onChange(of: segment) { _, _ in cancelSelection() }
+
+                if segment == .share {
+                    ViewThatFits(in: .vertical) {
+                        workspace(peer)
+                        ScrollView { workspace(peer) }
+                    }
+                } else {
+                    mailboxContent
+                        .onAppear { markInboxRead() }
+                        .onChange(of: unread) { _, _ in markInboxRead() }
+                        .onChange(of: peer.id) { _, _ in markInboxRead() }
                 }
             } else {
                 DropEmptyState(icon: "laptopcomputer.and.iphone", title: "还没有配对设备",
@@ -276,34 +275,34 @@ struct DropShareView: View {
         .background(Color.dropBg.ignoresSafeArea())
     }
 
+    private func deviceCard(_ peer: DropPeer) -> some View {
+        Button { showDeviceMenu = true } label: {
+            HStack(spacing: 12) {
+                DropDeviceGlyph(name: peer.name, size: 40)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(peer.name).font(.headline).lineLimit(1).truncationMode(.middle)
+                    HStack(spacing: 5) {
+                        DropStatusDot(online: peer.isOnline)
+                        Text(DropL(peer.isOnline ? "在线" : "离线"))
+                    }.font(.caption).foregroundStyle(Color.dropInk3)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down").font(.subheadline).foregroundStyle(Color.dropInk2)
+            }
+            .padding(.horizontal, 16).frame(minHeight: 72).contentShape(Rectangle())
+        }
+        .accessibilityHint(DropL("选择设备"))
+        .buttonStyle(.plain)
+        .background(Color.dropCard, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.dropLine, lineWidth: 0.5))
+        .padding(.horizontal, 18)
+    }
+
     private func workspace(_ peer: DropPeer) -> some View {
         VStack(spacing: 12) {
-            VStack(spacing: 0) {
-                Button { showDeviceMenu = true } label: {
-                    HStack(spacing: 12) {
-                        DropDeviceGlyph(name: peer.name, size: 40)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(peer.name).font(.headline).lineLimit(1).truncationMode(.middle)
-                            HStack(spacing: 5) {
-                                DropStatusDot(online: peer.isOnline)
-                                Text(DropL(peer.isOnline ? "在线" : "离线"))
-                            }.font(.caption).foregroundStyle(Color.dropInk3)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.down").font(.subheadline).foregroundStyle(Color.dropInk2)
-                    }
-                    .padding(.horizontal, 16).frame(minHeight: 72).contentShape(Rectangle())
-                }
-                .accessibilityHint(DropL("选择设备"))
-                let items = model.outboxList(for: peer)
-                if !items.isEmpty {
-                    Divider().padding(.horizontal, 16)
-                    outboxEntry(peer, items: items)
-                }
-            }
-            .buttonStyle(.plain)
-            .background(Color.dropCard, in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.dropLine, lineWidth: 0.5))
+            outboxEntry(peer, items: model.outboxList(for: peer))
+                .buttonStyle(.plain)
+                .background(Color.dropCard, in: RoundedRectangle(cornerRadius: 16))
 
             addSourceRow(
                 icon: "text.alignleft",
@@ -342,15 +341,12 @@ struct DropShareView: View {
         let sending = items.first { $0.state == .sending }
         let failed = items.filter { $0.state == .failed }.count
         let active = items.filter { $0.state != .sent }.count
-        let title = sending != nil ? "正在发送" : active > 0 ? "待发送" : "已送达"
         return Button { openMailbox(.share) } label: {
             HStack(spacing: 8) {
                 Image(systemName: failed > 0 ? "exclamationmark.circle" : "paperplane")
                     .foregroundStyle(failed > 0 ? Color.dropRed : Color.dropAccent)
-                Text(DropL(title)).font(.subheadline.weight(.medium))
-                if active > 0 {
-                    Text(String(active)).monospacedDigit()
-                }
+                Text(DropL("待发送")).font(.subheadline.weight(.medium))
+                Text(String(active)).monospacedDigit()
                 Spacer(minLength: 4)
                 if let sending {
                     ProgressView(value: min(max(sending.progress, 0), 1)).frame(maxWidth: 84)
@@ -367,13 +363,12 @@ struct DropShareView: View {
         }
     }
 
-    private var mailbox: some View {
+    private var outboxPage: some View {
         VStack(spacing: 0) {
             if let peer {
                 Text(peer.name).font(.subheadline.weight(.medium))
                     .lineLimit(1).truncationMode(.middle).padding(.horizontal).padding(.top, 8)
-                filterBar
-                fileWorkspace
+                mailboxContent
             }
         }
         .background(Color.dropBg.ignoresSafeArea())
@@ -384,11 +379,7 @@ struct DropShareView: View {
                 if selectionMode {
                     Text(String(format: DropL("已选 %lld 项"), selectionCount)).font(.headline)
                 } else {
-                    Picker(DropL("传输"), selection: $segment) {
-                        Text(DropL("收件箱") + " " + String(receiveCount)).tag(DropSegment.accept)
-                        Text(DropL("发件箱") + " " + String(model.outboxList(for: peer).count)).tag(DropSegment.share)
-                    }
-                    .pickerStyle(.segmented).frame(idealWidth: 204, maxWidth: 230)
+                    Text(DropL("待发送")).font(.headline)
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -397,9 +388,13 @@ struct DropShareView: View {
                 }.disabled(!selectionMode && visibleRowIDs.isEmpty)
             }
         }
-        .onAppear { markInboxRead() }
-        .onChange(of: segment) { _, _ in markInboxRead() }
-        .onChange(of: unread) { _, _ in markInboxRead() }
+    }
+
+    private var mailboxContent: some View {
+        VStack(spacing: 0) {
+            filterBar
+            fileWorkspace
+        }
         .onChange(of: visibleRowIDs) { _, ids in
             if selectionMode {
                 if segment == .share { shareSelection.formIntersection(ids) }
@@ -419,7 +414,7 @@ struct DropShareView: View {
     }
 
     private func markInboxRead() {
-        guard showMailbox, segment == .accept, let peer, unread > 0 else { return }
+        guard !showSettings, !showDevices, segment == .accept, let peer, unread > 0 else { return }
         model.markInboxRead(peer, group: acceptGroup)
     }
 
@@ -439,6 +434,10 @@ struct DropShareView: View {
             .allowsHitTesting(!selectionMode)
             .accessibilityHidden(selectionMode)
             Spacer(minLength: 0)
+            if segment == .accept && !selectionMode {
+                filterChip(DropL("选择"), selected: false) { beginSelection() }
+                    .disabled(visibleRowIDs.isEmpty)
+            }
             if selectionMode {
                 filterChip(DropL(allSelected ? "全不选" : "全选"), selected: true) {
                     toggleSelectAll()
@@ -1102,7 +1101,7 @@ struct DropShareView: View {
                 showDeviceMenu = true
             }
             #if DEBUG
-            if args.contains("-selectMailboxRows"), showMailbox {
+            if args.contains("-selectMailboxRows"), showOutbox || segment == .accept {
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 beginSelection()
                 toggleSelectAll()
