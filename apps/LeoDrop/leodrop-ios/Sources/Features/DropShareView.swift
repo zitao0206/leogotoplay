@@ -231,7 +231,7 @@ struct DropShareView: View {
     private var home: some View {
         VStack(spacing: 12) {
             HStack(spacing: 10) {
-                Text("LeoDrop").font(.system(size: 23, weight: .bold))
+                Text(DropL("Drop")).font(.system(size: 23, weight: .bold))
                 Spacer()
                 if peer != nil {
                     Button { openMailbox(.accept) } label: {
@@ -888,21 +888,21 @@ struct DropShareView: View {
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 16) {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(background)
-                    .frame(width: 52, height: 52)
+                    .frame(width: 44, height: 44)
                     .overlay(
                         Image(systemName: icon)
-                            .font(.system(size: 24, weight: .regular))
+                            .font(.system(size: 20, weight: .regular))
                             .foregroundStyle(tint)
                     )
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(DropL(title))
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Color.dropInk)
                     Text(DropL(subtitle))
-                        .font(.system(size: 13))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(Color(dropHex: 0x85858E))
                 }
 
@@ -913,8 +913,8 @@ struct DropShareView: View {
                     .foregroundStyle(Color(dropHex: 0x5C5C65))
             }
             .padding(.horizontal, 18)
-            .frame(minHeight: 92)
-            .frame(maxHeight: 160)
+            .frame(minHeight: 64)
+            .frame(maxHeight: 112)
             .background(Color(dropHex: 0x16171C))
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(
