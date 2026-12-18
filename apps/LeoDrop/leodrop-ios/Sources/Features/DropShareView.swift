@@ -319,7 +319,7 @@ struct DropShareView: View {
                 icon: "folder",
                 tint: Color(dropHex: 0xE8AE55),
                 background: Color(dropHex: 0xF5A623).opacity(0.13),
-                title: "发送文件",
+                title: "发送本地文件",
                 subtitle: "从「文件」里选任意文件"
             ) {
                 showFileImporter = true
@@ -329,7 +329,7 @@ struct DropShareView: View {
                 icon: "photo.on.rectangle",
                 tint: Color(dropHex: 0xB49BFF),
                 background: Color(dropHex: 0x8B5CF6).opacity(0.16),
-                title: "发送照片与视频",
+                title: "发送相册照片和视频",
                 subtitle: "从相册中选取"
             ) {
                 showPhotoPicker = true

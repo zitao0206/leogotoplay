@@ -217,33 +217,16 @@ struct DropPairingFlowSheet: View {
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .onAppear { model.scanNearby() }
-        .confirmationDialog(
-            phrase("和 \(choicePeer.map { model.shortName($0.name) } ?? "这台设备") 配对",
-                   "Pair with \(choicePeer.map { model.shortName($0.name) } ?? "this device")"),
-            isPresented: Binding(
-                get: { choicePeer != nil },
-                set: { if !$0 { choicePeer = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button(phrase("有对方的配对码，输入立即配对", "I have the pairing code")) {
-                if let peer = choicePeer {
-                    target = peer
-                    code = ""
-                    errorText = nil
-                }
-                choicePeer = nil
+        .sheet(item: $choicePeer) { peer in
+            DropPairChoiceSheet(peer: peer) {
+                requestPair(peer)
+            } onCode: {
+                target = peer
+                code = ""
+                errorText = nil
             }
-            Button(phrase("没有配对码，让对方确认", "No code — ask the other device")) {
-                if let peer = choicePeer {
-                    requestPair(peer)
-                }
-                choicePeer = nil
-            }
-            Button(phrase("取消", "Cancel"), role: .cancel) { choicePeer = nil }
-        } message: {
-            Text(phrase("输入配对码可以立刻建立连接；没有码就请对方在弹框里点确认。",
-                        "Enter the code to connect instantly, or ask the other device to confirm."))
+            .presentationDetents([.height(288)])
+            .presentationDragIndicator(.visible)
         }
         .overlay {
             if let requestingPeer {
@@ -540,6 +523,48 @@ struct DropPairingFlowSheet: View {
             } else {
                 errorText = model.toast
             }
+        }
+    }
+
+    // 选中一台设备后问一句「怎么配」。以前用系统动作表，从底部滑出的是一块和 App 不成一套的白卡。
+    // 现在跟别的确认动作一样走底部 sheet。
+    private struct DropPairChoiceSheet: View {
+        @EnvironmentObject private var model: DropAppModel
+        @Environment(\.dismiss) private var dismiss
+
+        let peer: DropPeerInfo
+        let onRequest: () -> Void
+        let onCode: () -> Void
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 0) {
+                DropSheetHeader(
+                    title: phrase("和 \(model.shortName(peer.name)) 配对",
+                                  "Pair with \(model.shortName(peer.name))"),
+                    subtitle: phrase("有配对码就自己输入，立刻连上；没有码就请对方确认。",
+                                     "Enter your code to connect right away, or ask the other device to confirm.")
+                )
+
+                DropActionCard {
+                    DropActionRow(title: phrase("发送配对请求", "Send pairing request"), icon: "paperplane") {
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { onRequest() }
+                    }
+                    DropActionRow(title: phrase("有配对码，直接去配对", "I have the pairing code"), icon: "number") {
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { onCode() }
+                    }
+                    DropActionRow(title: phrase("取消", "Cancel"), icon: "xmark", showsDivider: false) {
+                        dismiss()
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.bottom, 14)
+        }
+
+        private func phrase(_ zh: String, _ en: String) -> String {
+            model.appLanguage == "简体中文" ? zh : en
         }
     }
 
