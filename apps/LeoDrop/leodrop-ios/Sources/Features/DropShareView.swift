@@ -228,16 +228,11 @@ struct DropShareView: View {
             HStack(spacing: 10) {
                 Text(DropL("Drop")).font(.system(size: 23, weight: .bold))
                 Spacer()
-                if inboxSelecting {
-                    Text(String(format: DropL("已选 %lld 项"), selectionCount)).font(.subheadline)
-                    Button(DropL("取消")) { cancelSelection() }.frame(minHeight: 44)
-                } else {
-                    Button { showSettings = true } label: {
-                        Image(systemName: "gearshape").font(.title3)
-                            .frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .accessibilityLabel(DropL("设置"))
+                Button { showSettings = true } label: {
+                    Image(systemName: "gearshape").font(.title3)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
+                .accessibilityLabel(DropL("设置"))
             }
             .buttonStyle(.plain).padding(.leading, 18).padding(.trailing, 8)
             if let peer {
@@ -770,6 +765,7 @@ struct DropShareView: View {
     private func selectionBar(count: Int, onDelete: @escaping () -> Void) -> some View {
         HStack(spacing: 12) {
             if segment == .accept {
+                Button(DropL("取消")) { cancelSelection() }
                 Button {
                     let items: [Any] = mixedInbox(entries: acceptGroup?.entries ?? [],
                         notes: peer.map { model.receivedNotes(for: $0) } ?? [])
