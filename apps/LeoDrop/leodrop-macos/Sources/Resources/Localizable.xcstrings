@@ -16489,6 +16489,76 @@
           }
         }
       }
+    },
+    "两设备需处于同一局域网。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两设备需处于同一局域网。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both devices need to be on the same local network."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beide Geräte müssen im selben lokalen Netzwerk sein."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les deux appareils doivent être sur le même réseau local."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ambos dispositivos deben estar en la misma red local."
+          }
+        }
+      }
+    },
+    "两设备都需要开启蓝牙和 Wi-Fi（类似 AirDrop）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两设备都需要开启蓝牙和 Wi-Fi（类似 AirDrop）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both devices need Bluetooth and Wi-Fi on, like AirDrop."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beide Geräte brauchen Bluetooth und WLAN – wie bei AirDrop."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les deux appareils doivent activer Bluetooth et le Wi-Fi, comme AirDrop."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ambos dispositivos necesitan Bluetooth y Wi-Fi activados, como AirDrop."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

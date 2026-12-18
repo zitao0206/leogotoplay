@@ -20,8 +20,8 @@ public enum DropTransferMode: String, CaseIterable, Sendable {
     public var hint: String {
         switch self {
         case .smart: return "同时尝试可用路径，优先使用先连通的路径。"
-        case .lan: return "设备需在同一局域网内。"
-        case .p2p: return "双方需同时开启蓝牙和 Wi-Fi，并保持设备靠近。"
+        case .lan: return "两设备需处于同一局域网。"
+        case .p2p: return "两设备都需要开启蓝牙和 Wi-Fi（类似 AirDrop）。"
         }
     }
 

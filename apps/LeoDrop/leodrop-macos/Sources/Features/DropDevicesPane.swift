@@ -11,10 +11,6 @@ struct DropDevicesPane: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 pairingCodeCard
-                Text(DropL("双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。"))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 pairedList
             }
             .padding(18)
