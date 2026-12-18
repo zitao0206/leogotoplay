@@ -1,4 +1,5 @@
 import AppKit
+import PhotosUI
 import UniformTypeIdentifiers
 import LeogotoDropKit
 import SwiftUI
@@ -310,6 +311,7 @@ struct DropOutboxPane: View {
     @State private var previewURLs: [URL] = []
     @State private var previewOpen = false
     @State private var pastedPNG: Data?
+    @State private var photoItems: [PhotosPickerItem] = []
     private var items: [DropOutboxItem] { state.outbox.items.filter { $0.deviceID == device.id } }
     private var mailbox: Bool { state.boardTab == .accept || state.showingQueue }
 
@@ -416,9 +418,9 @@ struct DropOutboxPane: View {
             }.buttonStyle(.plain)
             HStack(spacing: 14) {
                 action("发送文字", "text.alignleft", .mint, "⌘N") { composing = true }.keyboardShortcut("n")
-                action("相册发送", "photo", .purple, "⌘P") { pickFiles(photosOnly: true) }.keyboardShortcut("p")
+                action("发送文件", "folder", .orange, "⌘O") { pickFiles() }.keyboardShortcut("o")
             }
-            Button { pickFiles(photosOnly: false) } label: {
+            Button { pickFiles() } label: {
                 VStack(spacing: 12) {
                     Image(systemName: "square.and.arrow.down").font(.system(size: 34, weight: .medium))
                         .foregroundStyle(DropTheme.accent).frame(width: 78, height: 78)
@@ -433,9 +435,18 @@ struct DropOutboxPane: View {
                 .contentShape(Rectangle())
             }.buttonStyle(.plain)
             HStack(spacing: 24) {
+                PhotosPicker(selection: $photoItems, maxSelectionCount: 20, matching: .any(of: [.images, .videos])) {
+                    Label(DropL("照片和视频"), systemImage: "photo")
+                }
+                .buttonStyle(.plain)
                 Button { paste() } label: { Label(DropL("从剪贴板粘贴") + "  ⌘V", systemImage: "doc.on.clipboard") }
                     .keyboardShortcut("v").disabled(composing)
-            }.foregroundStyle(.secondary).buttonStyle(.plain)
+            }
+            .foregroundStyle(.secondary).buttonStyle(.plain)
+            .onChange(of: photoItems) { items in
+                guard !items.isEmpty else { return }
+                loadPhotos(items)
+            }
         }.padding(26)
     }
 
@@ -603,15 +614,35 @@ struct DropOutboxPane: View {
         .padding(.vertical, 48)
     }
 
-    private func pickFiles(photosOnly: Bool) {
+    private func pickFiles() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
-        if photosOnly { panel.allowedContentTypes = [.image, .movie] }
         panel.prompt = DropL("发送")
         guard panel.runModal() == .OK else { return }
         state.queueFiles(panel.urls, to: device)
+    }
+
+    /// 相册条目是异步取数据的：先读成 Data，落到临时目录再当作文件入队。
+    private func loadPhotos(_ items: [PhotosPickerItem]) {
+        photoItems = []
+        Task {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("LeoDropPick-\(UUID().uuidString)", isDirectory: true)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            var urls: [URL] = []
+            for (index, item) in items.enumerated() {
+                guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+                let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+                let stamp = Int(Date().timeIntervalSince1970)
+                let url = directory.appendingPathComponent("相册-\(stamp)-\(index + 1).\(ext)")
+                guard (try? data.write(to: url, options: .atomic)) != nil else { continue }
+                urls.append(url)
+            }
+            guard !urls.isEmpty else { return }
+            state.queueFiles(urls, to: device)
+        }
     }
 }
 
