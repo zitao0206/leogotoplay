@@ -147,7 +147,7 @@ struct DropSettingsView: View {
         DropSettingsGroup(label: "通用") {
             DropSettingRow(title: "界面语言", action: { sheet = .language }) {
                 HStack(spacing: 6) {
-                    Text(model.appLanguage)
+                    Text(model.appLanguage.displayName)
                         .font(.system(size: 13.5))
                         .foregroundStyle(Color.dropInk3)
                     Image(systemName: "chevron.right")
@@ -271,21 +271,25 @@ struct DropSettingsView: View {
     private func settingsSheet(_ item: SettingsSheet) -> some View {
         switch item {
         case .language:
-            DropChoiceSheet(
-                title: "语言",
-                subtitle: "切换后立即生效；部分界面文案仍在补齐。",
-                options: [
-                    .init(title: "跟随系统", detail: "使用 iOS 的语言设置"),
-                    .init(title: "简体中文", detail: nil),
-                    .init(title: "English", detail: nil)
-                ],
-                selected: model.appLanguage
-            ) { value in
-                model.appLanguage = value
+            InterfaceLanguageChoiceSheet(
+                store: DropLocalization.store,
+                style: .init(
+                    background: Color.dropSheet,
+                    rowBackground: Color.dropSheetRow,
+                    primaryText: Color.dropInk,
+                    secondaryText: Color.dropInk3,
+                    accent: Color.dropGreen,
+                    title: DropL("语言"),
+                    subtitle: DropL("切换后立即生效。"),
+                    currentTitle: DropL("当前"),
+                    cancelTitle: DropL("取消")
+                )
+            ) { language in
+                model.appLanguage = language
                 sheet = nil
-                model.toast = "语言已设为 \(value)"
+                model.toast = DropL("界面语言") + " · " + language.displayName
             }
-            .presentationDetents([.fraction(0.44)])
+            .presentationDetents([.height(430)])
 
         case .legal(let doc):
             DropLegalSheet(document: doc)

@@ -6,33 +6,21 @@ import LeogotoDropKit
 
 /// SwiftUI 的 Text 本地化跟随 Bundle 的当前语言，单靠 environment locale 不会切换
 /// 已打包的中文 key。这里按用户选择直接取对应 .lproj，保证切换后立即生效。
+///
+/// 语言列表、偏好存储、取词与旧值迁移都在 LeoCore；这里只给出本 App 的偏好键。
 enum DropLocalization {
-    static var selectedLanguage: String {
-        UserDefaults.standard.string(forKey: "leodrop.interface.language.v1") ?? "English"
-    }
+    static let store = InterfaceLanguageStore(
+        preference: InterfaceLanguagePreference(
+            defaultsKey: "leodrop.interface.language.v1",
+            fallback: .en
+        )
+    )
 
-    static var languageCode: String? {
-        switch selectedLanguage {
-        case "English": return "en"
-        case "简体中文": return "zh-Hans"
-        default: return nil
-        }
-    }
+    static var current: AppLanguage { store.current }
 
-    static func text(_ key: String) -> String {
-        if let code = languageCode,
-           let path = Bundle.main.path(forResource: code, ofType: "lproj"),
-           let bundle = Bundle(path: path) {
-            return bundle.localizedString(forKey: key, value: key, table: "Localizable")
-        }
-        return NSLocalizedString(key, value: key, comment: "")
-    }
+    static func text(_ key: String) -> String { store.text(key) }
 
-    /// 「接收」是这次改的栏位名，旧语言包里没有这个 key；
-    /// 先按语言直接给文案，避免英文界面回退中文。
-    static func receiveText() -> String {
-        selectedLanguage == "简体中文" ? "收件箱" : "Inbox"
-    }
+    static func receiveText() -> String { text("收件箱") }
 }
 
 func DropL(_ key: String) -> String {

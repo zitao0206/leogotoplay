@@ -236,8 +236,8 @@ struct DropPairingFlowSheet: View {
                         ProgressView()
                             .controlSize(.small)
                             .tint(Color.dropInk2)
-                        Text(phrase("已向 \(model.shortName(requestingPeer.name)) 发起连接，等待对方确认…",
-                                    "Waiting for \(model.shortName(requestingPeer.name)) to confirm…"))
+                        Text(String(format: DropL("已向 %@ 发起连接，等待对方确认…"),
+                                    model.shortName(requestingPeer.name)))
                             .font(.system(size: 12))
                             .foregroundStyle(Color.dropInk2)
                             .multilineTextAlignment(.center)
@@ -383,11 +383,8 @@ struct DropPairingFlowSheet: View {
             DropSheetHeader(
                 title: "输入配对码",
                 subtitle: target.map {
-                    "在 \(model.shortName($0.name)) 上查看并输入 6 位配对码。"
-                } ?? phrase(
-                    "输入目标设备上显示的 6 位配对码，LeoDrop 会自动找到它。",
-                    "Enter the 6-digit code shown on the target device; LeoDrop will find it automatically."
-                )
+                    String(format: DropL("在 %@ 上查看并输入 6 位配对码。"), model.shortName($0.name))
+                } ?? DropL("输入目标设备上显示的 6 位配对码，LeoDrop 会自动找到它。")
             )
 
             if let target {
@@ -539,18 +536,16 @@ struct DropPairingFlowSheet: View {
         var body: some View {
             VStack(alignment: .leading, spacing: 0) {
                 DropSheetHeader(
-                    title: phrase("和 \(model.shortName(peer.name)) 配对",
-                                  "Pair with \(model.shortName(peer.name))"),
-                    subtitle: phrase("有配对码就自己输入，立刻连上；没有码就请对方确认。",
-                                     "Enter your code to connect right away, or ask the other device to confirm.")
+                    title: String(format: DropL("和 %@ 配对"), model.shortName(peer.name)),
+                    subtitle: DropL("有配对码就自己输入，立刻连上；没有码就请对方确认。")
                 )
 
                 DropActionCard {
-                    DropActionRow(title: phrase("发送配对请求", "Send pairing request"), icon: "paperplane") {
+                    DropActionRow(title: DropL("发送配对请求"), icon: "paperplane") {
                         dismiss()
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { onRequest() }
                     }
-                    DropActionRow(title: phrase("有配对码，直接去配对", "I have the pairing code"), icon: "number") {
+                    DropActionRow(title: DropL("有配对码，直接去配对"), icon: "number") {
                         dismiss()
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { onCode() }
                     }
@@ -563,9 +558,7 @@ struct DropPairingFlowSheet: View {
             .padding(.bottom, 14)
         }
 
-        private func phrase(_ zh: String, _ en: String) -> String {
-            model.appLanguage == "简体中文" ? zh : en
-        }
+        private func phrase(_ zh: String, _: String) -> String { DropL(zh) }
     }
 
     /// 不知道列表里哪台是目标设备时，只拿配对码让 LeoDrop 逐台试。
@@ -589,9 +582,7 @@ struct DropPairingFlowSheet: View {
         }
     }
 
-    private func phrase(_ zh: String, _ en: String) -> String {
-        model.appLanguage == "简体中文" ? zh : en
-    }
+    private func phrase(_ zh: String, _: String) -> String { DropL(zh) }
 
     private func peerKindLabel(_ peer: DropPeerInfo) -> String {
         switch peer.kind.lowercased() {

@@ -1,84 +1,22 @@
 import LeogotoDropKit
 import SwiftUI
 
-/// 界面语言。文案以中文为源 key，`Localizable.xcstrings` 里补英文。
-enum DropLanguage: String, CaseIterable, Identifiable {
-    case en
-    case de
-    case fr
-    case es
-    case zh
+/// 界面语言。语言集合、偏好读写、旧值迁移、取词都在 LeoCore，
+/// 这里只保留本 App 的偏好键和文案辅助。
+typealias DropLanguage = AppLanguage
+typealias DropLanguageStore = InterfaceLanguageStore
 
-    var id: String { rawValue }
-
-    var locale: Locale {
-        switch self {
-        case .zh: return Locale(identifier: "zh-Hans")
-        case .en: return Locale(identifier: "en")
-        case .de: return Locale(identifier: "de")
-        case .fr: return Locale(identifier: "fr")
-        case .es: return Locale(identifier: "es")
-        }
-    }
-
-    var label: String {
-        switch self {
-        case .zh: return "中文"
-        case .en: return "English"
-        case .de: return "Deutsch"
-        case .fr: return "Français"
-        case .es: return "Español"
-        }
-    }
-
-    var bundleCode: String {
-        switch self {
-        case .zh: return "zh-Hans"
-        case .en: return "en"
-        case .de: return "de"
-        case .fr: return "fr"
-        case .es: return "es"
-        }
-    }
-}
-
-/// 语言选择落在本机，默认英文。
-final class DropLanguageStore: ObservableObject {
-    static let shared = DropLanguageStore()
-
-    private static let key = "drop.language"
-
-    @Published var current: DropLanguage
-
-    private init() {
-        if let raw = UserDefaults.standard.string(forKey: Self.key),
-           let saved = DropLanguage(rawValue: raw) {
-            current = saved
-        } else {
-            current = .en
-        }
-    }
-
-    func set(_ language: DropLanguage) {
-        guard language != current else { return }
-        current = language
-        UserDefaults.standard.set(language.rawValue, forKey: Self.key)
-        NotificationCenter.default.post(name: .dropLanguageChanged, object: nil)
-    }
-}
-
-extension Notification.Name {
-    static let dropLanguageChanged = Notification.Name("drop.language.changed")
+extension InterfaceLanguageStore {
+    /// LeoDrop 的偏好键。老版本存的也是 rawValue，可以直接沿用。
+    static let drop = InterfaceLanguageStore(
+        preference: InterfaceLanguagePreference(defaultsKey: "drop.language", fallback: .en)
+    )
 }
 
 /// 给 `Text(String)`、标题、按钮等非 LocalizedStringKey 场景用。
 /// 中文直接返回 key；其他语言从对应 lproj 取。
 func DropL(_ key: String) -> String {
-    let code = DropLanguageStore.shared.current.bundleCode
-    guard code != "zh-Hans" else { return key }
-    guard let path = Bundle.main.path(forResource: code, ofType: "lproj"),
-          let bundle = Bundle(path: path) else { return key }
-    return bundle.localizedString(forKey: key, value: key, table: nil)
+    InterfaceLanguageStore.drop.text(key)
 }
 
 /// 带占位符的版本，避免在业务代码里拼中文。
@@ -89,7 +27,7 @@ func DropL(_ key: String, _ args: CVarArg...) -> String {
 /// 「未发送」是这次新增的状态，旧版 xcstrings 里还没有对应条目；
 /// 先按当前界面语言直接给文案，避免英文界面回退成中文。
 func DropUnsentText() -> String {
-    switch DropLanguageStore.shared.current {
+    switch InterfaceLanguageStore.drop.current {
     case .zh: return "未发送"
     case .en: return "Not sent"
     case .de: return "Nicht gesendet"
@@ -99,7 +37,7 @@ func DropUnsentText() -> String {
 }
 
 func DropUnsentCountText(_ count: Int) -> String {
-    switch DropLanguageStore.shared.current {
+    switch InterfaceLanguageStore.drop.current {
     case .zh: return "未发送 \(count) 个"
     case .en: return "Not sent: \(count)"
     case .de: return "Nicht gesendet: \(count)"
@@ -110,7 +48,7 @@ func DropUnsentCountText(_ count: Int) -> String {
 
 /// 「接收」是这次改的栏位名，旧语言包里没有对应条目。
 func DropReceiveText() -> String {
-    switch DropLanguageStore.shared.current {
+    switch InterfaceLanguageStore.drop.current {
     case .zh: return "收件箱"
     case .en: return "Inbox"
     case .de: return "Posteingang"
@@ -157,68 +95,24 @@ func DropStatusLabel(_ status: DropFileStatus) -> String {
     }
 }
 
-/// 语言选择页：和 LeoCool 一样，列表 + 勾选，切换立即生效。
+/// 语言选择页：面板本体在 LeoCore，这里只把本 App 的颜色与文案传进去。
 struct DropLanguageSheet: View {
     @ObservedObject var language: DropLanguageStore
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(DropL("界面语言"))
-                    .font(.system(size: 15, weight: .semibold))
-                Spacer()
-                Button(DropL("完成")) { dismiss() }
-                    .buttonStyle(.bordered)
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(16)
-
-            VStack(spacing: 0) {
-                ForEach(Array(DropLanguage.allCases.enumerated()), id: \.element.id) { index, option in
-                    if index > 0 {
-                        Divider().padding(.leading, 14)
-                    }
-                    Button {
-                        language.set(option)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Text(option.label)
-                                .font(.system(size: 13))
-                            Spacer()
-                            if language.current == option {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(DropTheme.accent)
-                            }
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 11)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(DropTheme.surfaceElevated)
+        InterfaceLanguageSheet(
+            store: language,
+            style: .init(
+                background: DropTheme.canvas,
+                rowBackground: DropTheme.surfaceElevated,
+                primaryText: .primary,
+                secondaryText: .secondary,
+                accent: DropTheme.accent,
+                hairline: DropTheme.hairline,
+                title: DropL("界面语言"),
+                doneTitle: DropL("完成"),
+                note: DropL("切换后整个 App 立即生效，语言会记在本机。")
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(DropTheme.hairline, lineWidth: 1)
-            )
-
-            Text(DropL("切换后整个 App 立即生效，语言会记在本机。"))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 10)
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 18)
-        .padding(.bottom, 18)
-        .frame(width: 360, height: 344)
-        .background(DropTheme.canvas)
+        )
     }
 }

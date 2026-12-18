@@ -379,7 +379,7 @@ struct DropMessageThreadView: View {
                     value: isSyncing
                 )
                 .disabled(isSyncing)
-                .accessibilityLabel("Sync all messages")
+                .accessibilityLabel(DropL("同步所有消息会话"))
             }
         }
         .padding(.horizontal, 14)
@@ -396,7 +396,7 @@ struct DropMessageThreadView: View {
         Task { @MainActor in
             await model.syncAllMessages()
             isSyncing = false
-            model.toast = model.appLanguage == "简体中文" ? "已同步所有消息" : "All messages synced"
+            model.toast = DropL("已同步所有消息")
         }
     }
 
