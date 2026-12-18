@@ -1,0 +1,266 @@
+import LeogotoDropKit
+import SwiftUI
+
+/// 设备页：卡片网格。只列别的设备——这台机器自己是仓库，不占位置。
+struct DropDevicesPane: View {
+    @EnvironmentObject private var state: DropAppState
+    @State private var showRename = false
+    @State private var nameDraft = ""
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                pairingCodeCard
+                pairedList
+            }
+            .padding(18)
+        }
+        .task { state.sync.rescanSubnet() }
+        .alert("修改本机名称", isPresented: $showRename) {
+            TextField("设备名称", text: $nameDraft)
+            Button("取消", role: .cancel) {}
+            Button("保存") { state.renameLocalDevice(nameDraft) }
+        } message: {
+            Text("局域网里对外报的就是这个名字；iPhone 上按它给你建收件目录。")
+        }
+    }
+
+    /// 把地址和端口写出来，iPhone 发现不到时可以手输。
+    private var broadcastNote: String {
+        guard state.sync.isBroadcasting else {
+            return DropL("没有广播：其他设备看不到这台机器")
+        }
+        guard let address = DropHostAddress.hostPort(state.sync.listeningPort) else {
+            return DropL("正在广播 · 端口 %@", state.sync.listeningPort.map(String.init) ?? "—")
+        }
+        return DropL("正在广播 · %@", address)
+    }
+
+    /// 已配对设备：横向一行一台，地址和收件数都在同一行里。
+    @ViewBuilder
+    private var pairedList: some View {
+        let devices = state.library.prioritizedDevices
+        if devices.isEmpty {
+            Text("还没有配对的设备。手机点「输入配对码」，填上面的数字。")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.tertiary)
+                .padding(.vertical, 8)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(devices) { device in
+                    remoteRow(device)
+                    if device.id != devices.last?.id {
+                        Divider().opacity(0.4)
+                    }
+                }
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(DropTheme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(DropTheme.hairline, lineWidth: 1)
+            )
+        }
+    }
+
+    private func remoteRow(_ device: DropDevice) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: device.kind.systemImage)
+                .font(.system(size: 13))
+                .foregroundStyle(DropTheme.accent)
+                .frame(width: 16)
+
+            HStack(spacing: 5) {
+                Text(device.displayName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .frame(minWidth: 130, maxWidth: 210, alignment: .leading)
+
+            HStack(spacing: 5) {
+                DropDot(tone: device.isOnline ? .online : .offline, size: 6)
+                Text(DropPresenceText(device))
+                    .font(.system(size: 11))
+                    .foregroundStyle(device.isOnline ? DropTheme.positive : Color.secondary)
+                    .lineLimit(1)
+            }
+            .frame(width: 118, alignment: .leading)
+
+            rowField("IP", deviceAddress(device), width: 156, mono: true)
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 6) {
+                Button("重命名") { state.beginRenameDevice(device) }
+                Button("解除配对") { state.library.unpair(id: device.id) }
+            }
+            .controlSize(.small)
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private func deviceAddress(_ device: DropDevice) -> String {
+        guard let host = device.lastKnownHost else { return "—" }
+        guard let port = device.lastKnownPort else { return host }
+        return "\(host):\(port)"
+    }
+
+    private func rowField(_ title: String, _ value: String, width: CGFloat, mono: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .font(.system(size: 9.5))
+                .foregroundStyle(.tertiary)
+            Text(value)
+                .font(.system(size: 11.5, design: mono ? .monospaced : .default))
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .frame(width: width, alignment: .leading)
+    }
+
+    /// 这台机器的全部信息 + 配对码，收在同一张卡里。
+    private var pairingCodeCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "laptopcomputer")
+                    .font(.system(size: 12))
+                    .foregroundStyle(DropTheme.accent)
+                Text(state.library.localDevice.name)
+                    .font(.system(size: 13, weight: .semibold))
+                Button {
+                    nameDraft = state.library.localDevice.name
+                    showRename = true
+                } label: {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 10))
+                }
+                .buttonStyle(.plain)
+                .help("修改本机名称")
+
+                Text("接收 ~/LeoDrop/Accept")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 5) {
+                    DropDot(tone: state.sync.isBroadcasting ? .online : .offline, size: 6)
+                    Text(broadcastNote)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Divider().opacity(0.4)
+
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("配对码").font(.system(size: 10.5)).foregroundStyle(.tertiary)
+                    Text(state.sync.pairingCode.isEmpty ? "—" : state.sync.pairingCode)
+                        .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("在 iPhone 上点「输入配对码」，把这串填进去。七天一换，也能手动换。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Text("还剩 \(state.sync.pairingCodeDaysLeft) 天自动换")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                    Text("没配对的人能看见这台机器，但推不进来。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer()
+                Button("换一个") { state.sync.rotatePairingCode() }
+                    .controlSize(.small)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(DropTheme.accent.opacity(0.06))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(DropTheme.accent.opacity(0.2), lineWidth: 1)
+        )
+    }
+
+
+}
+
+/// 配对说明页。不做假的配对码：同一局域网内 Bonjour 自动发现。
+struct DropPairingSheet: View {
+    @EnvironmentObject private var state: DropAppState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("添加设备")
+                .font(.system(size: 16, weight: .semibold))
+
+            Text("这台机器的配对码：\(state.sync.pairingCode)。在 iPhone 上点「输入配对码」填进去，配对完就在设备列表里。")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("前提").font(.system(size: 11)).foregroundStyle(.tertiary)
+                bullet("双端都开机，App 在运行")
+                bullet("接在同一个 Wi-Fi（不同网段要打开「允许跨网段直连」）")
+                bullet("iPhone 端保持前台：iOS 不能后台常驻，同步只在它在前台或你点的那一刻发生")
+            }
+
+            Divider()
+
+            Text("现在看得到的设备").font(.system(size: 11)).foregroundStyle(.tertiary)
+
+            if state.library.prioritizedDevices.isEmpty {
+                HStack(spacing: 6) {
+                    DropDot(tone: .offline, size: 6)
+                    Text("还没有设备出现。本机正在广播：\(state.sync.isBroadcasting ? "是" : "否")")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                ForEach(state.library.prioritizedDevices) { device in
+                    HStack(spacing: 6) {
+                        Image(systemName: device.kind.systemImage)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 14)
+                        Text(device.displayName).font(.system(size: 12))
+                        Text(device.rootPath)
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                        Spacer()
+                        DropTag(text: DropPresenceText(device), tone: device.isOnline ? .online : .offline)
+                    }
+                }
+            }
+
+            HStack {
+                Spacer()
+                Button("完成") { state.showingPairing = false }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+    }
+
+    private func bullet(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Text("·").foregroundStyle(.tertiary)
+            Text(DropL(text))
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}

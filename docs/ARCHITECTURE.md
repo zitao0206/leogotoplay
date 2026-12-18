@@ -5,12 +5,12 @@
 ```
                 LeogotoPlay.xcworkspace
         ┌──────────────────┴──────────────────┐
- apps/leocool-ios/LeoCool-iOS                 apps/leopool-ios/LeoPool-iOS
- apps/leocool-macos/LeoCool-MacOS             apps/leopool-macos/LeoPool-MacOS
+ apps/leocool-ios/LeoCool-iOS                 apps/leodrop-ios/LeoDrop-iOS
+ apps/leocool-macos/LeoCool-MacOS             apps/leodrop-macos/LeoDrop-MacOS
         │                                      │
         ▼                                      ▼
- packages/LeogotoCoolKit              packages/LeogotoPoolKit
- (LeoCool 业务域)                      (LeoPool 业务域)
+ packages/LeogotoCoolKit              packages/LeogotoDropKit
+ (LeoCool 业务域)                      (LeoDrop 业务域)
         │                                      │
         └──────────────────┬──────────────────┘
                            ▼
@@ -18,14 +18,14 @@
         通用工具 / Keychain / 可配置订阅引擎
 ```
 
-- **LeoCore**：全家族公共核心。只放与具体 App 无关的能力：`AppLanguage`、`DateText`、`TextTemplate`、按 service 配置的 `KeychainStore`、以及由 `SubscriptionConfiguration` 注入商品与文案的 `SubscriptionStore`。这里不出现 LeoCool / LeoPool 的商品 ID、Bundle ID 或业务文案。
+- **LeoCore**：全家族公共核心。只放与具体 App 无关的能力：`AppLanguage`、`DateText`、`TextTemplate`、按 service 配置的 `KeychainStore`、以及由 `SubscriptionConfiguration` 注入商品与文案的 `SubscriptionStore`。这里不出现 LeoCool / LeoDrop 的商品 ID、Bundle ID 或业务文案。
   - `Sources/LeoCore/Shared/`：iOS 与 macOS 都能编译的代码，不依赖 UIKit / AppKit。
   - `Sources/LeoCore/iOS/`：所有 Leo iOS App 通用、macOS 不需要的代码；每个文件整体包在 `#if os(iOS)` 里。
   - `Sources/LeoCore/macOS/`：所有 Leo macOS App 通用、iOS 不需要的代码；每个文件整体包在 `#if os(macOS)` 里。
 - **LeogotoCoolKit**：LeoCool 的共享实现。现有视频模型、LibraryStore、导入/导出/缩略图、账号等仍在这里；后续可按 `LeoMedia` 等边界继续下沉。它依赖 LeoCore，并把 LeoCore 的公共类型 re-export 给 App。
-- **LeogotoPoolKit**：LeoPool 的素材池域。`PoolItem` + `PoolStore` 负责本地索引与文件副本，不依赖 LeoCool。
+- **LeogotoDropKit**：LeoDrop 的素材池域。`DropItem` + `DropStore` 负责本地索引与文件副本，不依赖 LeoCool。
 - **apps/leocool-ios、apps/leocool-macos**：LeoCool 的平台外壳。
-- **apps/leopool-ios、apps/leopool-macos**：LeoPool 的平台外壳，只做文件选择、列表、删除与 Finder/分享等平台交互。
+- **apps/leodrop-ios、apps/leodrop-macos**：LeoDrop 的平台外壳，只做文件选择、列表、删除与 Finder/分享等平台交互。
 
 判断新代码放哪：**只服务一个 App 的进它的 Kit；所有 Leo App 都能用的才进 LeoCore。** 进 LeoCore 后再按平台落位：两端都能用的放 `Shared/`，只在 iOS 用的放 `iOS/`，只在 macOS 用的放 `macOS/`；平台目录里的 Swift 文件必须整体用 `#if os(...)` 包住。LeoCore 里出现某个 App 的商品 ID、目录名或业务中文文案，都算破线。
 
@@ -42,9 +42,9 @@ Me 页的 General 与 Support 是第一批适合下沉的 iOS 通用能力，但
 | 本地缓存设置行 | `iOS/` | 只做占用展示、清理按钮和 toast 回显 |
 | `SupportConfiguration` | `Shared/` | appName、版本、隐私/条款文档、评分/更新地址等纯模型 |
 | Support Section、法务阅读页、评分请求、版本/检查更新、关于页 | `iOS/` | 通过 `SupportConfiguration` 注入内容；不内置某个 App 的文案或 App Store ID |
-| 具体翻译词表、法务正文、主题 token | App 侧 | 留在 LeoCool / LeoPool，不进 LeoCore |
+| 具体翻译词表、法务正文、主题 token | App 侧 | 留在 LeoCool / LeoDrop，不进 LeoCore |
 
-迁移顺序建议：先把 `LeoCool` 现有的 `IOSLang` / `IOSLanguageStore`、缓存计算与 About Section 抽成通用实现，再让 LeoPool 按新 Me 设计直接复用；Step 1 只下沉纯逻辑与可配置模型，UI 容器等两端视觉真正统一后再下沉。
+迁移顺序建议：先把 `LeoCool` 现有的 `IOSLang` / `IOSLanguageStore`、缓存计算与 About Section 抽成通用实现，再让 LeoDrop 按新 Me 设计直接复用；Step 1 只下沉纯逻辑与可配置模型，UI 容器等两端视觉真正统一后再下沉。
 
 ## 分层
 
