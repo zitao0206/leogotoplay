@@ -91,6 +91,65 @@ struct PoolNote: Identifiable, Hashable, Codable {
     var peerKey: String? = nil
 }
 
+
+// MARK: - 待发送队列
+
+/// 待发送条目：文字和文件混排，设备离线时先存在本地，上线后自动发出。
+struct PoolOutboxItem: Identifiable, Codable, Hashable {
+    enum Kind: String, Codable {
+        case text
+        case file
+    }
+
+    enum State: String, Codable {
+        case waiting
+        case sending
+        case sent
+        case failed
+    }
+
+    var id: String
+    var kind: Kind
+    var text: String = ""
+    var fileName: String = ""
+    /// 本地缓存的文件副本；文字条目为空。
+    var storedPath: String = ""
+    var byteCount: Int64 = 0
+    var createdAt: Date
+    /// 目标设备（本机 `PoolPeer.id`）。
+    var peerKey: String
+    /// 目标设备广播里的 deviceID。
+    var peerID: String
+    var peerName: String
+    var state: State = .waiting
+    var progress: Double = 0
+    var errorText: String?
+
+    var isText: Bool { kind == .text }
+
+    var kindLabel: String {
+        switch (kind, state) {
+        case (.text, .waiting): return PoolL("文本 · 待发")
+        case (.text, .sending): return PoolL("文本 · 发送中")
+        case (.text, .sent): return PoolL("文本 · 已送达")
+        case (.text, .failed): return PoolL("文本 · 发送失败")
+        case (.file, .waiting): return PoolL("文件 · 待发")
+        case (.file, .sending): return PoolL("文件 · 同步中")
+        case (.file, .sent): return PoolL("文件 · 已送达")
+        case (.file, .failed): return PoolL("文件 · 发送失败")
+        }
+    }
+
+    var stateHint: String {
+        switch state {
+        case .waiting: return errorText ?? PoolL("上线后自动发送")
+        case .sending: return "\(Int((progress * 100).rounded()))%"
+        case .sent: return PoolL("即将移除")
+        case .failed: return errorText ?? PoolL("发送失败")
+        }
+    }
+}
+
 // MARK: - 模型
 
 @MainActor
@@ -100,6 +159,9 @@ final class PoolAppModel: ObservableObject {
     @Published private(set) var acceptGroups: [PoolAcceptGroup] = []
     /// 已经送达的设备 → Share 相对路径。Share 里每台在线设备看的就是这一份。
     @Published private(set) var deliveredTo: [String: Set<String>] = [:]
+    /// 正在发 / 发失败的条目 → 目标设备 key。发送是广播给所有在线设备的，
+    /// 但每台设备的 Send 只该看到发给自己的那份进度，不能一台在发、全列表都显示。
+    private var sendTargets: [String: Set<String>] = [:]
     @Published private(set) var devices: [PoolPeer] = []
     @Published private(set) var nearbyCount: Int = 0
     /// mDNS 是否在正常浏览。权限被拒时会一直是 false。
@@ -209,7 +271,9 @@ final class PoolAppModel: ObservableObject {
             rootPath: "Documents/LeoPool"
         )
         self.appLanguage = UserDefaults.standard.string(forKey: Self.languageKey) ?? "English"
-        let savedOrder = UserDefaults.standard.stringArray(forKey: Self.segmentOrderKey) ?? []
+        // 老版本存过 message，这里过滤掉，只留现在的两项。
+        let savedOrder = (UserDefaults.standard.stringArray(forKey: Self.segmentOrderKey) ?? [])
+            .filter { PoolSegmentOrder.allRawValues.contains($0) }
         self.segmentOrder = Set(savedOrder) == Set(PoolSegmentOrder.allRawValues)
             ? savedOrder
             : PoolSegmentOrder.allRawValues
@@ -231,7 +295,7 @@ final class PoolAppModel: ObservableObject {
 
     /// 池子分段顺序的合法取值；顺序由用户在设置里调整。
     enum PoolSegmentOrder {
-        static let allRawValues = ["share", "accept", "message"]
+        static let allRawValues = ["share", "accept"]
     }
     private static let readMessagesKey = "leopool.messages.read.v1"
     private static let selectedMessagePeerKey = "leopool.messages.selectedPeer.v1"
@@ -304,6 +368,7 @@ final class PoolAppModel: ObservableObject {
         }
         loadDevices()
         loadMessages()
+        loadOutbox()
         restoreManualPeers()
         seedPreviewDataIfNeeded()
         reload()
@@ -319,6 +384,11 @@ final class PoolAppModel: ObservableObject {
         }
         responder.onFileReceived = { [weak self] _ in
             self?.reload()
+        }
+        responder.onPairAccepted = { [weak self] request in
+            Task { @MainActor in
+                self?.acceptPairRequestFromPeer(request)
+            }
         }
         responder.onPresence = { [weak self] senderID, host, port in
             Task { @MainActor in
@@ -595,11 +665,12 @@ final class PoolAppModel: ObservableObject {
         return entries
             .filter {
                 guard $0.kind == .share else { return false }
-                // 已送达、正在发、发失败的文件都要留在列表里；否则一失败就从
-                // 当前设备的 Share 里消失，用户既看不到原因也没法重试。
-                return paths.contains($0.relativePath)
-                    || $0.transfer.isBusy
-                    || isFailed($0.transfer)
+                // 已送达的按设备记录；正在发/发失败的要先看这条是发给谁的，
+                // 否则切到别的设备还会看到这台在传的文件。
+                if paths.contains($0.relativePath) { return true }
+                guard $0.transfer.isBusy || isFailed($0.transfer) else { return false }
+                let targets = sendTargets[$0.relativePath] ?? []
+                return targets.isEmpty || targets.contains(key)
             }
             .map { entry in
                 var copy = entry
@@ -750,10 +821,15 @@ final class PoolAppModel: ObservableObject {
         guard !entry.transfer.isBusy else { return }
         let peers = devices.filter { $0.isOnline && $0.peerID != nil }
         guard !peers.isEmpty else {
+            // 没人在线：先挂在当前设备的 Send 里，切走就不该再占别人的列表。
+            if let key = currentPeer.map({ $0.peerID ?? $0.id }) {
+                sendTargets[entry.relativePath] = [key]
+            }
             update(entry.relativePath) { $0.transfer = .failed("没有在线设备") }
             return
         }
 
+        sendTargets[entry.relativePath] = Set(peers.map { $0.peerID ?? $0.id })
         update(entry.relativePath) { $0.transfer = .sending(0) }
         let path = entry.relativePath
         Task { [weak self] in
@@ -823,6 +899,7 @@ final class PoolAppModel: ObservableObject {
             return
         }
         let startedAt = Date()
+        sendTargets[entry.relativePath] = [peerID]
         update(entry.relativePath) { $0.transfer = .sending(0) }
         let path = entry.relativePath
         Task { [weak self] in
@@ -887,6 +964,7 @@ final class PoolAppModel: ObservableObject {
         sentRecords = sentRecords.filter { !$0.hasPrefix(relativePath + "|") }
         sentDates = sentDates.filter { !$0.key.hasPrefix(relativePath + "|") }
         deliveredTo = deliveredTo.mapValues { $0.filter { $0 != relativePath } }
+        sendTargets.removeValue(forKey: relativePath)
         UserDefaults.standard.set(Array(sentRecords), forKey: Self.sentKey)
         UserDefaults.standard.set(sentDates, forKey: Self.sentDatesKey)
         persistDeliveries()
@@ -1106,6 +1184,7 @@ final class PoolAppModel: ObservableObject {
             lastOnlinePeers = online
             sendPendingEntries()
             retryFailed()
+            flushOutbox()
         }
         ensureSelection()
     }
@@ -1119,6 +1198,7 @@ final class PoolAppModel: ObservableObject {
         lastPendingRetry = now
         sendPendingEntries()
         retryFailed()
+        flushOutbox()
     }
 
     private func launchValue(_ flag: String) -> String? {
@@ -1201,8 +1281,58 @@ final class PoolAppModel: ObservableObject {
         toast = "已解除与 \(shortName(peer.name)) 的配对"
     }
 
+    /// 不做码的配对：直接请对方弹框确认，确认后两边各记一份。
+    func requestPair(peer: PoolPeerInfo) async -> Bool {
+        do {
+            let result = try await pusher.requestPair(peerID: peer.id)
+            finishPairing(result: result, via: peer)
+            ensureSelection()
+            return true
+        } catch {
+            toast = error.localizedDescription
+            return false
+        }
+    }
+
+    /// 别的设备请求和这台建立连接：弹框内容。
+    var pendingPairRequest: PoolPairRequest? {
+        responder.pendingPairRequest
+    }
+
+    /// 用户在弹框里点了确认或拒绝。
+    func respondToPairRequest(accept: Bool) {
+        responder.resolvePairRequest(accept: accept)
+    }
+
+    /// 用户确认后，把对方写进本机已配对列表。
+    private func acceptPairRequestFromPeer(_ request: PoolPairRequest) {
+        let peer = PoolPeer(
+            id: "paired-\(request.deviceID)",
+            peerID: request.deviceID,
+            name: request.deviceName,
+            fingerprint: Self.fingerprint(for: request.deviceID),
+            pairedAt: Date(),
+            isOnline: true,
+            sharePath: request.rootPath,
+            host: nil,
+            port: nil
+        )
+        if let index = devices.firstIndex(where: { $0.peerID == request.deviceID }) {
+            devices[index].name = request.deviceName
+            devices[index].isOnline = true
+            devices[index].sharePath = request.rootPath
+        } else {
+            devices.append(peer)
+        }
+        saveDevices()
+        applyOnlineState()
+        nearbyCount = max(0, nearbyCount - 1)
+        ensureSelection()
+        markMessagesRead(for: messagePeer ?? peer)
+        toast = "已与 \(shortName(request.deviceName)) 建立连接"
+    }
+
     /// 配对：把码发给一台设备，由它自己核验。核验通过两边各记一份。
-    ///
     /// 附近列表经常只有「按地址直连」那几条，甚至一条都没有，
     /// 所以不能只认第一条：先把候选排好，一个都不行就先扫一遍网段再试。
     func completePairing(pin: String, peer: PoolPeerInfo) async -> Bool {
@@ -1656,6 +1786,253 @@ final class PoolAppModel: ObservableObject {
         sentRecords = Set(list)
         sentDates = UserDefaults.standard.dictionary(forKey: Self.sentDatesKey) as? [String: Double] ?? [:]
         loadDeliveries()
+    }
+
+
+    // MARK: - 待发送队列
+
+    @Published private(set) var outboxItems: [PoolOutboxItem] = []
+    private var outboxFlushing = false
+    private var outboxPurgeTasks: [String: Task<Void, Never>] = [:]
+    private static let outboxKey = "leopool.outbox.v1"
+
+    private var outboxDirectory: URL {
+        roots.root.appendingPathComponent("Outbox", isDirectory: true)
+    }
+
+    /// 当前设备看到的待发送条目。
+    func outboxList(for peer: PoolPeer?) -> [PoolOutboxItem] {
+        guard let peer else { return [] }
+        return outboxItems.filter { $0.peerKey == peer.id }
+    }
+
+    var outboxWaitingCount: Int {
+        outboxItems.filter { $0.state == .waiting || $0.state == .sending || $0.state == .failed }.count
+    }
+
+    func enqueueText(_ text: String, to peer: PoolPeer) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let item = PoolOutboxItem(
+            id: UUID().uuidString,
+            kind: .text,
+            text: trimmed,
+            createdAt: Date(),
+            peerKey: peer.id,
+            peerID: peer.peerID ?? "",
+            peerName: peer.name
+        )
+        outboxItems.append(item)
+        saveOutbox()
+        // 文字进队列时顺手记进消息流，收件端和自己的记录都能对上。
+        recordOwnMessage(trimmed, id: item.id, at: item.createdAt, peer: peer)
+        flushOutbox()
+    }
+
+    @discardableResult
+    func enqueueFile(at url: URL, to peer: PoolPeer) -> Bool {
+        try? FileManager.default.createDirectory(at: outboxDirectory, withIntermediateDirectories: true)
+        let id = UUID().uuidString
+        let target = outboxDirectory.appendingPathComponent(id + "-" + url.lastPathComponent)
+        do {
+            try FileManager.default.copyItem(at: url, to: target)
+        } catch {
+            toast = "读取文件失败"
+            return false
+        }
+        let size = (try? FileManager.default.attributesOfItem(atPath: target.path)[.size] as? NSNumber)?.int64Value ?? 0
+        outboxItems.append(PoolOutboxItem(
+            id: id,
+            kind: .file,
+            fileName: url.lastPathComponent,
+            storedPath: target.path,
+            byteCount: size,
+            createdAt: Date(),
+            peerKey: peer.id,
+            peerID: peer.peerID ?? "",
+            peerName: peer.name
+        ))
+        saveOutbox()
+        flushOutbox()
+        return true
+    }
+
+    /// 相册选出来的内容：先落临时文件，再进待发送队列。
+    @discardableResult
+    func enqueuePhotoData(_ data: Data, preferredName: String, isVideo: Bool, to peer: PoolPeer) -> Bool {
+        let ext = isVideo ? "mov" : "jpg"
+        let temp = FileManager.default.temporaryDirectory
+            .appendingPathComponent(preferredName + "." + ext)
+        do {
+            try data.write(to: temp, options: .atomic)
+        } catch {
+            toast = "读取相册内容失败"
+            return false
+        }
+        let ok = enqueueFile(at: temp, to: peer)
+        try? FileManager.default.removeItem(at: temp)
+        return ok
+    }
+
+    func retryOutbox(_ id: String) {
+        guard let index = outboxItems.firstIndex(where: { $0.id == id }) else { return }
+        outboxItems[index].state = .waiting
+        outboxItems[index].errorText = nil
+        saveOutbox()
+        flushOutbox()
+    }
+
+    func removeOutbox(_ id: String) {
+        outboxPurgeTasks[id]?.cancel()
+        outboxPurgeTasks[id] = nil
+        if let item = outboxItems.first(where: { $0.id == id }), !item.storedPath.isEmpty {
+            try? FileManager.default.removeItem(atPath: item.storedPath)
+        }
+        outboxItems.removeAll { $0.id == id }
+        saveOutbox()
+    }
+
+    /// 把排队中的条目发给已经上线的目标设备。
+    func flushOutbox(includeFailed: Bool = true) {
+        guard !outboxFlushing else { return }
+        let pending = outboxItems.filter { $0.state == .waiting || (includeFailed && $0.state == .failed) }
+        guard !pending.isEmpty else { return }
+
+        outboxFlushing = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            for snapshot in pending {
+                guard let peer = self.devices.first(where: { $0.id == snapshot.peerKey }),
+                      peer.isOnline,
+                      let peerID = peer.peerID else { continue }
+                guard let index = self.outboxItems.firstIndex(where: { $0.id == snapshot.id }) else { continue }
+                self.outboxItems[index].state = .sending
+                self.outboxItems[index].progress = 0
+                self.outboxItems[index].errorText = nil
+                self.saveOutbox()
+                await self.deliver(snapshot, to: peer, peerID: peerID)
+            }
+            self.outboxFlushing = false
+            self.saveOutbox()
+            // 传输期间新增的任务不在快照中。只续发在线设备的待发项，失败项留给心跳重试。
+            if self.outboxItems.contains(where: { item in
+                item.state == .waiting && self.devices.contains {
+                    $0.id == item.peerKey && $0.isOnline && $0.peerID != nil
+                }
+            }) {
+                self.flushOutbox(includeFailed: false)
+            }
+        }
+    }
+
+    private func deliver(_ item: PoolOutboxItem, to peer: PoolPeer, peerID: String) async {
+        switch item.kind {
+        case .text:
+            do {
+                try await pusher.pushMessage(id: item.id, text: item.text, sentAt: item.createdAt, to: peerID)
+                finishOutbox(item.id, error: nil)
+            } catch {
+                finishOutbox(item.id, error: error.localizedDescription)
+            }
+        case .file:
+            let url = URL(fileURLWithPath: item.storedPath)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                finishOutbox(item.id, error: "本地缓存已丢失")
+                return
+            }
+            do {
+                try await pusher.push(
+                    fileAt: url,
+                    relativePath: item.fileName,
+                    to: peerID,
+                    host: peer.host,
+                    port: peer.port
+                ) { [weak self] progress in
+                    Task { @MainActor in
+                        guard let self,
+                              let index = self.outboxItems.firstIndex(where: { $0.id == item.id }) else { return }
+                        self.outboxItems[index].progress = min(0.99, max(0, progress))
+                    }
+                }
+                finishOutbox(item.id, error: nil)
+            } catch {
+                finishOutbox(item.id, error: error.localizedDescription)
+            }
+        }
+    }
+
+    private func finishOutbox(_ id: String, error: String?) {
+        guard let index = outboxItems.firstIndex(where: { $0.id == id }) else { return }
+        if let error {
+            outboxItems[index].state = .failed
+            outboxItems[index].errorText = error
+            saveOutbox()
+            return
+        }
+        outboxItems[index].state = .sent
+        outboxItems[index].progress = 1
+        saveOutbox()
+
+        // 发送完即清空：留一会儿让用户看到「已送达」，再连缓存一起删。
+        let storedPath = outboxItems[index].storedPath
+        outboxPurgeTasks[id] = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.outboxPurgeTasks[id] = nil
+            self.outboxItems.removeAll { $0.id == id }
+            if !storedPath.isEmpty {
+                try? FileManager.default.removeItem(atPath: storedPath)
+            }
+            self.saveOutbox()
+        }
+    }
+
+    private func recordOwnMessage(_ body: String, id: String, at date: Date, peer: PoolPeer) {
+        guard !messages.contains(where: { $0.id == id }) else { return }
+        messages.append(PoolNote(
+            id: id,
+            body: body,
+            isMine: true,
+            at: date,
+            peerName: peer.name,
+            peerKey: peer.id
+        ))
+        readMessageIDs.insert(id)
+        saveMessages()
+        refreshMessageUnread()
+    }
+
+    /// 收件箱里的文字：对端发来、属于这台设备的。
+    func receivedNotes(for peer: PoolPeer) -> [PoolNote] {
+        messages.filter { !$0.isMine && $0.peerKey == peer.id }
+    }
+
+    func removeNote(id: String) {
+        messages.removeAll { $0.id == id }
+        readMessageIDs.subtract([id])
+        saveMessages()
+        refreshMessageUnread()
+    }
+
+    private func loadOutbox() {
+        defer {
+            // 上次退出时正在发的回到待发；已送达的直接丢掉。
+            for index in outboxItems.indices where outboxItems[index].state == .sending {
+                outboxItems[index].state = .waiting
+                outboxItems[index].progress = 0
+            }
+            outboxItems.removeAll { $0.state == .sent }
+        }
+        guard let data = UserDefaults.standard.data(forKey: Self.outboxKey),
+              let list = try? JSONDecoder().decode([PoolOutboxItem].self, from: data) else { return }
+        outboxItems = list.filter { item in
+            item.kind == .text || FileManager.default.fileExists(atPath: item.storedPath)
+        }
+    }
+
+    private func saveOutbox() {
+        guard let data = try? JSONEncoder().encode(outboxItems) else { return }
+        UserDefaults.standard.set(data, forKey: Self.outboxKey)
     }
 
     private func loadDevices() {

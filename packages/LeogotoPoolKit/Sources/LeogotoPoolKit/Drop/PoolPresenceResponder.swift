@@ -33,6 +33,11 @@ public final class PoolPresenceResponder: ObservableObject {
     public var acceptRoot: URL?
     /// 只让白名单里的设备推消息/文件进来；没设置就当谁都不许。
     public var acceptsSender: ((String) -> Bool)?
+    /// 有人请求和这台建立连接，等用户在弹框里点「确认 / 拒绝」。
+    @Published public private(set) var pendingPairRequest: PoolPairRequest?
+    /// 用户确认后上层把对方写进已配对列表。
+    public var onPairAccepted: ((PoolPairRequest) -> Void)?
+    private var pairContinuation: CheckedContinuation<Bool, Never>?
 
     private var listener: NWListener?
     private let deviceID: String
@@ -191,6 +196,28 @@ public final class PoolPresenceResponder: ObservableObject {
         return candidate
     }
 
+    /// 用户点了确认或拒绝。
+    public func resolvePairRequest(accept: Bool) {
+        guard let continuation = pairContinuation else { return }
+        pairContinuation = nil
+        pendingPairRequest = nil
+        continuation.resume(returning: accept)
+    }
+
+    private func waitForPairDecision(_ request: PoolPairRequest, timeout: TimeInterval = 45) async -> Bool {
+        pendingPairRequest = request
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            pairContinuation = continuation
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                guard self.pairContinuation != nil else { return }
+                self.pairContinuation = nil
+                self.pendingPairRequest = nil
+                continuation.resume(returning: false)
+            }
+        }
+    }
+
     private func accept(_ connection: NWConnection) {
         let channel = FrameChannel(connection: connection)
         Task {
@@ -207,6 +234,32 @@ public final class PoolPresenceResponder: ObservableObject {
                         host = "\(remoteHost)"
                     }
                     onPresence?(sender, host, request.listenPort)
+                }
+
+                if request.method == SyncMethod.pairRequest.rawValue {
+                    guard let sender = request.deviceID, !sender.isEmpty, sender != deviceID else {
+                        try await channel.sendJSON(SyncResponse(ok: false, error: "缺设备身份"))
+                        return
+                    }
+                    let requester = PoolPairRequest(
+                        deviceID: sender,
+                        deviceName: request.deviceName ?? "另一台设备",
+                        kind: "mac",
+                        rootPath: request.path ?? "/LeoPool"
+                    )
+                    let accepted = await waitForPairDecision(requester)
+                    guard accepted else {
+                        try await channel.sendJSON(SyncResponse(ok: false, error: "对方拒绝了连接"))
+                        return
+                    }
+                    onPairAccepted?(requester)
+                    var response = SyncResponse(ok: true)
+                    response.deviceID = deviceID
+                    response.deviceName = deviceName
+                    response.kind = kind
+                    response.rootPath = rootPath
+                    try await channel.sendJSON(response)
+                    return
                 }
 
                 if request.method == SyncMethod.pushMessage.rawValue {

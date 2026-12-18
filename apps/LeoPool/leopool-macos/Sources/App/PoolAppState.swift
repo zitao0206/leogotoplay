@@ -14,9 +14,9 @@ enum PoolRoute: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .pool: return "Pool"
-        case .devices: return "Device"
-        case .settings: return "Me"
+        case .pool: return PoolL("传输")
+        case .devices: return PoolL("设备")
+        case .settings: return PoolL("设置")
         }
     }
 
@@ -35,15 +35,13 @@ enum PoolRoute: String, CaseIterable, Identifiable {
 enum PoolBoardTab: String, CaseIterable, Identifiable {
     case deliver
     case accept
-    case message
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .deliver: return "发送"
-        case .accept: return "接收"
-        case .message: return "消息"
+        case .deliver: return PoolL("发件箱")
+        case .accept: return PoolL("收件箱")
         }
     }
 }
@@ -99,6 +97,8 @@ final class PoolAppState: ObservableObject {
     let timed: PoolTimedQueue
     let sync: PoolSyncEngine
     let settings: PoolSettingsStore
+    /// 待发送列表：文字和文件混排，离线也先落在本地，设备上线后自动发出去。
+    let outbox = PoolOutboxStore()
 
     @Published var route: PoolRoute = .pool
     /// Pool 第二栏当前是 Deliver Files 还是 Accept Files。
@@ -158,6 +158,7 @@ final class PoolAppState: ObservableObject {
         self.timed = timed
         self.sync = sync
         self.settings = PoolSettingsStore.shared
+        outbox.attach(sync: sync)
 
         if let saved = UserDefaults.standard.stringArray(forKey: Self.seenIncomingKey) {
             seenIncomingIDs = Set(saved)
@@ -199,6 +200,7 @@ final class PoolAppState: ObservableObject {
             sync.objectWillChange,
             messages.objectWillChange,
             timed.objectWillChange,
+            outbox.objectWillChange,
         ]
         for publisher in publishers {
             publisher
@@ -207,6 +209,15 @@ final class PoolAppState: ObservableObject {
                 }
                 .store(in: &nestedObservers)
         }
+
+        library.$remoteDevices
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] devices in
+                Task { @MainActor in
+                    await self?.outbox.flush(onlineDevices: devices)
+                }
+            }
+            .store(in: &nestedObservers)
 
         library.$incoming
             .receive(on: DispatchQueue.main)
@@ -221,7 +232,6 @@ final class PoolAppState: ObservableObject {
                 Task { @MainActor in
                     guard let self,
                           self.route == .pool,
-                          self.detailTab == .message,
                           let target = self.currentPoolDeviceID else { return }
                     self.messages.markRead(from: target)
                 }
@@ -237,11 +247,12 @@ final class PoolAppState: ObservableObject {
         }
     }
 
-    /// 菜单栏「全部」等入口：直接落到 Pool，并打开当前设备的消息栏。
+    /// 菜单栏「全部」等入口：直接落到 Pool 的接收栏。
+    /// Message 已经是独立标签页之外的历史概念，收件箱里文本和文件混排。
     func showMessageTab() {
         route = .pool
         selectInitialPoolDeviceIfNeeded()
-        selectBoardTab(.message)
+        selectBoardTab(.accept)
     }
 
     // MARK: - Pool 新文件红点
@@ -302,6 +313,7 @@ final class PoolAppState: ObservableObject {
         timed.start()
         sync.start()
         sync.refreshBlockingReason()
+        await outbox.flush(onlineDevices: library.remoteDevices)
         #if DEBUG
         // 联调：-localName <名字> 等价于在设备页改一次本机名称。
         let launchArgs = ProcessInfo.processInfo.arguments
@@ -349,6 +361,14 @@ final class PoolAppState: ObservableObject {
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
                 }
             }
+        }
+        #endif
+        #if DEBUG
+        // 联调：-selectMessageDevice=<deviceID> 把消息目标钉到某台设备。
+        if let id = ProcessInfo.processInfo.arguments
+            .first(where: { $0.hasPrefix("-selectMessageDevice=") })?
+            .dropFirst("-selectMessageDevice=".count) {
+            selectedMessageDeviceID = String(id)
         }
         #endif
         // 联调：-sendMessage=<文字> 等价于在消息页敲一条发出去。
@@ -453,9 +473,6 @@ final class PoolAppState: ObservableObject {
         // 设备视角看到的是 Accept 里那台送来的文件，检查器要按收件读。
         selectingIncoming = true
         selectedFileID = filesInScope.first?.id
-        if detailTab == .message {
-            messages.markRead(from: deviceID)
-        }
     }
 
     func selectShareDevice(_ deviceID: String) {
@@ -466,9 +483,6 @@ final class PoolAppState: ObservableObject {
         selectedFolder = nil
         selectingIncoming = false
         selectedFileID = filesInScope.first?.id
-        if detailTab == .message {
-            messages.markRead(from: deviceID)
-        }
     }
 
     /// 第三栏顶部切换：同一台设备在 Deliver / Accept / Message 下各看各的内容。
@@ -496,34 +510,12 @@ final class PoolAppState: ObservableObject {
             } else {
                 clearPoolDeviceSelection()
             }
-        case .message:
-            detailTab = .message
-            let candidate = currentPoolDeviceID ?? selectedMessageDeviceID
-            if let id = candidate, devices.contains(where: { $0.id == id }) {
-                bindMessageDevice(id)
-            } else if let device = devices.first(where: \.isOnline) ?? devices.first {
-                bindMessageDevice(device.id)
-            } else {
-                clearPoolDeviceSelection()
-            }
         }
     }
 
-    /// 在 Pool 的 Message 列表里点一台设备：只换对话对象，不切走当前分栏。
+    /// 设备列表里点一台设备：直接落到它的收件箱（文本 + 文件混排）。
     func selectMessageDeviceInPool(_ deviceID: String) {
-        boardTab = .message
-        detailTab = .message
-        bindMessageDevice(deviceID)
-    }
-
-    /// 消息设备同时也是当前设备：之后切回 Deliver Files 还停在同一台上。
-    private func bindMessageDevice(_ deviceID: String) {
-        selectedMessageDeviceID = deviceID
-        lastDeliverDeviceID = deviceID
-        scope = .shareDevice(deviceID)
-        selectedFolder = nil
-        selectingIncoming = false
-        selectedFileID = filesInScope.first?.id
+        select(deviceID: deviceID)
         messages.markRead(from: deviceID)
     }
 
@@ -802,13 +794,18 @@ final class PoolAppState: ObservableObject {
     }
 
     var activeMessageDeviceID: String? {
-        if let id = currentPoolDeviceID,
-           messageDevices.contains(where: { $0.id == id }) {
-            return id
-        }
+        // 消息页里手动选过哪台就发哪台，这是明确意图。
         if let selectedMessageDeviceID,
            messageDevices.contains(where: { $0.id == selectedMessageDeviceID }) {
             return selectedMessageDeviceID
+        }
+        // 没手动选：池子里选中的设备在线就直接给它；
+        // 它离线时改投一台在线的，否则消息会一直挂在离线设备上，看起来像发不出去。
+        if let id = currentPoolDeviceID,
+           let device = messageDevices.first(where: { $0.id == id }) {
+            if device.isOnline { return id }
+            if let online = messageDevices.first(where: \.isOnline)?.id { return online }
+            return id
         }
         return messageDevices.first(where: \.isOnline)?.id ?? messageDevices.first?.id
     }
@@ -926,4 +923,228 @@ final class PoolAppState: ObservableObject {
         library.awaitingPickupFiles.count
     }
 
+}
+
+// MARK: - 待发送列表
+
+/// 一条排队中的待发送内容。文字和文件共用一张列表，顺序按加入时间。
+struct PoolOutboxItem: Identifiable, Codable, Equatable {
+    enum Kind: String, Codable {
+        case text
+        case file
+    }
+
+    enum State: String, Codable {
+        case waiting
+        case sending
+        case sent
+        case failed
+    }
+
+    var id: String = UUID().uuidString
+    var kind: Kind
+    /// 文字内容；文件条目只留文件名。
+    var text: String = ""
+    var fileName: String = ""
+    /// 文件在本地队列目录里的绝对路径。
+    var storedPath: String = ""
+    var byteCount: Int64 = 0
+    var createdAt: Date = Date()
+    var deviceID: String = ""
+    var deviceName: String = ""
+    var state: State = .waiting
+    var progress: Double = 0
+    var errorText: String?
+
+    var kindLabel: String {
+        switch (kind, state) {
+        case (.text, .waiting): return "文本 · 待发"
+        case (.text, .sending): return "文本 · 发送中"
+        case (.text, .sent): return "文本 · 已送达"
+        case (.text, .failed): return "文本 · 发送失败"
+        case (.file, .waiting): return "文件 · 待发"
+        case (.file, .sending): return "文件 · 同步中"
+        case (.file, .sent): return "文件 · 已送达"
+        case (.file, .failed): return "文件 · 发送失败"
+        }
+    }
+
+    var stateHint: String {
+        switch state {
+        case .waiting: return "上线后自动发送"
+        case .sending: return kind == .file ? "\(Int(progress * 100))%" : "发送中"
+        case .sent: return "即将移除"
+        case .failed: return errorText ?? "点此重试"
+        }
+    }
+}
+
+/// 待发送队列：先落盘再发送，设备离线也照收，上线后自动补发，发完即移出列表。
+@MainActor
+final class PoolOutboxStore: ObservableObject {
+    @Published private(set) var items: [PoolOutboxItem] = []
+
+    private weak var sync: PoolSyncEngine?
+    private var flushing = false
+    private var purgeTasks: [String: Task<Void, Never>] = [:]
+    private let storeURL: URL
+    private let filesDirectory: URL
+
+    init() {
+        let base = FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("LeoPool", isDirectory: true)
+        storeURL = base.appendingPathComponent("outbox.json")
+        filesDirectory = base.appendingPathComponent("Outbox", isDirectory: true)
+        try? FileManager.default.createDirectory(at: filesDirectory, withIntermediateDirectories: true)
+        load()
+    }
+
+    func attach(sync: PoolSyncEngine) {
+        self.sync = sync
+    }
+
+    var waitingCount: Int {
+        items.filter { $0.state == .waiting || $0.state == .sending || $0.state == .failed }.count
+    }
+
+    // MARK: 入队
+
+    func enqueue(text: String, device: PoolDevice) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        items.append(PoolOutboxItem(kind: .text, text: trimmed, deviceID: device.id, deviceName: device.displayName))
+        save()
+        Task { await flush(onlineDevices: [device]) }
+    }
+
+    @discardableResult
+    func enqueue(file url: URL, device: PoolDevice) -> Bool {
+        let id = UUID().uuidString
+        let target = filesDirectory.appendingPathComponent(id + "-" + url.lastPathComponent)
+        do {
+            try FileManager.default.copyItem(at: url, to: target)
+        } catch {
+            return false
+        }
+        let size = (try? FileManager.default.attributesOfItem(atPath: target.path)[.size] as? NSNumber)?.int64Value ?? 0
+        items.append(PoolOutboxItem(
+            kind: .file,
+            fileName: url.lastPathComponent,
+            storedPath: target.path,
+            byteCount: size,
+            deviceID: device.id,
+            deviceName: device.displayName
+        ))
+        save()
+        Task { await flush(onlineDevices: [device]) }
+        return true
+    }
+
+    // MARK: 发送
+
+    /// 把能发的都发掉：只动目标设备在线、且还没送达的条目。
+    func flush(onlineDevices: [PoolDevice]) async {
+        guard let sync, !flushing else { return }
+        flushing = true
+        defer { flushing = false }
+
+        for snapshot in items where snapshot.state == .waiting || snapshot.state == .failed {
+            guard let device = onlineDevices.first(where: { $0.id == snapshot.deviceID }), device.isOnline else { continue }
+            guard let index = items.firstIndex(where: { $0.id == snapshot.id }) else { continue }
+            items[index].state = .sending
+            items[index].progress = 0
+            items[index].errorText = nil
+
+            let id = snapshot.id
+            switch snapshot.kind {
+            case .text:
+                let failure = await sync.sendText(snapshot.text, to: snapshot.deviceID)
+                finish(id, failure: failure)
+            case .file:
+                let url = URL(fileURLWithPath: snapshot.storedPath)
+                let failure = await sync.sendFile(at: url, to: snapshot.deviceID) { [weak self] fraction in
+                    Task { @MainActor in self?.setProgress(id, fraction) }
+                }
+                finish(id, failure: failure)
+            }
+        }
+    }
+
+    func retry(_ id: String) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].state = .waiting
+        items[index].errorText = nil
+        save()
+    }
+
+    func remove(_ id: String) {
+        purgeTasks[id]?.cancel()
+        purgeTasks[id] = nil
+        if let item = items.first(where: { $0.id == id }), !item.storedPath.isEmpty {
+            try? FileManager.default.removeItem(atPath: item.storedPath)
+        }
+        items.removeAll { $0.id == id }
+        save()
+    }
+
+    func clearSent() {
+        for item in items where item.state == .sent {
+            remove(item.id)
+        }
+    }
+
+    // MARK: 私有
+
+    private func setProgress(_ id: String, _ fraction: Double) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].progress = min(0.99, max(0, fraction))
+    }
+
+    private func finish(_ id: String, failure: String?) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        if let failure {
+            items[index].state = .failed
+            items[index].errorText = failure
+            save()
+            return
+        }
+        items[index].state = .sent
+        items[index].progress = 1
+        save()
+        // 「发送完即清空」：留两秒让用户看到已送达，再连本地缓存一起删掉。
+        let storedPath = items[index].storedPath
+        purgeTasks[id] = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_200_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self else { return }
+                self.purgeTasks[id] = nil
+                self.items.removeAll { $0.id == id }
+                if !storedPath.isEmpty {
+                    try? FileManager.default.removeItem(atPath: storedPath)
+                }
+                self.save()
+            }
+        }
+    }
+
+    private func load() {
+        guard let data = try? Data(contentsOf: storeURL),
+              let decoded = try? JSONDecoder().decode([PoolOutboxItem].self, from: data) else { return }
+        items = decoded.filter {
+            $0.kind == .text || FileManager.default.fileExists(atPath: $0.storedPath)
+        }
+        // 上次退出时正在发的条目，重启后回到待发。
+        for index in items.indices where items[index].state == .sending {
+            items[index].state = .waiting
+            items[index].progress = 0
+        }
+        items.removeAll { $0.state == .sent }
+    }
+
+    private func save() {
+        guard let data = try? JSONEncoder().encode(items) else { return }
+        try? data.write(to: storeURL, options: .atomic)
+    }
 }

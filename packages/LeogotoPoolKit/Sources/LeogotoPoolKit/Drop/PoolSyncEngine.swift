@@ -62,6 +62,8 @@ enum SyncMethod: String {
     case pullMessages
     case pushMessage
     case pair
+    /// 不用码的配对：对方弹框确认「某某想与你建立连接」，确认后才建立信任。
+    case pairRequest
 }
 
 /// 保证 continuation 只被 resume 一次。状态回调可能在多个线程上重复触发。
@@ -246,6 +248,24 @@ final class FrameChannel {
     }
 }
 
+/// 一条等待用户确认的配对请求。两端共用。
+public struct PoolPairRequest: Identifiable, Sendable, Equatable {
+    public let id: UUID
+    public let deviceID: String
+    public let deviceName: String
+    public let kind: String
+    public let rootPath: String
+
+    public init(id: UUID = UUID(), deviceID: String, deviceName: String,
+                kind: String = "phone", rootPath: String = "/LeoPool") {
+        self.id = id
+        self.deviceID = deviceID
+        self.deviceName = deviceName
+        self.kind = kind
+        self.rootPath = rootPath
+    }
+}
+
 // MARK: - 同步引擎
 
 /// 局域网同步引擎。
@@ -274,6 +294,10 @@ public final class PoolSyncEngine: ObservableObject {
 
     /// 点同步前的可读原因。按钮置灰时直接显示这句。
     @Published public private(set) var blockingReason: String?
+
+    /// 别的设备请求与这台建立连接，等用户点「确认 / 拒绝」。
+    @Published public private(set) var pendingPairRequest: PoolPairRequest?
+    private var pairRequestContinuation: CheckedContinuation<Bool, Never>?
 
     private let library: PoolLibrary
     private let messages: PoolMessageStore
@@ -685,11 +709,86 @@ public final class PoolSyncEngine: ObservableObject {
         refreshBlockingReason()
     }
 
+    /// 点「配对」：先让对方弹框确认，确认了才建立连接。
+    public func requestPairNearby(id: String) async throws -> (deviceID: String, name: String, rootPath: String) {
+        guard let endpoint = peers[id] else {
+            throw PoolActionError.transferFailed("这台设备已经不在附近了，重新扫一次")
+        }
+        let connection = NWConnection(to: endpoint, using: .tcp)
+        let channel = FrameChannel(connection: connection)
+        try await channel.start()
+        defer { channel.close() }
+
+        try await channel.sendJSON(
+            SyncRequest(
+                method: SyncMethod.pairRequest.rawValue,
+                deviceID: library.localDevice.id,
+                deviceName: library.localDevice.name,
+                listenPort: listeningPort
+            )
+        )
+        let response = try await channel.receiveJSON(SyncResponse.self)
+        guard response.ok else {
+            throw PoolActionError.transferFailed(response.error ?? "对方没有确认连接")
+        }
+        guard let deviceID = response.deviceID else {
+            throw PoolActionError.transferFailed("对端没有回身份")
+        }
+        let device = PoolDevice(
+            id: deviceID,
+            name: response.deviceName ?? "另一台设备",
+            kind: PoolDevice.Kind(rawValue: response.kind ?? "") ?? .phone,
+            rootPath: response.rootPath ?? "/LeoPool",
+            isLocal: false,
+            isOnline: true,
+            lastSeenAt: Date()
+        )
+        library.pair(device)
+        if let reported = response.deviceName { library.rememberName(reported, for: deviceID) }
+        nearbyDevices.removeAll { $0.id == deviceID }
+        rebuildNearby()
+        refreshBlockingReason()
+        return (deviceID, device.name, device.rootPath)
+    }
+
+    /// 用户点了确认或拒绝。
+    public func resolvePendingPairRequest(accept: Bool) {
+        guard let continuation = pairRequestContinuation else { return }
+        pairRequestContinuation = nil
+        pendingPairRequest = nil
+        continuation.resume(returning: accept)
+    }
+
+    /// 弹框等用户决定，超时按拒绝处理，免得对方一直挂着。
+    private func waitForPairDecision(_ request: PoolPairRequest, timeout: TimeInterval = 45) async -> Bool {
+        pendingPairRequest = request
+        let accepted = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            pairRequestContinuation = continuation
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                guard self.pairRequestContinuation != nil else { return }
+                self.pairRequestContinuation = nil
+                self.pendingPairRequest = nil
+                continuation.resume(returning: false)
+            }
+        }
+        return accepted
+    }
+
     /// 把「浏览器看到的」和「扫网段敲到的」合成一张附近列表；已配对的更新在线状态。
     private func rebuildNearby() {
         var all: [String: PoolDevice] = [:]
         for (id, device) in browsedDevices { all[id] = device }
         for (id, device) in scannedDeviceMap where all[id] == nil { all[id] = device }
+        // mDNS 拿不到 TXT 时会先叫「另一台设备」；配对记录里有真名就用真名，
+        // 否则刚连上的设备会一直显示占位名。
+        for device in library.remoteDevices where !device.isLocal {
+            guard var existing = all[device.id] else { continue }
+            if existing.name == "另一台设备" || existing.name.isEmpty {
+                existing.name = device.name
+                all[device.id] = existing
+            }
+        }
 
         let now = Date()
         // 十分钟内见过的都留着：扫一次网段不容易，不该两分钟就从列表里消失。
@@ -957,6 +1056,44 @@ public final class PoolSyncEngine: ObservableObject {
                 response.rootPath = library.localDevice.rootPath
                 try await channel.sendJSON(response)
 
+            case .pairRequest:
+                guard let deviceID = request.deviceID, !deviceID.isEmpty else {
+                    try await channel.sendJSON(SyncResponse(ok: false, error: "缺设备身份"))
+                    continue
+                }
+                let requester = PoolPairRequest(
+                    deviceID: deviceID,
+                    deviceName: request.deviceName ?? "另一台设备",
+                    kind: "phone",
+                    rootPath: request.path ?? "/LeoPool"
+                )
+                let accepted = await waitForPairDecision(requester)
+                guard accepted else {
+                    try await channel.sendJSON(SyncResponse(ok: false, error: "对方拒绝了连接"))
+                    continue
+                }
+                library.pair(
+                    PoolDevice(
+                        id: deviceID,
+                        name: requester.deviceName,
+                        kind: .phone,
+                        rootPath: requester.rootPath,
+                        isLocal: false,
+                        isOnline: true,
+                        lastSeenAt: Date()
+                    )
+                )
+                library.rememberName(requester.deviceName, for: deviceID)
+                nearbyDevices.removeAll { $0.id == deviceID }
+                rebuildNearby()
+                refreshBlockingReason()
+                var response = SyncResponse(ok: true)
+                response.deviceID = library.localDevice.id
+                response.deviceName = library.localDevice.name
+                response.kind = "mac"
+                response.rootPath = library.localDevice.rootPath
+                try await channel.sendJSON(response)
+
             case .manifest:
                 var response = SyncResponse(ok: true)
                 response.manifest = library.manifest()
@@ -1014,14 +1151,27 @@ public final class PoolSyncEngine: ObservableObject {
                 }
 
             case .pullMessages:
+                let requester = request.deviceID ?? ""
                 var response = SyncResponse(ok: true)
                 // 只回它没有的：本机发出去的那些，加上别处发来的；对方自己发的原件不回。
-                response.messages = messages.messages.filter {
-                    $0.senderDeviceID != (request.deviceID ?? "")
+                // 本机发出的消息还要看目标：发给 A 的不该被 B 拉进自己的对话里。
+                response.messages = messages.messages.filter { message in
+                    if !message.isMine && message.senderDeviceID == requester { return false }
+                    if message.isMine {
+                        if message.pendingDeviceIDs.isEmpty && message.deliveredDeviceIDs.isEmpty {
+                            return true
+                        }
+                        return message.pendingDeviceIDs.contains(requester)
+                            || message.deliveredDeviceIDs.contains(requester)
+                    }
+                    return true
                 }
                 try await channel.sendJSON(response)
 
             case .pushMessage:
+                #if DEBUG
+                logFlush("recv pushMessage sender=\(request.deviceID ?? "-") text=\(request.text ?? "")")
+                #endif
                 if let text = request.text {
                     let incoming = request.messageID.flatMap(UUID.init(uuidString:)) ?? UUID()
                     messages.receive(
@@ -1131,6 +1281,81 @@ public final class PoolSyncEngine: ObservableObject {
             phase = .failed(error.localizedDescription)
             errorMessage = error.localizedDescription
             await library.scan()
+        }
+    }
+
+    // MARK: - 待发送队列用的单条投递
+
+    /// 把池子外的一个文件直接推给一台设备，不进 Share 台账。
+    /// 返回 nil 表示对方确认收到；否则返回可以直接展示的错误文案。
+    public func sendFile(
+        at url: URL,
+        to deviceID: String,
+        progress: @escaping (Double) -> Void = { _ in }
+    ) async -> String? {
+        guard let device = library.remoteDevices.first(where: { $0.id == deviceID }) else {
+            return "找不到这台设备"
+        }
+        guard let endpoint = endpoint(for: device) else {
+            return "\(device.name) 离线"
+        }
+        guard let data = try? Data(contentsOf: url) else {
+            return "读不到这个文件"
+        }
+        let name = url.lastPathComponent
+        let connection = NWConnection(to: endpoint, using: .tcp)
+        let channel = FrameChannel(connection: connection)
+        do {
+            try await channel.start()
+            try await channel.sendJSON(
+                SyncRequest(
+                    method: SyncMethod.pushFile.rawValue,
+                    path: name,
+                    byteCount: Int64(data.count),
+                    deviceID: library.localDevice.id,
+                    deviceName: library.localDevice.name,
+                    listenPort: listeningPort
+                )
+            )
+            try await channel.sendFileBytes(data) { fraction in
+                progress(fraction)
+            }
+            let ack = try await channel.receiveJSON(SyncResponse.self)
+            channel.close()
+            guard ack.ok else {
+                return ack.error ?? "对方没接收这个文件"
+            }
+            progress(1)
+            return nil
+        } catch {
+            channel.close()
+            return error.localizedDescription
+        }
+    }
+
+    /// 发一条文字消息。返回 nil 表示对方确认收到。
+    public func sendText(_ text: String, to deviceID: String) async -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "内容是空的" }
+        guard let device = library.remoteDevices.first(where: { $0.id == deviceID }) else {
+            return "找不到这台设备"
+        }
+        guard let note = messages.send(trimmed, pendingDeviceIDs: [deviceID]) else {
+            return "消息没能进队列"
+        }
+        guard let endpoint = endpoint(for: device) else {
+            return "\(device.name) 离线"
+        }
+        let connection = NWConnection(to: endpoint, using: .tcp)
+        let channel = FrameChannel(connection: connection)
+        do {
+            try await channel.start()
+            try await push(message: note, over: channel, to: deviceID)
+            channel.close()
+            return nil
+        } catch {
+            channel.close()
+            return error.localizedDescription
         }
     }
 
@@ -1319,12 +1544,28 @@ public final class PoolSyncEngine: ObservableObject {
         }
     }
 
+    /// 每台设备最近一次发消息失败的时间与连续失败次数，用来做指数退避。
+    /// 长年离线的设备不该被每十几秒敲一次。
+    private var messageRetryState: [String: (nextAttempt: Date, streak: Int)] = [:]
+
+    private func retryDelay(forStreak streak: Int) -> TimeInterval {
+        let capped = min(max(streak, 1), 6)
+        return min(15 * pow(2, Double(capped - 1)), 300)
+    }
+
     /// 发完消息立刻推一次，不用等用户点同步。离线的那几台留在待发里。
     public func flushMessages() async {
         let targets = library.remoteDevices.filter {
             !$0.isLocal && ($0.isOnline || $0.lastKnownPort != nil)
         }
+        let now = Date()
         for device in targets {
+            // 上次失败后退避期内的设备直接跳过；一旦它重新在线，立刻再试一次。
+            if !device.isOnline,
+               let state = messageRetryState[device.id],
+               state.nextAttempt > now {
+                continue
+            }
             let pending = messages.messagesPending(for: device.id)
             guard !pending.isEmpty, let endpoint = endpoint(for: device) else { continue }
             // 对端一条连接只处理一条请求，所以一条消息开一条连接，别复用。
@@ -1334,10 +1575,16 @@ public final class PoolSyncEngine: ObservableObject {
                 do {
                     try await channel.start()
                     try await push(message: message, over: channel, to: device.id)
+                    messageRetryState[device.id] = nil
                 } catch {
                     #if DEBUG
                     logFlush("push \(message.id) to \(device.id) failed: \(error)")
                     #endif
+                    let streak = (messageRetryState[device.id]?.streak ?? 0) + 1
+                    messageRetryState[device.id] = (
+                        nextAttempt: Date().addingTimeInterval(retryDelay(forStreak: streak)),
+                        streak: streak
+                    )
                     channel.close()
                     break
                 }

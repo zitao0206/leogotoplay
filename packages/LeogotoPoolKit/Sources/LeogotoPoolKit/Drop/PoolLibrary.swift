@@ -619,7 +619,23 @@ public final class PoolLibrary: ObservableObject {
             // 发现/配对刷新的是对端自报的信息，本机起的备注名和置顶不能被冲掉。
             merged.localName = device.localName ?? remoteDevices[index].localName
             merged.pinnedAt = device.pinnedAt ?? remoteDevices[index].pinnedAt
-            remoteDevices[index] = merged
+            // mDNS 没带 TXT 时发现结果只能给「另一台设备」这类占位信息，
+            // 不能拿它把配对时拿到的真名和真实类型盖掉。
+            if device.name == "另一台设备", remoteDevices[index].name != "另一台设备" {
+                // kind 不可变：直接以已知记录为底，只把这次新增的在线/地址信息贴上去。
+                var kept = remoteDevices[index]
+                kept.isOnline = device.isOnline
+                kept.lastSeenAt = device.lastSeenAt
+                kept.localName = merged.localName
+                kept.pinnedAt = merged.pinnedAt
+                if let host = device.lastKnownHost { kept.lastKnownHost = host }
+                if let port = device.lastKnownPort { kept.lastKnownPort = port }
+                if !device.rootPath.isEmpty { kept.rootPath = device.rootPath }
+                if device.directorySummary != "—" { kept.directorySummary = device.directorySummary }
+                remoteDevices[index] = kept
+            } else {
+                remoteDevices[index] = merged
+            }
         } else {
             remoteDevices.append(device)
         }
