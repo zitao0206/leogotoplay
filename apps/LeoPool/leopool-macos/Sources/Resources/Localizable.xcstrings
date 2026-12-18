@@ -1,9 +1,7 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "" : {
-
-    },
+    "" : {},
     "·" : {
       "localizations" : {
         "en" : {
@@ -122,6 +120,7 @@
         }
       }
     },
+    "%@ 想要与你建立连接" : {},
     "%@ 送来的" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -364,9 +363,7 @@
         }
       }
     },
-    "%lld%%" : {
-
-    },
+    "%lld%%" : {},
     "⌘↩ 发送" : {
       "localizations" : {
         "de" : {
@@ -395,9 +392,7 @@
         }
       }
     },
-    "⌘↩ 发送 · 只存本地，不生成文件" : {
-
-    },
+    "⌘↩ 发送 · 只存本地，不生成文件" : {},
     "⌘↩ 发送 · 文字只存本地，不生成文件" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -427,9 +422,7 @@
         }
       }
     },
-    "⌘⇧L" : {
-
-    },
+    "⌘⇧L" : {},
     "30 天 / 500 条，超了从最旧丢。" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -779,12 +772,7 @@
         }
       }
     },
-    "LeoPool" : {
-
-    },
-    "LEOPOOL" : {
-
-    },
+    "LeoPool" : {},
     "LeoPool 共享" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1692,9 +1680,7 @@
         }
       }
     },
-    "Sync all message conversations" : {
-
-    },
+    "Sync all message conversations" : {},
     "不可撤销：池子里的原件会直接消失，已送达的设备不受影响。" : {
       "localizations" : {
         "de" : {
@@ -1984,9 +1970,7 @@
         }
       }
     },
-    "从 Finder 选文件，投递给当前设备" : {
-
-    },
+    "从 Finder 选文件，投递给当前设备" : {},
     "从收件区删除「%@」？" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2016,9 +2000,7 @@
         }
       }
     },
-    "从照片图库挑图片，投递给当前设备" : {
-
-    },
+    "从照片图库挑图片，投递给当前设备" : {},
     "会删除本机 Accept/%@ 里的 %lld 个文件。设备记录和配对关系保留，它下次发来文件时会重新建目录。" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2220,9 +2202,7 @@
         }
       }
     },
-    "先在左侧选择一台设备" : {
-
-    },
+    "先在左侧选择一台设备" : {},
     "先给池子一个目录" : {
       "localizations" : {
         "de" : {
@@ -2796,9 +2776,7 @@
         }
       }
     },
-    "删除选中的 %lld 个文件？" : {
-
-    },
+    "删除选中的 %lld 个文件？" : {},
     "前提" : {
       "localizations" : {
         "de" : {
@@ -3546,9 +3524,7 @@
         }
       }
     },
-    "同步所有消息会话" : {
-
-    },
+    "同步所有消息会话" : {},
     "名称" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3891,9 +3867,7 @@
         }
       }
     },
-    "多选" : {
-
-    },
+    "多选" : {},
     "多选后一起删除" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4781,6 +4755,7 @@
         }
       }
     },
+    "建立连接" : {},
     "归档成 Docs/ 下的 .md" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5297,6 +5272,7 @@
         }
       }
     },
+    "拒绝" : {},
     "拖动调整栏宽" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -7582,6 +7558,7 @@
         }
       }
     },
+    "确认" : {},
     "离线 · %lld 分钟前" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -8105,28 +8082,28 @@
     "设备" : {
       "extractionState" : "stale",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gerät"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Device"
+            "value" : "Devices"
           }
         },
-        "es" : {
+        "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dispositivo"
+            "value" : "Geräte"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appareil"
+            "value" : "Appareils"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dispositivos"
           }
         }
       }
@@ -9588,6 +9565,212 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Avancé"
+          }
+        }
+      }
+    },
+    "LEODROP" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LEODROP"
+          }
+        }
+      }
+    },
+    "传输" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transfers"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übertragungen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transferts"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transferencias"
+          }
+        }
+      }
+    },
+    "发件箱" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outbox"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Postausgang"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boîte d’envoi"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bandeja de salida"
+          }
+        }
+      }
+    },
+    "收件箱" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inbox"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posteingang"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boîte de réception"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bandeja de entrada"
+          }
+        }
+      }
+    },
+    "待发送（%lld）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pending (%lld)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausstehend (%lld)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente (%lld)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendiente (%lld)"
+          }
+        }
+      }
+    },
+    "待发送是空的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing pending"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nichts ausstehend"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien en attente"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada pendiente"
+          }
+        }
+      }
+    },
+    "已送达 %lld 项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Delivered"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld zugestellt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld remis"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld entregados"
+          }
+        }
+      }
+    },
+    "等待发送" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente d’envoi"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendiente de envío"
           }
         }
       }

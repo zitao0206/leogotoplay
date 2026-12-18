@@ -63,7 +63,7 @@ struct PoolSettingsView: View {
             Color.poolBg.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                PoolTopBar(title: "Me")
+                PoolTopBar(title: PoolL("设置"))
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
@@ -327,9 +327,8 @@ struct PoolSettingsView: View {
     private var tabOrderSummary: String {
         model.segmentOrder.compactMap { raw -> String? in
             switch raw {
-            case "share": return PoolL("Send")
-            case "accept": return PoolL("Receive")
-            case "message": return PoolL("Messages")
+            case "share": return PoolL("发件箱")
+            case "accept": return PoolL("收件箱")
             default: return nil
             }
         }.joined(separator: " · ")
@@ -428,7 +427,7 @@ private struct PoolSettingRow<Content: View>: View {
 
 // MARK: - 标签顺序
 
-/// 池子顶部 Send / Receive / Messages 的顺序调整。
+/// 池子顶部 Send / Receive 的顺序调整。
 /// 用上移/下移按钮而不是拖拽：三项目标很小，按钮更稳，也避免和 sheet 的下拉手势打架。
 private struct PoolTabOrderSheet: View {
     @Binding var order: [String]
@@ -438,7 +437,6 @@ private struct PoolTabOrderSheet: View {
     private static let labels: [(raw: String, zh: String, en: String)] = [
         ("share", "Send", "Send"),
         ("accept", "Receive", "Receive"),
-        ("message", "Messages", "Messages"),
     ]
 
     private var orderedItems: [(raw: String, title: String)] {
@@ -454,8 +452,8 @@ private struct PoolTabOrderSheet: View {
             PoolSheetHeader(
                 title: model.appLanguage == "简体中文" ? "标签顺序" : "Tab Order",
                 subtitle: model.appLanguage == "简体中文"
-                    ? "调整池子顶部三个标签的显示顺序，左右滑动也会跟随这个顺序。"
-                    : "Change the order of the three tabs at the top of Pool. Swipe navigation follows this order too."
+                    ? "调整池子顶部两个标签的显示顺序，左右滑动也会跟随这个顺序。"
+                    : "Change the order of the two tabs at the top of Pool. Swipe navigation follows this order too."
             )
 
             VStack(spacing: 0) {

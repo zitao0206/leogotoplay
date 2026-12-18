@@ -1,9 +1,7 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "" : {
-
-    },
+    "" : {},
     "%@ · %@ · %@" : {
       "localizations" : {
         "en" : {
@@ -14,9 +12,8 @@
         }
       }
     },
-    "%lld" : {
-
-    },
+    "%@ 想要与你建立连接" : {},
+    "%lld" : {},
     "%lld 台可切换" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -61,12 +58,8 @@
         }
       }
     },
-    "%lld%%" : {
-
-    },
-    "© 2026 Leogoto" : {
-
-    },
+    "%lld%%" : {},
+    "© 2026 Leogoto" : {},
     "kind.audio" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -242,9 +235,7 @@
         }
       }
     },
-    "LeoPool" : {
-
-    },
+    "LeoPool" : {},
     "pool.cancel" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -805,9 +796,8 @@
         }
       }
     },
-    "Sync all messages" : {
-
-    },
+    "Receive" : {},
+    "Sync all messages" : {},
     "不处理" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1071,9 +1061,7 @@
         }
       }
     },
-    "发给 %@…" : {
-
-    },
+    "发给 %@…" : {},
     "发送" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1403,9 +1391,8 @@
         }
       }
     },
-    "已选 %lld 条" : {
-
-    },
+    "已选 %lld 条" : {},
+    "建立连接" : {},
     "开发者" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1429,12 +1416,11 @@
       }
     },
     "待发送" : {
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waiting"
+            "value" : "Pending"
           }
         }
       }
@@ -1461,6 +1447,7 @@
         }
       }
     },
+    "拒绝" : {},
     "搜索同一 Wi-Fi 下的 Mac、iPhone 或 iPad" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1724,6 +1711,7 @@
       }
     },
     "消息只在你和这台设备之间传输。" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1820,6 +1808,7 @@
         }
       }
     },
+    "确认" : {},
     "视频" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2116,6 +2105,7 @@
       }
     },
     "这台设备当前离线，消息会在它回网后补发。" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2339,6 +2329,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Audio"
+          }
+        }
+      }
+    },
+    "传输" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transfers"
+          }
+        }
+      }
+    },
+    "收件箱" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inbox"
+          }
+        }
+      }
+    },
+    "发件箱" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outbox"
+          }
+        }
+      }
+    },
+    "设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
+          }
+        }
+      }
+    },
+    "待发送是空的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing pending"
+          }
+        }
+      }
+    },
+    "从待发送移除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from pending"
+          }
+        }
+      }
+    },
+    "等待发送" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting"
+          }
+        }
+      }
+    },
+    "已送达 %lld 项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Delivered"
           }
         }
       }
