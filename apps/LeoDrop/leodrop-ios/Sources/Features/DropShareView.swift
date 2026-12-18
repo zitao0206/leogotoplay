@@ -60,12 +60,11 @@ private struct DeviceSwitcherFrameKey: PreferenceKey {
 
 /// 单设备工作台：设备头部、Share / Accept、当前设备的文件列表。
 struct DropShareView: View {
-    @Environment(\.displayScale) private var displayScale
     @EnvironmentObject private var model: DropAppModel
 
     @State private var showDeviceMenu = false
     @State private var deviceSwitcherFrame: CGRect = .zero
-    @State private var showAddSheet = false
+    @State private var showOutbox = false
     @State private var showCompose = false
     @State private var composeText = ""
     @State private var showPairing = false
@@ -128,11 +127,6 @@ struct DropShareView: View {
     @State private var shareSelection: Set<String> = []
     @State private var inboxSelection: Set<String> = []
     @State private var deleteRequest: DropDeleteRequest?
-
-    private var canAdd: Bool {
-        // 真机上设备常常显示离线；加文件不该被在线状态挡住，先落 Share，上线后再投递。
-        segment == .share && !showDeviceMenu && !selectionMode
-    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -236,12 +230,6 @@ struct DropShareView: View {
             }
 
         }
-        .overlay(alignment: .bottomTrailing) {
-            if canAdd {
-                fab
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
-            }
-        }
         .overlay {
             deleteConfirmOverlay
         }
@@ -249,12 +237,14 @@ struct DropShareView: View {
         .onPreferenceChange(DeviceSwitcherFrameKey.self) { deviceSwitcherFrame = $0 }
         .animation(.easeOut(duration: 0.16), value: showDeviceMenu)
         .animation(.easeOut(duration: 0.16), value: segment)
-        .sheet(isPresented: $showAddSheet) {
-            addSheet
-                .presentationDetents([.height(462)])
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(30)
-                .presentationBackground(Color(dropHex: 0x0E0E12))
+        .sheet(isPresented: $showOutbox) {
+            if let peer {
+                outboxSheet(peer)
+                    .presentationDetents([.fraction(0.82)])
+                    .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(26)
+                    .presentationBackground(Color(dropHex: 0x0E0E12))
+            }
         }
         .sheet(isPresented: $showCompose) {
             composeSheet
@@ -330,13 +320,112 @@ struct DropShareView: View {
     private func workspace(for peer: DropPeer) -> some View {
         VStack(spacing: 0) {
             deviceBar(peer)
-            workspaceHeader(for: peer)
 
-            fileWorkspace
+            if segment == .share {
+                shareHome(peer)
+            } else {
+                workspaceHeader(for: peer)
+                fileWorkspace
+            }
         }
         // 单页结构：设备头、分段栏和内容直接铺满全屏，不再套圆角卡片。
         .background(Color.dropCard)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// 首页就是三种发送方式 + 待发送入口，三种方式均分掉设备头以下的全部高度，
+    /// 不用再点右下角的 + 才能开始。
+    private func shareHome(_ peer: DropPeer) -> some View {
+        VStack(spacing: 12) {
+            addSourceRow(
+                icon: "text.alignleft",
+                tint: Color(dropHex: 0x7FD6B0),
+                background: Color(dropHex: 0x34C759).opacity(0.16),
+                title: "发送文字",
+                subtitle: "粘贴或输入一段文字",
+                expands: true
+            ) {
+                showCompose = true
+            }
+
+            addSourceRow(
+                icon: "folder",
+                tint: Color(dropHex: 0xE8AE55),
+                background: Color(dropHex: 0xF5A623).opacity(0.13),
+                title: "发送本地文件",
+                subtitle: "从「文件」里选任意文件",
+                expands: true
+            ) {
+                showFileImporter = true
+            }
+
+            addSourceRow(
+                icon: "photo.on.rectangle",
+                tint: Color(dropHex: 0xB49BFF),
+                background: Color(dropHex: 0x8B5CF6).opacity(0.16),
+                title: "发送相册文件",
+                subtitle: "照片和视频",
+                expands: true
+            ) {
+                showPhotoPicker = true
+            }
+
+            outboxEntry(peer)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 14)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// 待发送不再占首页版面，收成一行入口，点开才是列表。
+    private func outboxEntry(_ peer: DropPeer) -> some View {
+        let count = model.outboxList(for: peer).count
+        return Button {
+            showOutbox = true
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "paperplane")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.dropAccent)
+                    .frame(width: 30, height: 30)
+                    .background(Color.dropAccent.opacity(0.14))
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                Text(DropL("待发送"))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.dropInk)
+
+                Text("\(count)")
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color.dropInk3)
+
+                Spacer(minLength: 0)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color(dropHex: 0x5C5C65))
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 58)
+            .background(Color(dropHex: 0x1B1C22))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Color.white.opacity(0.07), lineWidth: 0.5)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func outboxSheet(_ peer: DropPeer) -> some View {
+        VStack(spacing: 0) {
+            workspaceHeader(for: peer)
+            fileWorkspace
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color(dropHex: 0x0E0E12))
     }
 
     private func toggleDeviceMenu() {
@@ -582,7 +671,7 @@ struct DropShareView: View {
         .contentMargins(.top, 2, for: .scrollContent)
         .contentMargins(.leading, 12, for: .scrollContent)
         .contentMargins(.trailing, 12, for: .scrollContent)
-        .contentMargins(.bottom, canAdd ? 88 : 15, for: .scrollContent)
+        .contentMargins(.bottom, 15, for: .scrollContent)
         .scrollIndicators(.hidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -1083,98 +1172,13 @@ struct DropShareView: View {
         model.appLanguage == "简体中文" ? zh : en
     }
 
-    // MARK: - FAB
-
-    private var fab: some View {
-        Button {
-            showAddSheet = true
-        } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 25, weight: .regular))
-                .foregroundStyle(.white)
-                .frame(width: 60, height: 60)
-                .background(Color.dropAccent)
-                .clipShape(Circle())
-                .shadow(color: Color.dropAccent.opacity(0.42), radius: 18, x: 0, y: 10)
-                .shadow(color: .black.opacity(0.32), radius: 10, x: 0, y: 3)
-        }
-        .buttonStyle(.plain)
-        .padding(.trailing, 22)
-        .padding(.bottom, 18 + 40 / displayScale)
-        .accessibilityLabel(DropL("添加文件"))
-    }
-
-    // MARK: - 放进池子
-
-    private var addSheet: some View {
-        VStack(alignment: .leading, spacing: 0) {
-
-            VStack(alignment: .leading, spacing: 12) {
-                Text(DropL("发送"))
-                    .font(.system(size: 25, weight: .bold))
-                    .tracking(-0.5)
-                    .foregroundStyle(Color.dropInk)
-                Text(sendSheetSubtitle)
-                    .font(.system(size: 14))
-                    .foregroundStyle(Color(dropHex: 0x8C8C95))
-                    .lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 30)
-            .padding(.bottom, 22)
-
-            VStack(spacing: 12) {
-                addSourceRow(
-                    icon: "text.alignleft",
-                    tint: Color(dropHex: 0x7FD6B0),
-                    background: Color(dropHex: 0x34C759).opacity(0.16),
-                    title: "发送文字",
-                    subtitle: "粘贴或输入一段文字"
-                ) {
-                    showAddSheet = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { showCompose = true }
-                }
-
-                addSourceRow(
-                    icon: "folder",
-                    tint: Color(dropHex: 0xE8AE55),
-                    background: Color(dropHex: 0xF5A623).opacity(0.13),
-                    title: "发送本地文件",
-                    subtitle: "从「文件」里选任意文件"
-                ) {
-                    showAddSheet = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { showFileImporter = true }
-                }
-
-                addSourceRow(
-                    icon: "photo.on.rectangle",
-                    tint: Color(dropHex: 0xB49BFF),
-                    background: Color(dropHex: 0x8B5CF6).opacity(0.16),
-                    title: "发送相册文件",
-                    subtitle: "照片和视频"
-                ) {
-                    showAddSheet = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { showPhotoPicker = true }
-                }
-            }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 6)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var sendSheetSubtitle: String {
-        guard let peer else { return DropL("设备离线也会先存在本机，上线后自动发出。") }
-        return String(format: DropL("发给 %@；设备离线也会先存在本机，上线后自动发出。"), model.shortName(peer.name))
-    }
-
     private func addSourceRow(
         icon: String,
         tint: Color,
         background: Color,
         title: String,
         subtitle: String,
+        expands: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -1205,6 +1209,7 @@ struct DropShareView: View {
             }
             .padding(.horizontal, 18)
             .frame(minHeight: 92)
+            .frame(maxHeight: expands ? .infinity : nil)
             .background(Color(dropHex: 0x16171C))
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(
@@ -1365,7 +1370,7 @@ struct DropShareView: View {
         guard !didRouteLaunchArgument else { return }
         didRouteLaunchArgument = true
         let args = ProcessInfo.processInfo.arguments
-        if args.contains("-openAdd") { showAddSheet = true }
+        if args.contains("-openOutbox") { showOutbox = true }
         if args.contains("-openPairing") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showPairing = true }
         }
