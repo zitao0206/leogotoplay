@@ -546,19 +546,17 @@ struct DropOutboxPane: View {
 
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $draft)
-                    .font(.system(size: 13))
                     .scrollContentBackground(.hidden)
-                    .padding(8)
 
                 if draft.isEmpty {
                     Text("在这里粘贴或输入文本…")
-                        .font(.system(size: 13))
                         .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 16)
+                        .padding(.horizontal, 5)
                         .allowsHitTesting(false)
                 }
             }
+            .font(.system(size: 13))
+            .padding(8)
             .frame(minHeight: 150)
             .background(DropTheme.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .overlay(
