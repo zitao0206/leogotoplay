@@ -958,23 +958,23 @@ struct DropOutboxItem: Identifiable, Codable, Equatable {
 
     var kindLabel: String {
         switch (kind, state) {
-        case (.text, .waiting): return "文本 · 待发"
-        case (.text, .sending): return "文本 · 发送中"
-        case (.text, .sent): return "文本 · 已送达"
-        case (.text, .failed): return "文本 · 发送失败"
-        case (.file, .waiting): return "文件 · 待发"
-        case (.file, .sending): return "文件 · 同步中"
-        case (.file, .sent): return "文件 · 已送达"
-        case (.file, .failed): return "文件 · 发送失败"
+        case (.text, .waiting): return DropL("文本 · 待发")
+        case (.text, .sending): return DropL("文本 · 发送中")
+        case (.text, .sent): return DropL("文本 · 已送达")
+        case (.text, .failed): return DropL("文本 · 发送失败")
+        case (.file, .waiting): return DropL("文件 · 待发")
+        case (.file, .sending): return DropL("文件 · 同步中")
+        case (.file, .sent): return DropL("文件 · 已送达")
+        case (.file, .failed): return DropL("文件 · 发送失败")
         }
     }
 
     var stateHint: String {
         switch state {
-        case .waiting: return "上线后自动发送"
-        case .sending: return kind == .file ? "\(Int(progress * 100))%" : "发送中"
-        case .sent: return "即将移除"
-        case .failed: return errorText ?? "点此重试"
+        case .waiting: return DropL("上线后自动发送")
+        case .sending: return kind == .file ? "\(Int(progress * 100))%" : DropL("发送中")
+        case .sent: return DropL("即将移除")
+        case .failed: return errorText ?? DropL("点此重试")
         }
     }
 }

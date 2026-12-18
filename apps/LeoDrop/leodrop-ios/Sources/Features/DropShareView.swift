@@ -60,6 +60,7 @@ private struct DeviceSwitcherFrameKey: PreferenceKey {
 
 /// 单设备工作台：设备头部、Share / Accept、当前设备的文件列表。
 struct DropShareView: View {
+    @Environment(\.displayScale) private var displayScale
     @EnvironmentObject private var model: DropAppModel
 
     @State private var showDeviceMenu = false
@@ -531,14 +532,11 @@ struct DropShareView: View {
                 .frame(height: 30)
                 .background(
                     Capsule(style: .continuous)
-                        .fill(selected ? Color.dropAccent.opacity(0.2) : Color.clear)
+                        .fill(selected ? Color.white.opacity(0.12) : Color.clear)
                 )
                 .overlay(
                     Capsule(style: .continuous)
-                        .stroke(
-                            selected ? Color.dropAccent : Color.white.opacity(0.1),
-                            lineWidth: selected ? 1 : 0.6
-                        )
+                        .stroke(Color.white.opacity(0.1), lineWidth: 0.6)
                 )
                 .contentShape(Capsule())
         }
@@ -1102,7 +1100,7 @@ struct DropShareView: View {
         }
         .buttonStyle(.plain)
         .padding(.trailing, 22)
-        .padding(.bottom, 18)
+        .padding(.bottom, 18 + 40 / displayScale)
         .accessibilityLabel(DropL("添加文件"))
     }
 
@@ -1337,7 +1335,7 @@ struct DropShareView: View {
         let url = model.fileURL(for: entry)
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             guard status == .authorized || status == .limited else {
-                DispatchQueue.main.async { model.toast = "没有相册写入权限，可在系统设置里打开" }
+                DispatchQueue.main.async { model.toast = DropL("没有相册写入权限，可在系统设置里打开") }
                 return
             }
             PHPhotoLibrary.shared().performChanges {
@@ -1348,7 +1346,7 @@ struct DropShareView: View {
                 }
             } completionHandler: { success, _ in
                 DispatchQueue.main.async {
-                    model.toast = success ? "已保存到相册" : "保存到相册失败"
+                    model.toast = success ? DropL("已保存到相册") : DropL("保存到相册失败")
                 }
             }
         }

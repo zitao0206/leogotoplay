@@ -1023,7 +1023,7 @@ private struct DropOutboxCard: View {
         case .waiting: return "上线后自动发出"
         case .sending: return "发送中"
         case .sent: return "已送达"
-        case .failed: return "发送失败，点此重试"
+        case .failed: return DropL("发送失败，点此重试")
         }
     }
 

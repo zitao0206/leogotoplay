@@ -1837,7 +1837,7 @@ final class DropAppModel: ObservableObject {
         do {
             try FileManager.default.copyItem(at: url, to: target)
         } catch {
-            toast = "读取文件失败"
+            toast = DropL("读取文件失败")
             return false
         }
         let size = (try? FileManager.default.attributesOfItem(atPath: target.path)[.size] as? NSNumber)?.int64Value ?? 0
@@ -1937,7 +1937,7 @@ final class DropAppModel: ObservableObject {
         case .file:
             let url = URL(fileURLWithPath: item.storedPath)
             guard FileManager.default.fileExists(atPath: url.path) else {
-                finishOutbox(item.id, error: "本地缓存已丢失")
+                finishOutbox(item.id, error: DropL("本地缓存已丢失"))
                 return
             }
             do {

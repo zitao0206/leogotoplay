@@ -148,8 +148,8 @@ struct DropMessageThreadPane: View {
                             icon: "bubble.left.and.bubble.right",
                             title: DropL("和 %@ 还没有消息", activeDevice?.displayName ?? ""),
                             detail: activeDevice?.isOnline == true
-                                ? "随手一两句就发，对端在线就直接送到。"
-                                : "它现在离线，消息会排在待发里，回网后补发。"
+                                ? DropL("随手一两句就发，对端在线就直接送到。")
+                                : DropL("它现在离线，消息会排在待发里，回网后补发。")
                         )
                     } else {
                         ForEach(visibleMessages) { message in
@@ -248,7 +248,7 @@ struct DropMessageThreadPane: View {
                 if draft.isEmpty {
                     Text(activeDevice.map {
                         DropL("发给 %@…", $0.displayName)
-                    } ?? "先在左侧选择一台设备…")
+                    } ?? DropL("先在左侧选择一台设备…"))
                         .font(.system(size: 13))
                         .foregroundStyle(.tertiary)
                         .lineLimit(2)
@@ -378,7 +378,7 @@ struct DropMessageBubble: View {
 
                     if !message.pendingDeviceIDs.isEmpty {
                         Text(message.pendingDeviceIDs.count == 1
-                             ? "离线，回网补发"
+                             ? DropL("离线，回网补发")
                              : DropL("%lld 台离线，回网补发", message.pendingDeviceIDs.count))
                             .font(.system(size: 10))
                             .foregroundStyle(DropTheme.warning)
