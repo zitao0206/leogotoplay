@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-生成 LeoCool / LeoPool 的 iOS、macOS Xcode 工程 + 一个 workspace。
+生成 LeoCool 的 iOS、macOS Xcode 工程（LeoDrop 工程由 Xcode 手工维护） + 一个 workspace。
 
 不依赖 XcodeGen：按目录扫描源码，生成稳定的 project.pbxproj、共享 scheme 与 workspace。
 结构约定（与本仓库目录保持一致）：
 
     apps/LeoCool/leocool-ios/LeoCool-iOS.xcodeproj      ← 源码 apps/LeoCool/leocool-ios/Sources
     apps/LeoCool/leocool-macos/LeoCool-MacOS.xcodeproj  ← 源码 apps/LeoCool/leocool-macos/Sources
-    apps/LeoPool/leopool-ios/LeoPool-iOS.xcodeproj      ← 源码 apps/LeoPool/leopool-ios/Sources
-    apps/LeoPool/leopool-macos/LeoPool-MacOS.xcodeproj  ← 源码 apps/LeoPool/leopool-macos/Sources
+    apps/LeoDrop/leodrop-ios/LeoDrop-iOS.xcodeproj      ← 源码 apps/LeoDrop/leodrop-ios/Sources
+    apps/LeoDrop/leodrop-macos/LeoDrop-MacOS.xcodeproj  ← 源码 apps/LeoDrop/leodrop-macos/Sources（Xcode 手工维护）
     packages/LeogotoCoolKit                ← LeoCool 共享包
     packages/LeoCore                       ← 全家族公共核心
-    packages/LeogotoPoolKit                ← LeoPool 业务包
+    packages/LeogotoDropKit                ← LeoDrop 业务包
     LeogotoPlay.xcworkspace                ← 平时只打开这个
 
 新增 / 删除 Swift 文件后重新执行 `python3 scripts/generate_xcodeproj.py` 即可。
@@ -39,7 +39,7 @@ def development_team():
 
 
 # 对外版本号：iOS / macOS 保持一致。
-MARKETING_VERSION = "1.2"
+MARKETING_VERSION = "1.3"
 
 
 def _build_number_file():
@@ -662,60 +662,13 @@ def main():
         package_product="LeogotoCoolKit",
         package_relative_path="../../../packages/LeogotoCoolKit",
     )
-    pool_ios = generate_project(
-        project_dir=os.path.join(REPO_DIR, "apps", "LeoPool", "leopool-ios"),
-        sources_dir=os.path.join(REPO_DIR, "apps", "LeoPool", "leopool-ios", "Sources"),
-        bundle_id="com.leogotocool.leopool",
-        deployment_target="17.0",
-        platform="ios",
-        plist_rel="Resources/Info.plist",
-        infoplist_project_path="Sources/Resources/Info.plist",
-        resource_files=[
-            "Resources/Assets.xcassets",
-            "Resources/PrivacyInfo.xcprivacy",
-            "Resources/Localizable.xcstrings",
-        ],
-        extra_target_settings={"TARGETED_DEVICE_FAMILY": "1,2"},
-        app_name="LeoPool",
-        project_name="LeoPool-iOS",
-        product_name="LeoPool",
-        package_product="LeogotoPoolKit",
-        package_relative_path="../../../packages/LeogotoPoolKit",
-        known_regions=["en", "Base", "zh-Hans", "de", "fr", "es"],
-    )
-    pool_mac = generate_project(
-        project_dir=os.path.join(REPO_DIR, "apps", "LeoPool", "leopool-macos"),
-        sources_dir=os.path.join(REPO_DIR, "apps", "LeoPool", "leopool-macos", "Sources"),
-        bundle_id="com.leogotocool.leopool",
-        deployment_target="13.0",
-        platform="macos",
-        plist_rel="Resources/Info.plist",
-        infoplist_project_path="Sources/Resources/Info.plist",
-        resource_files=[
-            "Resources/Assets.xcassets",
-            "Resources/PrivacyInfo.xcprivacy",
-            "Resources/Localizable.xcstrings",
-        ],
-        extra_target_settings={
-            "CODE_SIGN_STYLE": "Automatic",
-            "CODE_SIGN_ENTITLEMENTS": "LeoPool.entitlements",
-            "ENABLE_HARDENED_RUNTIME": "YES",
-            "COMBINE_HIDPI_IMAGES": "YES",
-        },
-        app_name="LeoPool",
-        project_name="LeoPool-MacOS",
-        product_name="LeoPool",
-        package_product="LeogotoPoolKit",
-        package_relative_path="../../../packages/LeogotoPoolKit",
-        known_regions=["en", "Base", "zh-Hans", "de", "fr", "es"],
-    )
     generate_workspace([
         "apps/LeoCool/leocool-ios/LeoCool-iOS.xcodeproj",
         "apps/LeoCool/leocool-macos/LeoCool-MacOS.xcodeproj",
-        "apps/LeoPool/leopool-ios/LeoPool-iOS.xcodeproj",
-        "apps/LeoPool/leopool-macos/LeoPool-MacOS.xcodeproj",
+        "apps/LeoDrop/leodrop-ios/LeoDrop-iOS.xcodeproj",
+        "apps/LeoDrop/leodrop-macos/LeoDrop-MacOS.xcodeproj",
     ])
-    for name, count in (ios, mac, pool_ios, pool_mac):
+    for name, count in (ios, mac):
         print(f"generated: {name} ({count} swift files)")
     print(f"generated: {WORKSPACE_NAME}.xcworkspace")
 
