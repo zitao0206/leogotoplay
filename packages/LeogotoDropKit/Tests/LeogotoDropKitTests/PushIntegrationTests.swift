@@ -1,9 +1,32 @@
+import Network
 import XCTest
 @testable import LeogotoDropKit
 
 @MainActor
 final class PushIntegrationTests: XCTestCase {
     private var root: URL!
+
+    func testSenderModeFiltering() async {
+        XCTAssertTrue(DropTransferMode.onLocalSubnet("127.0.0.1", interfaces: ["lo0"]))
+        XCTAssertTrue(DropTransferMode.onLocalSubnet("::1", interfaces: ["lo0"]))
+        XCTAssertFalse(DropTransferMode.onLocalSubnet("192.0.2.1", interfaces: ["lo0"]))
+        XCTAssertFalse(DropNetwork.tcp(.lan).includePeerToPeer)
+        XCTAssertTrue(DropNetwork.tcp(.p2p).includePeerToPeer)
+        XCTAssertFalse(DropTransferMode.lan.allows("awdl0"))
+        XCTAssertTrue(DropTransferMode.lan.allows("en0"))
+        XCTAssertTrue(DropTransferMode.p2p.allows("awdl0"))
+        XCTAssertFalse(DropTransferMode.p2p.allows("en0"))
+        let address = NWEndpoint.hostPort(host: "127.0.0.1", port: 59100)
+        XCTAssertTrue(DropNetwork.connections([address], mode: .p2p).isEmpty)
+        XCTAssertEqual(DropNetwork.connections([address, address], mode: .smart).count, 1)
+    }
+
+    func testPeerNetworkingAlsoAllowsLAN() async {
+        let parameters = DropNetwork.tcp()
+        XCTAssertTrue(parameters.includePeerToPeer)
+        XCTAssertEqual(parameters.requiredInterfaceType, .other)
+        XCTAssertNil(parameters.requiredInterface)
+    }
 
     override func setUp() async throws {
         root = FileManager.default.temporaryDirectory
@@ -57,6 +80,41 @@ final class PushIntegrationTests: XCTestCase {
         }
         let listeningPort = try XCTUnwrap(port)
 
+        // 发现服务无需配对，但未配对的请求不能获取清单或读写内容。
+        for method in [SyncMethod.hello, .manifest, .fetchFile, .pullMessages, .pushMessage] {
+            let channel = FrameChannel(connection: NWConnection(
+                host: "127.0.0.1", port: try XCTUnwrap(NWEndpoint.Port(rawValue: listeningPort)),
+                using: DropNetwork.tcp()
+            ))
+            defer { channel.close() }
+            try await channel.start(timeout: 3)
+            try await channel.sendJSON(SyncRequest(method: method.rawValue, deviceID: "UNPAIRED-TEST"))
+            let response = try await channel.receiveJSON(SyncResponse.self)
+            XCTAssertEqual(response.ok, method == .hello)
+            XCTAssertNil(response.manifest)
+            if method != .hello { XCTAssertEqual(response.error, "请先配对") }
+        }
+
+        // 本机只允许 P2P 发出时，仍接受从普通本地连接发来的内容。
+        let defaults = UserDefaults.standard
+        let previous = defaults.string(forKey: DropTransferMode.key)
+        defer { defaults.set(previous, forKey: DropTransferMode.key) }
+        defaults.set("p2p", forKey: DropTransferMode.key)
+        let portValue = try XCTUnwrap(NWEndpoint.Port(rawValue: listeningPort))
+        let incoming = FrameChannel(routes: [
+            .hostPort(host: "127.0.0.1", port: portValue),
+            .hostPort(host: "127.0.0.1", port: 1)
+        ], mode: .smart)
+        defer { incoming.close() }
+        try await incoming.start(timeout: 3)
+        try await incoming.sendJSON(SyncRequest(method: "pushMessage", text: "incoming", deviceID: "IOS-TEST"))
+        let ack = try await incoming.receiveJSON(SyncResponse.self)
+        XCTAssertTrue(ack.ok)
+        try await incoming.sendJSON(SyncRequest(method: "pullMessages", deviceID: "IOS-TEST"))
+        let denied = try await incoming.receiveJSON(SyncResponse.self)
+        XCTAssertFalse(denied.ok)
+        XCTAssertNil(denied.messages)
+        defaults.set("lan", forKey: DropTransferMode.key)
         let client = DropPushClient(localDeviceID: "IOS-TEST", localDeviceName: "iPhone 测试机")
 
         let payload = Data(repeating: 0x5A, count: 3 * 1024 * 1024)

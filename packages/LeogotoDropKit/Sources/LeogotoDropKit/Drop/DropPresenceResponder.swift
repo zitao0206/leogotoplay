@@ -67,10 +67,10 @@ public final class DropPresenceResponder: ObservableObject {
         do {
             let listener: NWListener
             if let port = NWEndpoint.Port(rawValue: preferredPort),
-               let fixed = try? NWListener(using: .tcp, on: port) {
+               let fixed = try? NWListener(using: DropNetwork.tcp(), on: port) {
                 listener = fixed
             } else {
-                listener = try NWListener(using: .tcp)
+                listener = try NWListener(using: DropNetwork.tcp())
             }
 
             var txt = NWTXTRecord()
@@ -84,9 +84,9 @@ public final class DropPresenceResponder: ObservableObject {
                 txtRecord: txt.data
             )
 
-            listener.stateUpdateHandler = { [weak self] state in
+            listener.stateUpdateHandler = { [weak self, weak listener] state in
                 Task { @MainActor in
-                    guard let self else { return }
+                    guard let self, let listener, self.listener === listener else { return }
                     switch state {
                     case .ready:
                         self.isServing = true
@@ -128,7 +128,7 @@ public final class DropPresenceResponder: ObservableObject {
     private func startOnRandomPort() {
         guard listener == nil else { return }
         do {
-            let listener = try NWListener(using: .tcp)
+            let listener = try NWListener(using: DropNetwork.tcp())
             var txt = NWTXTRecord()
             txt["deviceID"] = deviceID
             txt["name"] = deviceName
@@ -139,9 +139,9 @@ public final class DropPresenceResponder: ObservableObject {
                 type: Self.serviceType,
                 txtRecord: txt.data
             )
-            listener.stateUpdateHandler = { [weak self] state in
+            listener.stateUpdateHandler = { [weak self, weak listener] state in
                 Task { @MainActor in
-                    guard let self else { return }
+                    guard let self, let listener, self.listener === listener else { return }
                     switch state {
                     case .ready:
                         self.isServing = true

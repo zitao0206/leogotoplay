@@ -18,11 +18,48 @@ struct DropSettingsView: View {
     @State private var showTerms = false
     @State private var cacheBytes: Int64 = 0
 
+    @AppStorage(DropTransferMode.key) private var sendingMode: DropTransferMode = .smart
+
+    private var sendingModes: some View {
+        settingsCard(DropL("发送方式")) {
+            ForEach(DropTransferMode.allCases, id: \.self) { mode in
+                Button {
+                    sendingMode = mode
+                } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(DropL(mode.title)).font(.body)
+                            Text(DropL(mode.hint))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .multilineTextAlignment(.leading)
+                        Spacer(minLength: 4)
+                        Image(systemName: sendingMode == mode ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(sendingMode == mode ? DropTheme.accent : Color.secondary)
+                    }
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(sendingMode == mode ? .isSelected : [])
+                Divider()
+            }
+            Text(DropL("仅影响本机发送，不限制接收。"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 10)
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
                 generalCard
+                sendingModes
                 foldersCard
                 settingsRowsCard
             }

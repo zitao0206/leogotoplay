@@ -66,7 +66,7 @@ public final class DropPushClient: ObservableObject {
     @Published public private(set) var lastError: String?
 
     private var browser: NWBrowser?
-    private var endpoints: [String: NWEndpoint] = [:]
+    private var endpoints: [String: [NWEndpoint]] = [:]
     /// 手输地址或扫码得到的端点。mDNS 被路由器挡住时靠它兜底。
     private var manualPeers: [String: DropPeerInfo] = [:]
     private var manualEndpoints: [String: NWEndpoint] = [:]
@@ -99,7 +99,7 @@ public final class DropPushClient: ObservableObject {
 
     public func start() {
         guard browser == nil else { return }
-        let browser = NWBrowser(for: .bonjour(type: Self.serviceType, domain: nil), using: .tcp)
+        let browser = NWBrowser(for: .bonjour(type: Self.serviceType, domain: nil), using: DropNetwork.tcp())
         browser.stateUpdateHandler = { [weak self] state in
             Task { @MainActor in
                 guard let self else { return }
@@ -118,9 +118,9 @@ public final class DropPushClient: ObservableObject {
                 }
             }
         }
-        browser.browseResultsChangedHandler = { [weak self] results, _ in
+        browser.browseResultsChangedHandler = { [weak self, weak browser] results, _ in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, self.browser === browser else { return }
                 self.log.notice("browse results=\(results.count, privacy: .public)")
                 for result in results {
                     self.log.notice("candidate endpoint=\(String(describing: result.endpoint), privacy: .public) metadata=\(String(describing: result.metadata), privacy: .public)")
@@ -137,13 +137,13 @@ public final class DropPushClient: ObservableObject {
         browser = nil
         isBrowsing = false
         discovered = []
-        endpoints = manualEndpoints
+        endpoints.removeAll()
         rebuildPeers()
     }
 
     private func apply(_ results: Set<NWBrowser.Result>) {
         var found: [DropPeerInfo] = []
-        var map: [String: NWEndpoint] = [:]
+        var map: [String: [NWEndpoint]] = [:]
 
         for result in results {
             guard case .service = result.endpoint else { continue }
@@ -181,14 +181,15 @@ public final class DropPushClient: ObservableObject {
 
             // 自己广播的自己不认，否则会把文件推给自己。
             guard let deviceID, deviceID != localDeviceID else { continue }
-            map[deviceID] = result.endpoint
+            let routes = DropNetwork.routes(result)
+            guard !routes.isEmpty else { continue }
+            map[deviceID, default: []] += routes
             found.append(DropPeerInfo(id: deviceID, name: displayName, kind: kind, rootPath: path))
         }
 
         discovered = found
         // Bonjour 当场解析出来的地址比记住的旧 IP 可靠：对方换了网段/换了 Wi-Fi，
         // 记下的 host 就成了死地址，优先用它会永远连不上。
-        for (id, endpoint) in manualEndpoints where map[id] == nil { map[id] = endpoint }
         endpoints = map
         rebuildPeers()
         probePlaceholderIdentities()
@@ -213,8 +214,7 @@ public final class DropPushClient: ObservableObject {
 
     private func probeIdentity(of peer: DropPeerInfo) async {
         guard let endpoint = endpoints[peer.id] else { return }
-        let connection = NWConnection(to: endpoint, using: .tcp)
-        let channel = FrameChannel(connection: connection)
+        let channel = FrameChannel(routes: endpoint)
         defer { channel.close() }
         do {
             try await channel.start(timeout: 3)
@@ -256,19 +256,17 @@ public final class DropPushClient: ObservableObject {
         manualPeers[id] = DropPeerInfo(
             id: id, name: name, kind: "mac", rootPath: "~/LeoDrop", host: host, port: port
         )
-        endpoints[id] = endpoint
         rebuildPeers()
     }
 
     public func removeManualPeer(id: String) {
         manualEndpoints[id] = nil
         manualPeers[id] = nil
-        endpoints[id] = nil
         rebuildPeers()
     }
 
     private func rebuildPeers() {
-        var merged = Dictionary(uniqueKeysWithValues: manualPeers.map { ($0.key, $0.value) })
+        var merged = manualPeers
         for peer in discovered { merged[peer.id] = peer }
         // 自己广播的自己不认。
         merged[localDeviceID] = nil
@@ -281,11 +279,10 @@ public final class DropPushClient: ObservableObject {
     public func requestPair(
         peerID: String
     ) async throws -> (deviceID: String, name: String, rootPath: String) {
-        guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID] else {
+        guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID].map({ [$0] }) else {
             throw DropActionError.transferFailed("这台设备已经不在附近了，重新扫一次")
         }
-        let connection = NWConnection(to: endpoint, using: .tcp)
-        let channel = FrameChannel(connection: connection)
+        let channel = FrameChannel(routes: endpoint)
         try await channel.start()
         defer { channel.close() }
 
@@ -312,11 +309,10 @@ public final class DropPushClient: ObservableObject {
         peerID: String,
         code: String
     ) async throws -> (deviceID: String, name: String, rootPath: String) {
-        guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID] else {
+        guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID].map({ [$0] }) else {
             throw DropActionError.transferFailed("这台设备已经不在附近了，重新扫一次")
         }
-        let connection = NWConnection(to: endpoint, using: .tcp)
-        let channel = FrameChannel(connection: connection)
+        let channel = FrameChannel(routes: endpoint)
         try await channel.start()
         defer { channel.close() }
 
@@ -351,14 +347,13 @@ public final class DropPushClient: ObservableObject {
         port: UInt16? = nil,
         expectedDeviceID: String? = nil
     ) async -> Bool {
-        var endpoint = endpoints[peerID] ?? manualEndpoints[peerID]
+        var endpoint = endpoints[peerID] ?? manualEndpoints[peerID].map { [$0] }
         if endpoint == nil, let host, let port, let nwPort = NWEndpoint.Port(rawValue: port) {
-            endpoint = .hostPort(host: NWEndpoint.Host(host), port: nwPort)
+            endpoint = [.hostPort(host: NWEndpoint.Host(host), port: nwPort)]
         }
         guard let endpoint else { return false }
 
-        let connection = NWConnection(to: endpoint, using: .tcp)
-        let channel = FrameChannel(connection: connection)
+        let channel = FrameChannel(routes: endpoint)
         defer { channel.close() }
         do {
             try await channel.start(timeout: 3)
@@ -388,13 +383,12 @@ public final class DropPushClient: ObservableObject {
 
     /// 推一条消息。对端存下来就点头；重复推同一条不会变成两条（按 ID 去重）。
     public func pushMessage(id: String, text: String, sentAt: Date, to peerID: String) async throws {
-        guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID] else {
+        guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID].map({ [$0] }) else {
             throw DropActionError.transferFailed("对方不在线了")
         }
         let normalizedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedText.isEmpty else { return }
-        let connection = NWConnection(to: endpoint, using: .tcp)
-        let channel = FrameChannel(connection: connection)
+        let channel = FrameChannel(routes: endpoint, mode: .current)
         try await channel.start()
         defer { channel.close() }
 
@@ -417,11 +411,10 @@ public final class DropPushClient: ObservableObject {
 
     /// 拉对方的非本机消息。Mac 里的消息只有它自己能发，拉回来就能看到。
     public func pullMessages(from peerID: String) async throws -> [DropMessage] {
-        guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID] else {
+        guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID].map({ [$0] }) else {
             throw DropActionError.transferFailed("对方不在线了")
         }
-        let connection = NWConnection(to: endpoint, using: .tcp)
-        let channel = FrameChannel(connection: connection)
+        let channel = FrameChannel(routes: endpoint)
         try await channel.start()
         defer { channel.close() }
 
@@ -446,9 +439,9 @@ public final class DropPushClient: ObservableObject {
         port: UInt16? = nil,
         onProgress: @MainActor @escaping (Double) -> Void
     ) async throws {
-        var endpoint = endpoints[peerID] ?? manualEndpoints[peerID]
+        var endpoint = endpoints[peerID] ?? manualEndpoints[peerID].map { [$0] }
         if endpoint == nil, let host, let port, let nwPort = NWEndpoint.Port(rawValue: port) {
-            endpoint = .hostPort(host: NWEndpoint.Host(host), port: nwPort)
+            endpoint = [.hostPort(host: NWEndpoint.Host(host), port: nwPort)]
         }
         guard let endpoint else {
             throw DropActionError.transferFailed("对方不在线了")
@@ -458,8 +451,7 @@ public final class DropPushClient: ObservableObject {
             throw DropActionError.transferFailed("文件是空的")
         }
 
-        let connection = NWConnection(to: endpoint, using: .tcp)
-        let channel = FrameChannel(connection: connection)
+        let channel = FrameChannel(routes: endpoint, mode: .current)
         try await channel.start()
         defer { channel.close() }
 
