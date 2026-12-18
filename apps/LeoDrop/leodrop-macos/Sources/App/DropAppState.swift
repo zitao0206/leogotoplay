@@ -122,6 +122,8 @@ final class DropAppState: ObservableObject {
     /// 不能靠「当前在哪个目录」推断了，得跟着选中行走。
     @Published var selectingIncoming = false
     @Published var draft = ""
+    /// 侧栏置顶的设备。只改这一端的排列和标记，不写进设备台账。
+    @Published private(set) var pinnedDeviceIDs: [String] = []
     /// 消息页当前对话的设备 ID。nil 时自动落到第一台在线/已配对设备。
     @Published var selectedMessageDeviceID: String?
     @Published var toast: String?
@@ -137,6 +139,7 @@ final class DropAppState: ObservableObject {
     /// 老版本收下、没记来源的那批。
     static let unassignedIncomingKey = "__incoming"
     private static let seenIncomingKey = "leodrop.drop.seenIncomingIDs.v1"
+    private static let pinnedDevicesKey = "leodrop.mac.pinnedDevices.v1"
 
     static func incomingKey(deviceID: String) -> String { incomingPrefix + deviceID }
 
@@ -159,6 +162,10 @@ final class DropAppState: ObservableObject {
         self.sync = sync
         self.settings = DropSettingsStore.shared
         outbox.attach(sync: sync)
+
+        if let saved = UserDefaults.standard.stringArray(forKey: Self.pinnedDevicesKey) {
+            pinnedDeviceIDs = saved
+        }
 
         if let saved = UserDefaults.standard.stringArray(forKey: Self.seenIncomingKey) {
             seenIncomingIDs = Set(saved)
@@ -764,8 +771,28 @@ final class DropAppState: ObservableObject {
     }
 
     /// 第二栏的设备和第三栏的 Message 共用同一个当前设备。
+    /// 置顶的设备不管在线离线都留在最上面，其余仍按在线优先、名字排序。
     var dropDevices: [DropDevice] {
-        library.prioritizedDevices.filter { !$0.isLocal }
+        let devices = library.prioritizedDevices.filter { !$0.isLocal }
+        let pinned = devices.filter { pinnedDeviceIDs.contains($0.id) }
+        guard !pinned.isEmpty else { return devices }
+        return pinned.sorted { left, right in
+            if left.isOnline != right.isOnline { return left.isOnline }
+            return left.displayName.localizedStandardCompare(right.displayName) == .orderedAscending
+        } + devices.filter { !pinnedDeviceIDs.contains($0.id) }
+    }
+
+    func isPinned(_ deviceID: String) -> Bool {
+        pinnedDeviceIDs.contains(deviceID)
+    }
+
+    func togglePin(_ deviceID: String) {
+        if let index = pinnedDeviceIDs.firstIndex(of: deviceID) {
+            pinnedDeviceIDs.remove(at: index)
+        } else {
+            pinnedDeviceIDs.append(deviceID)
+        }
+        UserDefaults.standard.set(pinnedDeviceIDs, forKey: Self.pinnedDevicesKey)
     }
 
     var currentDropDeviceID: String? {

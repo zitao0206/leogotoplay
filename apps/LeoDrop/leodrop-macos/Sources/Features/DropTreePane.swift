@@ -30,6 +30,7 @@ struct DropTreePane: View {
             count: state.unreadItems(for: device.id),
             selected: state.route == .drop && state.currentDropDeviceID == device.id,
             online: device.isOnline, status: device.isOnline,
+            pinned: state.isPinned(device.id),
             help: DropL("发送给 %@", device.displayName)
         ) {
             state.selectShareDevice(device.id)
@@ -43,6 +44,11 @@ struct DropTreePane: View {
             state.queueDropped(providers, to: device)
         }
         .contextMenu {
+            Toggle(DropL("置顶"), isOn: Binding(
+                get: { state.isPinned(device.id) },
+                set: { _ in state.togglePin(device.id) }
+            ))
+            Divider()
             Button("重命名…") { state.beginRenameDevice(device) }
             Button("在 Finder 中显示") {
                 let folder = state.library.paths.acceptRoot
@@ -92,6 +98,7 @@ struct DropTreePane: View {
         selected: Bool,
         online: Bool?,
         status: Bool? = nil,
+        pinned: Bool = false,
         help: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
@@ -103,10 +110,18 @@ struct DropTreePane: View {
                     .frame(width: 16)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
-                        .lineLimit(1)
-                        .layoutPriority(1)
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(title)
+                            .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                        if pinned {
+                            Image(systemName: "pin.fill")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(DropTheme.accent)
+                                .help(DropL("置顶"))
+                        }
+                    }
                     HStack(spacing: 4) {
                         if let status {
                             DropDot(tone: status ? .online : .offline, size: 5)
