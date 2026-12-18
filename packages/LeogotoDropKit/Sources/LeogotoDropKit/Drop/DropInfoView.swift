@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import StoreKit
 
@@ -16,8 +17,16 @@ public struct DropInfoView: View {
     let page: DropInfoPage
     let localize: (String) -> String
     @Environment(\.dismiss) private var dismiss
-    @State private var showUnavailable = false
-    private static let amounts = [1, 2, 5, 10, 20]
+    @StateObject private var tips = DropTipStore.shared
+    @State private var alert: TipAlert?
+
+    /// 某个档位还拿不到商品时展示的占位金额（与商店定价一致），仅维持版式。
+    private static let placeholderAmounts = ["0.99", "1.99", "4.99", "9.99", "19.99"]
+
+    private enum TipAlert: Int, Identifiable {
+        case unavailable, thanks, failed
+        var id: Int { rawValue }
+    }
 
     public init(_ page: DropInfoPage, localize: @escaping (String) -> String) {
         self.page = page
@@ -43,8 +52,39 @@ public struct DropInfoView: View {
         #if os(macOS)
         .frame(width: 480, height: page == .about ? 490 : 530)
         #endif
-        .alert(localize("赞赏暂未开放"), isPresented: $showUnavailable) {
-            Button(localize("关闭"), role: .cancel) {}
+        .alert(item: $alert) { item in
+            switch item {
+            case .unavailable:
+                return Alert(
+                    title: Text(localize("赞赏暂未开放")),
+                    dismissButton: .cancel(Text(localize("关闭")))
+                )
+            case .thanks:
+                return Alert(
+                    title: Text(localize("感谢你的支持")),
+                    message: Text(localize("赞赏完全自愿，不影响任何功能的使用。")),
+                    dismissButton: .default(Text(localize("关闭")))
+                )
+            case .failed:
+                return Alert(
+                    title: Text(localize("购买未完成，请稍后再试")),
+                    dismissButton: .cancel(Text(localize("关闭")))
+                )
+            }
+        }
+        .onReceive(tips.$thanked) { value in
+            guard value else { return }
+            tips.thanked = false
+            alert = .thanks
+        }
+        .onReceive(tips.$failed) { value in
+            guard value else { return }
+            tips.failed = false
+            alert = .failed
+        }
+        .task {
+            guard page == .support else { return }
+            await tips.start()
         }
     }
 
@@ -73,27 +113,58 @@ public struct DropInfoView: View {
             Text(localize("如果 LeoDrop 让你在设备间传文件更方便，欢迎支持后续开发。"))
                 .font(.body).multilineTextAlignment(.center).lineSpacing(4)
                 .frame(maxWidth: 360).padding(.top, 30).padding(.bottom, 20)
-            ForEach(Self.amounts, id: \.self) { amount in
-                Button { showUnavailable = true } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "heart.fill").accessibilityHidden(true)
-                        Text(localize("赞赏") + " US$" + String(amount)).monospacedDigit()
+
+            ForEach(Array(DropTipStore.productIDs.enumerated()), id: \.element) { index, id in
+                if let product = tips.products.first(where: { $0.id == id }) {
+                    Button {
+                        Task { await tips.purchase(product) }
+                    } label: {
+                        tipLabel(localize("赞赏") + " " + product.displayPrice,
+                                 busy: tips.purchasingID == product.id)
                     }
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Color(red: 1, green: 0.81, blue: 0.77))
-                    .padding(.horizontal, 18).padding(.vertical, 8)
-                    .frame(minWidth: 188, minHeight: 46)
-                    .background {
-                        Capsule().fill(Color(red: 0.22, green: 0.14, blue: 0.14))
-                            .overlay(Capsule().strokeBorder(.tint.opacity(0.26), lineWidth: 1))
+                    .buttonStyle(.plain)
+                    .disabled(tips.purchasingID != nil)
+                } else {
+                    // 商店尚未返回这一档（常见于新商品生效延迟）：保留档位但不可点。
+                    Button {
+                        guard !tips.isLoading else { return }
+                        alert = .unavailable
+                    } label: {
+                        tipLabel(tips.isLoading
+                                 ? localize("赞赏")
+                                 : localize("赞赏") + " US$" + Self.placeholderAmounts[index],
+                                 busy: false)
                     }
-                    .contentShape(Capsule())
-                }.buttonStyle(.plain)
+                    .buttonStyle(.plain)
+                    .disabled(tips.isLoading)
+                    .opacity(tips.isLoading ? 1 : 0.55)
+                }
             }
+
             Text(localize("赞赏完全自愿，不影响任何功能的使用。"))
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .padding(.top, 10)
         }.frame(maxWidth: .infinity)
+    }
+
+    private func tipLabel(_ text: String, busy: Bool) -> some View {
+        HStack(spacing: 10) {
+            if busy {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: "heart.fill").accessibilityHidden(true)
+            }
+            Text(text).monospacedDigit()
+        }
+        .font(.body.weight(.semibold))
+        .foregroundStyle(Color(red: 1, green: 0.81, blue: 0.77))
+        .padding(.horizontal, 18).padding(.vertical, 8)
+        .frame(minWidth: 188, minHeight: 46)
+        .background {
+            Capsule().fill(Color(red: 0.22, green: 0.14, blue: 0.14))
+                .overlay(Capsule().strokeBorder(.tint.opacity(0.26), lineWidth: 1))
+        }
+        .contentShape(Capsule())
     }
 
     private func section(_ icon: String, _ title: String, _ detail: String) -> some View {
