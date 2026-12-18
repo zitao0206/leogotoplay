@@ -65,6 +65,7 @@ struct DropShareView: View {
     @State private var showDeviceMenu = false
     @State private var deviceSwitcherFrame: CGRect = .zero
     @State private var showOutbox = false
+    @State private var showInbox = false
     @State private var showCompose = false
     @State private var composeText = ""
     @State private var showPairing = false
@@ -141,22 +142,21 @@ struct DropShareView: View {
                             .foregroundStyle(Color.dropInk)
                         Spacer(minLength: 0)
 
-                        if let peer {
+                        if peer != nil {
                             Button {
-                                withAnimation(.easeOut(duration: 0.16)) {
-                                    segment = segment == .accept ? .share : .accept
-                                }
+                                segment = .accept
+                                showInbox = true
                             } label: {
                                 HStack(spacing: 5) {
-                                    Image(systemName: segment == .accept ? "paperplane" : "tray.and.arrow.down")
+                                    Image(systemName: "tray.and.arrow.down")
                                         .font(.system(size: 12, weight: .semibold))
-                                    Text(segment == .accept ? DropL("发件箱") : DropL("收件箱"))
+                                    Text(DropL("收件箱"))
                                         .font(.system(size: 12.5, weight: .medium))
-                                    Text("\(segment == .accept ? model.outboxList(for: peer).count : receiveCount)")
+                                    Text("\(receiveCount)")
                                         .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(segment == .accept ? Color.dropAccent : Color.dropInk3)
+                                        .foregroundStyle(Color.dropInk3)
                                 }
-                                .foregroundStyle(segment == .accept ? Color.dropInk : Color.dropInk2)
+                                .foregroundStyle(Color.dropInk2)
                                 .padding(.horizontal, 11)
                                 .frame(height: 30)
                                 .background(
@@ -237,10 +237,22 @@ struct DropShareView: View {
         .onPreferenceChange(DeviceSwitcherFrameKey.self) { deviceSwitcherFrame = $0 }
         .animation(.easeOut(duration: 0.16), value: showDeviceMenu)
         .animation(.easeOut(duration: 0.16), value: segment)
-        .sheet(isPresented: $showOutbox) {
+        .sheet(isPresented: $showOutbox, onDismiss: { cancelSelection() }) {
             if let peer {
                 outboxSheet(peer)
                     .presentationDetents([.fraction(0.82)])
+                    .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(26)
+                    .presentationBackground(Color(dropHex: 0x0E0E12))
+            }
+        }
+        .sheet(isPresented: $showInbox, onDismiss: {
+            segment = .share
+            cancelSelection()
+        }) {
+            if let peer {
+                inboxSheet(peer)
+                    .presentationDetents([.fraction(0.86)])
                     .presentationDragIndicator(.visible)
                     .presentationCornerRadius(26)
                     .presentationBackground(Color(dropHex: 0x0E0E12))
@@ -320,13 +332,7 @@ struct DropShareView: View {
     private func workspace(for peer: DropPeer) -> some View {
         VStack(spacing: 0) {
             deviceBar(peer)
-
-            if segment == .share {
-                shareHome(peer)
-            } else {
-                workspaceHeader(for: peer)
-                fileWorkspace
-            }
+            shareHome(peer)
         }
         // 单页结构：设备头、分段栏和内容直接铺满全屏，不再套圆角卡片。
         .background(Color.dropCard)
@@ -382,6 +388,7 @@ struct DropShareView: View {
     private func outboxEntry(_ peer: DropPeer) -> some View {
         let count = model.outboxList(for: peer).count
         return Button {
+            segment = .share
             showOutbox = true
         } label: {
             HStack(spacing: 10) {
@@ -422,6 +429,22 @@ struct DropShareView: View {
     private func outboxSheet(_ peer: DropPeer) -> some View {
         VStack(spacing: 0) {
             workspaceHeader(for: peer)
+            fileWorkspace
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color(dropHex: 0x0E0E12))
+    }
+
+    /// 收件箱同样收进蒙层：顶栏那颗胶囊只是入口，不再把首页切成两半。
+    private func inboxSheet(_ peer: DropPeer) -> some View {
+        VStack(spacing: 0) {
+            listHeader(
+                title: DropL("收件箱"),
+                count: receiveCount,
+                selected: inboxFilter
+            ) { item in
+                inboxFilter = item
+            }
             fileWorkspace
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -602,10 +625,6 @@ struct DropShareView: View {
                 .fill(Color.white.opacity(0.07))
                 .frame(height: 0.5)
         }
-    }
-
-    private var orderedSegments: [DropSegment] {
-        model.segmentOrder.compactMap(DropSegment.init(rawValue:))
     }
 
     private func filterChip(
@@ -1382,6 +1401,7 @@ struct DropShareView: View {
                 if model.currentPeer == nil, let first = model.devices.first {
                     model.selectedPeerID = first.id
                 }
+                showInbox = true
             } else if args.contains("-openEntryActions") {
                 if let first = acceptGroup?.entries.first {
                     acceptSheet = .actions(first)
