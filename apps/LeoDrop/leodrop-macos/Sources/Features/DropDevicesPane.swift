@@ -141,7 +141,9 @@ struct DropDevicesPane: View {
                 .buttonStyle(.plain)
                 .help("修改本机名称")
 
-                Text("接收 ~/LeoDrop/Accept")
+                Text(state.folderAccess.acceptURL.path)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
 

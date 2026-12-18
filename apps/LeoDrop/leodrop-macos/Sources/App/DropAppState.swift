@@ -192,6 +192,7 @@ final class DropAppState: ObservableObject {
             .sink { [weak self] url in
                 Task { @MainActor [weak self] in
                     await self?.library.updateAcceptRoot(url)
+                    await self?.start()
                 }
             }
             .store(in: &nestedObservers)
@@ -207,6 +208,7 @@ final class DropAppState: ObservableObject {
 
     private func forwardNestedChanges() {
         let publishers = [
+            folderAccess.objectWillChange,
             library.objectWillChange,
             sync.objectWillChange,
             messages.objectWillChange,
@@ -316,11 +318,11 @@ final class DropAppState: ObservableObject {
     /// 幂等：主窗口和菜单栏弹层都会调，只真正启动一次。
     func start() async {
         guard !hasStarted else { return }
-        hasStarted = true
         guard !folderAccess.needsAuthorization else {
             route = .drop
             return
         }
+        hasStarted = true
         await library.start()
         selectInitialDropDeviceIfNeeded()
         establishIncomingBaselineIfNeeded()

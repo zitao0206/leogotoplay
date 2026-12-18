@@ -2,15 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!--
-	  故意关闭 App Sandbox。
-	  池子的定义就是「Mac 上的真实目录 ~/LeoCool」：要在 Finder 里看得见、
-	  要和别的 App 共享、密封区还要放在池外。沙盒下 homeDirectoryForCurrentUser
-	  会指向容器，池子会被建到 ~/Library/Containers/... 里，用户永远找不到。
-	  代价：只能 Developer ID 分发，不能上 Mac App Store。
-	-->
 	<key>com.apple.security.app-sandbox</key>
-	<false/>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<key>com.apple.security.network.server</key>
+	<true/>
+	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
 	<key>com.apple.security.files.user-selected.read-write</key>
 	<true/>
 	<key>com.apple.security.files.downloads.read-write</key>

@@ -5,7 +5,7 @@ import LeogotoDropKit
 /// 接收目录的访问授权。
 ///
 /// Share 已经收进 App 内部（Application Support），不再让用户选择或直接看到；
-/// 这里只负责 `Accept` 这一侧。用户可以选一个目录作为接收根，默认 `~/LeoDrop/Accept`。
+/// 这里只负责 `Accept` 这一侧。用户可以选一个目录作为接收根，默认 `~/Downloads/LeoDrop`。
 @MainActor
 final class DropFolderAccess: ObservableObject {
     @Published private(set) var acceptURL: URL
@@ -19,16 +19,27 @@ final class DropFolderAccess: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let restored = DropFolderAccess.restoreBookmark(defaults: defaults)
-        let accept = restored.map(DropFolderAccess.normalizedAcceptRoot)
-            ?? DropFolderAccess.defaultRoot()
-        self.acceptURL = accept
-        if let restored, accept != restored {
-            saveBookmark(accept)
+        let saved = defaults.data(forKey: bookmarkKey)
+        var stale = false
+        let restored = saved.flatMap {
+            try? URL(resolvingBookmarkData: $0, options: [.withSecurityScope, .withoutUI],
+                     relativeTo: nil, bookmarkDataIsStale: &stale)
         }
+        if let restored, restored.startAccessingSecurityScopedResource() {
+            accessing = restored
+        }
+        let legacy = !defaults.bool(forKey: "leodrop.folder.exactRoot")
+        acceptURL = restored.map { legacy ? Self.normalizedAcceptRoot(for: $0) : $0 }
+            ?? Self.defaultRoot()
+        if stale, let restored { try? saveBookmark(restored) }
         try? FileManager.default.createDirectory(at: Self.shareURL, withIntermediateDirectories: true)
-        migrateLegacyShareIfNeeded(restoredRoot: restored)
-        probeUsability()
+        if legacy { migrateLegacyShareIfNeeded(restoredRoot: restored) }
+        if saved != nil && restored == nil {
+            needsAuthorization = true
+            lastError = DropL("请选择原接收目录，或恢复默认位置。")
+        } else {
+            probeUsability()
+        }
     }
 
     /// 兼容旧调用：现在根目录就是接收目录。
@@ -47,8 +58,8 @@ final class DropFolderAccess: ObservableObject {
     }
 
     static func defaultRoot() -> URL {
-        DropRoots.defaultRoot()
-            .appendingPathComponent(DropPaths.acceptFolderName, isDirectory: true)
+        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(DropRoots.rootFolderName, isDirectory: true)
     }
 
     /// 旧版本记的是 `~/LeoDrop` 或 `~/LeoDrop/Share`，这里统一落到 `.../Accept`。
@@ -68,30 +79,20 @@ final class DropFolderAccess: ObservableObject {
         url.lastPathComponent != DropPaths.shareFolderName
     }
 
-    /// 能不能在这个目录里建东西。沙盒下会失败，这时要引导用户选。
+    private static func verifyWritable(_ url: URL) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: url, withIntermediateDirectories: true)
+        let probe = url.appendingPathComponent(".drop-write-probe-\(UUID().uuidString)")
+        try Data().write(to: probe, options: .withoutOverwriting)
+        try fm.removeItem(at: probe)
+    }
+
     private func probeUsability() {
-        var isDirectory: ObjCBool = false
-        let exists = FileManager.default.fileExists(atPath: acceptURL.path, isDirectory: &isDirectory)
-        if exists && isDirectory.boolValue {
-            let probe = acceptURL.appendingPathComponent(".drop-write-probe")
-            do {
-                try Data().write(to: probe)
-                try FileManager.default.removeItem(at: probe)
-                needsAuthorization = false
-                lastError = nil
-            } catch {
-                needsAuthorization = true
-                lastError = DropL("当前构建没有权限写入 %@，请手动指定接收目录。", acceptURL.path)
-            }
-            return
-        }
         do {
-            try FileManager.default.createDirectory(at: acceptURL, withIntermediateDirectories: true)
-            needsAuthorization = false
-            lastError = nil
+            try Self.verifyWritable(acceptURL)
         } catch {
             needsAuthorization = true
-            lastError = DropL("无法创建 %@，请手动指定接收目录。", acceptURL.path)
+            lastError = DropL("当前构建没有权限写入 %@，请手动指定接收目录。", acceptURL.path)
         }
     }
 
@@ -102,62 +103,45 @@ final class DropFolderAccess: ObservableObject {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.prompt = DropL("使用这个目录")
-        panel.message = DropL("选一个接收目录（例如 ~/LeoDrop/Accept）。Share 已收进 App 内部，不需要选择。")
+        panel.message = DropL("请选择接收目录。要继续使用旧文件，请选择原来的 Accept 文件夹。")
         panel.directoryURL = acceptURL.deletingLastPathComponent()
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
         adopt(url: url)
     }
 
+    func restoreDefault() {
+        adopt(url: Self.defaultRoot())
+    }
+
     func adopt(url: URL) {
-        let accept = Self.normalizedAcceptRoot(for: url)
-        if let accessing {
-            accessing.stopAccessingSecurityScopedResource()
-        }
-        _ = accept.startAccessingSecurityScopedResource()
-        accessing = accept
-        acceptURL = accept
-        saveBookmark(accept)
-        probeUsability()
-    }
-
-    private func saveBookmark(_ url: URL) {
+        let useDefault = url.standardizedFileURL == Self.defaultRoot().standardizedFileURL
+        let scoped = !useDefault && url.startAccessingSecurityScopedResource()
         do {
-            let data = try url.bookmarkData(
-                options: [.withSecurityScope],
-                includingResourceValuesForKeys: nil,
-                relativeTo: nil
-            )
-            defaults.set(data, forKey: bookmarkKey)
-        } catch {
-            // 非沙盒环境下拿不到 security scope 标记是正常的，不挡流程。
-            if let plain = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {
-                defaults.set(plain, forKey: bookmarkKey)
+            try Self.verifyWritable(url)
+            if useDefault {
+                defaults.removeObject(forKey: bookmarkKey)
+            } else {
+                try saveBookmark(url)
             }
+            defaults.set(true, forKey: "leodrop.folder.exactRoot")
+        } catch {
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            let alert = NSAlert(error: error)
+            alert.runModal()
+            return
         }
+        accessing?.stopAccessingSecurityScopedResource()
+        accessing = scoped ? url : nil
+        lastError = nil
+        needsAuthorization = false
+        acceptURL = url
     }
 
-    private static func restoreBookmark(defaults: UserDefaults) -> URL? {
-        guard let data = defaults.data(forKey: "leodrop.folder.bookmark") else { return nil }
-        var stale = false
-        if let url = try? URL(
-            resolvingBookmarkData: data,
-            options: [.withSecurityScope],
-            relativeTo: nil,
-            bookmarkDataIsStale: &stale
-        ) {
-            _ = url.startAccessingSecurityScopedResource()
-            return url
-        }
-        if let url = try? URL(
-            resolvingBookmarkData: data,
-            options: [],
-            relativeTo: nil,
-            bookmarkDataIsStale: &stale
-        ) {
-            return url
-        }
-        return nil
+    private func saveBookmark(_ url: URL) throws {
+        let data = try url.bookmarkData(options: .withSecurityScope,
+                                        includingResourceValuesForKeys: nil, relativeTo: nil)
+        defaults.set(data, forKey: bookmarkKey)
     }
 
     /// 老版本的 Share 在 `~/LeoDrop/Share`。升级时把里面的东西复制进 App 内部，

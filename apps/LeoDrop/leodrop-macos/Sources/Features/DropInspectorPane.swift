@@ -169,10 +169,8 @@ struct DropInspectorPane: View {
 
     private func localPath(for file: DropFile) -> String {
         // 收件区的文件落在 Accept，池子本体在 Share，两边的真实路径不能混。
-        if state.isIncomingScope {
-            return "~/LeoDrop/Accept/\(file.relativePath)"
-        }
-        return "~/LeoDrop/Share/\(file.relativePath)"
+        let root = state.isIncomingScope ? state.folderAccess.acceptURL : state.folderAccess.shareURL
+        return root.appendingPathComponent(file.relativePath).path
     }
 
     private func sourceName(for file: DropFile) -> String {

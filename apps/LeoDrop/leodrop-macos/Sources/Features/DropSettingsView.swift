@@ -146,6 +146,10 @@ struct DropSettingsView: View {
                         .truncationMode(.middle)
                     Button(DropL("在 Finder 中显示")) { state.revealRoot() }
                         .controlSize(.small)
+                    if state.folderAccess.acceptURL != DropFolderAccess.defaultRoot() {
+                        Button(DropL("恢复默认位置")) { state.folderAccess.restoreDefault() }
+                            .controlSize(.small)
+                    }
                     Button(DropL("更改…")) { state.folderAccess.chooseFolder() }
                         .controlSize(.small)
                 }

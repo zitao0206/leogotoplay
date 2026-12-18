@@ -279,7 +279,7 @@ struct DropFolderGate: View {
             Image(systemName: "folder.badge.questionmark")
                 .font(.system(size: 40, weight: .light))
                 .foregroundStyle(DropTheme.accent)
-            Text("先给池子一个目录")
+            Text(DropL("接收目录"))
                 .font(.system(size: 17, weight: .semibold))
             Text(state.folderAccess.lastError ?? DropL("需要一个可以被读写的位置来放池子。"))
                 .font(.system(size: 12))
@@ -291,7 +291,7 @@ struct DropFolderGate: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            Text("选好之后需要重新打开一次窗口。Mac 上通常选 ~/LeoDrop/Accept；Share 已收进 App 内部。")
+            Button(DropL("恢复默认位置")) { state.folderAccess.restoreDefault() }
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
         }
