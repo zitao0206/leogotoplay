@@ -297,6 +297,10 @@ public final class DropPresenceResponder: ObservableObject {
                     }
 
                     let data = try await channel.receiveFileBytes(count: byteCount)
+                    if let denial = DropFileAccess.denial(for: sender, paired: acceptsSender?(sender) ?? false) {
+                        try await channel.sendJSON(SyncResponse(fileAccess: denial, ok: false, error: denial.errorDescription))
+                        return
+                    }
                     let senderName = request.deviceName ?? "另一台设备"
                     let folder = acceptRoot.appendingPathComponent(
                         DropPaths.deviceFolderName(from: senderName),
@@ -320,6 +324,10 @@ public final class DropPresenceResponder: ObservableObject {
                     return
                 }
                 var response = SyncResponse(ok: true)
+                if request.checkFileAccess == true, let id = request.deviceID {
+                    response.fileAccess = DropFileAccess.denial(for: id, paired: acceptsSender?(id) ?? false)
+                    response.ok = response.fileAccess == nil
+                }
                 response.deviceID = deviceID
                 response.deviceName = deviceName
                 response.kind = kind

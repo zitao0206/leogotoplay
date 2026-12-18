@@ -165,6 +165,7 @@ final class DropAppState: ObservableObject {
         self.sync = sync
         self.settings = DropSettingsStore.shared
         outbox.attach(sync: sync)
+        outbox.onRevoked = { [weak self] in self?.toast = DropFileAccess.revoked.localizedDescription }
 
         if let saved = UserDefaults.standard.stringArray(forKey: Self.pinnedDevicesKey) {
             pinnedDeviceIDs = saved
@@ -977,6 +978,7 @@ struct DropOutboxItem: Identifiable, Codable, Equatable {
     var deviceName: String = ""
     var state: State = .waiting
     var progress: Double = 0
+    var pairingRevoked: Bool?
     var errorText: String?
 
     var kindLabel: String {
@@ -1007,6 +1009,7 @@ struct DropOutboxItem: Identifiable, Codable, Equatable {
 final class DropOutboxStore: ObservableObject {
     @Published private(set) var items: [DropOutboxItem] = []
 
+    var onRevoked: (() -> Void)?
     private weak var sync: DropSyncEngine?
     private var flushing = false
     private var purgeTasks: [String: Task<Void, Never>] = [:]
@@ -1072,7 +1075,7 @@ final class DropOutboxStore: ObservableObject {
         flushing = true
         defer { flushing = false }
 
-        for snapshot in items where snapshot.state == .waiting || snapshot.state == .failed {
+        for snapshot in items where snapshot.state == .waiting || (snapshot.state == .failed && snapshot.pairingRevoked != true) {
             guard let device = onlineDevices.first(where: { $0.id == snapshot.deviceID }), device.isOnline else { continue }
             guard let index = items.firstIndex(where: { $0.id == snapshot.id }) else { continue }
             items[index].state = .sending
@@ -1096,6 +1099,7 @@ final class DropOutboxStore: ObservableObject {
 
     func retry(_ id: String) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].pairingRevoked = nil
         items[index].state = .waiting
         items[index].errorText = nil
         save()
@@ -1129,6 +1133,10 @@ final class DropOutboxStore: ObservableObject {
         if let failure {
             items[index].state = .failed
             items[index].errorText = failure
+            if failure == DropFileAccess.revoked.localizedDescription {
+                items[index].pairingRevoked = true
+                onRevoked?()
+            }
             save()
             return
         }

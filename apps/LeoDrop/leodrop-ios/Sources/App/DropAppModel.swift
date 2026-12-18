@@ -123,6 +123,7 @@ struct DropOutboxItem: Identifiable, Codable, Hashable {
     var peerName: String
     var state: State = .waiting
     var progress: Double = 0
+    var pairingRevoked: Bool?
     var errorText: String?
 
     var isText: Bool { kind == .text }
@@ -1281,6 +1282,7 @@ final class DropAppModel: ObservableObject {
     func unpair(_ peer: DropPeer) {
         devices.removeAll { $0.id == peer.id }
         if let key = peer.peerID {
+            DropFileAccess.record(key, revoked: true)
             deliveredTo.removeValue(forKey: key)
             persistDeliveries()
         }
@@ -1316,6 +1318,7 @@ final class DropAppModel: ObservableObject {
 
     /// 用户确认后，把对方写进本机已配对列表。
     private func acceptPairRequestFromPeer(_ request: DropPairRequest) {
+        DropFileAccess.record(request.deviceID, revoked: false)
         let peer = DropPeer(
             id: "paired-\(request.deviceID)",
             peerID: request.deviceID,
@@ -1395,6 +1398,7 @@ final class DropAppModel: ObservableObject {
         result: (deviceID: String, name: String, rootPath: String),
         via discovered: DropPeerInfo
     ) {
+        DropFileAccess.record(result.deviceID, revoked: false)
         let peer = DropPeer(
             id: "paired-\(result.deviceID)",
             peerID: result.deviceID,
@@ -1885,6 +1889,7 @@ final class DropAppModel: ObservableObject {
 
     func retryOutbox(_ id: String) {
         guard let index = outboxItems.firstIndex(where: { $0.id == id }) else { return }
+        outboxItems[index].pairingRevoked = nil
         outboxItems[index].state = .waiting
         outboxItems[index].errorText = nil
         saveOutbox()
@@ -1904,7 +1909,7 @@ final class DropAppModel: ObservableObject {
     /// 把排队中的条目发给已经上线的目标设备。
     func flushOutbox(includeFailed: Bool = true) {
         guard !outboxFlushing else { return }
-        let pending = outboxItems.filter { $0.state == .waiting || (includeFailed && $0.state == .failed) }
+        let pending = outboxItems.filter { $0.state == .waiting || (includeFailed && $0.state == .failed && $0.pairingRevoked != true) }
         guard !pending.isEmpty else { return }
 
         outboxFlushing = true
@@ -1975,6 +1980,10 @@ final class DropAppModel: ObservableObject {
         if let error {
             outboxItems[index].state = .failed
             outboxItems[index].errorText = error
+            if error == DropFileAccess.revoked.localizedDescription {
+                outboxItems[index].pairingRevoked = true
+                toast = error
+            }
             saveOutbox()
             return
         }

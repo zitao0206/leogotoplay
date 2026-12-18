@@ -573,6 +573,7 @@ public final class DropLibrary: ObservableObject {
 
     /// 配对：记住这台设备，并把它放进设备列表。
     public func pair(_ device: DropDevice) {
+        DropFileAccess.record(device.id, revoked: false)
         pairedDeviceIDs.insert(device.id)
         var fresh = device
         fresh.isLocal = false
@@ -581,6 +582,7 @@ public final class DropLibrary: ObservableObject {
     }
 
     public func unpair(id: String) {
+        if isPaired(id) { DropFileAccess.record(id, revoked: true) }
         pairedDeviceIDs.remove(id)
         removeRemoteDevice(id: id)
         persistPairedDevices()

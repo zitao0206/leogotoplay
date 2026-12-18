@@ -451,6 +451,7 @@ public final class DropPushClient: ObservableObject {
             throw DropActionError.transferFailed("文件是空的")
         }
 
+        try await FrameChannel.checkFileAccess(routes: endpoint, sender: localDeviceID)
         let channel = FrameChannel(routes: endpoint, mode: .current)
         try await channel.start()
         defer { channel.close() }

@@ -9,6 +9,7 @@ import Network
 /// 传文件时连发两帧：先一帧声明 byteCount，再一帧原始字节。
 /// 不引入 HTTP，是因为这里只需要「五条命令 + 一条流」，多一层协议只会多一处出错。
 struct SyncRequest: Codable, Sendable {
+    var checkFileAccess: Bool?
     var method: String
     var path: String?
     var byteCount: Int64?
@@ -39,6 +40,7 @@ struct SyncRequest: Codable, Sendable {
 }
 
 struct SyncResponse: Codable, Sendable {
+    var fileAccess: DropFileAccess?
     var ok: Bool
     var error: String?
     var manifest: DropManifest?
@@ -50,6 +52,27 @@ struct SyncResponse: Codable, Sendable {
     var deviceName: String?
     var kind: String?
     var rootPath: String?
+}
+
+public enum DropFileAccess: String, Codable, LocalizedError, Sendable {
+    case revoked, unpaired
+
+    public var errorDescription: String? {
+        self == .revoked ? "对方已经解除与你的配对，无法发送" : "尚未配对，请先配对后再发送"
+    }
+
+    private static let key = "leodrop.revokedSenderIDs.v1"
+
+    public static func record(_ id: String, revoked: Bool, defaults: UserDefaults = .standard) {
+        var ids = Set(defaults.stringArray(forKey: key) ?? [])
+        if revoked { ids.insert(id) } else { ids.remove(id) }
+        defaults.set(Array(ids), forKey: key)
+    }
+
+    static func denial(for id: String, paired: Bool, defaults: UserDefaults = .standard) -> Self? {
+        guard !paired else { return nil }
+        return defaults.stringArray(forKey: key)?.contains(id) == true ? .revoked : .unpaired
+    }
 }
 
 enum SyncMethod: String {
@@ -136,6 +159,19 @@ final class FrameChannel {
     init(routes: [NWEndpoint], mode: DropTransferMode = .smart) {
         self.mode = mode
         candidates = DropNetwork.connections(routes, mode: mode)
+    }
+
+    // 独立 hello 兼容每次连接只处理一个请求的旧版 iOS。普通发现不查询配对状态。
+    static func checkFileAccess(routes: [NWEndpoint], sender: String) async throws {
+        let probe = FrameChannel(routes: routes, mode: .current)
+        defer { probe.close() }
+        try await probe.start()
+        var request = SyncRequest(method: SyncMethod.hello.rawValue, deviceID: sender)
+        request.checkFileAccess = true
+        try await probe.sendJSON(request)
+        let reply = try await probe.receiveJSON(SyncResponse.self)
+        if let denial = reply.fileAccess { throw denial }
+        guard reply.ok else { throw DropActionError.transferFailed(reply.error ?? "无法确认接收状态") }
     }
 
     var permitsLocalSend: Bool { DropTransferMode.current.permits(connection?.currentPath) }
@@ -1039,6 +1075,10 @@ public final class DropSyncEngine: ObservableObject {
             switch SyncMethod(rawValue: request.method) {
             case .hello:
                 var response = SyncResponse(ok: true)
+                if request.checkFileAccess == true, let id = request.deviceID {
+                    response.fileAccess = DropFileAccess.denial(for: id, paired: library.isPaired(id))
+                    response.ok = response.fileAccess == nil
+                }
                 response.deviceID = library.localDevice.id
                 response.deviceName = library.localDevice.name
                 response.kind = "mac"
@@ -1163,6 +1203,10 @@ public final class DropSyncEngine: ObservableObject {
                     continue
                 }
                 let data = try await channel.receiveFileBytes(count: byteCount)
+                if let denial = DropFileAccess.denial(for: sender, paired: library.isPaired(sender)) {
+                    try await channel.sendJSON(SyncResponse(fileAccess: denial, ok: false, error: denial.errorDescription))
+                    return
+                }
                 do {
                     // 每次推文件都顺手把名字对齐，改名后不用重新配对。
                     if let reported = request.deviceName {
@@ -1253,6 +1297,7 @@ public final class DropSyncEngine: ObservableObject {
         }
 
         do {
+            try await FrameChannel.checkFileAccess(routes: endpoint, sender: library.localDevice.id)
             let channel = FrameChannel(routes: endpoint, mode: .current)
             try await channel.start()
             defer { channel.close() }
@@ -1334,6 +1379,7 @@ public final class DropSyncEngine: ObservableObject {
         let name = url.lastPathComponent
         let channel = FrameChannel(routes: endpoint, mode: .current)
         do {
+            try await FrameChannel.checkFileAccess(routes: endpoint, sender: library.localDevice.id)
             try await channel.start()
             try await channel.sendJSON(
                 SyncRequest(
