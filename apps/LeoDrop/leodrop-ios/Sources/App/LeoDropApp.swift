@@ -37,19 +37,20 @@ struct LeoDropApp: App {
     }
 }
 
-/// 与系统 LaunchScreen 完全一致的黑底 + 440×956 启动图，避免冷启动交接时闪动。
+/// 与系统 LaunchScreen 完全一致的深色背景 + 186×404 启动图，避免冷启动交接时闪动。
 private struct DropLaunchSplash: View {
-    private let designSize = CGSize(width: 440, height: 956)
+    private let designSize = CGSize(width: 186, height: 404)
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                Color.black
+                Color(red: 14.0 / 255, green: 6.0 / 255, blue: 5.0 / 255)
 
                 Image("LaunchImage")
                     .resizable()
+                    .scaledToFit()
                     .frame(width: designSize.width, height: designSize.height)
-                    .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+                    .position(x: proxy.size.width / 2, y: proxy.size.height / 2 - 10)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
