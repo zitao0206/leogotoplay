@@ -11,16 +11,12 @@ struct DropSettingsView: View {
 
     private enum SettingsSheet: Identifiable {
         case language
-        case afterSend
-        case tabOrder
         case legal(SupportDocument)
         case about
 
         var id: String {
             switch self {
             case .language: return "language"
-            case .afterSend: return "afterSend"
-            case .tabOrder: return "tabOrder"
             case .legal(let doc): return "legal-\(doc.rawValue)"
             case .about: return "about"
             }
@@ -68,7 +64,6 @@ struct DropSettingsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         generalGroup
-                        sendGroup
                         supportGroup
                     }
                     .padding(.horizontal, 20)
@@ -94,7 +89,6 @@ struct DropSettingsView: View {
             try? await Task.sleep(nanoseconds: 500_000_000)
             switch args[index + 1] {
             case "language": sheet = .language
-            case "afterSend": sheet = .afterSend
             case "privacy": sheet = .legal(.privacy)
             case "terms": sheet = .legal(.terms)
             case "about": sheet = .about
@@ -143,38 +137,6 @@ struct DropSettingsView: View {
                 .frame(minHeight: 54)
             }
         }
-    }
-
-    // MARK: - 池子
-
-    private var sendGroup: some View {
-        DropSettingsGroup(label: "池子") {
-            DropSettingRow(title: "发送后处理", action: { sheet = .afterSend }) {
-                HStack(spacing: 6) {
-                    Text(DropL(afterSendTitle))
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(Color.dropInk3)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.dropInk3)
-                }
-            }
-
-            DropSettingRow(title: tabOrderTitle, action: { sheet = .tabOrder }) {
-                HStack(spacing: 6) {
-                    Text(tabOrderSummary)
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(Color.dropInk3)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.dropInk3)
-                }
-            }
-        }
-    }
-
-    private var afterSendTitle: String {
-        model.shareRetention == .immediate ? "立即删除" : "不处理"
     }
 
     // MARK: - Support
@@ -287,22 +249,6 @@ struct DropSettingsView: View {
             }
             .presentationDetents([.fraction(0.44)])
 
-        case .afterSend:
-            DropChoiceSheet(
-                title: "发送后处理",
-                subtitle: "文件成功送达后，本机发送池里的文件如何处理。",
-                options: [
-                    .init(title: "立即删除", detail: "送达配对设备后，自动从本机发送池移除"),
-                    .init(title: "不处理", detail: "保留在本机发送池，由你手动清理")
-                ],
-                selected: afterSendTitle
-            ) { value in
-                model.shareRetention = value == "立即删除" ? .immediate : .never
-                sheet = nil
-                model.toast = "发送后处理：\(value)"
-            }
-            .presentationDetents([.fraction(0.47)])
-
         case .legal(let doc):
             DropLegalSheet(document: doc)
                 .presentationDetents([.fraction(0.48)])
@@ -310,28 +256,7 @@ struct DropSettingsView: View {
         case .about:
             DropAboutSheet(version: versionText)
                 .presentationDetents([.fraction(0.52)])
-
-        case .tabOrder:
-            DropTabOrderSheet(order: $model.segmentOrder) {
-                sheet = nil
-                model.toast = model.appLanguage == "简体中文" ? "标签顺序已更新" : "Tab order updated"
-            }
-            .presentationDetents([.fraction(0.5)])
         }
-    }
-
-    private var tabOrderTitle: String {
-        model.appLanguage == "简体中文" ? "标签顺序" : "Tab Order"
-    }
-
-    private var tabOrderSummary: String {
-        model.segmentOrder.compactMap { raw -> String? in
-            switch raw {
-            case "share": return DropL("发件箱")
-            case "accept": return DropL("收件箱")
-            default: return nil
-            }
-        }.joined(separator: " · ")
     }
 }
 
@@ -425,119 +350,7 @@ private struct DropSettingRow<Content: View>: View {
     }
 }
 
-// MARK: - 标签顺序
-
-/// 池子顶部 Send / Receive 的顺序调整。
-/// 用上移/下移按钮而不是拖拽：三项目标很小，按钮更稳，也避免和 sheet 的下拉手势打架。
-private struct DropTabOrderSheet: View {
-    @Binding var order: [String]
-    let onDone: () -> Void
-    @EnvironmentObject private var model: DropAppModel
-
-    private static let labels: [(raw: String, zh: String, en: String)] = [
-        ("share", "Send", "Send"),
-        ("accept", "Receive", "Receive"),
-    ]
-
-    private var orderedItems: [(raw: String, title: String)] {
-        order.compactMap { raw in
-            Self.labels.first { $0.raw == raw }.map {
-                (raw: $0.raw, title: model.appLanguage == "简体中文" ? $0.zh : $0.en)
-            }
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            DropSheetHeader(
-                title: model.appLanguage == "简体中文" ? "标签顺序" : "Tab Order",
-                subtitle: model.appLanguage == "简体中文"
-                    ? "调整池子顶部两个标签的显示顺序，左右滑动也会跟随这个顺序。"
-                    : "Change the order of the two tabs at the top of Drop. Swipe navigation follows this order too."
-            )
-
-            VStack(spacing: 0) {
-                ForEach(Array(orderedItems.enumerated()), id: \.element.raw) { index, item in
-                    HStack(spacing: 12) {
-                        Text("\(index + 1)")
-                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(Color.dropInk3)
-                            .frame(width: 18)
-
-                        Text(item.title)
-                            .font(.system(size: 14))
-                            .foregroundStyle(Color.dropInk)
-
-                        Spacer(minLength: 0)
-
-                        Button {
-                            move(at: index, offset: -1)
-                        } label: {
-                            Image(systemName: "arrow.up")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(index == 0 ? Color.dropInk3.opacity(0.4) : Color.dropInk2)
-                                .frame(width: 28, height: 28)
-                                .background(Color.white.opacity(0.05))
-                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(index == 0)
-
-                        Button {
-                            move(at: index, offset: 1)
-                        } label: {
-                            Image(systemName: "arrow.down")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(index == orderedItems.count - 1
-                                    ? Color.dropInk3.opacity(0.4)
-                                    : Color.dropInk2)
-                                .frame(width: 28, height: 28)
-                                .background(Color.white.opacity(0.05))
-                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(index == orderedItems.count - 1)
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(height: 50)
-                    .overlay(alignment: .bottom) {
-                        if index < orderedItems.count - 1 {
-                            Rectangle()
-                                .fill(Color.white.opacity(0.06))
-                                .frame(height: 0.5)
-                        }
-                    }
-                }
-            }
-            .background(Color.dropCard)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.white.opacity(0.07), lineWidth: 0.5)
-            )
-            .padding(.horizontal, 16)
-            .padding(.top, 2)
-
-            DropSheetActions {
-                DropSheetButton(title: model.appLanguage == "简体中文" ? "完成" : "Done", style: .primary) {
-                    onDone()
-                }
-            }
-
-            Spacer(minLength: 0)
-        }
-    }
-
-    private func move(at index: Int, offset: Int) {
-        let target = index + offset
-        guard order.indices.contains(index), order.indices.contains(target) else { return }
-        withAnimation(.easeOut(duration: 0.18)) {
-            order.swapAt(index, target)
-        }
-    }
-}
-
-// MARK: - 选项面板
+// MARK: - 选择面板
 
 private struct DropChoiceSheet: View {
     struct Option: Identifiable {

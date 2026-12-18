@@ -112,18 +112,11 @@ struct DropSettingsView: View {
         }
     }
 
-    /// 设置里只暴露两种发送后处理方式：不处理 / 立即删除。
-    /// 老版本的 3 天、7 天值在打开设置页时归一到「不处理」，避免留下选不中的隐藏值。
+    /// 设置里不再暴露「发送后处理」：老版本的 3 天、7 天值在打开设置页时
+    /// 归一到「不处理」，避免留下选不中的隐藏值。
     private var postAction: DropShareRetention {
         let value = DropShareRetention(rawValue: retentionRaw) ?? .never
         return value == .immediate ? .immediate : .never
-    }
-
-    private var postActionBinding: Binding<String> {
-        Binding(
-            get: { postAction.rawValue },
-            set: { retentionRaw = $0 }
-        )
     }
 
     // MARK: - 目录
@@ -143,20 +136,6 @@ struct DropSettingsView: View {
                 }
             }
             Divider()
-            settingRow(
-                DropL("发送后处理"),
-                detail: DropL(postAction.detail)
-            ) {
-                Picker("", selection: postActionBinding) {
-                    Text(DropL("不处理"))
-                        .tag(DropShareRetention.never.rawValue)
-                    Text(DropL("立即删除"))
-                        .tag(DropShareRetention.immediate.rawValue)
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .frame(width: 240)
-            }
             if state.folderAccess.needsAuthorization {
                 Divider()
                 settingRow(
