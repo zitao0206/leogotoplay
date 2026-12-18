@@ -122,7 +122,7 @@ struct DropSettingsView: View {
     // MARK: - 目录
 
     private var foldersCard: some View {
-        settingsCard(DropL("Drop 设置")) {
+        settingsCard(DropL("Drop")) {
             settingRow(DropL("接收目录")) {
                 HStack(spacing: 8) {
                     Text(state.folderAccess.acceptURL.path)
@@ -151,7 +151,7 @@ struct DropSettingsView: View {
     // MARK: - 设置（对齐 LeoCool）
 
     private var settingsRowsCard: some View {
-        settingsCard(DropL("设置")) {
+        settingsCard(DropL("支持")) {
             settingRow(DropL("隐私政策")) {
                 linkButton(DropL("查看")) { showPrivacy = true }
             }
