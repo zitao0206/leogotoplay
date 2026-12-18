@@ -162,7 +162,7 @@ struct DropShareView: View {
         .sheet(isPresented: $showPairing) {
             DropPairingFlowSheet()
                 .environmentObject(model)
-                .presentationDetents([.fraction(0.47)])
+                .presentationDetents([.fraction(0.62), .large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(22)
                 .presentationBackground(Color.dropSheet)

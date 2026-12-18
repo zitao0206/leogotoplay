@@ -265,9 +265,58 @@ struct DropPairingFlowSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             DropSheetHeader(
                 title: "配对新设备",
-                subtitle: DropL("双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。")
+                subtitle: "双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。"
             )
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 12)
 
+            ScrollView {
+                nearbyDevices
+            }
+            .scrollBounceBehavior(.basedOnSize)
+
+            Button {
+                target = nil
+                code = ""
+                errorText = nil
+                directCodeEntry = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "number.square")
+                        .font(.system(size: 14, weight: .medium))
+                    Text(phrase("不知道选哪台？直接输入配对码",
+                                "Not sure which one? Enter the pairing code"))
+                        .font(.system(size: 11.5, weight: .medium))
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.dropInk3)
+                }
+                .foregroundStyle(Color.dropInk2)
+                .padding(.horizontal, 14)
+                .frame(height: 42)
+                .background(Color.dropSheetRow)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.white.opacity(0.07), lineWidth: 0.5)
+                )
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+
+            DropSheetNote(text: "只展示附近可被发现、且尚未配对的设备。")
+                .padding(.horizontal, 4)
+
+            DropSheetActions {
+                DropSheetButton(title: "取消", style: .ghost) { dismiss() }
+            }
+        }
+    }
+
+    private var nearbyDevices: some View {
+        VStack(spacing: 0) {
             let peers = model.unpairedNearbyPeers
             if peers.isEmpty {
                 VStack(spacing: 8) {
@@ -336,44 +385,6 @@ struct DropPairingFlowSheet: View {
                         .stroke(Color.white.opacity(0.07), lineWidth: 0.5)
                 )
                 .padding(.horizontal, 16)
-            }
-
-            Button {
-                target = nil
-                code = ""
-                errorText = nil
-                directCodeEntry = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "number.square")
-                        .font(.system(size: 14, weight: .medium))
-                    Text(phrase("不知道选哪台？直接输入配对码",
-                                "Not sure which one? Enter the pairing code"))
-                        .font(.system(size: 11.5, weight: .medium))
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color.dropInk3)
-                }
-                .foregroundStyle(Color.dropInk2)
-                .padding(.horizontal, 14)
-                .frame(height: 42)
-                .background(Color.dropSheetRow)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.white.opacity(0.07), lineWidth: 0.5)
-                )
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
-
-            DropSheetNote(text: "只展示附近可被发现、且尚未配对的设备。")
-                .padding(.horizontal, 4)
-
-            DropSheetActions {
-                DropSheetButton(title: "取消", style: .ghost) { dismiss() }
             }
         }
     }
