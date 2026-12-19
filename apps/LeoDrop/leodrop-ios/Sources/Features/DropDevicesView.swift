@@ -103,7 +103,7 @@ struct DropDevicesView: View {
                     Text(DropL("配对新设备"))
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(Color.dropInk)
-                    Text(DropL("双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。"))
+                    Text(DropL("请在两台设备上打开 LeoDrop，并同时开启蓝牙和 Wi-Fi，或将两台设备连接到同一局域网。"))
                         .font(.system(size: 10.5))
                         .foregroundStyle(Color.dropInk3)
                         .multilineTextAlignment(.leading)
@@ -274,7 +274,7 @@ struct DropPairingFlowSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             DropSheetHeader(
                 title: "配对新设备",
-                subtitle: "双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。"
+                subtitle: "请在两台设备上打开 LeoDrop，并同时开启蓝牙和 Wi-Fi，或将两台设备连接到同一局域网。"
             )
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 12)

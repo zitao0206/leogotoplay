@@ -4144,37 +4144,37 @@
         }
       }
     },
-    "双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。" : {
-      "extractionState" : "stale",
+    "请在两台设备上打开 LeoDrop，并同时开启蓝牙和 Wi-Fi，或将两台设备连接到同一局域网。" : {
+      "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Öffne LeoDrop auf beiden Geräten. Aktiviere WLAN und Bluetooth für Übertragungen in der Nähe ohne gemeinsames WLAN. Du kannst auch dasselbe lokale Netzwerk nutzen."
+            "value" : "Öffne LeoDrop auf beiden Geräten. Aktiviere auf beiden Bluetooth und WLAN oder verbinde sie mit demselben lokalen Netzwerk."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open LeoDrop on both devices. Turn on Wi-Fi and Bluetooth for nearby transfers without joining the same Wi-Fi network. You can also use the same local network."
+            "value" : "Open LeoDrop on both devices. Turn on Bluetooth and Wi-Fi on both, or connect them to the same local network."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abre LeoDrop en ambos dispositivos. Activa Wi-Fi y Bluetooth para transferir de cerca sin compartir una red Wi-Fi. También puedes usar la misma red local."
+            "value" : "Abre LeoDrop en ambos dispositivos. Activa Bluetooth y Wi-Fi en ambos o conéctalos a la misma red local."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ouvrez LeoDrop sur les deux appareils. Activez le Wi-Fi et le Bluetooth pour transférer à proximité sans Wi-Fi commun. Vous pouvez aussi utiliser le même réseau local."
+            "value" : "Ouvrez LeoDrop sur les deux appareils. Activez le Bluetooth et le Wi-Fi sur les deux ou connectez-les au même réseau local."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。"
+            "value" : "请在两台设备上打开 LeoDrop，并同时开启蓝牙和 Wi-Fi，或将两台设备连接到同一局域网。"
           }
         }
       }

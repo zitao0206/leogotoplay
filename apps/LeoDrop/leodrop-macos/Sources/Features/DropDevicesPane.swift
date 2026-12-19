@@ -1,3 +1,4 @@
+import AppKit
 import LeogotoDropKit
 import SwiftUI
 
@@ -26,14 +27,14 @@ struct DropDevicesPane: View {
         }
     }
 
-    @ViewBuilder private func pairMenu(_ device: DropDevice, paired: Bool) -> some View {
+    @ViewBuilder private func pairButton(_ device: DropDevice) -> some View {
         if busyID == device.id {
             ProgressView().controlSize(.small)
         } else {
             Button {
                 pairingTarget = device
             } label: {
-                Text(DropL(paired ? "重新配对" : "配对"))
+                Text(DropL("配对"))
                     .font(.system(size: 12, weight: .semibold))
                     .padding(.horizontal, 13).padding(.vertical, 6)
                     .foregroundStyle(DropTheme.accent)
@@ -57,7 +58,7 @@ struct DropDevicesPane: View {
                 if state.sync.nearbyDevices.isEmpty && state.sync.discoveryError == nil {
                     HStack {
                         if state.sync.isScanning { ProgressView().controlSize(.small) }
-                        Text(DropL("双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。"))
+                        Text(DropL("请在两台设备上打开 LeoDrop，并同时开启蓝牙和 Wi-Fi，或将两台设备连接到同一局域网。"))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -69,8 +70,8 @@ struct DropDevicesPane: View {
                     HStack {
                         Label(device.displayName, systemImage: device.kind.systemImage)
                         Spacer()
-                        rowField("IP", deviceAddress(device), width: 115, mono: true)
-                        pairMenu(device, paired: false)
+                        addressField(device)
+                        pairButton(device)
                     }.padding(12).background(DropTheme.surface, in: RoundedRectangle(cornerRadius: 10))
                 }
                 Text(DropL("已配对设备")).font(.headline)
@@ -157,7 +158,7 @@ struct DropDevicesPane: View {
             }
             .frame(width: 80, alignment: .leading)
 
-            rowField("IP", deviceAddress(device), width: 115, mono: true)
+            addressField(device)
 
             Spacer(minLength: 8)
 
@@ -173,7 +174,6 @@ struct DropDevicesPane: View {
                     .help(DropL("在侧栏显示"))
                     .accessibilityLabel(DropL("在侧栏显示"))
                 }
-                pairMenu(device, paired: true)
                 Button("重命名") { state.beginRenameDevice(device) }
                 Button("解除配对") { state.sync.unpair(id: device.id) }
             }
@@ -184,21 +184,29 @@ struct DropDevicesPane: View {
         .padding(.vertical, 8)
     }
 
-    private func deviceAddress(_ device: DropDevice) -> String {
-        device.lastKnownHost ?? "—"
-    }
-
-    private func rowField(_ title: String, _ value: String, width: CGFloat, mono: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title)
+    private func addressField(_ device: DropDevice) -> some View {
+        let host = device.lastKnownHost ?? "—"
+        let parts = host.split(separator: "%", maxSplits: 1)
+        let direct = parts.count == 2 && parts[1].hasPrefix("awdl")
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(direct ? "P2P" : "IP")
                 .font(.system(size: 9.5))
                 .foregroundStyle(.tertiary)
-            Text(value).textSelection(.enabled).help(value)
-                .font(.system(size: 11.5, design: mono ? .monospaced : .default))
+            Text(verbatim: direct ? "Wi-Fi · IPv6" : host)
+                .font(.system(size: 11.5, design: .monospaced))
                 .lineLimit(1)
-                .truncationMode(.middle)
+                .textSelection(.enabled)
         }
-        .frame(width: width, alignment: .leading)
+        .frame(width: 115, alignment: .leading)
+        .help(host)
+        .contextMenu {
+            if device.lastKnownHost != nil {
+                Button(DropL("复制")) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(host, forType: .string)
+                }
+            }
+        }
     }
 
     /// 这台机器的全部信息 + 配对码，收在同一张卡里。
@@ -293,7 +301,7 @@ struct DropPairingSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("前提").font(.system(size: 11)).foregroundStyle(.tertiary)
                 bullet("双端都开机，App 在运行")
-                bullet("双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。")
+                bullet("请在两台设备上打开 LeoDrop，并同时开启蓝牙和 Wi-Fi，或将两台设备连接到同一局域网。")
                 bullet("iPhone 端保持前台：iOS 不能后台常驻，同步只在它在前台或你点的那一刻发生")
             }
 
