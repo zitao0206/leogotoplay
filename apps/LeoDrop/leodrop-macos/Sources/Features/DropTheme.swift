@@ -1,6 +1,19 @@
 import SwiftUI
 
 /// 视觉规范。侧栏对齐 LeoCool：200 / 196 / 280。
+/// 设备类型小标：放在设备名称前面，和设备徽标配套，颜色跟主题珊瑚橙。
+struct DropKindMark: View {
+    let symbol: String
+    var size: CGFloat = 11
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(DropTheme.accent)
+            .accessibilityHidden(true)
+    }
+}
+
 enum DropTheme {
     static let railWidth: CGFloat = 200
     static let treeWidth: CGFloat = 196

@@ -289,13 +289,12 @@ struct DropShareView: View {
 
     private func deviceCard(_ peer: DropPeer) -> some View {        Button { showDeviceMenu = true } label: {
             HStack(spacing: 12) {
-                DropDeviceBadgeView(
-                    deviceID: peer.peerID ?? peer.id,
-                    size: 40,
-                    symbol: DropDeviceGlyph.symbol(for: peer.name)
-                )
+                DropDeviceBadgeView(deviceID: peer.peerID ?? peer.id, size: 40)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(peer.name).font(.headline).lineLimit(1).truncationMode(.middle)
+                    HStack(spacing: 5) {
+                        DropDeviceKindMark(symbol: DropDeviceGlyph.symbol(for: peer.name))
+                        Text(peer.name).font(.headline).lineLimit(1).truncationMode(.middle)
+                    }
                     HStack(spacing: 5) {
                         DropStatusDot(online: peer.isOnline)
                         Text(peerStatusText(peer))
@@ -953,13 +952,12 @@ struct DropShareView: View {
                             showDeviceMenu = false
                         } label: {
                             HStack(spacing: 12) {
-                                DropDeviceBadgeView(
-                                    deviceID: device.peerID ?? device.id,
-                                    size: 38,
-                                    symbol: DropDeviceGlyph.symbol(for: device.name)
-                                )
+                                DropDeviceBadgeView(deviceID: device.peerID ?? device.id, size: 38)
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(device.name).font(.headline).lineLimit(1).truncationMode(.middle)
+                                    HStack(spacing: 5) {
+                                        DropDeviceKindMark(symbol: DropDeviceGlyph.symbol(for: device.name))
+                                        Text(device.name).font(.headline).lineLimit(1).truncationMode(.middle)
+                                    }
                                     HStack(spacing: 5) {
                                         DropStatusDot(online: device.isOnline)
                                         Text(DropL(device.isOnline ? "在线" : "离线"))

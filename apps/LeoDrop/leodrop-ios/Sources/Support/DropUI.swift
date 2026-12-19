@@ -277,6 +277,19 @@ struct DropDeviceGlyph: View {
     }
 }
 
+/// 设备类型小标：跟在设备名称前面，和设备徽标配套，统一用主题珊瑚橙。
+struct DropDeviceKindMark: View {
+    let symbol: String
+    var size: CGFloat = 11.5
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(Color(dropHex: 0xFF5C3D))
+            .accessibilityHidden(true)
+    }
+}
+
 struct DropStatusDot: View {
     let online: Bool
 

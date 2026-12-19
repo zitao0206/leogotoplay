@@ -108,7 +108,7 @@ struct DropTreePane: View {
         Button(action: action) {
             HStack(spacing: 7) {
                 if let badgeID {
-                    DropDeviceBadgeView(deviceID: badgeID, size: 18, symbol: icon)
+                    DropDeviceBadgeView(deviceID: badgeID, size: 18)
                         .frame(width: 18)
                 } else {
                     Image(systemName: icon)
@@ -119,6 +119,9 @@ struct DropTreePane: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        if badgeID != nil {
+                            DropKindMark(symbol: icon, size: 10.5)
+                        }
                         Text(title)
                             .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
                             .lineLimit(1)

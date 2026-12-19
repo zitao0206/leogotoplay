@@ -53,17 +53,12 @@ public enum DropDeviceBadge {
 
 /// 列表里那枚设备头像：派生色底 + 5×5 图形，右下角可选一个机型小图标。
 public struct DropDeviceBadgeView: View {
-    /// App 主题珊瑚橙（iOS/mac 两端 DropTheme.accent 同一支：#FF5C3D）。
-    public static let typeAccent = Color(.sRGB, red: 1.0, green: 0.361, blue: 0.239, opacity: 1)
-
     public let deviceID: String
     public var size: CGFloat
-    public var symbol: String?
 
-    public init(deviceID: String, size: CGFloat = 42, symbol: String? = nil) {
+    public init(deviceID: String, size: CGFloat = 42) {
         self.deviceID = deviceID
         self.size = size
-        self.symbol = symbol
     }
 
     public var body: some View {
@@ -88,23 +83,6 @@ public struct DropDeviceBadgeView: View {
                     }
                 }
             )
-            .overlay(alignment: .bottomTrailing) {
-                if let symbol {
-                    // 设备类型小标：尺寸比首版放大 1.5 倍，颜色统一用主题珊瑚橙，不再跟着设备色相走。
-                    Image(systemName: symbol)
-                        .font(.system(size: size * 0.255, weight: .semibold))
-                        .foregroundStyle(Self.typeAccent)
-                        .frame(width: size * 0.45, height: size * 0.45)
-                        .background(
-                            Circle()
-                                .fill(Color(white: 0.1))
-                                .overlay(
-                                    Circle().strokeBorder(Self.typeAccent.opacity(0.7), lineWidth: 0.75)
-                                )
-                        )
-                        .padding(size * 0.028)
-                }
-            }
             .accessibilityHidden(true)
     }
 }

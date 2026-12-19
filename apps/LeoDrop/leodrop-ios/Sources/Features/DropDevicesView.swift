@@ -159,14 +159,11 @@ struct DropDevicesView: View {
     private var localCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 11) {
-                DropDeviceBadgeView(
-                    deviceID: model.localID,
-                    size: 42,
-                    symbol: localKindSymbol
-                )
+                DropDeviceBadgeView(deviceID: model.localID, size: 42)
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
+                        DropDeviceKindMark(symbol: localKindSymbol)
                         Text(model.localDeviceName)
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Color.dropInk)
@@ -279,17 +276,16 @@ struct DropDevicesView: View {
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 11) {
-                    DropDeviceBadgeView(
-                        deviceID: peer.peerID ?? peer.id,
-                        size: 42,
-                        symbol: DropDeviceGlyph.symbol(for: peer.name)
-                    )
+                    DropDeviceBadgeView(deviceID: peer.peerID ?? peer.id, size: 42)
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(model.shortName(peer.name))
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Color.dropInk)
-                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            DropDeviceKindMark(symbol: DropDeviceGlyph.symbol(for: peer.name))
+                            Text(model.shortName(peer.name))
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Color.dropInk)
+                                .lineLimit(1)
+                        }
                         HStack(spacing: 5) {
                             DropStatusDot(online: peer.isOnline)
                             Text(dropPeerStatus(peer))
@@ -453,16 +449,15 @@ struct DropNearbyPeerList: View {
             VStack(spacing: 0) {
                 ForEach(Array(peers.enumerated()), id: \.element.id) { index, peer in
                     HStack(spacing: 11) {
-                        DropDeviceBadgeView(
-                            deviceID: peer.id,
-                            size: 38,
-                            symbol: dropPeerKindSymbol(peer)
-                        )
+                        DropDeviceBadgeView(deviceID: peer.id, size: 38)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(dropPeerListTitle(peer, model: model))
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(Color.dropInk)
-                                .lineLimit(1)
+                            HStack(spacing: 5) {
+                                DropDeviceKindMark(symbol: dropPeerKindSymbol(peer))
+                                Text(dropPeerListTitle(peer, model: model))
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(Color.dropInk)
+                                    .lineLimit(1)
+                            }
                             // 名字已经在上一行，这里只留状态、设备码和地址，和三处设备卡一个口径。
                             HStack(spacing: 5) {
                                 DropStatusDot(online: true)
@@ -587,12 +582,15 @@ struct DropCodeEntrySheet: View {
 
             if let target {
                 HStack(spacing: 11) {
-                    DropDeviceBadgeView(deviceID: target.id, size: 38, symbol: dropPeerKindSymbol(target))
+                    DropDeviceBadgeView(deviceID: target.id, size: 38)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(dropPeerListTitle(target, model: model))
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(Color.dropInk)
-                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            DropDeviceKindMark(symbol: dropPeerKindSymbol(target))
+                            Text(dropPeerListTitle(target, model: model))
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(Color.dropInk)
+                                .lineLimit(1)
+                        }
                         HStack(spacing: 5) {
                             DropStatusDot(online: true)
                             Text(dropPeerAddressText(target))

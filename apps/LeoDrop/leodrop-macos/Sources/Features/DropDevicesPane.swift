@@ -71,8 +71,11 @@ struct DropDevicesPane: View {
                 if !result.isEmpty { Text(result).foregroundStyle(.secondary) }
                 ForEach(state.sync.nearbyDevices) { device in
                     HStack(spacing: 9) {
-                        DropDeviceBadgeView(deviceID: device.id, size: 22, symbol: device.kind.systemImage)
-                        Text(device.displayName)
+                        DropDeviceBadgeView(deviceID: device.id, size: 22)
+                        HStack(spacing: 4) {
+                            DropKindMark(symbol: device.kind.systemImage)
+                            Text(device.displayName)
+                        }
                         Text(DropDeviceBadge.code(for: device.id))
                             .font(.system(size: 10, design: .monospaced))
                             .foregroundStyle(.secondary)
@@ -140,10 +143,11 @@ struct DropDevicesPane: View {
 
     private func remoteRow(_ device: DropDevice) -> some View {
         HStack(spacing: 10) {
-            DropDeviceBadgeView(deviceID: device.id, size: 20, symbol: device.kind.systemImage)
+            DropDeviceBadgeView(deviceID: device.id, size: 20)
                 .frame(width: 20)
 
             HStack(spacing: 5) {
+                DropKindMark(symbol: device.kind.systemImage)
                 Text(device.displayName)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
@@ -213,10 +217,12 @@ struct DropDevicesPane: View {
     private var pairingCodeCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 8) {
-                DropDeviceBadgeView(deviceID: state.library.localDevice.id, size: 20, symbol: "laptopcomputer")
+                // 徽标高度对齐右侧两行文字的总高，原来 20 显得偏小。
+                DropDeviceBadgeView(deviceID: state.library.localDevice.id, size: 32)
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
+                        DropKindMark(symbol: "laptopcomputer")
                         Text(state.library.localDevice.name)
                             .font(.system(size: 13, weight: .semibold))
                         Button {
