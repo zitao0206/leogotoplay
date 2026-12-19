@@ -451,14 +451,25 @@ struct DropShareView: View {
                     Button(DropL("取消")) { cancelSelection() }
                 }
             } else {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showTransferHelp = true } label: {
-                        Image(systemName: "questionmark.circle")
-                    }
-                    .accessibilityLabel(DropL("传输帮助"))
+                if #available(iOS 26.0, *) {
+                    ToolbarItem(placement: .topBarTrailing) { transferHelpButton }
+                        .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) { transferHelpButton }
                 }
             }
         }
+    }
+
+    private var transferHelpButton: some View {
+        Button { showTransferHelp = true } label: {
+            Image(systemName: "questionmark.circle")
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.dropAccent)
+        .accessibilityLabel(DropL("传输帮助"))
     }
 
     private var mailboxContent: some View {
@@ -494,9 +505,9 @@ struct DropShareView: View {
         }
         .onDisappear { cancelSelection(); deleteRequest = nil }
         .sheet(item: $batchShare) { BatchActivity(items: $0.items) }
-        .confirmationDialog(deleteRequest.map { String(format: DropL("删除选中的 %lld 项？"), $0.count) } ?? "",
+        .alert(deleteRequest.map { String(format: DropL("删除选中的 %lld 项？"), $0.count) } ?? "",
             isPresented: Binding(get: { deleteRequest != nil }, set: { if !$0 { deleteRequest = nil } }),
-            titleVisibility: .visible, presenting: deleteRequest) { request in
+            presenting: deleteRequest) { request in
                 Button(DropL("删除"), role: .destructive) { request.action() }
                 Button(DropL("取消"), role: .cancel) {}
             } message: { _ in
@@ -710,6 +721,7 @@ struct DropShareView: View {
             switch row {
             case .file(let entry):
                 DropWorkspaceFileRow(
+                    url: model.fileURL(for: entry),
                     entry: entry,
                     showsDivider: true,
                     onActions: { openAcceptActions(entry) }
@@ -1408,7 +1420,8 @@ struct DropOutboxRow: View {
             if item.isText {
                 DropTextIcon()
             } else {
-                DropFileIcon(ext: (item.fileName as NSString).pathExtension.lowercased())
+                DropFileIcon(ext: (item.fileName as NSString).pathExtension.lowercased(),
+                             url: item.storedPath.isEmpty ? nil : URL(fileURLWithPath: item.storedPath))
             }
 
             VStack(alignment: .leading, spacing: 3) {

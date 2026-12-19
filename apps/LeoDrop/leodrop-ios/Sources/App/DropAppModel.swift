@@ -144,7 +144,7 @@ struct DropOutboxItem: Identifiable, Codable, Hashable {
         case .waiting: return errorText ?? DropL("上线后自动发送")
         case .sending: return "\(Int((progress * 100).rounded()))%"
         case .sent: return DropL("即将移除")
-        case .failed: return DropL(pairingRevoked == true ? "请重新配对" : "传输失败")
+        case .failed: return DropL(pairingRevoked == true ? "再试一次" : "传输失败")
         }
     }
 }

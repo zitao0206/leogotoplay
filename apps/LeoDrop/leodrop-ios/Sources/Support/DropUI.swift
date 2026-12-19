@@ -343,19 +343,25 @@ enum DropFileKind {
 
 struct DropFileIcon: View {
     let ext: String
+    var url: URL? = nil
     var size: CGFloat = 38
 
     private var kind: DropFileKind { DropFileKind(ext: ext) }
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-            .fill(kind.background)
-            .frame(width: size, height: size)
-            .overlay(
-                Image(systemName: kind.symbol)
-                    .font(.system(size: size * 0.42, weight: .regular))
-                    .foregroundStyle(kind.foreground)
-            )
+        if let url, DropThumbnailLoader.supports(url) {
+            DropFileThumbnail(url: url, fallbackIcon: kind.symbol, fallbackColor: kind.foreground,
+                              size: CGSize(width: size, height: size), cornerRadius: size * 0.26)
+        } else {
+            RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+                .fill(kind.background)
+                .frame(width: size, height: size)
+                .overlay(
+                    Image(systemName: kind.symbol)
+                        .font(.system(size: size * 0.42, weight: .regular))
+                        .foregroundStyle(kind.foreground)
+                )
+        }
     }
 }
 
@@ -436,6 +442,7 @@ enum DropRowMetrics {
 }
 
 struct DropWorkspaceFileRow: View {
+    let url: URL
     let entry: DropEntry
     var showsDivider = true
     var onRetry: () -> Void = {}
@@ -443,7 +450,7 @@ struct DropWorkspaceFileRow: View {
 
     var body: some View {
         HStack(spacing: 11) {
-            DropFileIcon(ext: entry.ext)
+            DropFileIcon(ext: entry.ext, url: url)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.name)

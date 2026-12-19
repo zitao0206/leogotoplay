@@ -1103,7 +1103,7 @@ private struct DropOutboxCard: View {
         case .waiting: return "上线后自动发出"
         case .sending: return "发送中"
         case .sent: return "已送达"
-        case .failed: return DropL("发送失败，点此重试")
+        case .failed: return DropL("传输失败")
         }
     }
 
@@ -1124,13 +1124,9 @@ private struct DropOutboxCard: View {
                         .truncationMode(.tail)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Button(action: item.state == .failed ? onRetry : {}) {
-                        Text(stateHint)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(item.state == .failed ? DropTheme.danger : Color.secondary)
+                    if item.state != .failed {
+                        Text(stateHint).font(.system(size: 10.5)).foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(item.state != .failed)
                 } else {
                     Text(item.fileName)
                         .font(.system(size: 13, weight: .medium))
@@ -1151,18 +1147,25 @@ private struct DropOutboxCard: View {
 
             Spacer(minLength: 6)
 
-            if item.kind == .text {
-                DropCopyGlyphButton(text: item.text)
-            } else {
-                Button(action: item.state == .failed ? onRetry : {}) {
-                    Text(stateHint)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(item.state == .failed ? DropTheme.danger : Color.secondary)
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 84, alignment: .trailing)
+            if item.state == .failed {
+                Button(action: onRetry) {
+                    HStack(spacing: 6) {
+                        Text(stateHint).font(.system(size: 11))
+                        Image(systemName: "arrow.clockwise").font(.system(size: 13, weight: .medium))
+                    }
+                    .fixedSize()
+                    .foregroundStyle(DropTheme.danger)
+                    .frame(minHeight: 32)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(item.state != .failed)
+                .help(DropL("重试"))
+                .accessibilityLabel(stateHint + ", " + DropL("重试"))
+            } else if item.kind != .text {
+                Text(stateHint).font(.system(size: 10.5)).foregroundStyle(.secondary)
+            }
+            if item.kind == .text {
+                DropCopyGlyphButton(text: item.text)
             }
         }
         .padding(.horizontal, 10)
@@ -1237,6 +1240,10 @@ private struct DropInboxFileCard: View {
     @Environment(\.displayScale) private var scale
     @State private var thumbnail: NSImage?
 
+    private var fileIcon: String {
+        UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true ? "photo" : "film"
+    }
+
     private var isMedia: Bool {
         guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
         return type.conforms(to: .image) || type.conforms(to: .movie) || type.conforms(to: .video)
@@ -1248,7 +1255,15 @@ private struct DropInboxFileCard: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 11) {
-            if isMedia {
+            if DropThumbnailLoader.supports(url) {
+                DropFileThumbnail(url: url, fallbackIcon: fileIcon, fallbackColor: DropTheme.accent,
+                                  size: CGSize(width: 38, height: 38), cornerRadius: 9)
+                    .id(ThumbnailKey(url: url, modified: file.modifiedAt, scale: scale))
+            } else if let thumbnail {
+                Image(nsImage: thumbnail).resizable().scaledToFill()
+                    .frame(width: 38, height: 38)
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+            } else if isMedia {
                 DropFileGlyph(ext: url.pathExtension)
             } else {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
@@ -1267,14 +1282,6 @@ private struct DropInboxFileCard: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            if let thumbnail {
-                Image(nsImage: thumbnail)
-                    .resizable().scaledToFill()
-                    .frame(width: 60, height: 44)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .accessibilityHidden(true)
-            }
 
             Menu {
                 Button("打开", action: onOpen)
@@ -1295,7 +1302,7 @@ private struct DropInboxFileCard: View {
         }
         .task(id: ThumbnailKey(url: url, modified: file.modifiedAt, scale: scale)) {
             thumbnail = nil
-            guard isMedia else { return }
+            guard isMedia, !DropThumbnailLoader.supports(url) else { return }
             let request = QLThumbnailGenerator.Request(
                 fileAt: url, size: CGSize(width: 88, height: 88),
                 scale: scale, representationTypes: .thumbnail
@@ -1315,7 +1322,7 @@ private struct DropInboxFileCard: View {
     }
 }
 
-private struct ThumbnailKey: Equatable {
+private struct ThumbnailKey: Hashable {
     let url: URL
     let modified: Date
     let scale: CGFloat
