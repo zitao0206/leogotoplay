@@ -102,6 +102,10 @@ public final class DropPushClient: ObservableObject {
 
     // MARK: 发现
 
+    public func enableNearbyApproval(using responder: DropPresenceResponder) {
+        proximity.responder = responder
+    }
+
     public func refreshNearby() {
         nearbyPeers.removeAll()
         rebuildPeers()

@@ -234,7 +234,7 @@ public final class DropPresenceResponder: ObservableObject {
         continuation.resume(returning: accept)
     }
 
-    @MainActor private func waitForPairDecision(_ request: DropPairRequest, timeout: TimeInterval = 45) async -> Bool {
+    @MainActor func waitForPairDecision(_ request: DropPairRequest, timeout: TimeInterval = 45) async -> Bool {
         guard pairContinuation == nil else { return false }
         pendingPairRequest = request
         return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in

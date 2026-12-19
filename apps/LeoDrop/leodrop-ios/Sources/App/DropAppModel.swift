@@ -414,6 +414,7 @@ final class DropAppModel: ObservableObject {
                 self?.pusher.localListenPort = port
             }
             .store(in: &cancellables)
+        pusher.enableNearbyApproval(using: responder)
         responder.start()
         startDiscovery()
         startHeartbeat()
@@ -1338,7 +1339,6 @@ final class DropAppModel: ObservableObject {
     }
 
     /// 别的设备请求和这台建立连接：弹框内容。
-    @Published var pairingSheetVisible = false
     var pendingPairRequest: DropPairRequest? {
         responder.pendingPairRequest
     }

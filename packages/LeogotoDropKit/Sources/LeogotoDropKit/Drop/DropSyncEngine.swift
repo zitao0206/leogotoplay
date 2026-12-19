@@ -937,7 +937,21 @@ public final class DropSyncEngine: ObservableObject {
 
     public func requestPairNearby(id: String, code: String? = nil) async throws -> (deviceID: String, name: String, rootPath: String) {
         guard let candidate = (lanDevices + nearbyDevices + library.remoteDevices).first(where: { $0.id == id }),
-              let routes = endpoint(for: candidate) else {
+              candidate.id != library.localDevice.id else {
+            throw DropActionError.transferFailed("这台设备已经不在附近了，重新扫一次")
+        }
+        if code == nil, let peer = try await proximity.requestApproval(id: id) {
+            var device = candidate
+            device.name = peer.name
+            device.isOnline = true
+            device.lastSeenAt = Date()
+            library.pair(device)
+            library.rememberName(peer.name, for: id)
+            rebuildNearby()
+            refreshBlockingReason()
+            return (id, peer.name, peer.rootPath)
+        }
+        guard let routes = endpoint(for: candidate) else {
             throw DropActionError.transferFailed("这台设备已经不在附近了，重新扫一次")
         }
         let channel = FrameChannel(routes: routes, mode: .smart)

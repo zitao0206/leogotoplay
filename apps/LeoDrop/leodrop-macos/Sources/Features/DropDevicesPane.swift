@@ -1,4 +1,5 @@
 import AppKit
+import Network
 import LeogotoDropKit
 import SwiftUI
 
@@ -184,23 +185,19 @@ struct DropDevicesPane: View {
         .padding(.vertical, 8)
     }
 
-    private func addressField(_ device: DropDevice) -> some View {
-        let host = device.lastKnownHost ?? "—"
-        let parts = host.split(separator: "%", maxSplits: 1)
-        let direct = parts.count == 2 && parts[1].hasPrefix("awdl")
-        return VStack(alignment: .leading, spacing: 0) {
-            Text(direct ? "P2P" : "IP")
-                .font(.system(size: 9.5))
-                .foregroundStyle(.tertiary)
-            Text(verbatim: direct ? "Wi-Fi · IPv6" : host)
-                .font(.system(size: 11.5, design: .monospaced))
-                .lineLimit(1)
-                .textSelection(.enabled)
-        }
-        .frame(width: 115, alignment: .leading)
-        .help(host)
-        .contextMenu {
-            if device.lastKnownHost != nil {
+    @ViewBuilder private func addressField(_ device: DropDevice) -> some View {
+        if let host = device.lastKnownHost?.split(separator: "%").first.map(String.init),
+           IPv4Address(host) != nil || IPv6Address(host)?.isLinkLocal == false {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("IP").font(.system(size: 9.5)).foregroundStyle(.tertiary)
+                Text(verbatim: host)
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .lineLimit(1)
+                    .textSelection(.enabled)
+            }
+            .frame(width: 115, alignment: .leading)
+            .help(host)
+            .contextMenu {
                 Button(DropL("复制")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(host, forType: .string)

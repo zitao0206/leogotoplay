@@ -35,6 +35,32 @@ final class MacDiscoveryTests: XCTestCase {
         XCTAssertNil(discovered?.host)
     }
 
+    func testNearbyApprovalWithoutTCPListener() async throws {
+        let mac = DropNearbyDiscovery()
+        let phone = DropNearbyDiscovery()
+        defer { mac.stop(); phone.stop() }
+        let macID = UUID().uuidString
+        let phoneID = UUID().uuidString
+        let responder = DropPresenceResponder(deviceID: phoneID, deviceName: "Phone", rootPath: "/test")
+        phone.responder = responder
+        var accepted: String?
+        responder.onPairAccepted = { accepted = $0.deviceID }
+        var discovered = false
+        mac.start(id: macID, name: "Mac", kind: "mac") { discovered = $0[phoneID] != nil }
+        phone.start(id: phoneID, name: "Phone", kind: "phone") { _ in }
+        for _ in 0..<100 where !discovered { try await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertTrue(discovered)
+        let invitation = Task { try await mac.requestApproval(id: phoneID) }
+        for _ in 0..<100 where responder.pendingPairRequest == nil { try await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertNil(accepted)
+        XCTAssertEqual(responder.pendingPairRequest?.deviceID, macID)
+        responder.resolvePairRequest(accept: true)
+        let peer = try await invitation.value
+        XCTAssertEqual(peer?.id, phoneID)
+        for _ in 0..<50 where accepted == nil { try await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertEqual(accepted, macID)
+    }
+
     func testBonjourDiscoveryAfterRefresh() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

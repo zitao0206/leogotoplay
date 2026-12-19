@@ -9,6 +9,34 @@ struct DropRootView: View {
     @State private var toastText: String?
     @State private var keyboardVisible = false
 
+    // 设备菜单、设置和配对页可能覆盖根视图。由最上层页面呈现同一份请求。
+    @MainActor private func presentApproval(_ request: DropPairRequest) async {
+        let name = DropLibrary.alias(for: request.deviceID) ?? request.deviceName
+        let alert = UIAlertController(title: DropL("建立连接"),
+                                      message: DropL("%@ 想要与你建立连接", name), preferredStyle: .alert)
+        for approve in [false, true] {
+            alert.addAction(UIAlertAction(title: DropL(approve ? "确认" : "拒绝"),
+                                          style: approve ? .default : .cancel) { _ in
+                guard model.pendingPairRequest?.id == request.id else { return }
+                model.respondToPairRequest(accept: approve)
+            })
+        }
+        defer { if alert.presentingViewController != nil { alert.dismiss(animated: true) } }
+        while !Task.isCancelled, model.pendingPairRequest?.id == request.id {
+            if alert.presentingViewController == nil,
+               let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                .first(where: { $0.activationState == .foregroundActive }),
+               var top = scene.keyWindow?.rootViewController {
+                while let next = top.presentedViewController { top = next }
+                if !(top is UIAlertController), !top.isBeingDismissed, !top.isBeingPresented,
+                   top.viewIfLoaded?.window != nil {
+                    top.present(alert, animated: true)
+                }
+            }
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+        }
+    }
+
     var body: some View {
         DropShareView()
         .background(Color.dropBg.ignoresSafeArea())
@@ -17,7 +45,9 @@ struct DropRootView: View {
         .onChange(of: scenePhase) { _, phase in
             model.handleScenePhase(phase)
         }
-        .pairApproval(model, inSheet: false)
+        .task(id: model.pendingPairRequest?.id) {
+            if let request = model.pendingPairRequest { await presentApproval(request) }
+        }
         .overlay(alignment: .bottom) {
             toast
                 .padding(.bottom, keyboardVisible ? 18 : 40)
@@ -70,24 +100,5 @@ extension DropTab {
             }
         }
         return .drop
-    }
-}
-
-extension View {
-    func pairApproval(_ model: DropAppModel, inSheet: Bool) -> some View {
-        self
-        .alert(
-            "建立连接",
-            isPresented: Binding(
-                get: { model.pairingSheetVisible == inSheet && model.pendingPairRequest != nil },
-                set: { if !$0 { model.respondToPairRequest(accept: false) } }
-            ),
-            presenting: model.pendingPairRequest
-        ) { _ in
-            Button("确认") { model.respondToPairRequest(accept: true) }
-            Button("拒绝", role: .cancel) { model.respondToPairRequest(accept: false) }
-        } message: { request in
-            Text("\(DropLibrary.alias(for: request.deviceID) ?? request.deviceName) 想要与你建立连接")
-        }
     }
 }

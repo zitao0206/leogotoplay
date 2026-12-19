@@ -216,10 +216,7 @@ struct DropPairingFlowSheet: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .pairApproval(model, inSheet: true)
-        .onDisappear { model.pairingSheetVisible = false }
         .onAppear {
-            model.pairingSheetVisible = true
             model.scanNearby()
             // 调试入口：截图和自测直接落到输码页，省掉两步点击。
             if ProcessInfo.processInfo.arguments.contains("-openCodeEntry") {
