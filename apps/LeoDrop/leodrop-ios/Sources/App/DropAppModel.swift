@@ -42,7 +42,7 @@ struct DropEntry: Identifiable, Hashable {
 
     var sizeText: String {
         let style = ByteCountFormatStyle(style: .file)
-        return size.formatted(style.locale(DropLocalization.current.locale))
+        return size.formatted(style.locale(DropLocalization.locale))
     }
 }
 
@@ -190,11 +190,12 @@ final class DropAppModel: ObservableObject {
 
     @Published var rootsError: String?
     @Published var toast: String?
-    /// 界面语言偏好。语言集合与持久化都在 LeoCore，改这里只负责同步给 Store 并刷新界面。
-    @Published var appLanguage: AppLanguage {
+    /// 界面语言偏好：语言码或 `system`。目录与持久化都在 LeoCore，
+    /// 改这里只负责同步给 Store 并刷新界面。
+    @Published var appLanguageCode: String {
         didSet {
-            guard oldValue != appLanguage else { return }
-            DropLocalization.store.set(appLanguage)
+            guard oldValue != appLanguageCode else { return }
+            DropLocalization.set(code: appLanguageCode)
         }
     }
 
@@ -209,7 +210,7 @@ final class DropAppModel: ObservableObject {
     }
 
     /// 把界面语言选择映射成 SwiftUI 的 locale，让 Text / LocalizedStringKey 真正切语言。
-    var interfaceLocale: Locale { appLanguage.locale }
+    var interfaceLocale: Locale { DropLocalization.locale }
 
     @Published var allowDiscovery = true
     @Published var requirePairing = true
@@ -274,7 +275,7 @@ final class DropAppModel: ObservableObject {
             deviceName: name,
             rootPath: "Documents/LeoDrop"
         )
-        self.appLanguage = DropLocalization.current
+        self.appLanguageCode = DropLocalization.selectionCode
         // 老版本存过 message，这里过滤掉，只留现在的两项。
         let savedOrder = (UserDefaults.standard.stringArray(forKey: Self.segmentOrderKey) ?? [])
             .filter { DropSegmentOrder.allRawValues.contains($0) }

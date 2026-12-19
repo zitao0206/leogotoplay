@@ -9,7 +9,7 @@ struct LeoDropMacApp: App {
         NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
         // Kit 只给词表键，取词走 App 的界面语言。
         DropL10n.localize = {
-            DropL10n.locale = Locale(identifier: DropLanguageStore.drop.current.bundleCode)
+            DropL10n.locale = DropLanguageStore.drop.locale
             return DropL($0)
         }
     }
@@ -24,8 +24,8 @@ struct LeoDropMacApp: App {
         Window("LeoDrop", id: "main") {
             DropRootView()
                 .environmentObject(state)
-                .environment(\.locale, language.current.locale)
-                .id(language.current)
+                .environment(\.locale, language.locale)
+                .id(language.currentCode)
                 .tint(DropTheme.accent)
                 .background(
                     DropWindowConfigurator { window in
@@ -42,8 +42,8 @@ struct LeoDropMacApp: App {
         Window(DropL("投递"), id: "compose") {
             DropComposeView()
                 .environmentObject(state)
-                .environment(\.locale, language.current.locale)
-                .id(language.current)
+                .environment(\.locale, language.locale)
+                .id(language.currentCode)
                 .tint(DropTheme.accent)
                 .background(
                     DropWindowConfigurator { window in
@@ -62,8 +62,8 @@ struct LeoDropMacApp: App {
         MenuBarExtra {
             DropMenuBarView()
                 .environmentObject(state)
-                .environment(\.locale, language.current.locale)
-                .id(language.current)
+                .environment(\.locale, language.locale)
+                .id(language.currentCode)
                 .tint(DropTheme.accent)
         } label: {
             Label("LeoDrop", systemImage: "tray.and.arrow.down.fill")
@@ -73,8 +73,8 @@ struct LeoDropMacApp: App {
         Settings {
             DropSettingsView()
                 .environmentObject(state)
-                .environment(\.locale, language.current.locale)
-                .id(language.current)
+                .environment(\.locale, language.locale)
+                .id(language.currentCode)
                 .tint(DropTheme.accent)
         }
     }

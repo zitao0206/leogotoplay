@@ -15,20 +15,39 @@ public final class InterfaceLanguageStore: ObservableObject {
     private let controller: InterfaceLanguageController
 
     @Published public private(set) var current: AppLanguage
+    /// 实际生效的语言码，地区变体（`pt-BR`）也在
+    @Published public private(set) var currentCode: String
 
     public init(preference: InterfaceLanguagePreference, defaults: UserDefaults = .standard) {
         let controller = InterfaceLanguageController(preference: preference, defaults: defaults)
         self.controller = controller
         self.current = controller.current
+        self.currentCode = controller.currentCode
     }
 
     public var preference: InterfaceLanguagePreference { controller.preference }
 
-    public var locale: Locale { current.locale }
+    public var locale: Locale { controller.locale }
+
+    /// 存下来的选择，可能是 `system`
+    public var selectionCode: String { controller.selectionCode }
+
+    /// 当前选择的显示名，跟随系统时也给出实际语言
+    public var currentOption: InterfaceLanguageOption? {
+        InterfaceLanguageCatalog.option(for: currentCode)
+    }
 
     public func set(_ language: AppLanguage) {
         guard controller.set(language) else { return }
-        current = language
+        current = controller.current
+        currentCode = controller.currentCode
+    }
+
+    /// 按语言码切换，`system` 表示跟随系统
+    public func set(code: String) {
+        guard controller.set(code: code) else { return }
+        current = controller.current
+        currentCode = controller.currentCode
     }
 
     public func text(_ key: String, bundle: Bundle = .main, table: String? = nil) -> String {

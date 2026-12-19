@@ -18,6 +18,21 @@ enum DropLocalization {
 
     static var current: AppLanguage { store.current }
 
+    /// 实际生效的语言码（`system` 已换成系统语言）
+    static var currentCode: String { store.currentCode }
+
+    /// 存下来的原始选择，可能是 `system`
+    static var selectionCode: String { store.selectionCode }
+
+    /// 当前选择用于显示的名称
+    static var displayName: String {
+        store.currentOption?.displayName ?? store.current.displayName
+    }
+
+    static var locale: Locale { store.locale }
+
+    static func set(code: String) { store.set(code: code) }
+
     static func text(_ key: String) -> String { store.text(key) }
 
     static func receiveText() -> String { text("收件箱") }

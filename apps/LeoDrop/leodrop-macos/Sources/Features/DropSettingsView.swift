@@ -94,7 +94,7 @@ struct DropSettingsView: View {
                     showLanguage = true
                 } label: {
                     HStack(spacing: 8) {
-                        Text(language.current.displayName)
+                        Text(language.currentOption?.displayName ?? language.current.displayName)
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.secondary)
                         Image(systemName: "chevron.right")

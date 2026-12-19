@@ -65,7 +65,7 @@ struct DropLanguageSheet: View {
     @ObservedObject var language: DropLanguageStore
 
     var body: some View {
-        InterfaceLanguageSheet(
+        InterfaceLanguageListSheet(
             store: language,
             style: .init(
                 background: DropTheme.canvas,
@@ -76,8 +76,10 @@ struct DropLanguageSheet: View {
                 hairline: DropTheme.hairline,
                 title: DropL("界面语言"),
                 doneTitle: DropL("完成"),
-                note: DropL("切换后整个 App 立即生效，语言会记在本机。")
-            )
+                note: DropL("切换后整个 App 立即生效；未翻译的语言先显示英文。")
+            ),
+            searchPlaceholder: DropL("搜索语言"),
+            systemTitle: DropL("跟随系统")
         )
     }
 }

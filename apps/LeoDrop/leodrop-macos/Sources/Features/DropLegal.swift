@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 隐私政策和用户协议：LeoDrop 不上传任何内容，文本随界面语言切换。
 enum DropLegalText {
-    static var isEnglish: Bool { DropLanguageStore.drop.current == .en }
+    static var isEnglish: Bool { DropLanguageStore.drop.currentCode.hasPrefix("en") }
 
     private static var language: DropLanguage { DropLanguageStore.drop.current }
 
