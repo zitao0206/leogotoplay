@@ -8,8 +8,8 @@ private func dropPeerStatus(_ peer: DropPeer) -> String {
 /// 设备：已配对设备列表、配对新设备、设备详情与解除配对。
 struct DropDevicesView: View {
     @EnvironmentObject private var model: DropAppModel
-    @State private var showPairing = false
-    @State private var pairingStart: DropPairingFlowSheet.Start = .nearby
+    @State private var choicePeer: DropPeerInfo?
+    @State private var codeRoute: DropCodeRoute?
     @State private var detailPeer: DropPeer?
     @State private var showRename = false
     @State private var nameDraft = ""
@@ -45,13 +45,11 @@ struct DropDevicesView: View {
                             .id("nearby")
 
                         DropNearbyPeerList(horizontalPadding: 20, excludesPaired: true) { peer in
-                            pairingStart = .choice(peer)
-                            showPairing = true
+                            choicePeer = peer
                         }
 
                         Button {
-                            pairingStart = .code(nil)
-                            showPairing = true
+                            codeRoute = DropCodeRoute(peer: nil)
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: "number.square")
@@ -92,10 +90,22 @@ struct DropDevicesView: View {
         } message: {
             Text(DropL("局域网里对外报的就是这个名字；对方按它给你建收件目录。"))
         }
-        .sheet(isPresented: $showPairing) {
-            DropPairingFlowSheet(start: pairingStart)
+        .sheet(item: $choicePeer) { peer in
+            DropPairChoiceSheet(peer: peer) {
+                requestRemotePair(peer)
+            } onCode: {
+                codeRoute = DropCodeRoute(peer: peer)
+            }
+            .environmentObject(model)
+            .presentationDetents([.height(288)])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(22)
+            .presentationBackground(Color.dropSheet)
+        }
+        .sheet(item: $codeRoute) { route in
+            DropCodeEntrySheet(target: route.peer)
                 .environmentObject(model)
-                .presentationDetents([.fraction(0.84)])
+                .presentationDetents([.height(route.peer == nil ? 340 : 420)])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(22)
                 .presentationBackground(Color.dropSheet)
@@ -110,16 +120,24 @@ struct DropDevicesView: View {
         }
         .task {
             let args = ProcessInfo.processInfo.arguments
-            if args.contains("-openPairing"),
-               args.contains("-startTab"),
-               args.contains("devices") {
-                pairingStart = .nearby
-                showPairing = true
-            }
             model.scanNearby()
+            if args.contains("-openCodeEntry") {
+                codeRoute = DropCodeRoute(peer: nil)
+            }
             if args.contains("-openDeviceDetail"),
                let first = model.devices.first {
                 detailPeer = first
+            }
+        }
+    }
+
+    /// 不用码：请对方在弹框里确认，确认后自动建立连接。
+    private func requestRemotePair(_ peer: DropPeerInfo) {
+        Task { @MainActor in
+            let ok = await model.requestPair(peer: peer)
+            if ok {
+                model.toast = String(format: DropL("已向 %@ 发起连接，等待对方确认…"),
+                                     model.shortName(peer.name))
             }
         }
     }
@@ -501,175 +519,63 @@ struct DropNearbyPeerList: View {
 
 // MARK: - 配对新设备
 
-struct DropPairingFlowSheet: View {
-    /// 打开时先落在哪一步：附近列表、直接输码，或某台设备的配对方式选择。
-    enum Start {
-        case nearby
-        case code(DropPeerInfo?)
-        case choice(DropPeerInfo)
-    }
+// MARK: - 配对方式与配对码
 
+/// 选中一台附近设备后问一句「怎么配」。以前用系统动作表，从底部滑出的是一块和 App 不成一套的白卡。
+/// 现在跟别的确认动作一样走底部 sheet。
+struct DropPairChoiceSheet: View {
     @EnvironmentObject private var model: DropAppModel
     @Environment(\.dismiss) private var dismiss
 
-    var start: Start = .nearby
+    let peer: DropPeerInfo
+    let onRequest: () -> Void
+    let onCode: () -> Void
 
-    @State private var target: DropPeerInfo?
-    @State private var choicePeer: DropPeerInfo?
-    @State private var requestingPeer: DropPeerInfo?
-    @State private var directCodeEntry = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            DropSheetHeader(
+                title: String(format: DropL("和 %@ 配对"), model.shortName(peer.name)),
+                subtitle: DropL("有配对码就自己输入，立刻连上；没有码就请对方确认。")
+            )
+
+            DropActionCard {
+                DropActionRow(title: DropL("发送配对请求"), icon: "paperplane") {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { onRequest() }
+                }
+                DropActionRow(title: DropL("有配对码，直接去配对"), icon: "number") {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { onCode() }
+                }
+                DropActionRow(title: DropL("取消"), icon: "xmark", showsDivider: false) {
+                    dismiss()
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.bottom, 14)
+    }
+}
+
+/// 输码页既可以针对某台设备，也可以在不知道是哪台时只凭码去找。
+/// 包一层 Identifiable，让 target 为 nil 也能走 sheet(item:)。
+struct DropCodeRoute: Identifiable {
+    let id = UUID()
+    let peer: DropPeerInfo?
+}
+
+struct DropCodeEntrySheet: View {
+    @EnvironmentObject private var model: DropAppModel
+    @Environment(\.dismiss) private var dismiss
+
+    let target: DropPeerInfo?
+
     @State private var code = ""
     @State private var errorText: String?
     @State private var isPairing = false
     @FocusState private var codeFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-
-            if let target {
-                codeEntry(target)
-            } else if directCodeEntry {
-                codeEntry(nil)
-            } else {
-                nearbyList
-            }
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .onAppear {
-            model.scanNearby()
-            switch start {
-            case .nearby:
-                break
-            case .code(let peer):
-                if let peer { target = peer } else { directCodeEntry = true }
-            case .choice(let peer):
-                choicePeer = peer
-            }
-            // 调试入口：截图和自测直接落到输码页，省掉两步点击。
-            if ProcessInfo.processInfo.arguments.contains("-openCodeEntry") {
-                directCodeEntry = true
-            }
-        }
-        .sheet(item: $choicePeer) { peer in
-            DropPairChoiceSheet(peer: peer) {
-                requestPair(peer)
-            } onCode: {
-                target = peer
-                code = ""
-                errorText = nil
-            }
-            .presentationDetents([.height(288)])
-            .presentationDragIndicator(.visible)
-        }
-        .overlay {
-            if let requestingPeer {
-                ZStack {
-                    Color.black.opacity(0.55).ignoresSafeArea()
-                    VStack(spacing: 10) {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(Color.dropInk2)
-                        Text(String(format: DropL("已向 %@ 发起连接，等待对方确认…"),
-                                    model.shortName(requestingPeer.name)))
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.dropInk2)
-                            .multilineTextAlignment(.center)
-                        Button(phrase("取消", "Cancel")) {
-                            self.requestingPeer = nil
-                        }
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.dropInk3)
-                        .buttonStyle(.plain)
-                    }
-                    .padding(20)
-                    .frame(maxWidth: 280)
-                    .background(Color.dropSheetRow)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-            }
-        }
-        .onChange(of: code) { _, value in
-            let filtered = String(value.filter(\.isNumber).prefix(6))
-            if filtered != value { code = filtered }
-        }
-    }
-
-    private var nearbyList: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            DropSheetHeader(
-                title: "配对新设备",
-                subtitle: "请在两台设备上打开 LeoDrop，并同时开启蓝牙和 Wi-Fi，或将两台设备连接到同一局域网。"
-            )
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 12)
-
-            HStack {
-                Text(DropL("本机配对码"))
-                Spacer()
-                Text(model.responder.pairingCode).monospacedDigit().bold()
-            }
-            .padding(.vertical, 10)
-            .task {
-                while !Task.isCancelled {
-                    model.responder.showPairingCode()
-                    do { try await Task.sleep(for: .seconds(1)) } catch { break }
-                }
-            }
-            .onDisappear { model.responder.hidePairingCode() }
-
-            ScrollView {
-                nearbyDevices
-            }
-            .scrollBounceBehavior(.basedOnSize)
-
-            Button {
-                target = nil
-                code = ""
-                errorText = nil
-                directCodeEntry = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "number.square")
-                        .font(.system(size: 14, weight: .medium))
-                    Text(phrase("不知道选哪台？直接输入配对码",
-                                "Not sure which one? Enter the pairing code"))
-                        .font(.system(size: 11.5, weight: .medium))
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color.dropInk3)
-                }
-                .foregroundStyle(Color.dropInk2)
-                .padding(.horizontal, 14)
-                .frame(height: 42)
-                .background(Color.dropSheetRow)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.white.opacity(0.07), lineWidth: 0.5)
-                )
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
-
-            DropSheetNote(text: DropL("选择附近设备配对，也可以重新配对。"))
-                .padding(.horizontal, 4)
-
-            DropSheetActions {
-                DropSheetButton(title: "取消", style: .ghost) { dismiss() }
-            }
-        }
-    }
-
-    private var nearbyDevices: some View {
-        DropNearbyPeerList(horizontalPadding: 16) { peer in
-            choicePeer = peer
-        }
-    }
-
-
-    private func codeEntry(_ target: DropPeerInfo?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             DropSheetHeader(
                 title: "输入配对码",
@@ -681,18 +587,15 @@ struct DropPairingFlowSheet: View {
 
             if let target {
                 HStack(spacing: 11) {
-                    DropDeviceBadgeView(deviceID: target.id, size: 38, symbol: peerKindSymbol(target))
+                    DropDeviceBadgeView(deviceID: target.id, size: 38, symbol: dropPeerKindSymbol(target))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(peerTitle(target))
+                        Text(dropPeerListTitle(target, model: model))
                             .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(Color.dropInk)
                             .lineLimit(1)
                         HStack(spacing: 5) {
                             DropStatusDot(online: true)
-                            Image(systemName: peerKindSymbol(target))
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(Color.dropInk3)
-                            Text("\(peerTitle(target)) · \(peerAddressText(target)) · \(DropL("等待确认"))")
+                            Text(dropPeerAddressText(target))
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(Color.dropInk3)
                                 .lineLimit(1)
@@ -771,21 +674,9 @@ struct DropPairingFlowSheet: View {
                     isLoading: isPairing,
                     isDisabled: code.count != 6
                 ) {
-                    if let target {
-                        pair(with: target)
-                    } else {
-                        pairByCode()
-                    }
+                    submit()
                 }
-                if target == nil {
-                    DropSheetButton(title: phrase("返回", "Back"), style: .ghost) {
-                        directCodeEntry = false
-                        code = ""
-                        errorText = nil
-                    }
-                } else {
-                    DropSheetButton(title: "取消", style: .ghost) { dismiss() }
-                }
+                DropSheetButton(title: "取消", style: .ghost) { dismiss() }
             }
         }
         // 进来就是要填码：等 sheet 滑入动画结束再聚焦，否则键盘会被当场收回去。
@@ -794,6 +685,18 @@ struct DropPairingFlowSheet: View {
                 guard code.count < 6 else { return }
                 codeFocused = true
             }
+        }
+        .onChange(of: code) { _, value in
+            let filtered = String(value.filter(\.isNumber).prefix(6))
+            if filtered != value { code = filtered }
+        }
+    }
+
+    private func submit() {
+        if let target {
+            pair(with: target)
+        } else {
+            pairByCode()
         }
     }
 
@@ -807,63 +710,11 @@ struct DropPairingFlowSheet: View {
             if ok {
                 dismiss()
             } else {
-                errorText = model.toast ?? phrase("配对没成，再试一次", "Pairing failed. Try again.")
+                errorText = model.toast ?? DropL("配对没成，再试一次")
                 code = ""
                 codeFocused = true
             }
         }
-    }
-
-    /// 不用码：请对方弹框确认，确认后自动建立连接。
-    private func requestPair(_ peer: DropPeerInfo) {
-        requestingPeer = peer
-        Task { @MainActor in
-            let ok = await model.requestPair(peer: peer)
-            requestingPeer = nil
-            if ok {
-                dismiss()
-            } else {
-                errorText = model.toast
-            }
-        }
-    }
-
-    // 选中一台设备后问一句「怎么配」。以前用系统动作表，从底部滑出的是一块和 App 不成一套的白卡。
-    // 现在跟别的确认动作一样走底部 sheet。
-    private struct DropPairChoiceSheet: View {
-        @EnvironmentObject private var model: DropAppModel
-        @Environment(\.dismiss) private var dismiss
-
-        let peer: DropPeerInfo
-        let onRequest: () -> Void
-        let onCode: () -> Void
-
-        var body: some View {
-            VStack(alignment: .leading, spacing: 0) {
-                DropSheetHeader(
-                    title: String(format: DropL("和 %@ 配对"), model.shortName(peer.name)),
-                    subtitle: DropL("有配对码就自己输入，立刻连上；没有码就请对方确认。")
-                )
-
-                DropActionCard {
-                    DropActionRow(title: DropL("发送配对请求"), icon: "paperplane") {
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { onRequest() }
-                    }
-                    DropActionRow(title: DropL("有配对码，直接去配对"), icon: "number") {
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { onCode() }
-                    }
-                    DropActionRow(title: phrase("取消", "Cancel"), icon: "xmark", showsDivider: false) {
-                        dismiss()
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(.bottom, 14)
-        }
-
-        private func phrase(_ zh: String, _: String) -> String { DropL(zh) }
     }
 
     /// 不知道列表里哪台是目标设备时，只拿配对码让 LeoDrop 逐台试。
@@ -883,24 +734,14 @@ struct DropPairingFlowSheet: View {
             if ok {
                 dismiss()
             } else {
-                errorText = model.toast ?? phrase(
-                    "配对码不对，或目标设备不在附近。",
-                    "The code is wrong, or the target device is not nearby."
-                )
+                errorText = model.toast ?? DropL("配对码不对，或目标设备不在附近。")
                 code = ""
                 codeFocused = true
             }
         }
     }
-
-    private func phrase(_ zh: String, _: String) -> String { DropL(zh) }
-
-    private func peerKindSymbol(_ peer: DropPeerInfo) -> String { dropPeerKindSymbol(peer) }
-
-    private func peerAddressText(_ peer: DropPeerInfo) -> String { dropPeerAddressText(peer) }
-
-    private func peerTitle(_ peer: DropPeerInfo) -> String { dropPeerListTitle(peer, model: model) }
 }
+
 
 // MARK: - 设备详情
 

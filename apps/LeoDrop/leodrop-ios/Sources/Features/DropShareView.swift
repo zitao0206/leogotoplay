@@ -57,7 +57,6 @@ struct DropShareView: View {
     private enum DeviceAction { case pair, manage }
     @State private var showCompose = false
     @State private var composeText = ""
-    @State private var showPairing = false
     @State private var showSettings = false
     @State private var showDevices = false
     @State private var showPhotoPicker = false
@@ -125,7 +124,7 @@ struct DropShareView: View {
         .sheet(isPresented: $showDeviceMenu, onDismiss: {
             switch afterDeviceMenu {
             case .manage: showDevices = true
-            case .pair: showPairing = true
+            case .pair: showDevices = true
             case nil: break
             }
             afterDeviceMenu = nil
@@ -143,14 +142,6 @@ struct DropShareView: View {
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(26)
                 .presentationBackground(Color(dropHex: 0x0E0E12))
-        }
-        .sheet(isPresented: $showPairing) {
-            DropPairingFlowSheet()
-                .environmentObject(model)
-                .presentationDetents([.fraction(0.62), .large])
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(22)
-                .presentationBackground(Color.dropSheet)
         }
         .sheet(item: $acceptSheet) { sheet in
             acceptSheetView(sheet)
@@ -1221,7 +1212,7 @@ struct DropShareView: View {
         if args.contains("-openSettingsSheet") { showSettings = true }
         #endif
         if args.contains("-openPairing") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showPairing = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { showDevices = true }
         }
 
         Task { @MainActor in
