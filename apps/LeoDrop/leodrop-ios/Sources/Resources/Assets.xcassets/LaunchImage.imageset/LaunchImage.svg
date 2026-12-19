@@ -4,7 +4,14 @@
       <stop stop-color="#ff371c"/>
       <stop offset="1" stop-color="#ff936c"/>
     </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ff481f" stop-opacity="0.16"/>
+      <stop offset="0.45" stop-color="#ff481f" stop-opacity="0.08"/>
+      <stop offset="0.8" stop-color="#ff481f" stop-opacity="0.015"/>
+      <stop offset="1" stop-color="#ff481f" stop-opacity="0"/>
+    </radialGradient>
   </defs>
+  <circle cx="220" cy="478" r="216" fill="url(#glow)"/>
   <path fill="url(#orange)" fill-rule="evenodd"
         d="M162 395 H217 C262 395 295 431 295 478 C295 525 262 561 217 561 H162 Q145 561 145 544 V412 Q145 395 162 395 Z
            M179 429 V527 H217 C243 527 263 505 263 478 C263 451 243 429 217 429 Z"/>
