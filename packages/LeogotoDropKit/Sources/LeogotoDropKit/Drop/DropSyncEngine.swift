@@ -499,6 +499,8 @@ public final class DropSyncEngine: ObservableObject {
     private var listener: NWListener?
     /// 固定端口被占用时退到随机端口，避免和同机的模拟器/旧实例互相抢 59100。
     private var usingFallbackPort = false
+    private let proximity = DropNearbyDiscovery()
+    private var nearbyPeers: [String: DropPeerInfo] = [:]
     private var browser: NWBrowser?
     private var peers: [String: NWEndpoint] = [:]
     private var currentDeviceID: String = ""
@@ -588,12 +590,15 @@ public final class DropSyncEngine: ObservableObject {
         listener = nil
         browser?.cancel()
         browser = nil
+        proximity.stop()
+        nearbyPeers.removeAll()
         isBroadcasting = false
         listeningPort = nil
     }
 
     /// 改了本机名字之后重启一次广播，TXT 里的 name 才会换。
     public func restartBroadcasting() {
+        refreshNearby()
         listener?.cancel()
         listener = nil
         isBroadcasting = false
@@ -760,7 +765,17 @@ public final class DropSyncEngine: ObservableObject {
 
     @Published public private(set) var discoveryError: String?
 
+    public func refreshNearby() {
+        nearbyPeers.removeAll()
+        proximity.start(id: library.localDevice.id, name: library.localDevice.name, kind: "mac") { [weak self] peers in
+            self?.nearbyPeers = peers
+            self?.rebuildNearby()
+        }
+        rebuildNearby()
+    }
+
     private func startBrowser() {
+        refreshNearby()
         browser?.cancel()
         discoveryError = nil
         let parameters = DropNetwork.tcp()
@@ -1011,6 +1026,10 @@ public final class DropSyncEngine: ObservableObject {
         }
         for (id, device) in announcements where !library.isPaired(id) && browsedDevices[id] == nil {
             all[id] = device
+        }
+        for (id, peer) in nearbyPeers where all[id] == nil {
+            all[id] = DropDevice(id: id, name: peer.name, kind: DropDevice.Kind(rawValue: peer.kind) ?? .phone,
+                                 rootPath: peer.rootPath, isLocal: false, isOnline: true, lastSeenAt: Date())
         }
         for id in Array(all.keys) { all[id]?.localName = DropLibrary.alias(for: id) }
         // mDNS 拿不到 TXT 时会先叫「另一台设备」；配对记录里有真名就用真名，
@@ -1943,9 +1962,11 @@ public final class DropSyncEngine: ObservableObject {
 
     /// 能连到这台设备的端点：优先用 mDNS 认到的，其次用它上次自己报的地址。
     private func endpoint(for device: DropDevice) -> [NWEndpoint]? {
-        if let endpoint = services[device.id] ?? peers[device.id].map({ [$0] }) {
-            return endpoint
+        if let routes = services[device.id] { return routes }
+        if nearbyPeers[device.id] != nil {
+            return [DropNearbyDiscovery.route(device.id)] + (peers[device.id].map { [$0] } ?? [])
         }
+        if let endpoint = peers[device.id] { return [endpoint] }
         if let host = device.lastKnownHost, let port = device.lastKnownPort,
            let endpointPort = NWEndpoint.Port(rawValue: port) {
             return [.hostPort(host: NWEndpoint.Host(host), port: endpointPort)]

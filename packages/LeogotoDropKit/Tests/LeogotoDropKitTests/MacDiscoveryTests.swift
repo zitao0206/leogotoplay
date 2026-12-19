@@ -3,6 +3,38 @@ import XCTest
 
 @MainActor
 final class MacDiscoveryTests: XCTestCase {
+    func testProximityIdentityAndRouteWithoutIPAddress() async {
+        let id = UUID().uuidString
+        let info = ["id": id, "name": "Nearby iPhone", "kind": "phone"]
+        XCTAssertNil(DropNearbyDiscovery.peer(info, excluding: id))
+        XCTAssertNil(DropNearbyDiscovery.peer(["id": "invalid"], excluding: "mac"))
+        let phone = DropNearbyDiscovery.peer(info, excluding: "mac")
+        XCTAssertEqual(phone?.id, id)
+        XCTAssertNil(phone?.host)
+        guard case let .service(name, type, _, scope) = DropNearbyDiscovery.route(id) else {
+            return XCTFail("Expected service discovery without a LAN address")
+        }
+        XCTAssertEqual(name, DropBonjourName.make(deviceID: id))
+        XCTAssertEqual(type, DropPresenceResponder.serviceType)
+        XCTAssertNil(scope)
+        XCTAssertTrue(DropNetwork.tcp().includePeerToPeer)
+    }
+
+    func testNearbyAdvertiserWithoutSubnetScan() async throws {
+        let mac = DropNearbyDiscovery()
+        let phone = DropNearbyDiscovery()
+        let phoneID = UUID().uuidString
+        var discovered: DropPeerInfo?
+        defer { mac.stop(); phone.stop() }
+        mac.start(id: UUID().uuidString, name: "Mac", kind: "mac") { discovered = $0[phoneID] }
+        phone.start(id: phoneID, name: "Nearby iPhone", kind: "phone") { _ in }
+        for _ in 0..<100 where discovered == nil {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertEqual(discovered?.name, "Nearby iPhone")
+        XCTAssertNil(discovered?.host)
+    }
+
     func testBonjourDiscoveryAfterRefresh() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -7,8 +7,7 @@ struct DropDevicesPane: View {
     @State private var showRename = false
     @State private var nameDraft = ""
 
-    @State private var codeTarget: DropDevice?
-    @State private var code = ""
+    @State private var pairingTarget: DropDevice?
     @State private var busyID: String?
     @State private var result = ""
 
@@ -31,13 +30,16 @@ struct DropDevicesPane: View {
         if busyID == device.id {
             ProgressView().controlSize(.small)
         } else {
-            Menu(DropL(paired ? "重新配对" : "配对")) {
-                Button(DropL("请求对方确认")) { pair(device) }
-                Button(DropL("输入配对码")) {
-                    code = ""
-                    codeTarget = device
-                }
+            Button {
+                pairingTarget = device
+            } label: {
+                Text(DropL(paired ? "重新配对" : "配对"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .padding(.horizontal, 13).padding(.vertical, 6)
+                    .foregroundStyle(DropTheme.accent)
+                    .background(DropTheme.accent.opacity(0.12), in: Capsule())
             }
+            .buttonStyle(.plain)
             .fixedSize()
             .disabled(busyID != nil)
         }
@@ -77,15 +79,11 @@ struct DropDevicesPane: View {
             .padding(18)
         }
         .task { state.sync.rescanSubnet() }
-        .alert(DropL("输入配对码"), isPresented: Binding(
-            get: { codeTarget != nil }, set: { if !$0 { codeTarget = nil } }
-        ), presenting: codeTarget) { device in
-            TextField("配对码", text: $code)
-            Button("取消", role: .cancel) {}
-            Button(DropL("配对")) { pair(device, using: code) }
-                .disabled(code.count != 6 || !code.allSatisfy { $0.isASCII && $0.isNumber })
-        } message: { device in
-            Text(device.displayName + " · " + DropL("在对方的配对页面查看配对码。"))
+        .sheet(item: $pairingTarget) { device in
+            NearbyPairSheet(device: device) { digits in
+                pairingTarget = nil
+                pair(device, using: digits)
+            }
         }
         .alert("修改本机名称", isPresented: $showRename) {
             TextField("设备名称", text: $nameDraft)
@@ -345,5 +343,87 @@ struct DropPairingSheet: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+private struct NearbyPairSheet: View {
+    let device: DropDevice
+    let pair: (String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var enteringCode = false
+    @State private var digits = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 18) {
+            HStack {
+                if enteringCode {
+                    Button {
+                        enteringCode = false
+                        digits = ""
+                    } label: { Image(systemName: "chevron.left") }
+                    .accessibilityLabel(DropL("返回"))
+                }
+                Spacer()
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 18))
+                }
+                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel(DropL("取消"))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+
+            Image(systemName: device.kind.systemImage)
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(DropTheme.accent)
+                .frame(width: 56, height: 56)
+                .background(DropTheme.accent.opacity(0.12), in: Circle())
+            Text(device.displayName)
+                .font(.title2.bold()).lineLimit(2).multilineTextAlignment(.center)
+            if enteringCode {
+                Text(DropL("在对方的配对页面查看配对码。"))
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                TextField(DropL("配对码"), text: $digits)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 22, weight: .medium, design: .monospaced))
+                    .multilineTextAlignment(.center)
+                    .padding(12)
+                    .background(DropTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 10))
+                    .focused($focused)
+                    .onAppear { focused = true }
+                    .onChange(of: digits) { value in
+                        digits = String(value.filter { $0.isASCII && $0.isNumber }.prefix(6))
+                    }
+                Button(DropL("配对")) { pair(digits) }
+                    .buttonStyle(.borderedProminent).tint(DropTheme.accent)
+                    .controlSize(.large).keyboardShortcut(.defaultAction)
+                    .disabled(digits.count != 6)
+            } else {
+                VStack(spacing: 10) {
+                    option("请求对方确认", icon: "person.crop.circle.badge.checkmark") { pair(nil) }
+                    option("输入配对码", icon: "number.square") { enteringCode = true }
+                }
+            }
+        }
+        .padding(22)
+        .frame(width: 360)
+        .background(DropTheme.canvas)
+    }
+
+    private func option(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 17))
+                    .foregroundStyle(DropTheme.accent).frame(width: 24)
+                Text(DropL(title)).font(.body.weight(.medium))
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(15)
+            .background(DropTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

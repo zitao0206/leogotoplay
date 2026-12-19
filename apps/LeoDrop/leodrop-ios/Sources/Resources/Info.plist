@@ -29,6 +29,7 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_leodrop._tcp</string>
+		<string>_leodrop-near._tcp</string>
 		<string>_leodrop._udp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>

@@ -476,8 +476,10 @@ final class DropAppModel: ObservableObject {
     func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .active:
+            if started { pusher.refreshNearby() }
             startHeartbeat()
         case .background:
+            pusher.pauseNearby()
             stopHeartbeat()
             // 退后台就断开确认链路，别把最后一次在线状态带到另一张网络里。
             reachablePeerIDs.removeAll()
@@ -1064,6 +1066,7 @@ final class DropAppModel: ObservableObject {
 
     /// 路由器挡掉 mDNS 时唯一的自动发现路径。
     func scanNearby() {
+        pusher.refreshNearby()
         Task { await runScan() }
     }
 
