@@ -302,7 +302,7 @@ struct DropComposeView: View {
                     DatePicker("", selection: $revealAt, displayedComponents: [.date, .hourAndMinute])
                         .labelsHidden()
                         .controlSize(.small)
-                    Text("按本机时区 \(TimeZone.current.identifier)")
+                    Text(DropL("按本机时区 %@", TimeZone.current.identifier))
                         .font(.system(size: 10))
                         .foregroundStyle(.tertiary)
                 }

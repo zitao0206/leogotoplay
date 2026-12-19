@@ -200,7 +200,7 @@ struct DropSettingsView: View {
 
     private var cacheText: String {
         if cacheBytes < 1024 { return "0 KB" }
-        return ByteCountFormatter.string(fromByteCount: Int64(cacheBytes), countStyle: .file)
+        return DropByteCountText(Int64(cacheBytes))
     }
 
     private func refreshCache() {

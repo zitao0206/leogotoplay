@@ -1,0 +1,108 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoDrop uses the local network to find nearby devices and transfer files directly between them. Nothing leaves your Wi-Fi."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoDrop nutzt das lokale Netzwerk, um Geräte in der Nähe zu finden und Dateien direkt zwischen ihnen zu übertragen. Nichts verlässt dein WLAN."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoDrop utilise le réseau local pour trouver les appareils à proximité et transférer des fichiers directement entre eux. Rien ne quitte votre Wi-Fi."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoDrop usa la red local para encontrar dispositivos cercanos y transferir archivos directamente entre ellos. Nada sale de tu Wi-Fi."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoDrop 使用本地网络发现附近设备并互传文件，数据不会离开当前局域网。"
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select photos and videos from your library to send."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos und Videos aus deiner Mediathek zum Senden auswählen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélectionnez des photos et vidéos de votre photothèque pour les envoyer."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecciona fotos y vídeos de tu fototeca para enviarlos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择相册中的照片和视频，放进池子发送。"
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryAddUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save received photos and videos to your photo library."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empfangene Fotos und Videos in deiner Mediathek sichern."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer les photos et vidéos reçues dans votre photothèque."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar las fotos y vídeos recibidos en tu fototeca."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把收到的照片和视频保存到相册。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -338,7 +338,7 @@ public final class DropMessageStore: ObservableObject {
             let data = try JSONEncoder.drop.encode(messages)
             try data.write(to: storeFile, options: .atomic)
         } catch {
-            errorMessage = "消息没存下来：\(error.localizedDescription)"
+            errorMessage = DropText("消息没存下来：%@", error.localizedDescription)
         }
     }
 }

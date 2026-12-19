@@ -1,11 +1,17 @@
 import AppKit
 import SwiftUI
+import LeogotoDropKit
 
 @main
 struct LeoDropMacApp: App {
     init() {
         // 视觉对齐 LeoCool：整个 App 固定深色，不跟随系统浅色。
         NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
+        // Kit 只给词表键，取词走 App 的界面语言。
+        DropL10n.localize = {
+            DropL10n.locale = Locale(identifier: DropLanguageStore.drop.current.bundleCode)
+            return DropL($0)
+        }
     }
 
     /// 进程启动时刻，用来识别「系统恢复出来的窗口」。

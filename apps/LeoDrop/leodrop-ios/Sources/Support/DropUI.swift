@@ -27,6 +27,23 @@ func DropL(_ key: String) -> String {
     DropLocalization.text(key)
 }
 
+/// 字节数按界面语言格式化（避免德语界面显示英文单位）。
+func DropByteCountText(_ bytes: Int64) -> String {
+    bytes.formatted(.byteCount(style: .file).locale(DropL10n.locale))
+}
+
+/// 单个数量：模板是复数格式，用 `String(format:)` 才能按 1/多 选变体。
+func DropL(_ key: String, count: Int) -> String {
+    String(format: DropLocalization.text(key), count)
+}
+
+/// 带占位符的版本：模板从词表取，参数按 C 格式填。
+func DropL(_ key: String, _ args: CVarArg...) -> String {
+    let template = DropLocalization.text(key)
+    guard !args.isEmpty else { return template }
+    return String(format: template, arguments: args)
+}
+
 // MARK: - 视觉
 
 /// 与设计稿 `leodrop-ios-final-v3` 对齐的深色 token。

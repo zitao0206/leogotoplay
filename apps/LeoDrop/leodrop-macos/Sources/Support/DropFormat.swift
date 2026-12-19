@@ -1,15 +1,8 @@
 import Foundation
+import LeogotoDropKit
 
 /// 展示层的格式化。只做数字和日期，不碰业务判断。
 enum DropFormat {
-    private static let byteFormatter: ByteCountFormatter = {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        formatter.allowedUnits = [.useKB, .useMB, .useGB]
-        formatter.isAdaptive = true
-        return formatter
-    }()
-
     // DateFormatter 建一次就很贵，列表每滚一屏都新建会把主线程拖住。
     // 这里按语言缓存，切换界面语言时只换 locale。
     private static var listFormatter = DateFormatter()
@@ -32,7 +25,8 @@ enum DropFormat {
     /// `1.2 GB`、`86 MB`、`412 B`。
     static func bytes(_ count: Int64) -> String {
         if count < 1024 { return "\(count) B" }
-        return byteFormatter.string(fromByteCount: count)
+        // 字节单位跟着界面语言走：格式化器本身的 locale 读不到，改用可指定语言的格式样式。
+        return count.formatted(.byteCount(style: .file).locale(DropL10n.locale))
     }
 
     /// 列表里的时间：今天 / 昨天 / 周几 / 具体日期。

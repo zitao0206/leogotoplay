@@ -9,6 +9,12 @@ struct LeoDropApp: App {
 
     init() {
         DropTheme.configureUIKitAppearance()
+        // Kit 里抛出的错误、同步摘要都只给「键」，取词交给 App。
+        DropL10n.localize = {
+            // 取词的同时刷新语言，字节单位、排序这类系统格式化也跟着切。
+            DropL10n.locale = Locale(identifier: DropLocalization.current.bundleCode)
+            return DropLocalization.text($0)
+        }
     }
 
     var body: some Scene {

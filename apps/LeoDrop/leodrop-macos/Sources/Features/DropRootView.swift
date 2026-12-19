@@ -72,7 +72,7 @@ struct DropRootView: View {
             Button("确认") { state.sync.resolvePendingPairRequest(accept: true) }
             Button("拒绝", role: .cancel) { state.sync.resolvePendingPairRequest(accept: false) }
         } message: { request in
-            Text("\(request.deviceName) 想要与你建立连接")
+            Text("\(DropLibrary.alias(for: request.deviceID) ?? request.deviceName) 想要与你建立连接")
         }
         .alert("给设备改名", isPresented: Binding(
             get: { state.renamingDeviceID != nil },
@@ -319,9 +319,9 @@ struct DropOutboxPane: View {
         }
         .background {
             Group {
-                Button("Home") { state.selectShareDevice(device.id) }.keyboardShortcut("1")
-                Button("Inbox") { state.selectBoardTab(.accept) }.keyboardShortcut("2")
-                Button("Outbox") { state.selectBoardTab(.deliver) }.keyboardShortcut("3")
+                Button(DropL("本机")) { state.selectShareDevice(device.id) }.keyboardShortcut("1")
+                Button(DropReceiveText()) { state.selectBoardTab(.accept) }.keyboardShortcut("2")
+                Button(DropL("发件箱")) { state.selectBoardTab(.deliver) }.keyboardShortcut("3")
             }.hidden()
         }
     }
@@ -481,7 +481,7 @@ struct DropOutboxPane: View {
                     if items.isEmpty {
                         emptyState
                     } else if visible.isEmpty {
-                        Text("\(DropL(filter.title))（0）")
+                        Text(DropL("%@（0）", DropL(filter.title)))
                             .foregroundStyle(.secondary)
                             .padding(.top, 48)
                     }
@@ -881,7 +881,7 @@ struct DropInboxPane: View {
             .padding(20)
             .frame(width: 520, height: 380)
         }
-        .alert("删除选中的 \(selection.count) 项？", isPresented: $confirmDeleteSelection) {
+        .alert(DropL("删除选中的 %lld 项？", count: selection.count), isPresented: $confirmDeleteSelection) {
             Button("删除", role: .destructive) { deleteSelection() }
             Button("取消", role: .cancel) {}
         } message: {

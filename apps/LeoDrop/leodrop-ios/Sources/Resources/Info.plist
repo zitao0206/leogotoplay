@@ -32,14 +32,11 @@
 		<string>_leodrop._udp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>LeoDrop 使用本地网络发现附近设备并互传文件，数据不会离开当前局域网。
-LeoDrop uses the local network to find nearby devices and transfer files; nothing leaves your Wi-Fi.</string>
+	<string>LeoDrop uses the local network to find nearby devices and transfer files directly between them. Nothing leaves your Wi-Fi.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>把收到的照片和视频保存到相册。
-Save received photos and videos to your photo library.</string>
+	<string>Save received photos and videos to your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>选择相册中的照片和视频，放进池子发送。
-Select photos and videos from your library to send.</string>
+	<string>Select photos and videos from your library to send.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -28,7 +28,7 @@ struct DropRootView: View {
             Button("确认") { model.respondToPairRequest(accept: true) }
             Button("拒绝", role: .cancel) { model.respondToPairRequest(accept: false) }
         } message: { request in
-            Text("\(request.deviceName) 想要与你建立连接")
+            Text("\(DropLibrary.alias(for: request.deviceID) ?? request.deviceName) 想要与你建立连接")
         }
         .overlay(alignment: .bottom) {
             toast

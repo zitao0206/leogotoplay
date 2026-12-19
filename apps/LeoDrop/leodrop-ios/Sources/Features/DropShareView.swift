@@ -516,7 +516,7 @@ struct DropShareView: View {
         }
         .onDisappear { cancelSelection(); deleteRequest = nil }
         .sheet(item: $batchShare) { BatchActivity(items: $0.items) }
-        .alert(deleteRequest.map { String(format: DropL("删除选中的 %lld 项？"), $0.count) } ?? "",
+        .alert(deleteRequest.map { DropL("删除选中的 %lld 项？", count: $0.count) } ?? "",
             isPresented: Binding(get: { deleteRequest != nil }, set: { if !$0 { deleteRequest = nil } }),
             presenting: deleteRequest) { request in
                 Button(DropL("删除"), role: .destructive) { request.action() }
@@ -1423,7 +1423,7 @@ struct DropOutboxRow: View {
     var onDelete: () -> Void
 
     private var sizeText: String {
-        ByteCountFormatter.string(fromByteCount: item.byteCount, countStyle: .file)
+        DropByteCountText(item.byteCount)
     }
 
     var body: some View {

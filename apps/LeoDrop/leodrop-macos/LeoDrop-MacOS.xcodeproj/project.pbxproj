@@ -18,6 +18,7 @@
 		92AD6ED174FC976B30511C27 /* DropFileListPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3F92BB29C2895BA36101EAD /* DropFileListPane.swift */; };
 		96BDEC24CB28CBCB718821CB /* DropWindowConfigurator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5C7394322E2CF4C995DAB26 /* DropWindowConfigurator.swift */; };
 		9803A2916B43AB90F5C74878 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 3A92FC5D2C6104136CE8D094 /* PrivacyInfo.xcprivacy */; };
+		3510747888B8454292654396 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 6622115D7D744D549B56014E /* InfoPlist.xcstrings */; };
 		9D10A3872D68F9BE11B4F781 /* LeoDropMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4591F8978833430638FAE5A2 /* LeoDropMacApp.swift */; };
 		9D7329FEE6AA186CFAD5DA3B /* DropNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26343A4E778D2EC2E6598BAD /* DropNotifier.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* DropLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* DropLanguage.swift */; };
@@ -40,6 +41,7 @@
 		26343A4E778D2EC2E6598BAD /* DropNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropNotifier.swift; sourceTree = "<group>"; };
 		2B994AA709F150CBD1052111 /* DropMessagesPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropMessagesPane.swift; sourceTree = "<group>"; };
 		3A92FC5D2C6104136CE8D094 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		6622115D7D744D549B56014E /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		3E1395CFFC4C5C32549637A0 /* DropFolderAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropFolderAccess.swift; sourceTree = "<group>"; };
 		4079268DBC7BB70D6EFA0C5A /* DropTreePane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropTreePane.swift; sourceTree = "<group>"; };
 		4591F8978833430638FAE5A2 /* LeoDropMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoDropMacApp.swift; sourceTree = "<group>"; };
@@ -100,6 +102,7 @@
 				C253A81C97159B489983B4A8 /* Info.plist */,
 				9A49C5F898659C478047FE20 /* Localizable.xcstrings */,
 				3A92FC5D2C6104136CE8D094 /* PrivacyInfo.xcprivacy */,
+				6622115D7D744D549B56014E /* InfoPlist.xcstrings */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -224,6 +227,7 @@
 			files = (
 				585ADB2D851F4FD17B07603E /* Assets.xcassets in Resources */,
 				9803A2916B43AB90F5C74878 /* PrivacyInfo.xcprivacy in Resources */,
+				3510747888B8454292654396 /* InfoPlist.xcstrings in Resources */,
 				FE4F51801EAF3FCDD3975E5C /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

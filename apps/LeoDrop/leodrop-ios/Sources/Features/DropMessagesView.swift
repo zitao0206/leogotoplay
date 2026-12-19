@@ -342,7 +342,7 @@ struct DropMessageThreadView: View {
     private var composer: some View {
         VStack(spacing: 6) {
             HStack(alignment: .bottom, spacing: 8) {
-                TextField("发给 \(model.shortName(peer.name))…", text: $draft)
+                TextField(DropL("发给 %@…", model.shortName(peer.name)), text: $draft)
                     .focused($isComposing)
                     .submitLabel(.send)
                     .onSubmit(sendDraft)

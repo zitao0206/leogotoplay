@@ -165,7 +165,7 @@ struct DropFileListPane: View {
 
     private var selectionBar: some View {
         HStack(spacing: 10) {
-            Text("已选 \(selection.count) 条")
+            Text(DropL("已选 %lld 条", count: selection.count))
                 .font(.system(size: 11.5, weight: .medium))
             Spacer()
             Button(allSelected ? "取消全选" : "全选") {

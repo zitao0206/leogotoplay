@@ -7,15 +7,76 @@ struct DropDevicesPane: View {
     @State private var showRename = false
     @State private var nameDraft = ""
 
+    @State private var codeTarget: DropDevice?
+    @State private var code = ""
+    @State private var busyID: String?
+    @State private var result = ""
+
+    private func pair(_ device: DropDevice, using digits: String? = nil) {
+        guard busyID == nil else { return }
+        busyID = device.id
+        result = ""
+        Task {
+            defer { busyID = nil }
+            do {
+                _ = try await state.sync.requestPairNearby(id: device.id, code: digits)
+                result = device.displayName + " · " + DropL("配对成功")
+            } catch {
+                result = device.displayName + " · " + error.localizedDescription
+            }
+        }
+    }
+
+    @ViewBuilder private func pairMenu(_ device: DropDevice, paired: Bool) -> some View {
+        if busyID == device.id {
+            ProgressView().controlSize(.small)
+        } else {
+            Menu(DropL(paired ? "重新配对" : "配对")) {
+                Button(DropL("请求对方确认")) { pair(device) }
+                Button(DropL("输入配对码")) {
+                    code = ""
+                    codeTarget = device
+                }
+            }
+            .fixedSize()
+            .disabled(busyID != nil)
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 pairingCodeCard
+                HStack {
+                    Text(DropL("附近设备")).font(.headline)
+                    Button { state.sync.rescanSubnet() } label: { Image(systemName: "arrow.clockwise") }
+                        .accessibilityLabel(DropL("刷新"))
+                }
+                if !result.isEmpty { Text(result).foregroundStyle(.secondary) }
+                ForEach(state.sync.nearbyDevices) { device in
+                    HStack {
+                        Label(device.displayName, systemImage: device.kind.systemImage)
+                        Spacer()
+                        rowField("IP", deviceAddress(device), width: 115, mono: true)
+                        pairMenu(device, paired: false)
+                    }.padding(12).background(DropTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+                }
+                Text(DropL("已配对设备")).font(.headline)
                 pairedList
             }
             .padding(18)
         }
         .task { state.sync.rescanSubnet() }
+        .alert(DropL("输入配对码"), isPresented: Binding(
+            get: { codeTarget != nil }, set: { if !$0 { codeTarget = nil } }
+        ), presenting: codeTarget) { device in
+            TextField("配对码", text: $code)
+            Button("取消", role: .cancel) {}
+            Button(DropL("配对")) { pair(device, using: code) }
+                .disabled(code.count != 6 || !code.allSatisfy { $0.isASCII && $0.isNumber })
+        } message: { device in
+            Text(device.displayName + " · " + DropL("在对方的配对页面查看配对码。"))
+        }
         .alert("修改本机名称", isPresented: $showRename) {
             TextField("设备名称", text: $nameDraft)
             Button("取消", role: .cancel) {}
@@ -77,7 +138,7 @@ struct DropDevicesPane: View {
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
             }
-            .frame(minWidth: 130, maxWidth: 210, alignment: .leading)
+            .frame(minWidth: 65, maxWidth: 210, alignment: .leading)
 
             HStack(spacing: 5) {
                 DropDot(tone: device.isOnline ? .online : .offline, size: 6)
@@ -86,9 +147,9 @@ struct DropDevicesPane: View {
                     .foregroundStyle(device.isOnline ? DropTheme.positive : Color.secondary)
                     .lineLimit(1)
             }
-            .frame(width: 118, alignment: .leading)
+            .frame(width: 80, alignment: .leading)
 
-            rowField("IP", deviceAddress(device), width: 156, mono: true)
+            rowField("IP", deviceAddress(device), width: 115, mono: true)
 
             Spacer(minLength: 8)
 
@@ -104,8 +165,9 @@ struct DropDevicesPane: View {
                     .help(DropL("在侧栏显示"))
                     .accessibilityLabel(DropL("在侧栏显示"))
                 }
+                pairMenu(device, paired: true)
                 Button("重命名") { state.beginRenameDevice(device) }
-                Button("解除配对") { state.library.unpair(id: device.id) }
+                Button("解除配对") { state.sync.unpair(id: device.id) }
             }
             .controlSize(.small)
             .fixedSize(horizontal: true, vertical: false)
@@ -115,9 +177,7 @@ struct DropDevicesPane: View {
     }
 
     private func deviceAddress(_ device: DropDevice) -> String {
-        guard let host = device.lastKnownHost else { return "—" }
-        guard let port = device.lastKnownPort else { return host }
-        return "\(host):\(port)"
+        device.lastKnownHost ?? "—"
     }
 
     private func rowField(_ title: String, _ value: String, width: CGFloat, mono: Bool = false) -> some View {
@@ -125,7 +185,7 @@ struct DropDevicesPane: View {
             Text(title)
                 .font(.system(size: 9.5))
                 .foregroundStyle(.tertiary)
-            Text(value)
+            Text(value).textSelection(.enabled).help(value)
                 .font(.system(size: 11.5, design: mono ? .monospaced : .default))
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -178,10 +238,10 @@ struct DropDevicesPane: View {
                         .textSelection(.enabled)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("在 iPhone 上点「输入配对码」，把这串填进去。七天一换，也能手动换。")
+                    Text(DropL("选择附近设备发起配对，或在对方设备输入此码。"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
-                    Text("还剩 \(state.sync.pairingCodeDaysLeft) 天自动换")
+                    Text(DropL("配对码每 24 小时更换，使用后立即失效。"))
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                     Text("没配对的人能看见这台机器，但推不进来。")
@@ -217,7 +277,7 @@ struct DropPairingSheet: View {
             Text("添加设备")
                 .font(.system(size: 16, weight: .semibold))
 
-            Text("这台机器的配对码：\(state.sync.pairingCode)。在 iPhone 上点「输入配对码」填进去，配对完就在设备列表里。")
+            Text(DropL("这台机器的配对码：%@。在 iPhone 上点「输入配对码」填进去，配对完就在设备列表里。", state.sync.pairingCode))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -236,7 +296,7 @@ struct DropPairingSheet: View {
             if state.library.prioritizedDevices.isEmpty {
                 HStack(spacing: 6) {
                     DropDot(tone: .offline, size: 6)
-                    Text("还没有设备出现。本机正在广播：\(state.sync.isBroadcasting ? "是" : "否")")
+                    Text(DropL("还没有设备出现。本机正在广播：%@", state.sync.isBroadcasting ? DropL("是") : DropL("否")))
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 }

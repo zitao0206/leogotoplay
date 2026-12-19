@@ -57,6 +57,7 @@ struct SyncResponse: Codable, Sendable {
     /// 应答方自报的局域网 IPv4。连接可能落在 IPv6 链路本地地址上，
     /// 那个地址用户在自己机器的网络设置里对不上号。
     var address: String?
+    var listenPort: UInt16?
 }
 
 public enum DropFileAccess: String, Codable, LocalizedError, Sendable {
@@ -103,7 +104,7 @@ private final class RouteRace: @unchecked Sendable {
     init(_ candidates: [NWConnection]) { pending = candidates }
 
     func run(timeout: TimeInterval, mode: DropTransferMode) async throws -> NWConnection {
-        guard !pending.isEmpty else { throw DropActionError.transferFailed("当前传输模式下没有可用路径") }
+        guard !pending.isEmpty else { throw DropActionError.transferFailed(DropText("当前传输模式下没有可用路径")) }
         return try await withCheckedThrowingContinuation { continuation in
             queue.async { [self] in
                 completion = continuation
@@ -113,7 +114,7 @@ private final class RouteRace: @unchecked Sendable {
                         switch state {
                         case .ready:
                             if !mode.permits(candidate.currentPath) {
-                                reject(candidate, DropActionError.transferFailed("连接不符合当前传输模式"))
+                                reject(candidate, DropActionError.transferFailed(DropText("连接不符合当前传输模式")))
                             } else {
                                 finish(.success(candidate), keeping: candidate)
                             }
@@ -125,7 +126,7 @@ private final class RouteRace: @unchecked Sendable {
                     candidate.start(queue: queue)
                 }
                 queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
-                    self?.finish(.failure(DropActionError.transferFailed("对方没响应，连不上")))
+                    self?.finish(.failure(DropActionError.transferFailed(DropText("对方没响应，连不上"))))
                 }
             }
         }
@@ -187,7 +188,7 @@ final class FrameChannel {
         try await sendJSON(request)
         let reply = try await receiveJSON(SyncResponse.self)
         if let target, reply.deviceID != target {
-            throw DropActionError.transferFailed("设备地址已变化，请重新连接")
+            throw DropActionError.transferFailed(DropText("设备地址已变化，请重新连接"))
         }
         if let denial = reply.fileAccess { throw denial }
         guard reply.ok else { throw DropActionError.transferFailed(reply.error ?? "无法确认接收状态") }
@@ -228,10 +229,10 @@ final class FrameChannel {
 
     func send(_ payload: Data) async throws {
         guard payload.count <= Self.maxFrameBytes else {
-            throw DropActionError.transferFailed("单帧数据过大，已中止传输")
+            throw DropActionError.transferFailed(DropText("单帧数据过大，已中止传输"))
         }
         guard let connection else {
-            throw DropActionError.transferFailed("连接尚未建立")
+            throw DropActionError.transferFailed(DropText("连接尚未建立"))
         }
         var frame = Data()
         var length = UInt32(payload.count).bigEndian
@@ -255,7 +256,7 @@ final class FrameChannel {
     func receiveFrame() async throws -> Data {
         while buffer.count < 4 {
             guard let chunk = try await receiveChunk() else {
-                throw DropActionError.transferFailed("对端提前断开了连接")
+                throw DropActionError.transferFailed(DropText("对端提前断开了连接"))
             }
             buffer.append(chunk)
         }
@@ -266,7 +267,7 @@ final class FrameChannel {
         }
         while buffer.count < 4 + Int(length) {
             guard let chunk = try await receiveChunk() else {
-                throw DropActionError.transferFailed("数据没传完")
+                throw DropActionError.transferFailed(DropText("数据没传完"))
             }
             buffer.append(chunk)
         }
@@ -293,7 +294,7 @@ final class FrameChannel {
         }
         while result.count < Int(count) {
             guard let chunk = try await receiveChunk() else {
-                throw DropActionError.transferFailed("文件内容没传完")
+                throw DropActionError.transferFailed(DropText("文件内容没传完"))
             }
             let need = Int(count) - result.count
             result.append(chunk.prefix(need))
@@ -334,7 +335,7 @@ final class FrameChannel {
         while result.count < target {
             let frame = try await receiveFrame()
             if frame.isEmpty {
-                throw DropActionError.transferFailed("文件内容没传完")
+                throw DropActionError.transferFailed(DropText("文件内容没传完"))
             }
             result.append(frame)
         }
@@ -360,10 +361,10 @@ final class FrameChannel {
             .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
             .volumeAvailableCapacityForImportantUsage,
            available < count {
-            throw DropActionError.transferFailed("接收目录空间不足")
+            throw DropActionError.transferFailed(DropText("接收目录空间不足"))
         }
         guard fileManager.createFile(atPath: url.path, contents: nil) else {
-            throw DropActionError.transferFailed("无法创建接收临时文件")
+            throw DropActionError.transferFailed(DropText("无法创建接收临时文件"))
         }
         let handle = try FileHandle(forWritingTo: url)
         defer { try? handle.close() }
@@ -372,7 +373,7 @@ final class FrameChannel {
             while written < count {
                 let frame = try await receiveFrame()
                 if frame.isEmpty {
-                    throw DropActionError.transferFailed("文件内容没传完")
+                    throw DropActionError.transferFailed(DropText("文件内容没传完"))
                 }
                 let take = min(Int64(frame.count), count - written)
                 try handle.write(contentsOf: frame.prefix(Int(take)))
@@ -420,7 +421,7 @@ final class FrameChannel {
 
     private func receiveChunk() async throws -> Data? {
         guard let connection else {
-            throw DropActionError.transferFailed("连接尚未建立")
+            throw DropActionError.transferFailed(DropText("连接尚未建立"))
         }
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data?, Error>) in
             connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
@@ -651,7 +652,7 @@ public final class DropSyncEngine: ObservableObject {
                                 self?.startListener(preferFixedPort: false)
                             }
                         } else {
-                            self.errorMessage = "无法广播本机：\(error.localizedDescription)"
+                            self.errorMessage = DropText("无法广播本机：%@", error.localizedDescription)
                         }
                     default:
                         break
@@ -668,7 +669,7 @@ public final class DropSyncEngine: ObservableObject {
             listener.start(queue: .global(qos: .utility))
             self.listener = listener
         } catch {
-            errorMessage = "起不来监听端口：\(error.localizedDescription)"
+            errorMessage = DropText("起不来监听端口：%@", error.localizedDescription)
         }
     }
 
@@ -722,7 +723,11 @@ public final class DropSyncEngine: ObservableObject {
                 )
             )
             let response = try await channel.receiveJSON(SyncResponse.self)
-            return response.ok && response.deviceID == deviceID
+            guard response.ok, response.deviceID == deviceID, library.isPaired(deviceID) else { return false }
+            if case let .hostPort(host, _)? = channel.remoteEndpoint {
+                library.noteContact(deviceID: deviceID, host: String(describing: host), port: response.listenPort)
+            }
+            return true
         } catch {
             channel.close()
             return false
@@ -755,7 +760,7 @@ public final class DropSyncEngine: ObservableObject {
         browser.stateUpdateHandler = { [weak self] state in
             Task { @MainActor in
                 if case .failed(let error) = state {
-                    self?.errorMessage = "找不到局域网里的其他设备：\(error.localizedDescription)"
+                    self?.errorMessage = DropText("找不到局域网里的其他设备：%@", error.localizedDescription)
                 }
             }
         }
@@ -839,10 +844,7 @@ public final class DropSyncEngine: ObservableObject {
     private var pairFailures = 0
     private var pairBlockedUntil: Date?
 
-    /// 配对码：生成一次记下时间，七天内一直用它，到期自动换；也能手动换。
-    ///
-    /// 以前是一天一个，抄码太折腾；七天既不用天天跑机器前，码也不会一直不变。
-    public static let pairingCodeLifetime: TimeInterval = 7 * 24 * 60 * 60
+    public static let pairingCodeLifetime: TimeInterval = 24 * 60 * 60
 
     public func loadPairingCode() {
         let defaults = UserDefaults.standard
@@ -850,7 +852,7 @@ public final class DropSyncEngine: ObservableObject {
         if let cached = defaults.string(forKey: Self.pairingCodeKey),
            cached.count == 6,
            let issued = defaults.object(forKey: Self.pairingCodeIssuedKey) as? Date,
-           now.timeIntervalSince(issued) < Self.pairingCodeLifetime {
+           issued <= now, now.timeIntervalSince(issued) < Self.pairingCodeLifetime {
             pairingCode = cached
             pairingCodeExpiresAt = issued.addingTimeInterval(Self.pairingCodeLifetime)
         } else {
@@ -859,7 +861,7 @@ public final class DropSyncEngine: ObservableObject {
         scheduleCodeRenewal()
     }
 
-    /// 手动换一个：立刻作废旧码，有效期重新数七天。
+    /// 手动换一个：立刻作废旧码，有效期重新计算 24 小时。
     public func rotatePairingCode() {
         issuePairingCode(at: Date())
         scheduleCodeRenewal()
@@ -867,7 +869,7 @@ public final class DropSyncEngine: ObservableObject {
 
     /// 还剩几天自动换，给界面写文案用。
     public var pairingCodeDaysLeft: Int {
-        guard let expires = pairingCodeExpiresAt else { return 7 }
+        guard let expires = pairingCodeExpiresAt else { return 1 }
         let seconds = expires.timeIntervalSinceNow
         guard seconds > 0 else { return 0 }
         return max(1, Int(ceil(seconds / (24 * 60 * 60))))
@@ -888,7 +890,7 @@ public final class DropSyncEngine: ObservableObject {
             while !Task.isCancelled {
                 let expires = await MainActor.run { self?.pairingCodeExpiresAt }
                 let target = expires ?? Date().addingTimeInterval(Self.pairingCodeLifetime)
-                let seconds = max(60, target.timeIntervalSinceNow + 5)
+                let seconds = max(0.1, target.timeIntervalSinceNow)
                 try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
                 guard !Task.isCancelled else { return }
                 await MainActor.run { self?.loadPairingCode() }
@@ -896,26 +898,24 @@ public final class DropSyncEngine: ObservableObject {
         }
     }
 
-    /// 本机主动信任一台附近设备（Mac 上点「配对」）。对方的码走 `pair` 请求。
-    public func pairNearby(id: String) {
-        guard let device = nearbyDevices.first(where: { $0.id == id }) else { return }
-        library.pair(device)
-        nearbyDevices.removeAll { $0.id == id }
-        refreshBlockingReason()
+    public func unpair(id: String) {
+        library.unpair(id: id)
+        rebuildNearby()
     }
 
-    /// 点「配对」：先让对方弹框确认，确认了才建立连接。
-    public func requestPairNearby(id: String) async throws -> (deviceID: String, name: String, rootPath: String) {
-        guard let endpoint = services[id] ?? peers[id].map({ [$0] }) else {
+    public func requestPairNearby(id: String, code: String? = nil) async throws -> (deviceID: String, name: String, rootPath: String) {
+        guard let candidate = (lanDevices + nearbyDevices + library.remoteDevices).first(where: { $0.id == id }),
+              let routes = endpoint(for: candidate) else {
             throw DropActionError.transferFailed("这台设备已经不在附近了，重新扫一次")
         }
-        let channel = FrameChannel(routes: endpoint)
+        let channel = FrameChannel(routes: routes, mode: .smart)
         try await channel.start()
         defer { channel.close() }
 
         try await channel.sendJSON(
             SyncRequest(
-                method: SyncMethod.pairRequest.rawValue,
+                method: code == nil ? SyncMethod.pairRequest.rawValue : SyncMethod.pair.rawValue,
+                text: code,
                 deviceID: library.localDevice.id,
                 deviceName: library.localDevice.name,
                 listenPort: listeningPort
@@ -925,17 +925,19 @@ public final class DropSyncEngine: ObservableObject {
         guard response.ok else {
             throw DropActionError.transferFailed(response.error ?? "对方没有确认连接")
         }
-        guard let deviceID = response.deviceID else {
-            throw DropActionError.transferFailed("对端没有回身份")
+        guard let deviceID = response.deviceID, deviceID == id else {
+            throw DropActionError.transferFailed(DropText("对端没有回身份"))
         }
+        var host = candidate.lastKnownHost
+        if case let .hostPort(remote, _)? = channel.remoteEndpoint { host = String(describing: remote) }
         let device = DropDevice(
             id: deviceID,
-            name: response.deviceName ?? "另一台设备",
+            name: response.deviceName ?? DropText("另一台设备"),
             kind: DropDevice.Kind(rawValue: response.kind ?? "") ?? .phone,
             rootPath: response.rootPath ?? "/LeoDrop",
             isLocal: false,
             isOnline: true,
-            lastSeenAt: Date()
+            lastSeenAt: Date(), lastKnownHost: host, lastKnownPort: response.listenPort ?? candidate.lastKnownPort
         )
         library.pair(device)
         if let reported = response.deviceName { library.rememberName(reported, for: deviceID) }
@@ -955,12 +957,13 @@ public final class DropSyncEngine: ObservableObject {
 
     /// 弹框等用户决定，超时按拒绝处理，免得对方一直挂着。
     private func waitForPairDecision(_ request: DropPairRequest, timeout: TimeInterval = 45) async -> Bool {
+        guard pairRequestContinuation == nil else { return false }
         pendingPairRequest = request
         let accepted = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             pairRequestContinuation = continuation
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-                guard self.pairRequestContinuation != nil else { return }
+                guard self.pendingPairRequest?.id == request.id, self.pairRequestContinuation != nil else { return }
                 self.pairRequestContinuation = nil
                 self.pendingPairRequest = nil
                 continuation.resume(returning: false)
@@ -973,12 +976,19 @@ public final class DropSyncEngine: ObservableObject {
     private func rebuildNearby() {
         var all: [String: DropDevice] = [:]
         for (id, device) in browsedDevices { all[id] = device }
-        for (id, device) in scannedDeviceMap where all[id] == nil { all[id] = device }
+        for (id, device) in scannedDeviceMap {
+            if all[id] == nil { all[id] = device }
+            else if all[id]?.lastKnownHost == nil {
+                all[id]?.lastKnownHost = device.lastKnownHost
+                all[id]?.lastKnownPort = device.lastKnownPort
+            }
+        }
+        for id in Array(all.keys) { all[id]?.localName = DropLibrary.alias(for: id) }
         // mDNS 拿不到 TXT 时会先叫「另一台设备」；配对记录里有真名就用真名，
         // 否则刚连上的设备会一直显示占位名。
         for device in library.remoteDevices where !device.isLocal {
             guard var existing = all[device.id] else { continue }
-            if existing.name == "另一台设备" || existing.name.isEmpty {
+            if isUnknownDeviceName(existing.name) {
                 existing.name = device.name
                 all[device.id] = existing
             }
@@ -999,7 +1009,7 @@ public final class DropSyncEngine: ObservableObject {
         }
         nearbyDevices = fresh
             .filter { !library.isPaired($0.id) }
-            .sorted { $0.name < $1.name }
+            .sorted { dropLocalizedLess($0.name, $1.name) }
 
         // 局域网清单要「全」：本轮扫到/浏览到的，加上已经配对过的（哪怕这次没露面，
         // 也按离线列出来），这样列表不会因为对方切后台就凭空少一台。
@@ -1094,7 +1104,7 @@ public final class DropSyncEngine: ObservableObject {
         for result in results {
             guard case let .service(name, _, _, _) = result.endpoint else { continue }
             var deviceID = DropBonjourName.fullDeviceID(from: name)
-            var displayName = "另一台设备"
+            var displayName = DropText("另一台设备")
             var kind = "mac"
             var path = "/LeoDrop"
 
@@ -1112,7 +1122,7 @@ public final class DropSyncEngine: ObservableObject {
                 if let value = txt["path"] { path = value }
             }
             if let deviceID, let known = library.remoteDevices.first(where: { $0.id == deviceID }) {
-                if displayName == "另一台设备" { displayName = known.name }
+                if isUnknownDeviceName(displayName) { displayName = known.name }
                 kind = known.kind.rawValue
                 path = known.rootPath
             }
@@ -1184,6 +1194,8 @@ public final class DropSyncEngine: ObservableObject {
             default: break
             }
 
+            var contactHost: String?
+            if case let .hostPort(host, _)? = channel.remoteEndpoint { contactHost = String(describing: host) }
             // 谁来敲过门，就顺手记下它的地址和监听端口，回推不用再等 mDNS。
             if let sender = request.deviceID, !sender.isEmpty, sender != library.localDevice.id {
                 var host: String?
@@ -1235,7 +1247,7 @@ public final class DropSyncEngine: ObservableObject {
                 try await channel.sendJSON(response)
 
             case .pair:
-                guard let deviceID = request.deviceID, !deviceID.isEmpty else {
+                guard let deviceID = request.deviceID, !deviceID.isEmpty, deviceID != library.localDevice.id else {
                     try await channel.sendJSON(SyncResponse(ok: false, error: "缺设备身份"))
                     continue
                 }
@@ -1243,7 +1255,8 @@ public final class DropSyncEngine: ObservableObject {
                     try await channel.sendJSON(SyncResponse(ok: false, error: "配对码试错次数太多，请稍后再试"))
                     continue
                 }
-                guard let code = request.text, code == pairingCode else {
+                if let expiry = pairingCodeExpiresAt, expiry <= Date() { loadPairingCode() }
+                guard !pairingCode.isEmpty, let code = request.text, code == pairingCode else {
                     pairFailures += 1
                     if pairFailures >= 5 {
                         pairFailures = 0
@@ -1259,12 +1272,12 @@ public final class DropSyncEngine: ObservableObject {
                 library.pair(
                     DropDevice(
                         id: deviceID,
-                        name: request.deviceName ?? "另一台设备",
+                        name: request.deviceName ?? DropText("另一台设备"),
                         kind: DropDevice.Kind(rawValue: "phone") ?? .phone,
                         rootPath: request.path ?? "/LeoDrop",
                         isLocal: false,
                         isOnline: true,
-                        lastSeenAt: Date()
+                        lastSeenAt: Date(), lastKnownHost: contactHost, lastKnownPort: request.listenPort
                     )
                 )
                 if let reported = request.deviceName {
@@ -1279,17 +1292,18 @@ public final class DropSyncEngine: ObservableObject {
                 response.deviceID = library.localDevice.id
                 response.deviceName = library.localDevice.name
                 response.kind = "mac"
+                response.listenPort = listeningPort
                 response.rootPath = library.localDevice.rootPath
                 try await channel.sendJSON(response)
 
             case .pairRequest:
-                guard let deviceID = request.deviceID, !deviceID.isEmpty else {
+                guard let deviceID = request.deviceID, !deviceID.isEmpty, deviceID != library.localDevice.id else {
                     try await channel.sendJSON(SyncResponse(ok: false, error: "缺设备身份"))
                     continue
                 }
                 let requester = DropPairRequest(
                     deviceID: deviceID,
-                    deviceName: request.deviceName ?? "另一台设备",
+                    deviceName: request.deviceName ?? DropText("另一台设备"),
                     kind: "phone",
                     rootPath: request.path ?? "/LeoDrop"
                 )
@@ -1306,7 +1320,7 @@ public final class DropSyncEngine: ObservableObject {
                         rootPath: requester.rootPath,
                         isLocal: false,
                         isOnline: true,
-                        lastSeenAt: Date()
+                        lastSeenAt: Date(), lastKnownHost: contactHost, lastKnownPort: request.listenPort
                     )
                 )
                 library.rememberName(requester.deviceName, for: deviceID)
@@ -1317,6 +1331,7 @@ public final class DropSyncEngine: ObservableObject {
                 response.deviceID = library.localDevice.id
                 response.deviceName = library.localDevice.name
                 response.kind = "mac"
+                response.listenPort = listeningPort
                 response.rootPath = library.localDevice.rootPath
                 try await channel.sendJSON(response)
 
@@ -1428,7 +1443,7 @@ public final class DropSyncEngine: ObservableObject {
                         text: text,
                         from: request.deviceID ?? "unknown",
                         deviceName: request.deviceID.map { library.deviceName(for: $0) }
-                            ?? request.deviceName ?? "另一台设备",
+                            ?? request.deviceName ?? DropText("另一台设备"),
                         sentAt: request.sentAt ?? Date()
                     )
                 }
@@ -1450,7 +1465,7 @@ public final class DropSyncEngine: ObservableObject {
         force: Bool = false
     ) async {
         guard let device = library.remoteDevices.first(where: { $0.id == deviceID }) else {
-            errorMessage = "找不到这台设备"
+            errorMessage = DropText("找不到这台设备")
             return
         }
         guard let endpoint = endpoint(for: device) else {
@@ -1458,8 +1473,8 @@ public final class DropSyncEngine: ObservableObject {
             for path in relativePaths {
                 library.setTransferProgress(nil, for: path)
             }
-            lastSummary = "\(device.name) 离线，文件已放入未发送"
-            errorMessage = "\(device.name) 当前离线"
+            lastSummary = DropText("%@ 离线，文件已放入未发送", device.name)
+            errorMessage = DropText("%@ 当前离线", device.name)
             return
         }
         // 正在同步时不要静默丢掉用户刚点的投递：等当前这轮收尾，最多等 10 秒。
@@ -1467,7 +1482,7 @@ public final class DropSyncEngine: ObservableObject {
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
         guard !phase.isBusy else {
-            errorMessage = "正在同步，稍后再试"
+            errorMessage = DropText("正在同步，稍后再试")
             return
         }
 
@@ -1522,15 +1537,15 @@ public final class DropSyncEngine: ObservableObject {
             }
 
             lastSummary = sent > 0
-                ? "已投递给 \(device.name) \(sent) 个文件"
-                : "没有需要投递的文件"
+                ? DropText("已投递给 %@ %lld 个文件", device.name, sent)
+                : DropText("没有需要投递的文件")
             phase = .done(Date())
             await library.scan()
         } catch {
             for path in relativePaths {
                 library.setTransferProgress(nil, for: path)
             }
-            lastSummary = "投递失败：\(error.localizedDescription)"
+            lastSummary = DropText("投递失败：%@", error.localizedDescription)
             phase = .failed(error.localizedDescription)
             errorMessage = error.localizedDescription
             await library.scan()
@@ -1626,7 +1641,7 @@ public final class DropSyncEngine: ObservableObject {
             !$0.isLocal && $0.supportsManifest && ($0.isOnline || $0.lastKnownPort != nil)
         }
         guard !targets.isEmpty else {
-            lastSummary = "没有可交换清单的电脑端（手机只接收投递）"
+            lastSummary = DropText("没有可交换清单的电脑端（手机只接收投递）")
             phase = .done(Date())
             return
         }
@@ -1638,7 +1653,7 @@ public final class DropSyncEngine: ObservableObject {
         for (index, device) in targets.enumerated() {
             phase = .syncing("正在和 \(device.name) 交换清单（\(index + 1)/\(targets.count)）")
             guard let endpoint = endpoint(for: device) else {
-                offlineNotes.append("\(device.name) 离线")
+                offlineNotes.append(DropText("%@ 离线", device.name))
                 continue
             }
             do {
@@ -1646,7 +1661,7 @@ public final class DropSyncEngine: ObservableObject {
                 pulled += result.pulled
                 pushed += result.pushed
             } catch {
-                failures.append("\(device.name)：\(error.localizedDescription)")
+                failures.append(DropText("%@：%@", device.name, error.localizedDescription))
             }
         }
 
@@ -1654,7 +1669,7 @@ public final class DropSyncEngine: ObservableObject {
         for device in library.remoteDevices where !device.isOnline && services[device.id] == nil && peers[device.id] == nil {
             let pending = library.awaitingPickupFiles.filter { $0.originDeviceID == device.id }.count
             if pending > 0 {
-                offlineNotes.append("\(device.name) 离线，另有 \(pending) 个待取")
+                offlineNotes.append(DropText("%@ 离线，另有 %lld 个待取", device.name, pending))
             }
         }
 
@@ -1707,7 +1722,7 @@ public final class DropSyncEngine: ObservableObject {
                     throw DropActionError.transferFailed(header.error ?? "对方没发这个文件")
                 }
                 guard size >= 0, size <= FrameChannel.maxFileBytes else {
-                    throw DropActionError.transferFailed("文件大小超出上限")
+                    throw DropActionError.transferFailed(DropText("文件大小超出上限"))
                 }
                 // 边收边写，不把整份文件读进内存。
                 let temp = try library.makeIncomingTempURL()
@@ -1906,18 +1921,18 @@ public final class DropSyncEngine: ObservableObject {
             )
         )
         guard let response = try? await channel.receiveJSON(SyncResponse.self), response.ok else {
-            throw DropActionError.transferFailed("对方没接收这条消息")
+            throw DropActionError.transferFailed(DropText("对方没接收这条消息"))
         }
         messages.markDelivered(message.id, to: deviceID)
     }
 
     private static func summaryText(pulled: Int, pushed: Int, notes: [String], failures: [String]) -> String {
         var parts: [String] = []
-        if pulled > 0 { parts.append("取回 \(pulled) 个文件") }
-        if pushed > 0 { parts.append("送出 \(pushed) 个文件") }
-        if pulled == 0 && pushed == 0 { parts.append("没有新内容") }
+        if pulled > 0 { parts.append(DropText("取回 %lld 个文件", count: pulled)) }
+        if pushed > 0 { parts.append(DropText("送出 %lld 个文件", count: pushed)) }
+        if pulled == 0 && pushed == 0 { parts.append(DropText("没有新内容")) }
         if !notes.isEmpty { parts.append(contentsOf: notes) }
-        if !failures.isEmpty { parts.append("失败 \(failures.count) 项") }
+        if !failures.isEmpty { parts.append(DropText("失败 %lld 项", count: failures.count)) }
         return parts.joined(separator: " · ")
     }
 }

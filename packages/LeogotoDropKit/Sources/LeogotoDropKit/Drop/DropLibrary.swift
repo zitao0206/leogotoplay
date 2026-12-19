@@ -91,7 +91,7 @@ public final class DropLibrary: ObservableObject {
                 lastScanAt = nil
             }
         } catch {
-            errorMessage = "无法创建共享目录：\(error.localizedDescription)"
+            errorMessage = DropText("无法创建共享目录：%@", error.localizedDescription)
         }
         reconcileIncomingLayout(fileManager: fileManager)
         ensureIncomingFolders()
@@ -565,6 +565,14 @@ public final class DropLibrary: ObservableObject {
 
     /// 本机给一台设备起备注名，只影响这一端：列表、接收目录名都跟着换；
     /// 对端之后自报真名也不会把它盖掉。传空串等于清除备注，回到对端自报的名字。
+    public static func alias(for id: String) -> String? {
+        UserDefaults.standard.string(forKey: "leodrop.deviceAlias." + id)
+    }
+
+    public static func saveAlias(_ name: String?, for id: String) {
+        UserDefaults.standard.set(name, forKey: "leodrop.deviceAlias." + id)
+    }
+
     public func renameDevice(id deviceID: String, to name: String) {
         guard deviceID != localDevice.id,
               let index = remoteDevices.firstIndex(where: { $0.id == deviceID }) else { return }
@@ -575,6 +583,7 @@ public final class DropLibrary: ObservableObject {
             guard cleaned.count <= 32 else { return }
             remoteDevices[index].localName = cleaned
         }
+        Self.saveAlias(remoteDevices[index].localName, for: deviceID)
         if pairedDeviceIDs.contains(deviceID) {
             persistPairedSnapshot()
         }
@@ -619,11 +628,16 @@ public final class DropLibrary: ObservableObject {
         pairedDeviceIDs.insert(device.id)
         var fresh = device
         fresh.isLocal = false
+        fresh.localName = Self.alias(for: device.id) ?? device.localName
+        restoreIncomingFolder(for: device.id)
         updateRemoteDevice(fresh)
         persistPairedDevices()
     }
 
     public func unpair(id: String) {
+        if let alias = remoteDevices.first(where: { $0.id == id })?.localName {
+            Self.saveAlias(alias, for: id)
+        }
         if isPaired(id) { DropFileAccess.record(id, revoked: true) }
         pairedDeviceIDs.remove(id)
         removeRemoteDevice(id: id)
@@ -660,6 +674,8 @@ public final class DropLibrary: ObservableObject {
     public func updateRemoteDevice(_ device: DropDevice) {
         if let index = remoteDevices.firstIndex(where: { $0.id == device.id }) {
             var merged = device
+            merged.lastKnownHost = device.lastKnownHost ?? remoteDevices[index].lastKnownHost
+            merged.lastKnownPort = device.lastKnownPort ?? remoteDevices[index].lastKnownPort
             // 发现/配对刷新的是对端自报的信息，本机起的备注名和置顶不能被冲掉。
             merged.localName = device.localName ?? remoteDevices[index].localName
             merged.pinnedAt = device.pinnedAt ?? remoteDevices[index].pinnedAt
@@ -851,7 +867,7 @@ public final class DropLibrary: ObservableObject {
         }
 
         if !failures.isEmpty {
-            errorMessage = "有 \(failures.count) 个文件没能放进池子：\(failures.joined(separator: "、"))"
+            errorMessage = DropText("有 %lld 个文件没能放进池子：%@", failures.count, failures.joined(separator: "、"))
         }
         saveState()
         await scan()
@@ -1165,7 +1181,7 @@ public final class DropLibrary: ObservableObject {
             let data = try JSONEncoder.drop.encode(state)
             try data.write(to: stateFile, options: .atomic)
         } catch {
-            errorMessage = "状态没写成：\(error.localizedDescription)"
+            errorMessage = DropText("状态没写成：%@", error.localizedDescription)
         }
     }
 
@@ -1219,7 +1235,7 @@ public final class DropLibrary: ObservableObject {
         var entries: [ScanEntry] = []
 
         guard fileManager.fileExists(atPath: root.path) else {
-            return ScanResult(entries: [], errorMessage: "共享目录还不存在")
+            return ScanResult(entries: [], errorMessage: DropText("共享目录还不存在"))
         }
 
         // macOS 沙盒的 Downloads 是符号链接，枚举器返回解析后的真实路径。
@@ -1231,7 +1247,7 @@ public final class DropLibrary: ObservableObject {
             options: [.skipsPackageDescendants],
             errorHandler: { _, _ in true }
         ) else {
-            return ScanResult(entries: [], errorMessage: "读不动这个目录")
+            return ScanResult(entries: [], errorMessage: DropText("读不动这个目录"))
         }
 
         let rootPath = scanRoot.path == "/" ? "/" : scanRoot.path + "/"

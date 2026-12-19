@@ -81,18 +81,18 @@ public enum DropFileStatus: Hashable, Sendable {
         switch self {
         case .synced(let count):
             // 只有本机持有不算「同步」——池子不是镜像，得把这件事说清楚。
-            if count <= 1 { return "仅本机持有" }
-            return "已同步到 \(count) 台设备"
+            if count <= 1 { return DropText("仅本机持有") }
+            return DropText("已同步到 %lld 台设备", count: count)
         case .transferring(let progress):
-            return "传输中 \(Int(progress * 100))%"
+            return DropText("传输中 %lld%%", Int(progress * 100))
         case .awaitingPickup:
-            return "待取"
+            return DropText("待取")
         case .localMissing:
-            return "本机无 · 其他设备有"
+            return DropText("本机无 · 其他设备有")
         case .archived:
-            return "已归档"
+            return DropText("已归档")
         case .conflict:
-            return "冲突副本"
+            return DropText("冲突副本")
         }
     }
 
@@ -100,17 +100,17 @@ public enum DropFileStatus: Hashable, Sendable {
     public var shortLabel: String {
         switch self {
         case .synced(let count):
-            return count <= 1 ? "仅本机" : "已同步"
+            return count <= 1 ? DropText("仅本机") : DropText("已同步")
         case .transferring:
-            return "传输中"
+            return DropText("传输中")
         case .awaitingPickup:
-            return "待取"
+            return DropText("待取")
         case .localMissing:
-            return "本机无"
+            return DropText("本机无")
         case .archived:
-            return "已归档"
+            return DropText("已归档")
         case .conflict:
-            return "冲突副本"
+            return DropText("冲突副本")
         }
     }
 

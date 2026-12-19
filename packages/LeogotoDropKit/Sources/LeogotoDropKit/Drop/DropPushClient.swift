@@ -316,7 +316,7 @@ public final class DropPushClient: ObservableObject {
         }
         // 自己广播的自己不认。
         merged[localDeviceID] = nil
-        peers = merged.values.sorted { $0.name < $1.name }
+        peers = merged.values.sorted { dropLocalizedLess($0.name, $1.name) }
     }
 
     // MARK: 配对
@@ -326,7 +326,7 @@ public final class DropPushClient: ObservableObject {
         peerID: String
     ) async throws -> (deviceID: String, name: String, rootPath: String) {
         guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID].map({ [$0] }) else {
-            throw DropActionError.transferFailed("这台设备已经不在附近了，重新扫一次")
+            throw DropActionError.transferFailed(DropText("这台设备已经不在附近了，重新扫一次"))
         }
         let channel = FrameChannel(routes: endpoint)
         try await channel.start()
@@ -345,7 +345,7 @@ public final class DropPushClient: ObservableObject {
             throw DropActionError.transferFailed(response.error ?? "对方没有确认连接")
         }
         guard let deviceID = response.deviceID else {
-            throw DropActionError.transferFailed("对端没有回身份")
+            throw DropActionError.transferFailed(DropText("对端没有回身份"))
         }
         return (deviceID, response.deviceName ?? "另一台设备", response.rootPath ?? "/LeoDrop")
     }
@@ -356,7 +356,7 @@ public final class DropPushClient: ObservableObject {
         code: String
     ) async throws -> (deviceID: String, name: String, rootPath: String) {
         guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID].map({ [$0] }) else {
-            throw DropActionError.transferFailed("这台设备已经不在附近了，重新扫一次")
+            throw DropActionError.transferFailed(DropText("这台设备已经不在附近了，重新扫一次"))
         }
         let channel = FrameChannel(routes: endpoint)
         try await channel.start()
@@ -376,7 +376,7 @@ public final class DropPushClient: ObservableObject {
             throw DropActionError.transferFailed(response.error ?? "配对没成")
         }
         guard let deviceID = response.deviceID else {
-            throw DropActionError.transferFailed("对端没有回身份")
+            throw DropActionError.transferFailed(DropText("对端没有回身份"))
         }
         return (deviceID, response.deviceName ?? "另一台设备", response.rootPath ?? "/LeoDrop")
     }
@@ -430,7 +430,7 @@ public final class DropPushClient: ObservableObject {
     /// 推一条消息。对端存下来就点头；重复推同一条不会变成两条（按 ID 去重）。
     public func pushMessage(id: String, text: String, sentAt: Date, to peerID: String) async throws {
         guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID].map({ [$0] }) else {
-            throw DropActionError.transferFailed("对方不在线了")
+            throw DropActionError.transferFailed(DropText("对方不在线了"))
         }
         let normalizedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedText.isEmpty else { return }
@@ -458,7 +458,7 @@ public final class DropPushClient: ObservableObject {
     /// 拉对方的非本机消息。Mac 里的消息只有它自己能发，拉回来就能看到。
     public func pullMessages(from peerID: String) async throws -> [DropMessage] {
         guard let endpoint = endpoints[peerID] ?? manualEndpoints[peerID].map({ [$0] }) else {
-            throw DropActionError.transferFailed("对方不在线了")
+            throw DropActionError.transferFailed(DropText("对方不在线了"))
         }
         let channel = FrameChannel(routes: endpoint)
         try await channel.start()
@@ -490,11 +490,11 @@ public final class DropPushClient: ObservableObject {
             endpoint = [.hostPort(host: NWEndpoint.Host(host), port: nwPort)]
         }
         guard let endpoint else {
-            throw DropActionError.transferFailed("对方不在线了")
+            throw DropActionError.transferFailed(DropText("对方不在线了"))
         }
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0
         guard size > 0 else {
-            throw DropActionError.transferFailed("文件是空的")
+            throw DropActionError.transferFailed(DropText("文件是空的"))
         }
 
         try await FrameChannel.checkFileAccess(routes: endpoint, sender: localDeviceID)
@@ -514,7 +514,7 @@ public final class DropPushClient: ObservableObject {
         )
 
         guard let handle = try? FileHandle(forReadingFrom: url) else {
-            throw DropActionError.transferFailed("读不了这个文件")
+            throw DropActionError.transferFailed(DropText("读不了这个文件"))
         }
         defer { try? handle.close() }
 

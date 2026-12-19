@@ -1,0 +1,40 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoDrop uses the local network to find nearby devices and transfer files directly between them. Nothing leaves your Wi-Fi."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoDrop nutzt das lokale Netzwerk, um Geräte in der Nähe zu finden und Dateien direkt zwischen ihnen zu übertragen. Nichts verlässt dein WLAN."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoDrop utilise le réseau local pour trouver les appareils à proximité et transférer des fichiers directement entre eux. Rien ne quitte votre Wi-Fi."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoDrop usa la red local para encontrar dispositivos cercanos y transferir archivos directamente entre ellos. Nada sale de tu Wi-Fi."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LeoDrop 使用本地网络发现附近设备并互传文件，数据不会离开当前局域网。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

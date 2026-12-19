@@ -314,7 +314,7 @@ final class DropAppModel: ObservableObject {
         UserDefaults.standard.set(cleaned, forKey: Self.deviceNameKey)
         pusher.updateLocalDeviceName(cleaned)
         responder.rename(cleaned)
-        toast = "本机名称改成 \(cleaned)"
+        toast = DropL("本机名称改成 %@", cleaned)
         return true
     }
 
@@ -388,10 +388,12 @@ final class DropAppModel: ObservableObject {
         responder.onFileReceived = { [weak self] _ in
             self?.reload()
         }
+        responder.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
         responder.onPairAccepted = { [weak self] request in
-            Task { @MainActor in
-                self?.acceptPairRequestFromPeer(request)
-            }
+            self?.acceptPairRequestFromPeer(request)
         }
         responder.onPresence = { [weak self] senderID, host, port in
             Task { @MainActor in
@@ -708,30 +710,30 @@ final class DropAppModel: ObservableObject {
               cleaned != "..",
               !cleaned.contains("/"),
               !cleaned.contains(":") else {
-            toast = "文件名不能为空，也不能包含 / 或 :"
+            toast = DropL("文件名不能为空，也不能包含 / 或 :")
             return false
         }
         let source = roots.url(forRelativePath: entry.relativePath)
         let destination = source.deletingLastPathComponent().appendingPathComponent(cleaned)
         guard destination.standardizedFileURL != source.standardizedFileURL else { return true }
         guard !FileManager.default.fileExists(atPath: destination.path) else {
-            toast = "已经有同名文件了"
+            toast = DropL("已经有同名文件了")
             return false
         }
         do {
             try FileManager.default.moveItem(at: source, to: destination)
         } catch {
-            toast = "改名失败：\(error.localizedDescription)"
+            toast = DropL("改名失败：%@", error.localizedDescription)
             return false
         }
         reload()
-        toast = "已改名为 \(cleaned)"
+        toast = DropL("已改名为 %@", cleaned)
         return true
     }
 
     func removeAcceptEntry(_ entry: DropEntry) {
         guard entry.kind == .accept else { return }
-        deleteFiles(relativePaths: [entry.relativePath], summary: "已删除 \(entry.name)")
+        deleteFiles(relativePaths: [entry.relativePath], summary: DropL("已删除 %@", entry.name))
     }
 
     var shareCount: Int { entries.filter { $0.kind == .share }.count }
@@ -740,11 +742,11 @@ final class DropAppModel: ObservableObject {
 
     var summaryText: String {
         let total = shareCount
-        guard total > 0 else { return "池子是空的" }
+        guard total > 0 else { return DropL("池子是空的") }
         if sendingCount > 0 {
-            return "\(total) 个文件 · \(sentCount) 个已发送 · 正在发送"
+            return DropL("%lld 个文件 · %lld 个已发送 · 正在发送", total, sentCount)
         }
-        return "\(total) 个文件 · \(sentCount) 个已发送"
+        return DropL("%lld 个文件 · %lld 个已发送", total, sentCount)
     }
 
     // MARK: 导入
@@ -759,7 +761,7 @@ final class DropAppModel: ObservableObject {
         do {
             try data.write(to: url, options: .atomic)
         } catch {
-            toast = "写入失败：\(error.localizedDescription)"
+            toast = DropL("写入失败：%@", error.localizedDescription)
             return nil
         }
         reload()
@@ -789,7 +791,7 @@ final class DropAppModel: ObservableObject {
             }
             try FileManager.default.copyItem(at: source, to: target)
         } catch {
-            toast = "导入失败：\(error.localizedDescription)"
+            toast = DropL("导入失败：%@", error.localizedDescription)
             return nil
         }
 
@@ -883,11 +885,11 @@ final class DropAppModel: ObservableObject {
                 rememberSent(entry)
             }
             if shareRetention == .immediate {
-                deleteFiles(relativePaths: [path], summary: "已送达并从池子删除")
+                deleteFiles(relativePaths: [path], summary: DropL("已送达并从池子删除"))
             } else if peers.count == 1, let peer = peers.first {
-                toast = "已发送到 \(shortName(peer.name))"
+                toast = DropL("已发送到 %@", shortName(peer.name))
             } else {
-                toast = "已发送到 \(delivered.count) 台设备"
+                toast = DropL("已发送到 %lld 台设备", count: delivered.count)
             }
         } else if delivered.isEmpty {
             let reason = failures.first ?? "发送失败"
@@ -905,7 +907,7 @@ final class DropAppModel: ObservableObject {
     /// 在 Share 的设备目录里再次投递。
     func resend(_ entry: DropEntry, to peer: DropPeer) {
         guard entry.kind == .share, peer.isOnline, let peerID = peer.peerID else {
-            toast = "这台设备不在线"
+            toast = DropL("这台设备不在线")
             return
         }
         let startedAt = Date()
@@ -931,7 +933,7 @@ final class DropAppModel: ObservableObject {
                     self.rememberDelivery(current, to: peer)
                     self.rememberSent(current)
                 }
-                self.toast = "已发送到 \(self.shortName(peer.name))"
+                self.toast = DropL("已发送到 %@", self.shortName(peer.name))
             } catch {
                 self.update(path) { $0.transfer = .failed(error.localizedDescription) }
             }
@@ -951,13 +953,13 @@ final class DropAppModel: ObservableObject {
     }
 
     func remove(_ entry: DropEntry) {
-        deleteFiles(relativePaths: [entry.relativePath], summary: "已移出池子")
+        deleteFiles(relativePaths: [entry.relativePath], summary: DropL("已移出池子"))
     }
 
     /// Share 多选删除。全选删除的二次确认由界面负责，这里只落盘。
     func removeShareEntries(ids: Set<String>) {
         guard !ids.isEmpty else { return }
-        deleteFiles(relativePaths: ids, summary: "已删除 \(ids.count) 个文件")
+        deleteFiles(relativePaths: ids, summary: DropL("已删除 %lld 个文件", count: ids.count))
     }
 
     private func deleteFiles(relativePaths: Set<String>, summary: String) {
@@ -1152,7 +1154,7 @@ final class DropAppModel: ObservableObject {
             )]
             saveDevices()
             nearbyCount = max(0, nearbyCount - 1)
-            toast = "已配对：\(shortName(first.name))"
+            toast = DropL("已配对：%@", shortName(first.name))
         }
 
         // 联调用：带着 -pairCode <码> 启动时，发现到设备就用这个码真配一次。
@@ -1270,12 +1272,13 @@ final class DropAppModel: ObservableObject {
         devices.filter(\.isOnline)
     }
 
-    /// 附近发现到、但还没有进已配对列表的设备。
-    var unpairedNearbyPeers: [DropPeerInfo] {
-        let paired = Set(devices.compactMap(\.peerID))
-        return pusher.peers
-            .filter { !paired.contains($0.id) }
-            .sorted { $0.name < $1.name }
+    // 单方解除后本机仍可能保留记录，允许用户明确选择这台设备重新配对。
+    var pairingPeers: [DropPeerInfo] {
+        pusher.peers.map { info in
+            let alias = DropLibrary.alias(for: info.id)
+            return DropPeerInfo(id: info.id, name: alias ?? info.name, kind: info.kind,
+                                rootPath: info.rootPath, host: info.host, port: info.port)
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     private func ensureSelection() {
@@ -1288,13 +1291,14 @@ final class DropAppModel: ObservableObject {
     func renamePeer(_ peer: DropPeer, to rawName: String) {
         let cleaned = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty, cleaned.count <= 32 else {
-            toast = "设备名称不能为空，最多 32 个字"
+            toast = DropL("设备名称不能为空，最多 32 个字")
             return
         }
         guard let index = devices.firstIndex(where: { $0.id == peer.id }) else { return }
+        if let id = peer.peerID { DropLibrary.saveAlias(cleaned, for: id) }
         devices[index].name = cleaned
         saveDevices()
-        toast = "设备名称已更新"
+        toast = DropL("设备名称已更新")
     }
 
     func unpair(_ peer: DropPeer) {
@@ -1308,7 +1312,7 @@ final class DropAppModel: ObservableObject {
             selectedPeerID = devices.first(where: \.isOnline)?.id ?? devices.first?.id
         }
         saveDevices()
-        toast = "已解除与 \(shortName(peer.name)) 的配对"
+        toast = DropL("已解除与 %@ 的配对", shortName(peer.name))
     }
 
     /// 不做码的配对：直接请对方弹框确认，确认后两边各记一份。
@@ -1339,10 +1343,12 @@ final class DropAppModel: ObservableObject {
         DropFileAccess.record(request.deviceID, revoked: false)
         // 请求进来的这条只知道身份，地址从发现结果里补，设备卡才能显示 IP。
         let known = pusher.peers.first { $0.id == request.deviceID }
+        reachablePeerIDs.insert(request.deviceID)
+        let displayName = DropLibrary.alias(for: request.deviceID) ?? request.deviceName
         let peer = DropPeer(
             id: "paired-\(request.deviceID)",
             peerID: request.deviceID,
-            name: request.deviceName,
+            name: displayName,
             fingerprint: Self.fingerprint(for: request.deviceID),
             pairedAt: Date(),
             isOnline: true,
@@ -1351,7 +1357,7 @@ final class DropAppModel: ObservableObject {
             port: known?.port
         )
         if let index = devices.firstIndex(where: { $0.peerID == request.deviceID }) {
-            devices[index].name = request.deviceName
+            devices[index].name = displayName
             devices[index].isOnline = true
             devices[index].sharePath = request.rootPath
         } else {
@@ -1361,7 +1367,7 @@ final class DropAppModel: ObservableObject {
         applyOnlineState()
         nearbyCount = max(0, nearbyCount - 1)
         ensureSelection()
-        toast = "已与 \(shortName(request.deviceName)) 建立连接"
+        toast = DropL("已与 %@ 建立连接", shortName(request.deviceName))
     }
 
     /// 配对：把码发给一台设备，由它自己核验。核验通过两边各记一份。
@@ -1389,7 +1395,7 @@ final class DropAppModel: ObservableObject {
             candidates = pairingCandidates()
         }
         guard !candidates.isEmpty else {
-            toast = "附近没有设备。先扫一下局域网，或者按地址直连一台。"
+            toast = DropL("附近没有设备。先扫一下局域网，或者按地址直连一台。")
             return false
         }
         // 配对码是明文发出去的。附近有多台设备时必须先选中目标，
@@ -1434,10 +1440,12 @@ final class DropAppModel: ObservableObject {
         via discovered: DropPeerInfo
     ) {
         DropFileAccess.record(result.deviceID, revoked: false)
+        reachablePeerIDs.insert(result.deviceID)
+        let displayName = DropLibrary.alias(for: result.deviceID) ?? result.name
         let peer = DropPeer(
             id: "paired-\(result.deviceID)",
             peerID: result.deviceID,
-            name: result.name,
+            name: displayName,
             fingerprint: Self.fingerprint(for: result.deviceID),
             pairedAt: Date(),
             isOnline: true,
@@ -1460,14 +1468,14 @@ final class DropAppModel: ObservableObject {
             saveDevices()
         } else if let index = devices.firstIndex(where: { $0.peerID == result.deviceID }) {
             // 重复配对同一台：名字和地址跟着对端走，别留旧值。
-            devices[index].name = result.name
+            devices[index].name = displayName
             devices[index].isOnline = true
             if let host = discovered.host { devices[index].host = host }
             if let port = discovered.port { devices[index].port = port }
             saveDevices()
         }
         nearbyCount = max(0, nearbyCount - 1)
-        toast = "配对完成：\(shortName(peer.name))"
+        toast = DropL("配对完成：%@", shortName(peer.name))
         ensureSelection()
         refreshMessages()
 
@@ -1513,7 +1521,7 @@ final class DropAppModel: ObservableObject {
 
     func sendMessage(_ body: String) {
         guard let peer = messagePeer else {
-            toast = "先在设备页配对一台设备"
+            toast = DropL("先在设备页配对一台设备")
             return
         }
         sendMessage(body, to: peer)

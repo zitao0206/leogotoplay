@@ -39,6 +39,34 @@ public final class DropPresenceResponder: ObservableObject {
     @Published public private(set) var pendingPairRequest: DropPairRequest?
     /// 用户确认后上层把对方写进已配对列表。
     public var onPairAccepted: ((DropPairRequest) -> Void)?
+    @MainActor @Published public private(set) var pairingCode = ""
+    @MainActor private var codeExpiry = Date.distantPast
+    @MainActor private var attempts = 0
+    @MainActor private var blockedUntil = Date.distantPast
+
+    @MainActor public func showPairingCode() {
+        guard pairingCode.isEmpty || Date() >= codeExpiry else { return }
+        pairingCode = String(format: "%06d", Int.random(in: 0...999999))
+        codeExpiry = Date().addingTimeInterval(300)
+    }
+
+    @MainActor public func hidePairingCode() { pairingCode = "" }
+
+    @MainActor func consumePairingCode(_ code: String?) -> Bool {
+        guard Date() >= blockedUntil, Date() < codeExpiry, !pairingCode.isEmpty else { return false }
+        guard code == pairingCode else {
+            attempts += 1
+            if attempts >= 5 {
+                attempts = 0
+                blockedUntil = Date().addingTimeInterval(60)
+            }
+            return false
+        }
+        attempts = 0
+        pairingCode = ""
+        return true
+    }
+
     private var pairContinuation: CheckedContinuation<Bool, Never>?
 
     private var listener: NWListener?
@@ -199,20 +227,21 @@ public final class DropPresenceResponder: ObservableObject {
     }
 
     /// 用户点了确认或拒绝。
-    public func resolvePairRequest(accept: Bool) {
+    @MainActor public func resolvePairRequest(accept: Bool) {
         guard let continuation = pairContinuation else { return }
         pairContinuation = nil
         pendingPairRequest = nil
         continuation.resume(returning: accept)
     }
 
-    private func waitForPairDecision(_ request: DropPairRequest, timeout: TimeInterval = 45) async -> Bool {
+    @MainActor private func waitForPairDecision(_ request: DropPairRequest, timeout: TimeInterval = 45) async -> Bool {
+        guard pairContinuation == nil else { return false }
         pendingPairRequest = request
         return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             pairContinuation = continuation
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-                guard self.pairContinuation != nil else { return }
+                guard self.pendingPairRequest?.id == request.id, self.pairContinuation != nil else { return }
                 self.pairContinuation = nil
                 self.pendingPairRequest = nil
                 continuation.resume(returning: false)
@@ -222,7 +251,7 @@ public final class DropPresenceResponder: ObservableObject {
 
     private func accept(_ connection: NWConnection) {
         let channel = FrameChannel(connection: connection)
-        Task {
+        Task { @MainActor in
             defer { channel.close() }
             do {
                 // 从监听器拿到的连接也要显式 start，否则只能发不能收，读请求会一直挂着。
@@ -247,26 +276,40 @@ public final class DropPresenceResponder: ObservableObject {
                     onPresence?(sender, host, request.listenPort)
                 }
 
-                if request.method == SyncMethod.pairRequest.rawValue {
+                if request.method == SyncMethod.pairRequest.rawValue || request.method == SyncMethod.pair.rawValue {
                     guard let sender = request.deviceID, !sender.isEmpty, sender != deviceID else {
                         try await channel.sendJSON(SyncResponse(ok: false, error: "缺设备身份"))
                         return
                     }
                     let requester = DropPairRequest(
                         deviceID: sender,
-                        deviceName: request.deviceName ?? "另一台设备",
+                        deviceName: request.deviceName ?? DropText("另一台设备"),
                         kind: "mac",
                         rootPath: request.path ?? "/LeoDrop"
                     )
-                    let accepted = await waitForPairDecision(requester)
+                    let accepted: Bool
+                    if request.method == SyncMethod.pair.rawValue {
+                        guard consumePairingCode(request.text) else {
+                            try await channel.sendJSON(SyncResponse(ok: false, error: "配对码不对，或者已经过期"))
+                            return
+                        }
+                        accepted = true
+                    } else {
+                        accepted = await waitForPairDecision(requester)
+                    }
                     guard accepted else {
                         try await channel.sendJSON(SyncResponse(ok: false, error: "对方拒绝了连接"))
                         return
                     }
-                    onPairAccepted?(requester)
+                    guard let onPairAccepted else { return }
+                    onPairAccepted(requester)
+                    if case let .hostPort(host, _)? = channel.remoteEndpoint {
+                        onPresence?(sender, String(describing: host), request.listenPort)
+                    }
                     var response = SyncResponse(ok: true)
                     response.deviceID = deviceID
                     response.deviceName = deviceName
+                    response.listenPort = listeningPort
                     response.kind = kind
                     response.rootPath = rootPath
                     try await channel.sendJSON(response)
@@ -286,7 +329,7 @@ public final class DropPresenceResponder: ObservableObject {
                                 text: text,
                                 sentAt: request.sentAt ?? Date(),
                                 senderID: sender,
-                                senderName: request.deviceName ?? "另一台设备"
+                                senderName: request.deviceName ?? DropText("另一台设备")
                             )
                         )
                     }
@@ -308,14 +351,14 @@ public final class DropPresenceResponder: ObservableObject {
                         return
                     }
 
-                    let senderName = request.deviceName ?? "另一台设备"
+                    let senderName = request.deviceName ?? DropText("另一台设备")
                     let folder = acceptRoot.appendingPathComponent(
                         DropPaths.deviceFolderName(from: senderName),
                         isDirectory: true
                     )
                     try DropDirectoryGuard.ensure(folder)
                     let rawName = (request.path as NSString?)?.lastPathComponent
-                    let fileName = (rawName?.isEmpty == false ? rawName! : "未命名文件")
+                    let fileName = (rawName?.isEmpty == false ? rawName! : DropText("未命名文件"))
                     guard DropPaths.isSafeComponent(fileName) else {
                         try await channel.sendJSON(SyncResponse(ok: false, error: "文件名不合法"))
                         return

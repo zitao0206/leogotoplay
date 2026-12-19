@@ -176,7 +176,7 @@ public final class DropTimedQueue: ObservableObject {
                 let isLate = now.timeIntervalSince(item.revealAt) > lateThreshold
                 onReveal?(item, catchUp || isLate)
             } catch {
-                errorMessage = "“\(item.name)” 没能揭示：\(error.localizedDescription)"
+                errorMessage = DropText("“%@” 没能揭示：%@", item.name, error.localizedDescription)
             }
         }
         save()
@@ -196,7 +196,7 @@ public final class DropTimedQueue: ObservableObject {
             let data = try JSONEncoder.drop.encode(items)
             try data.write(to: indexFile, options: .atomic)
         } catch {
-            errorMessage = "定时信箱没存下来：\(error.localizedDescription)"
+            errorMessage = DropText("定时信箱没存下来：%@", error.localizedDescription)
         }
     }
 }

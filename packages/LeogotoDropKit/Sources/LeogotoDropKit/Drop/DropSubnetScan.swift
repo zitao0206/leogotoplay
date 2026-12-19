@@ -31,7 +31,7 @@ private final class ScanResultBox: @unchecked Sendable {
 
     var value: [DropScannedPeer] {
         lock.lock(); defer { lock.unlock() }
-        return stored.sorted { $0.name < $1.name }
+        return stored.sorted { dropLocalizedLess($0.name, $1.name) }
     }
 }
 

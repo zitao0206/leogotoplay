@@ -46,7 +46,7 @@ struct DropTimedList: View {
                                     Text(item.name)
                                         .font(.system(size: 12.5))
                                         .lineLimit(1)
-                                    Text("揭示于 \(item.revealText) → \(DropFormat.path(item.relativePath))")
+                                    Text(DropL("揭示于 %@ → %@", item.revealText, DropFormat.path(item.relativePath)))
                                         .font(.system(size: 10.5))
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)

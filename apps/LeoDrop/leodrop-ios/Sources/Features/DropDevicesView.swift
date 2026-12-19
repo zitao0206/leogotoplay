@@ -276,6 +276,20 @@ struct DropPairingFlowSheet: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 12)
 
+            HStack {
+                Text(DropL("本机配对码"))
+                Spacer()
+                Text(model.responder.pairingCode).monospacedDigit().bold()
+            }
+            .padding(.vertical, 10)
+            .task {
+                while !Task.isCancelled {
+                    model.responder.showPairingCode()
+                    do { try await Task.sleep(for: .seconds(1)) } catch { break }
+                }
+            }
+            .onDisappear { model.responder.hidePairingCode() }
+
             ScrollView {
                 nearbyDevices
             }
@@ -312,7 +326,7 @@ struct DropPairingFlowSheet: View {
             .padding(.horizontal, 16)
             .padding(.top, 10)
 
-            DropSheetNote(text: "只展示附近可被发现、且尚未配对的设备。")
+            DropSheetNote(text: DropL("选择附近设备配对，也可以重新配对。"))
                 .padding(.horizontal, 4)
 
             DropSheetActions {
@@ -323,7 +337,7 @@ struct DropPairingFlowSheet: View {
 
     private var nearbyDevices: some View {
         VStack(spacing: 0) {
-            let peers = model.unpairedNearbyPeers
+            let peers = model.pairingPeers
             if peers.isEmpty {
                 VStack(spacing: 8) {
                     if model.isScanning {
@@ -367,7 +381,7 @@ struct DropPairingFlowSheet: View {
                             Button {
                                 choicePeer = peer
                             } label: {
-                                Text(DropL("配对"))
+                                Text(DropL(model.devices.contains { $0.peerID == peer.id } ? "重新配对" : "配对"))
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 13)
