@@ -191,8 +191,8 @@ struct DropSettingsView: View {
                 linkButton(DropL("查看")) { infoPage = .about }
             }
             Divider()
-            settingRow(DropL("支持 LeoDrop")) {
-                linkButton(DropL("赞赏")) { infoPage = .support }
+            settingRow(DropL("支持开发者")) {
+                linkButton(DropL("打赏")) { infoPage = .support }
             }
             Divider()
             settingRow(DropL("联系作者")) {

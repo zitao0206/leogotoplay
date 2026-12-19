@@ -7,7 +7,11 @@ struct DropSettingsView: View {
 
     @State private var sheet: SettingsSheet?
     @State private var showSupport = false
+    @State private var showContact = false
     @State private var cacheBytes = 0
+
+    /// 联系作者的邮箱；只在这里出现一次，弹框和复制都用它
+    static let supportEmail = "leogotocool@qq.com"
 
     private enum SettingsSheet: Identifiable {
         case language
@@ -100,8 +104,17 @@ struct DropSettingsView: View {
             DropInfoView(.support, localize: DropL)
                 .tint(DropTheme.accent)
                 .background(Color.dropBg.ignoresSafeArea())
-                .navigationTitle(DropL("支持 LeoDrop"))
+                .navigationTitle(DropL("支持开发者"))
                 .navigationBarTitleDisplayMode(.inline)
+        }
+        .alert(DropL("联系作者"), isPresented: $showContact) {
+            Button(DropL("取消"), role: .cancel) {}
+            Button(DropL("复制")) {
+                UIPasteboard.general.string = Self.supportEmail
+                model.toast = DropL("已复制")
+            }
+        } message: {
+            Text(Self.supportEmail)
         }
         .sheet(item: $sheet) { item in
             settingsSheet(item)
@@ -151,18 +164,12 @@ struct DropSettingsView: View {
 
     private var supportGroup: some View {
         DropSettingsGroup(label: DropL("其他")) {
-            supportLink("关于 LeoDrop") { sheet = .about }
-            supportLink("支持 LeoDrop", detail: DropL("赞赏")) { showSupport = true }
-            supportLink("联系作者") {
-                if let url = URL(string: "mailto:leogotocool@qq.com?subject=LeoDrop") {
-                    UIApplication.shared.open(url) { ok in
-                        if !ok { model.toast = "leogotocool@qq.com" }
-                    }
-                }
-            }
-            supportLink("给 App 打分") { rateApp() }
-            supportLink("隐私政策") { sheet = .legal(.privacy) }
-            supportLink("用户协议") { sheet = .legal(.terms) }
+            supportLink(DropL("关于 LeoDrop")) { sheet = .about }
+            supportLink(DropL("支持开发者"), detail: DropL("打赏")) { showSupport = true }
+            supportLink(DropL("联系作者")) { showContact = true }
+            supportLink(DropL("给 App 打分")) { rateApp() }
+            supportLink(DropL("隐私政策")) { sheet = .legal(.privacy) }
+            supportLink(DropL("用户协议")) { sheet = .legal(.terms) }
             DropSettingRow(title: DropL("版本号"), showsDivider: false) {
                 HStack(spacing: 10) {
                     Text(versionText).font(.subheadline.monospacedDigit()).foregroundStyle(Color.dropInk3)

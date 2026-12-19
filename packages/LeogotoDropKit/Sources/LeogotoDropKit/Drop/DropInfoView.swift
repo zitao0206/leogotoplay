@@ -56,13 +56,13 @@ public struct DropInfoView: View {
             switch item {
             case .unavailable:
                 return Alert(
-                    title: Text(localize("赞赏暂未开放")),
+                    title: Text(localize("打赏暂未开放")),
                     dismissButton: .cancel(Text(localize("关闭")))
                 )
             case .thanks:
                 return Alert(
                     title: Text(localize("感谢你的支持")),
-                    message: Text(localize("赞赏完全自愿，不影响任何功能的使用。")),
+                    message: Text(localize("打赏完全自愿，不影响任何功能的使用。")),
                     dismissButton: .default(Text(localize("关闭")))
                 )
             case .failed:
@@ -90,7 +90,7 @@ public struct DropInfoView: View {
 
     private var header: some View {
         HStack {
-            Text(localize(page == .about ? "关于 LeoDrop" : "支持 LeoDrop")).font(.title2.bold())
+            Text(localize(page == .about ? "关于 LeoDrop" : "支持开发者")).font(.title2.bold())
             Spacer()
             Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title2) }
                 .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(localize("关闭"))
@@ -119,7 +119,7 @@ public struct DropInfoView: View {
                     Button {
                         Task { await tips.purchase(product) }
                     } label: {
-                        tipLabel(localize("赞赏") + " " + product.displayPrice,
+                        tipLabel(localize("打赏") + " " + product.displayPrice,
                                  busy: tips.purchasingID == product.id)
                     }
                     .buttonStyle(.plain)
@@ -131,8 +131,8 @@ public struct DropInfoView: View {
                         alert = .unavailable
                     } label: {
                         tipLabel(tips.isLoading
-                                 ? localize("赞赏")
-                                 : localize("赞赏") + " US$" + Self.placeholderAmounts[index],
+                                 ? localize("打赏")
+                                 : localize("打赏") + " US$" + Self.placeholderAmounts[index],
                                  busy: false)
                     }
                     .buttonStyle(.plain)
@@ -141,7 +141,7 @@ public struct DropInfoView: View {
                 }
             }
 
-            Text(localize("赞赏完全自愿，不影响任何功能的使用。"))
+            Text(localize("打赏完全自愿，不影响任何功能的使用。"))
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .padding(.top, 10)
         }.frame(maxWidth: .infinity)
