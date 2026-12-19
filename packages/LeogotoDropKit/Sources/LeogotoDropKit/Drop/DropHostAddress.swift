@@ -38,6 +38,22 @@ public enum DropHostAddress {
         return candidates.first?.address
     }
 
+    /// 把 `NWEndpoint` 里的地址整理成能存、能显示的形态。
+    ///
+    /// - 去掉 IPv6 的 `%en0` 这类 scope 后缀：接口名只在对方机器上成立，存下来跨设备连接会走错网卡。
+    /// - 链路本地 IPv6（`fe80::`）没有 scope 就不可用，直接当成没有地址，让界面回退到
+    ///   「附近设备」，而不是把一串 `fe80::18cc:…%en0` 丢给用户看。
+    public static func normalizedHost(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let bare = trimmed.split(separator: "%", maxSplits: 1).first.map(String.init) ?? trimmed
+        let address = bare.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty else { return nil }
+        if address.lowercased().hasPrefix("fe80:") { return nil }
+        return address
+    }
+
     /// `192.168.1.5:58419`，端口未知时只给地址。
     public static func hostPort(_ port: UInt16?) -> String? {
         guard let address = primaryIPv4() else { return nil }

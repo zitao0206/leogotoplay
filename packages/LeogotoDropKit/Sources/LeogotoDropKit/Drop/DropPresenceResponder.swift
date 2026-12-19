@@ -310,7 +310,7 @@ public final class DropPresenceResponder: ObservableObject {
                    let sender = request.deviceID, !sender.isEmpty, sender != deviceID {
                     var host: String?
                     if case let .hostPort(remoteHost, _)? = channel.remoteEndpoint {
-                        host = "\(remoteHost)"
+                        host = DropHostAddress.normalizedHost("\(remoteHost)")
                     }
                     onPresence?(sender, host, request.listenPort)
                 }

@@ -260,7 +260,7 @@ public final class DropPushClient: ObservableObject {
 
             // 地址优先用对端自报的局域网 IPv4：这条连接可能落在 fe80:: 这类链路本地地址上，
             // 用户在自己机器的网络设置里根本对不上号。对端没报才退回连接地址。
-            let reported = response.address?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let reported = DropHostAddress.normalizedHost(response.address)
             let address = (reported?.isEmpty == false ? reported : nil)
                 ?? Self.addressText(of: channel.remoteEndpoint)
             if let address, peerAddresses[peer.id] != address {
@@ -304,8 +304,13 @@ public final class DropPushClient: ObservableObject {
         @unknown default:
             return nil
         }
-        let cleaned = text.split(separator: "%").first.map(String.init) ?? text
-        return cleaned.isEmpty ? nil : cleaned
+        return DropHostAddress.normalizedHost(text)
+    }
+
+    /// 发现层现在知道的地址（对端自报的 IPv4 优先）。界面拿它纠正旧的链路本地地址。
+    public func knownAddress(for peerID: String) -> String? {
+        if let address = peerAddresses[peerID] { return address }
+        return peers.first { $0.id == peerID }?.host
     }
 
     /// 直接加一台知道地址的设备，不依赖 mDNS。
@@ -465,6 +470,12 @@ public final class DropPushClient: ObservableObject {
             guard response.ok, let responderID = response.deviceID else { return false }
             // 连回自己不算对端在线。
             guard responderID != localDeviceID else { return false }
+            // 对端会在应答里报自己的局域网 IPv4；这条连接可能落在 fe80:: 上，拿它纠正设备卡地址。
+            if let reported = DropHostAddress.normalizedHost(response.address),
+               peerAddresses[peerID] != reported {
+                peerAddresses[peerID] = reported
+                rebuildPeers()
+            }
             if let expectedDeviceID {
                 return responderID == expectedDeviceID
             }

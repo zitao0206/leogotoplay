@@ -975,7 +975,7 @@ public final class DropSyncEngine: ObservableObject {
             throw DropActionError.transferFailed(DropText("对端没有回身份"))
         }
         var host = candidate.lastKnownHost
-        if case let .hostPort(remote, _)? = channel.remoteEndpoint { host = String(describing: remote) }
+        if case let .hostPort(remote, _)? = channel.remoteEndpoint { host = DropHostAddress.normalizedHost(String(describing: remote)) }
         let device = DropDevice(
             id: deviceID,
             name: response.deviceName ?? DropText("另一台设备"),
@@ -1257,12 +1257,12 @@ public final class DropSyncEngine: ObservableObject {
             }
 
             var contactHost: String?
-            if case let .hostPort(host, _)? = channel.remoteEndpoint { contactHost = String(describing: host) }
+            if case let .hostPort(host, _)? = channel.remoteEndpoint { contactHost = DropHostAddress.normalizedHost(String(describing: host)) }
             // 谁来敲过门，就顺手记下它的地址和监听端口，回推不用再等 mDNS。
             if let sender = request.deviceID, !sender.isEmpty, sender != library.localDevice.id {
                 var host: String?
                 if case let .hostPort(remoteHost, _)? = channel.remoteEndpoint {
-                    host = "\(remoteHost)"
+                    host = DropHostAddress.normalizedHost("\(remoteHost)")
                 }
                 if !library.isPaired(sender), let host, let port = request.listenPort, port > 0,
                    let name = request.deviceName, !name.isEmpty,

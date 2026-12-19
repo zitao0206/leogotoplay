@@ -73,7 +73,7 @@ struct DropPeer: Identifiable, Hashable, Codable {
 extension DropPeer {
     /// 有 IP 就先给 IP：同名设备靠它才能分开。手输/探测都没拿到才退回「附近设备」。
     var addressText: String {
-        if let host, !host.isEmpty { return host }
+        if let host = DropHostAddress.normalizedHost(host) { return host }
         return isOnline ? "附近设备" : "未连接"
     }
 }
@@ -450,6 +450,13 @@ final class DropAppModel: ObservableObject {
                         expectedDeviceID: expected
                     ) {
                         reachable.insert(id)
+                        // 对端自报的 IPv4 比连接落到的那条链路本地地址更像用户认得出的 IP。
+                        if let reported = self.pusher.knownAddress(for: id),
+                           let index = self.devices.firstIndex(where: { $0.peerID == id }),
+                           self.devices[index].host != reported {
+                            self.devices[index].host = reported
+                            self.saveDevices()
+                        }
                     }
                 }
                 // 退后台时任务被取消；这一轮迟到的结果不能再把在线状态写回来。
@@ -2144,6 +2151,8 @@ final class DropAppModel: ObservableObject {
         devices = list.map { peer in
             var copy = peer
             copy.isOnline = false
+            // 旧版本把 `fe80::…%en0` 这类链路本地地址存了进来，这一条跨设备既连不上也看不懂，清掉。
+            copy.host = DropHostAddress.normalizedHost(copy.host)
             return copy
         }
         selectedPeerID = UserDefaults.standard.string(forKey: "leodrop.lastTarget")

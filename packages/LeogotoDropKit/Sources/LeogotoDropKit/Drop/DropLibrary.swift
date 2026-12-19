@@ -360,6 +360,7 @@ public final class DropLibrary: ObservableObject {
     /// 对端来敲过门：记下它自报的监听端口和这条连接的来源地址，之后回推不用再靠 mDNS。
     public func noteContact(deviceID: String, host: String?, port: UInt16?) {
         guard let index = remoteDevices.firstIndex(where: { $0.id == deviceID }) else { return }
+        let host = DropHostAddress.normalizedHost(host)
         var changed = !remoteDevices[index].isOnline
         if remoteDevices[index].lastKnownHost != host, let host {
             remoteDevices[index].lastKnownHost = host
