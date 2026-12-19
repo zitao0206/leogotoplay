@@ -1187,7 +1187,27 @@ final class DropOutboxStore: ObservableObject {
             items[index].state = .waiting
             items[index].progress = 0
         }
+        // 已送达的条目上次没来得及清：连本地缓存一起删，别留孤儿文件。
+        for item in items where item.state == .sent {
+            if !item.storedPath.isEmpty {
+                try? FileManager.default.removeItem(atPath: item.storedPath)
+            }
+        }
         items.removeAll { $0.state == .sent }
+        pruneOrphanFiles()
+    }
+
+    /// Outbox 目录里没有任何条目认领的文件（崩溃、强退留下的）直接清掉。
+    private func pruneOrphanFiles() {
+        let manager = FileManager.default
+        guard let names = try? manager.contentsOfDirectory(atPath: filesDirectory.path) else { return }
+        let known = Set(items.compactMap { item -> String? in
+            guard !item.storedPath.isEmpty else { return nil }
+            return URL(fileURLWithPath: item.storedPath).lastPathComponent
+        })
+        for name in names where !known.contains(name) {
+            try? manager.removeItem(at: filesDirectory.appendingPathComponent(name))
+        }
     }
 
     private func save() {

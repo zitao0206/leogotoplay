@@ -1238,7 +1238,16 @@ final class DropAppModel: ObservableObject {
     }
 
     func shortName(_ name: String) -> String {
-        name.replacingOccurrences(of: "lizitao 的 ", with: "")
+        // 设备名常是「某某的 MacBook Pro」：提示里只留机型，别把用户名带上。
+        let home = (NSHomeDirectory() as NSString).lastPathComponent
+        var text = name
+        for prefix in ["\(home) 的 ", "\(home)'s "] where text.hasPrefix(prefix) {
+            text = String(text.dropFirst(prefix.count))
+        }
+        if let range = text.range(of: " 的 "), text[..<range.lowerBound].count <= 20 {
+            text = String(text[range.upperBound...])
+        }
+        return text
     }
 
     private func update(_ relativePath: String, _ mutate: (inout DropEntry) -> Void) {

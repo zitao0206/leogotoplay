@@ -42,6 +42,8 @@ public final class DropLibrary: ObservableObject {
     /// 收件根也要盯：对端把文件推进来之后，界面得自己亮起来。
     private var incomingWatcher: DropDirectoryWatcher?
     private var pendingAutoScan: Task<Void, Never>?
+    /// 每次 scan 领一个号；回来后号变了说明有更新的一轮在跑，别让旧结果覆盖新结果。
+    private var scanGeneration: UInt64 = 0
     private static let log = Logger(subsystem: "com.leogotocool.leodrop", category: "library")
 
     public init(paths: DropPaths = DropPaths(), fileManager: FileManager = .default) {
@@ -52,7 +54,7 @@ public final class DropLibrary: ObservableObject {
             id: state.deviceID,
             name: state.deviceName,
             kind: .mac,
-            rootPath: "~/LeoDrop",
+            rootPath: Self.displayRootPath(paths.root),
             isLocal: true,
             isOnline: true
         )
@@ -62,13 +64,24 @@ public final class DropLibrary: ObservableObject {
             id: state.deviceID,
             name: state.deviceName,
             kind: .mac,
-            rootPath: "~/LeoDrop",
+            rootPath: Self.displayRootPath(paths.root),
             isLocal: true,
             isOnline: true
         )
     }
 
     // MARK: - 首次准备
+
+    /// 给界面看的池子路径：主目录写成 `~`，别把 `/Users/xxx` 全吐出来。
+    static func displayRootPath(_ url: URL) -> String {
+        let home = NSHomeDirectory()
+        let path = url.path
+        if path == home { return "~" }
+        if path.hasPrefix(home + "/") {
+            return "~" + path.dropFirst(home.count)
+        }
+        return path
+    }
 
     /// 建目录骨架、开始监听、做第一次扫描。首次启动时调用。
     public func start() async {
@@ -158,6 +171,8 @@ public final class DropLibrary: ObservableObject {
     public func scan() async {
         isScanning = true
         defer { isScanning = false }
+        scanGeneration &+= 1
+        let generation = scanGeneration
         // 外部删改目录后，任何一次刷新都先把骨架修回来。
         if (try? paths.prepare(fileManager: fileManager)) != nil {
             ensureIncomingFolders()
@@ -265,6 +280,8 @@ public final class DropLibrary: ObservableObject {
             saveState()
         }
 
+        // 扫描期间目录可能又被改过；更晚的那一轮会给出更新的结果。
+        guard generation == scanGeneration else { return }
         files = rebuilt.sorted {
             $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }

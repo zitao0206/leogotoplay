@@ -157,7 +157,8 @@ final class FrameChannel {
     /// 单个文件的上限。真正的大文件走流式落盘，但声明值本身也要有上限。
     static let maxFileBytes: Int64 = 8 << 30
 
-    private var connection: NWConnection!
+    /// start 成功前是 nil；以前用隐式解包，start 之前误调 send 会直接崩进程。
+    private var connection: NWConnection?
     private let candidates: [NWConnection]
     private var buffer = Data()
 
@@ -222,12 +223,15 @@ final class FrameChannel {
 
     /// 这条连进来的对方是从哪个地址来的。
     var remoteEndpoint: NWEndpoint? {
-        connection.currentPath?.remoteEndpoint
+        connection?.currentPath?.remoteEndpoint
     }
 
     func send(_ payload: Data) async throws {
         guard payload.count <= Self.maxFrameBytes else {
             throw DropActionError.transferFailed("单帧数据过大，已中止传输")
+        }
+        guard let connection else {
+            throw DropActionError.transferFailed("连接尚未建立")
         }
         var frame = Data()
         var length = UInt32(payload.count).bigEndian
@@ -415,7 +419,10 @@ final class FrameChannel {
     }
 
     private func receiveChunk() async throws -> Data? {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data?, Error>) in
+        guard let connection else {
+            throw DropActionError.transferFailed("连接尚未建立")
+        }
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data?, Error>) in
             connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
                 if let error {
                     continuation.resume(throwing: error)

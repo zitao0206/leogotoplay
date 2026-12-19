@@ -17,21 +17,21 @@ public struct DropScannedPeer: Sendable, Hashable {
 /// 表现就是浏览器 ready 但一台设备都收不到。这里改成「按端口挨个敲门」：
 /// 连上就发 `hello`，回话了才认。
 /// 线程安全的小盒子：主扫描和看门狗都可能写它。
+/// 找到一台就记一台；看门狗超时也要能把已经找到的交出去，不能返回空表。
 private final class ScanResultBox: @unchecked Sendable {
     private let lock = NSLock()
     private var stored: [DropScannedPeer] = []
-    private var written = false
+    private var identities: Set<String> = []
 
-    func write(_ value: [DropScannedPeer]) {
+    func append(_ peer: DropScannedPeer) {
         lock.lock(); defer { lock.unlock() }
-        guard !written else { return }
-        stored = value
-        written = true
+        guard identities.insert(peer.deviceID).inserted else { return }
+        stored.append(peer)
     }
 
     var value: [DropScannedPeer] {
         lock.lock(); defer { lock.unlock() }
-        return stored
+        return stored.sorted { $0.name < $1.name }
     }
 }
 
@@ -51,14 +51,15 @@ public enum DropSubnetScanner {
             DispatchQueue.global(qos: .userInitiated).async {
                 let done = DispatchSemaphore(value: 0)
                 Task {
-                    let result = await scanGroup(
+                    await scanGroup(
                         port: port, timeout: timeout, concurrency: concurrency,
-                        localDeviceID: localDeviceID
+                        localDeviceID: localDeviceID,
+                        onFound: { box.append($0) }
                     )
-                    box.write(result)
                     done.signal()
                 }
                 _ = done.wait(timeout: .now() + max(6, timeout * 15))
+                // 超时直接交已找到的，别让界面白等一轮还看到空列表。
                 continuation.resume(returning: box.value)
             }
         }
@@ -68,17 +69,17 @@ public enum DropSubnetScanner {
         port: UInt16,
         timeout: TimeInterval,
         concurrency: Int,
-        localDeviceID: String
-    ) async -> [DropScannedPeer] {
-        guard let local = DropHostAddress.primaryIPv4() else { return [] }
+        localDeviceID: String,
+        onFound: @Sendable (DropScannedPeer) -> Void
+    ) async {
+        guard let local = DropHostAddress.primaryIPv4() else { return }
         let parts = local.split(separator: ".")
-        guard parts.count == 4 else { return [] }
+        guard parts.count == 4 else { return }
         let prefix = "\(parts[0]).\(parts[1]).\(parts[2])."
         // 不排除本机地址：模拟器与 Mac 共用宿主 IP，排掉就永远敲不到对端。
         // 真机上敲到自己也没关系，`deviceID` 一致的结果会被丢掉。
         let hosts = (1...254).map { "\(prefix)\($0)" }
 
-        var found: [DropScannedPeer] = []
         await withTaskGroup(of: DropScannedPeer?.self) { group in
             var iterator = hosts.makeIterator()
             var running = 0
@@ -89,7 +90,7 @@ public enum DropSubnetScanner {
                 running += 1
             }
             while let result = await group.next() {
-                if let result { found.append(result) }
+                if let result { onFound(result) }
                 if let host = iterator.next() {
                     group.addTask {
                         await probe(host: host, port: port, timeout: timeout, localDeviceID: localDeviceID)
@@ -97,7 +98,6 @@ public enum DropSubnetScanner {
                 }
             }
         }
-        return found.sorted { $0.name < $1.name }
     }
 
     /// 单独探一台。连不上、超时、回话不是 LeoDrop，都返回 nil。

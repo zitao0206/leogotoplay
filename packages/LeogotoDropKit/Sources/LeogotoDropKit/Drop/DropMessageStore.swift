@@ -86,17 +86,34 @@ public struct DropMessage: Identifiable, Codable, Hashable, Sendable {
         try container.encode(deliveredCount, forKey: .deliveredCount)
     }
 
-    public var timeText: String {
+    /// 三种固定格式各备一个实例：消息列表每渲染一行都要用它，不能每行新建一个。
+    private static let clockFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+    private static let yesterdayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "'昨天' HH:mm"
+        return formatter
+    }()
+    private static let monthDayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "M月d日 HH:mm"
+        return formatter
+    }()
+
+    public var timeText: String {
         if Calendar.current.isDateInToday(sentAt) {
-            formatter.dateFormat = "HH:mm"
-        } else if Calendar.current.isDateInYesterday(sentAt) {
-            formatter.dateFormat = "'昨天' HH:mm"
-        } else {
-            formatter.dateFormat = "M月d日 HH:mm"
+            return Self.clockFormatter.string(from: sentAt)
         }
-        return formatter.string(from: sentAt)
+        if Calendar.current.isDateInYesterday(sentAt) {
+            return Self.yesterdayFormatter.string(from: sentAt)
+        }
+        return Self.monthDayFormatter.string(from: sentAt)
     }
 }
 
@@ -116,6 +133,14 @@ public final class DropMessageStore: ObservableObject {
     private let paths: DropPaths
     private let deviceID: String
     private let deviceName: String
+
+    /// 归档文件名里的时间戳，格式固定，建一次就够。
+    private static let archiveFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HHmm"
+        return formatter
+    }()
 
     public init(
         paths: DropPaths,
@@ -246,10 +271,7 @@ public final class DropMessageStore: ObservableObject {
         let directory = paths.root
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HHmm"
-        let stamp = formatter.string(from: message.sentAt)
+        let stamp = Self.archiveFormatter.string(from: message.sentAt)
         let source = message.isMine ? deviceName : message.senderName
         var fileName = "\(stamp) · \(source).md"
 

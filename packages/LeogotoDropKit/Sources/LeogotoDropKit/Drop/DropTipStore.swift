@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import StoreKit
+import os
 
 /// 打赏（消耗型内购）状态。
 ///
@@ -23,6 +24,7 @@ public final class DropTipStore: ObservableObject {
 
     private var updatesTask: Task<Void, Never>?
     private var didLoad = false
+    private static let log = Logger(subsystem: "com.leogotocool.leodrop", category: "tips")
 
     private init() {}
 
@@ -85,6 +87,7 @@ public final class DropTipStore: ObservableObject {
         defer { purchasingID = nil }
 
         guard let result = try? await product.purchase() else {
+            Self.log.error("purchase failed for \(product.id, privacy: .public)")
             failed = true
             return
         }
@@ -105,8 +108,15 @@ public final class DropTipStore: ObservableObject {
     }
 
     private func finishIfVerified(_ result: VerificationResult<Transaction>) async {
-        guard case .verified(let transaction) = result else { return }
-        await transaction.finish()
+        switch result {
+        case .verified(let transaction):
+            await transaction.finish()
+        case .unverified(let transaction, let error):
+            // 验签失败不能给用户发货，但必须 finish：不结束的话这条交易会被
+            // `Transaction.updates` 反复投递，每次启动都重来一遍。
+            Self.log.error("tip transaction unverified: \(String(describing: error), privacy: .public)")
+            await transaction.finish()
+        }
     }
 
     private static func sorted(_ products: [Product]) -> [Product] {

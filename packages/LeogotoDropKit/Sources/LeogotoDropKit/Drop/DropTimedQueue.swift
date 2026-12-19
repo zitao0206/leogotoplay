@@ -42,11 +42,16 @@ public struct DropTimedItem: Identifiable, Codable, Hashable, Sendable {
     }
 
     /// 例如 `12月18日 09:00（斯德哥尔摩时间）`。
-    public var revealText: String {
+    private static let revealFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
-        formatter.timeZone = timeZone
         formatter.dateFormat = "M月d日 HH:mm"
+        return formatter
+    }()
+
+    public var revealText: String {
+        let formatter = Self.revealFormatter
+        formatter.timeZone = timeZone
 
         let zoneName = timeZone.localizedName(for: .shortStandard, locale: Locale(identifier: "zh_CN"))
             ?? timeZone.identifier
@@ -196,11 +201,12 @@ public final class DropTimedQueue: ObservableObject {
     }
 }
 
+/// FileName 里的时间戳，格式固定；建一次就够了，别每个文件都新建。
 extension DateFormatter {
-    static var timedStamp: DateFormatter {
+    static let timedStamp: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "HHmm"
         return formatter
-    }
+    }()
 }
