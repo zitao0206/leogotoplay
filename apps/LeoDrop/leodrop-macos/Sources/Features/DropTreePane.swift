@@ -107,14 +107,15 @@ struct DropTreePane: View {
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 7) {
+                // 徽标高度对齐右侧两行文字的总高；非设备行留同样宽的槽位，缩进才一致。
                 if let badgeID {
-                    DropDeviceBadgeView(deviceID: badgeID, size: 18)
-                        .frame(width: 18)
+                    DropDeviceBadgeView(deviceID: badgeID, size: 30)
+                        .frame(width: 30)
                 } else {
                     Image(systemName: icon)
                         .font(.system(size: 13))
                         .foregroundStyle(online == true ? DropTheme.accent : Color.secondary)
-                        .frame(width: 18)
+                        .frame(width: 30)
                 }
 
                 VStack(alignment: .leading, spacing: 1) {
