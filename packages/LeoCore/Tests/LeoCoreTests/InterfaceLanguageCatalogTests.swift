@@ -9,6 +9,19 @@ final class InterfaceLanguageCatalogTests: XCTestCase {
         XCTAssertEqual(InterfaceLanguageCatalog.all.first?.code, InterfaceLanguageOption.systemCode)
     }
 
+    func testDisplayOrderPutsEnglishFirstAndChineseLast() {
+        let codes = InterfaceLanguageCatalog.all.map(\.code)
+        XCTAssertEqual(codes.prefix(2), [InterfaceLanguageOption.systemCode, "en"])
+        XCTAssertEqual(Array(codes.suffix(3)), ["zh-TW", "zh-HK", "zh-Hans"])
+        // 中间部分按英文名升序
+        let middle = Array(codes.dropFirst(2).dropLast(3))
+        XCTAssertEqual(middle, middle.sorted { lhs, rhs in
+            let l = InterfaceLanguageCatalog.option(for: lhs)?.englishName ?? lhs
+            let r = InterfaceLanguageCatalog.option(for: rhs)?.englishName ?? rhs
+            return l < r
+        })
+    }
+
     func testChineseCodesNormalizeToSimplified() {
         XCTAssertEqual(InterfaceLanguageCatalog.normalize("zh"), "zh-Hans")
         XCTAssertEqual(InterfaceLanguageCatalog.normalize("zh-CN"), "zh-Hans")

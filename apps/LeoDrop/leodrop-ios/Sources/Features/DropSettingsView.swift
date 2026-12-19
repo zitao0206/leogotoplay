@@ -114,8 +114,8 @@ struct DropSettingsView: View {
     // MARK: - General
 
     private var generalGroup: some View {
-        DropSettingsGroup(label: "通用") {
-            DropSettingRow(title: "界面语言", action: { sheet = .language }) {
+        DropSettingsGroup(label: DropL("通用")) {
+            DropSettingRow(title: DropL("界面语言"), action: { sheet = .language }) {
                 HStack(spacing: 6) {
                     Text(DropLocalization.displayName)
                         .font(.system(size: 13.5))
@@ -150,7 +150,7 @@ struct DropSettingsView: View {
     // MARK: - Support
 
     private var supportGroup: some View {
-        DropSettingsGroup(label: "其他") {
+        DropSettingsGroup(label: DropL("其他")) {
             supportLink("关于 LeoDrop") { sheet = .about }
             supportLink("支持 LeoDrop", detail: DropL("赞赏")) { showSupport = true }
             supportLink("联系作者") {
@@ -163,7 +163,7 @@ struct DropSettingsView: View {
             supportLink("给 App 打分") { rateApp() }
             supportLink("隐私政策") { sheet = .legal(.privacy) }
             supportLink("用户协议") { sheet = .legal(.terms) }
-            DropSettingRow(title: "版本号", showsDivider: false) {
+            DropSettingRow(title: DropL("版本号"), showsDivider: false) {
                 HStack(spacing: 10) {
                     Text(versionText).font(.subheadline.monospacedDigit()).foregroundStyle(Color.dropInk3)
                         .fixedSize()
@@ -487,7 +487,7 @@ struct DropSendingModes: View {
     @AppStorage(DropTransferMode.key) private var sendingMode: DropTransferMode = .smart
 
     var body: some View {
-        DropSettingsGroup(label: "传输方式") {
+        DropSettingsGroup(label: DropL("传输方式")) {
             ForEach(DropTransferMode.allCases, id: \.self) { mode in
                 Button {
                     sendingMode = mode

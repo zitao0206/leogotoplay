@@ -113,8 +113,17 @@ public enum InterfaceLanguageCatalog {
         .init(code: "vi", englishName: "Vietnamese", nativeName: "Tiếng Việt"),
     ]
 
-    /// 「跟随系统」 + 全部语言，语言页直接遍历这个数组
-    public static var all: [InterfaceLanguageOption] { [systemOption] + languages }
+    /// 语言页的展示顺序：跟随系统 → English → 其余按英文名排列 → 三种中文垫底。
+    ///
+    /// 数据本身在 `languages` 里仍按英文名排好，这里只调展示次序，方便中文用户
+    /// 在自己最常用的几种写法之间快速切换。
+    public static var all: [InterfaceLanguageOption] {
+        let tailCodes = ["zh-TW", "zh-HK", "zh-Hans"]
+        let head = languages.filter { $0.code == "en" }
+        let tail = tailCodes.compactMap { code in languages.first { $0.code == code } }
+        let middle = languages.filter { $0.code != "en" && !tailCodes.contains($0.code) }
+        return [systemOption] + head + middle + tail
+    }
 
     /// 已有随包译文（`.lproj`）的语言。其余语言可选，取词回退英文。
     public static let shippedCodes: Set<String> = ["en", "de", "fr", "es", "zh-Hans"]

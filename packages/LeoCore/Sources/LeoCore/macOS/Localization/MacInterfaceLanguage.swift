@@ -69,6 +69,8 @@ public struct InterfaceLanguageSheet: View {
         public var title: String
         public var doneTitle: String
         public var note: String?
+        /// 「当前」标签；语言面板顶部用它标出选中项
+        public var currentTitle: String
 
         public init(background: Color,
                     rowBackground: Color,
@@ -78,7 +80,8 @@ public struct InterfaceLanguageSheet: View {
                     hairline: Color,
                     title: String,
                     doneTitle: String,
-                    note: String? = nil) {
+                    note: String? = nil,
+                    currentTitle: String = "Current") {
             self.background = background
             self.rowBackground = rowBackground
             self.primaryText = primaryText
@@ -88,6 +91,7 @@ public struct InterfaceLanguageSheet: View {
             self.title = title
             self.doneTitle = doneTitle
             self.note = note
+            self.currentTitle = currentTitle
         }
     }
 

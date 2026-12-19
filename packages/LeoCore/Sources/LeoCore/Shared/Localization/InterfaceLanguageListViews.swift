@@ -34,16 +34,29 @@ public struct InterfaceLanguageListSheet: View {
         InterfaceLanguageCatalog.all.filter { $0.matches(query) }
     }
 
+    private var currentLanguageName: String {
+        let resolved = InterfaceLanguageCatalog.option(for: store.currentCode)?.displayName ?? ""
+        if store.selectionCode == InterfaceLanguageOption.systemCode {
+            return systemTitle + " · " + resolved
+        }
+        return resolved
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(style.title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(style.primaryText)
-                Spacer()
-                Button(style.doneTitle) { dismiss() }
-                    .buttonStyle(.bordered)
-                    .keyboardShortcut(.defaultAction)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Text(style.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(style.primaryText)
+                    Spacer()
+                    Button(style.doneTitle) { dismiss() }
+                        .buttonStyle(.bordered)
+                        .keyboardShortcut(.defaultAction)
+                }
+                Text(style.currentTitle + " · " + currentLanguageName)
+                    .font(.system(size: 11))
+                    .foregroundStyle(style.secondaryText)
             }
             .padding(16)
 
