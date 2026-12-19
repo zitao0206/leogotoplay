@@ -140,7 +140,7 @@ struct DropWorkspacePane: View {
     }
 }
 
-/// 可拖动的栏间分隔：1px 细线 + 7pt 透明命中区，悬停时换成左右拉伸光标。
+/// 可拖动的栏间分隔：7pt 透明命中区，悬停时换成左右拉伸光标。
 private struct DropResizeHandle: View {
     @Binding var width: Double
     let range: ClosedRange<Double>
@@ -149,37 +149,32 @@ private struct DropResizeHandle: View {
     @State private var hovering = false
 
     var body: some View {
-        ZStack {
-            Color.clear
-            Rectangle()
-                .fill(DropTheme.hairline)
-                .frame(width: 1)
-        }
-        .frame(width: 7)
-        .frame(maxHeight: .infinity)
-        .contentShape(Rectangle())
-        .onHover { inside in
-            hovering = inside
-            if inside {
-                NSCursor.resizeLeftRight.set()
-            } else {
-                NSCursor.arrow.set()
+        Color.clear
+            .frame(width: 7)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                hovering = inside
+                if inside {
+                    NSCursor.resizeLeftRight.set()
+                } else {
+                    NSCursor.arrow.set()
+                }
             }
-        }
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    if dragStartWidth == nil { dragStartWidth = width }
-                    let start = dragStartWidth ?? width
-                    width = min(max(start + value.translation.width, range.lowerBound), range.upperBound)
-                }
-                .onEnded { _ in
-                    dragStartWidth = nil
-                    if hovering { NSCursor.resizeLeftRight.set() } else { NSCursor.arrow.set() }
-                }
-        )
-        .accessibilityLabel(DropL("拖动调整栏宽"))
-        .help(DropL("拖动调整栏宽"))
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        if dragStartWidth == nil { dragStartWidth = width }
+                        let start = dragStartWidth ?? width
+                        width = min(max(start + value.translation.width, range.lowerBound), range.upperBound)
+                    }
+                    .onEnded { _ in
+                        dragStartWidth = nil
+                        if hovering { NSCursor.resizeLeftRight.set() } else { NSCursor.arrow.set() }
+                    }
+            )
+            .accessibilityLabel(DropL("拖动调整栏宽"))
+            .help(DropL("拖动调整栏宽"))
     }
 }
 
