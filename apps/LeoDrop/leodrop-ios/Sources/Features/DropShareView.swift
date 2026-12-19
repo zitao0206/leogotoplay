@@ -119,7 +119,7 @@ struct DropShareView: View {
                     DropSettingsView().navigationTitle(DropL("设置")).navigationBarTitleDisplayMode(.inline)
                 }
                 .navigationDestination(isPresented: $showDevices) {
-                    DropDevicesView().navigationTitle(DropL("设备")).navigationBarTitleDisplayMode(.inline)
+                    DropDevicesView().navigationTitle(DropL("设备管理")).navigationBarTitleDisplayMode(.inline)
                 }
         }
         .sheet(isPresented: $showDeviceMenu, onDismiss: {

@@ -182972,7 +182972,7 @@
         "zh-HK": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理設備"
+            "value": "裝置管理"
           }
         },
         "zh-Hans": {
@@ -182984,7 +182984,7 @@
         "zh-TW": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理設備"
+            "value": "裝置管理"
           }
         }
       }

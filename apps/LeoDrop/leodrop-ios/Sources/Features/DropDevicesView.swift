@@ -55,9 +55,6 @@ struct DropDevicesView: View {
                 .scrollIndicators(.hidden)
             }
         }
-        .toolbar {
-            DropPlainToolbarItem(placement: .topBarTrailing) { DropOnlineBadge(count: model.onlinePeerCount) }
-        }
         .alert(DropL("修改本机名称"), isPresented: $showRename) {
             TextField(DropL("设备名称"), text: $nameDraft)
             Button(DropL("取消"), role: .cancel) {}
