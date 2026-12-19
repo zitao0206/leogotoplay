@@ -599,6 +599,12 @@ struct DropPairingFlowSheet: View {
     /// 不知道列表里哪台是目标设备时，只拿配对码让 LeoDrop 逐台试。
     private func pairByCode() {
         guard !isPairing, code.count == 6 else { return }
+        // 附近有多台时不广播配对码：先回列表让用户选，避免码被别的设备看到。
+        guard model.codePairingCandidateCount <= 1 else {
+            model.toast = DropAppModel.multiplePairCandidatesHint
+            dismiss()
+            return
+        }
         isPairing = true
         errorText = nil
         Task { @MainActor in

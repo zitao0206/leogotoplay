@@ -10,8 +10,16 @@ import QuickLookThumbnailing
 public final class DropThumbnailLoader {
     public static let shared = DropThumbnailLoader()
 
+    /// 内存里最多留这么多缩略图。超过就整表清掉，下次按需重算，
+    /// 比让长列表把内存吃到被系统杀掉好。
+    private static let maxCacheBytes = 64 << 20
+
     private var cache: [String: CGImage] = [:]
+    private var cachedBytes = 0
     private var inflight: Set<String> = []
+    /// 同一个文件可能同时出现在列表和详情里：后来者在这里排队，
+    /// 等第一次生成结束后统一回调，不能直接丢掉（否则其中一处会永远空白）。
+    private var waiting: [String: [@MainActor (CGImage?) -> Void]] = [:]
     private var misses: Set<String> = []
 
     private init() {}
@@ -29,13 +37,20 @@ public final class DropThumbnailLoader {
 
     /// 内存里缓存的缩略图大概占多少字节，设置页用来显示「本地缓存」。
     public var byteCount: Int {
-        cache.values.reduce(0) { $0 + $1.bytesPerRow * $1.height }
+        max(0, cachedBytes)
     }
 
     /// 清掉缩略图和「生成不出来」的记录，下次滚动按需重算。
     public func clear() {
         cache.removeAll()
+        cachedBytes = 0
         misses.removeAll()
+        inflight.removeAll()
+        let pending = waiting
+        waiting.removeAll()
+        for callbacks in pending.values {
+            for callback in callbacks { callback(nil) }
+        }
     }
 
     public func cached(for url: URL, size: CGSize) -> CGImage? {
@@ -61,8 +76,12 @@ public final class DropThumbnailLoader {
             completion(nil)
             return
         }
-        guard !inflight.contains(cacheKey) else { return }
+        if inflight.contains(cacheKey) {
+            waiting[cacheKey, default: []].append(completion)
+            return
+        }
         inflight.insert(cacheKey)
+        waiting[cacheKey] = [completion]
 
         let scale = 2.0
         let request = QLThumbnailGenerator.Request(
@@ -74,15 +93,31 @@ public final class DropThumbnailLoader {
         QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { [weak self] representation, _ in
             Task { @MainActor in
                 guard let self else { return }
-                self.inflight.remove(cacheKey)
-                guard let image = representation?.cgImage else {
-                    self.misses.insert(cacheKey)
-                    completion(nil)
-                    return
-                }
-                self.cache[cacheKey] = image
-                completion(image)
+                self.finish(cacheKey, image: representation?.cgImage)
             }
+        }
+    }
+
+    private func finish(_ cacheKey: String, image: CGImage?) {
+        inflight.remove(cacheKey)
+        if let image {
+            store(image, for: cacheKey)
+        } else {
+            misses.insert(cacheKey)
+        }
+        let callbacks = waiting.removeValue(forKey: cacheKey) ?? []
+        for callback in callbacks { callback(image) }
+    }
+
+    private func store(_ image: CGImage, for cacheKey: String) {
+        if let old = cache[cacheKey] {
+            cachedBytes -= old.bytesPerRow * old.height
+        }
+        cache[cacheKey] = image
+        cachedBytes += image.bytesPerRow * image.height
+        if cachedBytes > Self.maxCacheBytes {
+            cache.removeAll()
+            cachedBytes = 0
         }
     }
 
@@ -95,7 +130,17 @@ public final class DropThumbnailLoader {
     /// 文件被删或换掉之后，缓存里的旧图要清掉。
     public func forget(_ url: URL) {
         let prefix = url.path + "|"
-        cache = cache.filter { !$0.key.hasPrefix(prefix) }
+        let stale = cache.keys.filter { $0.hasPrefix(prefix) }
+        for key in stale {
+            if let image = cache.removeValue(forKey: key) {
+                cachedBytes -= image.bytesPerRow * image.height
+            }
+        }
         misses = misses.filter { !$0.hasPrefix(prefix) }
+        let dropped = waiting.filter { $0.key.hasPrefix(prefix) }
+        for key in dropped.keys { waiting.removeValue(forKey: key) }
+        for callbacks in dropped.values {
+            for callback in callbacks { callback(nil) }
+        }
     }
 }

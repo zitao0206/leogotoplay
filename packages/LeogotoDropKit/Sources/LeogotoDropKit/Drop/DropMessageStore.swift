@@ -129,7 +129,8 @@ public final class DropMessageStore: ObservableObject {
         self.deviceName = deviceName
         self.retentionDays = retentionDays
         self.retentionCount = retentionCount
-        self.storeFile = paths.root.appendingPathComponent(".messages.json")
+        self.storeFile = paths.messagesFile
+        migrateLegacyStoreIfNeeded()
         load()
     }
 
@@ -288,6 +289,19 @@ public final class DropMessageStore: ObservableObject {
         }
     }
 
+    /// 老版本的 `.messages.json` 在共享根里，升级后搬进 `State/`。
+    private func migrateLegacyStoreIfNeeded() {
+        let fm = FileManager.default
+        let legacy = paths.legacyMessagesFile
+        try? fm.createDirectory(at: paths.stateDirectory, withIntermediateDirectories: true)
+        guard !fm.fileExists(atPath: storeFile.path),
+              fm.fileExists(atPath: legacy.path) else { return }
+        if (try? fm.moveItem(at: legacy, to: storeFile)) == nil {
+            try? fm.copyItem(at: legacy, to: storeFile)
+            try? fm.removeItem(at: legacy)
+        }
+    }
+
     private func load() {
         guard let data = try? Data(contentsOf: storeFile),
               let decoded = try? JSONDecoder.drop.decode([DropMessage].self, from: data) else {
@@ -298,6 +312,7 @@ public final class DropMessageStore: ObservableObject {
 
     private func save() {
         do {
+            try FileManager.default.createDirectory(at: paths.stateDirectory, withIntermediateDirectories: true)
             let data = try JSONEncoder.drop.encode(messages)
             try data.write(to: storeFile, options: .atomic)
         } catch {

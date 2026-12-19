@@ -22,6 +22,9 @@ public struct DropPaths: Sendable {
     /// 定时投递的密封期目录，放在共享根里但被隐藏。
     public static let timedFolderName = ".timed"
 
+    /// 内部状态的目录名，和 `Share` 并列。
+    public static let stateFolderName = "State"
+
     /// 老版本收下、没记发送方的文件，统一挪进接收根的这个目录。
     public static let unknownSenderFolderName = "来源不明"
 
@@ -57,6 +60,33 @@ public struct DropPaths: Sendable {
 
     public var timedDirectory: URL {
         root.appendingPathComponent(Self.timedFolderName, isDirectory: true)
+    }
+
+    // MARK: - 内部状态
+
+    /// 状态目录：和共享根并列，不放在 Share 里。
+    ///
+    /// `.drop-state.json` / `.messages.json` 以前直接写在共享根，靠"隐藏文件"侥幸没被同步；
+    /// 一旦同步隐藏文件的开关打开，整份消息历史就会被当成普通文件推给对端。
+    public var stateDirectory: URL {
+        root.deletingLastPathComponent().appendingPathComponent(Self.stateFolderName, isDirectory: true)
+    }
+
+    public var stateFile: URL {
+        stateDirectory.appendingPathComponent("state.json")
+    }
+
+    public var messagesFile: URL {
+        stateDirectory.appendingPathComponent("messages.json")
+    }
+
+    /// 老版本放在共享根里的状态文件，只在升级时搬一次。
+    public var legacyStateFile: URL {
+        root.appendingPathComponent(".drop-state.json")
+    }
+
+    public var legacyMessagesFile: URL {
+        root.appendingPathComponent(".messages.json")
     }
 
     // MARK: - 接收根分区

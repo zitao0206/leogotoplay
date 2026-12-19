@@ -1377,15 +1377,16 @@ public final class DropSyncEngine: ObservableObject {
                 // 只回它没有的：本机发出去的那些，加上别处发来的；对方自己发的原件不回。
                 // 本机发出的消息还要看目标：发给 A 的不该被 B 拉进自己的对话里。
                 response.messages = messages.messages.filter { message in
-                    if !message.isMine && message.senderDeviceID == requester { return false }
                     if message.isMine {
+                        // 本机发出的：只回给收件人自己。没有指定目标的广播才给所有人。
                         if message.pendingDeviceIDs.isEmpty && message.deliveredDeviceIDs.isEmpty {
                             return true
                         }
                         return message.pendingDeviceIDs.contains(requester)
                             || message.deliveredDeviceIDs.contains(requester)
                     }
-                    return true
+                    // 别台设备发来的：只回给它本人，不能把 A 和 B 的对话互相串台。
+                    return message.senderDeviceID == requester
                 }
                 try await channel.sendJSON(response)
 

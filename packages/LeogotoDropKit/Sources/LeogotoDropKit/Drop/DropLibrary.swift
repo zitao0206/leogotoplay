@@ -34,7 +34,8 @@ public final class DropLibrary: ObservableObject {
     public private(set) var state: DropState
 
     private let fileManager: FileManager
-    private let stateFile: URL
+    /// 状态文件放在 `Share` 外面的 `State` 目录，避免被当成普通文件同步出去。
+    private var stateFile: URL { paths.stateFile }
     /// 远端清单，key 是 deviceID。
     private var remoteManifests: [String: DropManifest] = [:]
     private var watcher: DropDirectoryWatcher?
@@ -46,7 +47,6 @@ public final class DropLibrary: ObservableObject {
     public init(paths: DropPaths = DropPaths(), fileManager: FileManager = .default) {
         self.paths = paths
         self.fileManager = fileManager
-        self.stateFile = paths.root.appendingPathComponent(".drop-state.json")
         self.state = DropState.makeFresh()
         self.localDevice = DropDevice(
             id: state.deviceID,
@@ -417,8 +417,9 @@ public final class DropLibrary: ObservableObject {
             guard let current = paths.acceptRelativePath(for: url) else { continue }
             let baseName = (current as NSString).lastPathComponent
 
+            // 只认这条文件自己的完整相对路径。老版本曾用文件名兜底，
+            // 结果两台设备各有一个 `photo.jpg` 时会把 B 的文件搬进 A 的目录。
             let senderID = state.receivedFrom[current]
-                ?? state.receivedFrom[baseName]
                 ?? deviceID(forSenderFolderOf: current)
 
             let folder: String
@@ -1048,6 +1049,8 @@ public final class DropLibrary: ObservableObject {
     // MARK: - 存储
 
     private func loadState() {
+        try? fileManager.createDirectory(at: paths.stateDirectory, withIntermediateDirectories: true)
+        migrateLegacyStateIfNeeded()
         guard let data = try? Data(contentsOf: stateFile),
               let decoded = try? JSONDecoder.drop.decode(DropState.self, from: data) else {
             return
@@ -1055,8 +1058,21 @@ public final class DropLibrary: ObservableObject {
         state = decoded
     }
 
+    /// 老版本的 `.drop-state.json` 在共享根里，升级后搬进 `State/`。
+    private func migrateLegacyStateIfNeeded() {
+        let legacy = paths.legacyStateFile
+        guard !fileManager.fileExists(atPath: stateFile.path),
+              fileManager.fileExists(atPath: legacy.path) else { return }
+        if (try? fileManager.moveItem(at: legacy, to: stateFile)) == nil {
+            // 跨卷或权限问题退回复制，至少别把台账丢了。
+            try? fileManager.copyItem(at: legacy, to: stateFile)
+            try? fileManager.removeItem(at: legacy)
+        }
+    }
+
     private func saveState() {
         do {
+            try fileManager.createDirectory(at: paths.stateDirectory, withIntermediateDirectories: true)
             let data = try JSONEncoder.drop.encode(state)
             try data.write(to: stateFile, options: .atomic)
         } catch {

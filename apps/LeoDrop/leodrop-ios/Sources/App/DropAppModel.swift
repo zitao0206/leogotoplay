@@ -1365,6 +1365,9 @@ final class DropAppModel: ObservableObject {
         }
     }
 
+    /// 附近有多台设备时，不允许拿配对码盲试，必须先选中目标。
+    static let multiplePairCandidatesHint = "附近有多台设备。请先在列表里选中要配对的那台，再输入配对码。"
+
     func completePairing(pin: String) async -> Bool {
         var candidates = pairingCandidates()
         if candidates.isEmpty {
@@ -1375,29 +1378,41 @@ final class DropAppModel: ObservableObject {
             toast = "附近没有设备。先扫一下局域网，或者按地址直连一台。"
             return false
         }
-
-        var lastMessage = "配对没成，再试一次"
-        for candidate in candidates {
-            do {
-                let result = try await pusher.pair(peerID: candidate.id, code: pin)
-                finishPairing(result: result, via: candidate)
-                return true
-            } catch {
-                lastMessage = error.localizedDescription
-            }
+        // 配对码是明文发出去的。附近有多台设备时必须先选中目标，
+        // 不能把码轮流发给每一台（别人能看到你的码，也能用它来配对）。
+        guard candidates.count == 1 else {
+            toast = Self.multiplePairCandidatesHint
+            return false
         }
-        toast = lastMessage
-        return false
+
+        let candidate = candidates[0]
+        do {
+            let result = try await pusher.pair(peerID: candidate.id, code: pin)
+            finishPairing(result: result, via: candidate)
+            return true
+        } catch {
+            toast = error.localizedDescription
+            return false
+        }
+    }
+
+    /// 能用配对码直接连的设备数。多于一台时界面要先让用户选目标。
+    var codePairingCandidateCount: Int {
+        pairingCandidates().count
     }
 
     /// 先试真身份（mDNS / 扫网段拿到的），再试手输地址的兜底端点。
+    /// 已经配对过的不再算候选：它们不需要码，也不该收到别人的配对码。
     private func pairingCandidates() -> [DropPeerInfo] {
-        pusher.peers.sorted { lhs, rhs in
-            let lhsManual = lhs.id.hasPrefix("manual-")
-            let rhsManual = rhs.id.hasPrefix("manual-")
-            if lhsManual != rhsManual { return !lhsManual }
-            return lhs.name < rhs.name
-        }
+        let paired = Set(devices.compactMap(\.peerID))
+        return pusher.peers
+            .filter { !paired.contains($0.id) }
+            .sorted { lhs, rhs in
+                let lhsManual = lhs.id.hasPrefix("manual-")
+                let rhsManual = rhs.id.hasPrefix("manual-")
+                if lhsManual != rhsManual { return !lhsManual }
+                return lhs.name < rhs.name
+            }
     }
 
     private func finishPairing(
