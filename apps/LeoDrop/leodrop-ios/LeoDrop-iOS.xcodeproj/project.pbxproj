@@ -19,6 +19,7 @@
 		BD4571F05F8C159D53D849B0 /* LeogotoDropKit in Frameworks */ = {isa = PBXBuildFile; productRef = 3751306B83791336079107CB /* LeogotoDropKit */; };
 		C606DC3D864BA0538498EAA4 /* LeoDropApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BC8E5864E459F554AE35790 /* LeoDropApp.swift */; };
 		C96FC77C8131598303F12D11 /* DropUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07C1F32E9A4F3C7679833BCC /* DropUI.swift */; };
+		2F290440455F1D49F7FDADAD /* DropTextEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3F25750D89D38522DC7FBF8 /* DropTextEditor.swift */; };
 		E536EFDFA4E861BD609040A1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */; };
 		0840F01B1D3A4A859B497674 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 5F8D832AEB0C4A1C9007D5AA /* InfoPlist.xcstrings */; };
 		E6B297323F704B3A158F132E /* DropMessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9796DAE369D0099775EBF694 /* DropMessagesView.swift */; };
@@ -27,6 +28,7 @@
 /* Begin PBXFileReference section */
 		02688C8C4BA7CDAB7FAB73E5 /* DropFolderBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropFolderBrowser.swift; sourceTree = "<group>"; };
 		07C1F32E9A4F3C7679833BCC /* DropUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropUI.swift; sourceTree = "<group>"; };
+		E3F25750D89D38522DC7FBF8 /* DropTextEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropTextEditor.swift; sourceTree = "<group>"; };
 		0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		5F8D832AEB0C4A1C9007D5AA /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		0BC8E5864E459F554AE35790 /* LeoDropApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoDropApp.swift; sourceTree = "<group>"; };
@@ -88,6 +90,7 @@
 			children = (
 				02688C8C4BA7CDAB7FAB73E5 /* DropFolderBrowser.swift */,
 				07C1F32E9A4F3C7679833BCC /* DropUI.swift */,
+				E3F25750D89D38522DC7FBF8 /* DropTextEditor.swift */,
 			);
 			path = Support;
 			sourceTree = "<group>";
@@ -279,6 +282,7 @@
 				3767B47DB4F6E900C24861B8 /* DropShareView.swift in Sources */,
 				00F9635908B0D3B328DADA21 /* DropFolderBrowser.swift in Sources */,
 				C96FC77C8131598303F12D11 /* DropUI.swift in Sources */,
+				2F290440455F1D49F7FDADAD /* DropTextEditor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

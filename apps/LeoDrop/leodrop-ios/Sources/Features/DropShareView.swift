@@ -139,7 +139,7 @@ struct DropShareView: View {
         }
         .sheet(isPresented: $showCompose, onDismiss: { composeText = "" }) {
             composeSheet
-                .presentationDetents([.fraction(0.62)])
+                .presentationDetents([.height(300)])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(26)
                 .presentationBackground(Color(dropHex: 0x0E0E12))
@@ -1066,23 +1066,20 @@ struct DropShareView: View {
                 .padding(.bottom, 12)
 
             ZStack(alignment: .topLeading) {
-                TextEditor(text: $composeText)
-                    .font(.system(size: 15))
-                    .foregroundStyle(Color.dropInk)
-                    .scrollContentBackground(.hidden)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
+                DropTextEditor(text: $composeText)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
 
                 if composeText.isEmpty {
                     Text(DropL("在这里粘贴或输入文本…"))
                         .font(.system(size: 15))
                         .foregroundStyle(Color.dropInk3)
-                        .padding(.horizontal, 17)
-                        .padding(.vertical, 18)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 16)
                         .allowsHitTesting(false)
                 }
             }
-            .frame(minHeight: 160, maxHeight: .infinity)
+            .frame(height: 150)
             .background(Color(dropHex: 0x16171C))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
@@ -1096,6 +1093,18 @@ struct DropShareView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Color.dropInk3)
                 Spacer(minLength: 8)
+                Button(DropL("取消")) {
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
+                    )
+                    composeText = ""
+                    showCompose = false
+                }
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Color.dropInk2)
+                .padding(.horizontal, 20)
+                .frame(height: 40)
+                .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 0.8))
                 Button(DropL("发送")) {
                     guard let peer else { return }
                     model.enqueueText(composeText, to: peer)
