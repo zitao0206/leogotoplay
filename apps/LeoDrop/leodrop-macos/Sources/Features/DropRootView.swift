@@ -130,7 +130,7 @@ struct DropWorkspacePane: View {
             } else {
                 VStack(spacing: 16) {
                     Image(systemName: "laptopcomputer.and.iphone").font(.system(size: 44)).foregroundStyle(DropTheme.accent)
-                    Text(DropL(state.library.prioritizedDevices.isEmpty ? "还没有配对的设备" : "我的设备")).font(.title2.bold())
+                    Text(DropL(state.library.prioritizedDevices.isEmpty ? "还没有配对的设备" : "设备列表")).font(.title2.bold())
                     Button(DropL(state.library.prioritizedDevices.isEmpty ? "添加设备" : "设备管理")) { state.open(.devices) }
                         .buttonStyle(.borderedProminent).controlSize(.large)
                 }
@@ -187,12 +187,22 @@ struct DropRail: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("LeoDrop").font(.system(size: 21, weight: .bold))
                 .padding(.horizontal, 14).padding(.vertical, 12)
-            Text(DropL("我的设备"))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
+            Button {
+                state.open(.drop)
+            } label: {
+                Text(DropL("设备列表"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             DropTreePane()
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if state.route != .drop { state.open(.drop) }
+                }
             Divider().padding(10)
             railButton(.devices)
             railButton(.settings).padding(.bottom, 12)

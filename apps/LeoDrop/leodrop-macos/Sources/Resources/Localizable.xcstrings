@@ -9708,37 +9708,37 @@
         }
       }
     },
-    "我的设备": {
+    "设备列表": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meine Geräte"
+            "value": "Geräteliste"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "My Devices"
+            "value": "Device List"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mis dispositivos"
+            "value": "Lista de dispositivos"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mes appareils"
+            "value": "Liste des appareils"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "我的设备"
+            "value": "设备列表"
           }
         }
       }
