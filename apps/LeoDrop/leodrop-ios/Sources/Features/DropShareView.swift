@@ -116,6 +116,8 @@ struct DropShareView: View {
     @State private var shareFilter: QueueFilter = .all
     @State private var inboxFilter: DropListFilter = .all
 
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var segment: DropSegment = .launchDefault
 
     // 多选与二次确认删除
@@ -223,6 +225,43 @@ struct DropShareView: View {
         showOutbox = target == .share
     }
 
+    private var transferTabs: some View {
+        HStack(spacing: 0) {
+            ForEach([DropSegment.share, .accept], id: \.self) { tab in
+                let selected = segment == tab
+                Button {
+                    segment = tab
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(DropL(tab == .share ? "发送" : "接收"))
+                        if tab == .accept && unread > 0 {
+                            Text(unread > 99 ? "99+" : String(unread)).monospacedDigit()
+                        }
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(selected ? Color.dropInk : Color.dropInk2)
+                    .frame(maxWidth: .infinity, minHeight: 32 + 10 / displayScale)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .background {
+            GeometryReader { proxy in
+                Capsule()
+                    .fill(Color.dropAccent.opacity(0.17))
+                    .padding(2)
+                    .frame(width: proxy.size.width / 2)
+                    .offset(x: segment == .share ? 0 : proxy.size.width / 2)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: segment)
+            }
+        }
+        .background(Color.dropCard, in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(DropL("传输"))
+    }
+
     private var home: some View {
         VStack(spacing: 12) {
             HStack(spacing: 10) {
@@ -234,29 +273,29 @@ struct DropShareView: View {
                 }
                 .accessibilityLabel(DropL("设置"))
             }
-            .buttonStyle(.plain).padding(.leading, 18).padding(.trailing, 8)
+            // 齿轮整体再往左收 5pt：原来贴着屏幕边缘，视觉上离右边太挤。
+            .buttonStyle(.plain).padding(.leading, 18).padding(.trailing, 13)
             if let peer {
                 deviceCard(peer)
-                Picker(DropL("传输"), selection: $segment) {
-                    Text(DropL("发送")).tag(DropSegment.share)
-                    Text(DropL("接收") + (unread > 0 ? "  " + (unread > 99 ? "99+" : String(unread)) : ""))
-                        .tag(DropSegment.accept)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 18)
-                .onChange(of: segment) { _, _ in cancelSelection() }
+                transferTabs
+                    .padding(.horizontal, 18)
+                    .onChange(of: segment) { _, _ in cancelSelection() }
 
-                if segment == .share {
-                    ViewThatFits(in: .vertical) {
-                        workspace(peer)
-                        ScrollView { workspace(peer) }
+                ZStack(alignment: .top) {
+                    if segment == .share {
+                        ViewThatFits(in: .vertical) {
+                            workspace(peer)
+                            ScrollView { workspace(peer) }
+                        }
+                    } else {
+                        mailboxContent
+                            .onAppear { markInboxRead() }
+                            .onChange(of: unread) { _, _ in markInboxRead() }
+                            .onChange(of: peer.id) { _, _ in markInboxRead() }
                     }
-                } else {
-                    mailboxContent
-                        .onAppear { markInboxRead() }
-                        .onChange(of: unread) { _, _ in markInboxRead() }
-                        .onChange(of: peer.id) { _, _ in markInboxRead() }
                 }
+                .frame(maxHeight: .infinity, alignment: .top)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: segment)
             } else {
                 DropEmptyState(icon: "laptopcomputer.and.iphone", title: "还没有配对设备",
                     detail: "先配对一台 Mac、iPhone 或 iPad，文件只会投递给已配对的设备。",
