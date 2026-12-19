@@ -669,11 +669,13 @@ struct DropShareView: View {
         .listRowBackground(Color.clear)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !shareSelecting {
+                // 左滑只留垃圾桶图标，不再带「删除」两个字。
                 Button(role: .destructive) {
                     requestDelete(count: 1) { model.removeOutbox(item.id) }
                 } label: {
-                    Label(DropL("删除"), systemImage: "trash")
+                    Image(systemName: "trash")
                 }
+                .accessibilityLabel(DropL("删除"))
             }
         }
     }
@@ -749,11 +751,13 @@ struct DropShareView: View {
         .listRowBackground(Color.clear)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !inboxSelecting {
+                // 左滑只留垃圾桶图标，不再带「删除」两个字。
                 Button(role: .destructive) {
                     requestDelete(count: 1) { removeInboxRow(row) }
                 } label: {
-                    Label(DropL("删除"), systemImage: "trash")
+                    Image(systemName: "trash")
                 }
+                .accessibilityLabel(DropL("删除"))
             }
         }
     }
