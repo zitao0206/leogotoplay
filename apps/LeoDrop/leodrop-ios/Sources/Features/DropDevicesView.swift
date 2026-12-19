@@ -127,10 +127,11 @@ struct DropDevicesView: View {
 
                     HStack(spacing: 6) {
                         DropStatusDot(online: model.responder.listeningPort != nil)
-                        Text("\(DropL("本机")) · \(DropDeviceBadge.code(for: model.localID))")
-                            .font(.system(size: 11.5, design: .monospaced))
+                        Text(localIdentityLine)
+                            .font(.system(size: 10.5, design: .monospaced))
                             .foregroundStyle(Color.dropInk3)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                 }
 
@@ -180,16 +181,6 @@ struct DropDevicesView: View {
             }
             .padding(.top, 10)
 
-            HStack(spacing: 6) {
-                Image(systemName: "antenna.radiowaves.left.and.right")
-                    .font(.system(size: 9.5))
-                Text(broadcastNote)
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            .foregroundStyle(Color.dropInk3)
-            .padding(.top, 10)
         }
         .padding(13)
         .background(Color.dropAccent.opacity(0.065))
@@ -215,14 +206,13 @@ struct DropDevicesView: View {
         #endif
     }
 
-    private var broadcastNote: String {
-        guard model.responder.listeningPort != nil else {
-            return DropL("没有广播：其他设备看不到这台机器")
+    /// 本机身份：本机 · 设备码 · 局域网地址和端口。
+    private var localIdentityLine: String {
+        var parts = [DropL("本机"), DropDeviceBadge.code(for: model.localID)]
+        if let address = DropHostAddress.hostPort(model.responder.listeningPort) {
+            parts.append(address)
         }
-        guard let address = DropHostAddress.hostPort(model.responder.listeningPort) else {
-            return DropL("正在广播 · 端口 %@", model.responder.listeningPort.map(String.init) ?? "—")
-        }
-        return DropL("正在广播 · %@", address)
+        return parts.joined(separator: " · ")
     }
 
     private var pairBar: some View {

@@ -100,15 +100,13 @@ struct DropDevicesPane: View {
         }
     }
 
-    /// 把地址和端口写出来，iPhone 发现不到时可以手输。
-    private var broadcastNote: String {
-        guard state.sync.isBroadcasting else {
-            return DropL("没有广播：其他设备看不到这台机器")
+    /// 本机身份：本机 · 设备码 · 局域网地址和端口。不广播时也照样显示，状态靠前面那个点表示。
+    private var localIdentityLine: String {
+        var parts = [DropL("本机"), DropDeviceBadge.code(for: state.library.localDevice.id)]
+        if let address = DropHostAddress.hostPort(state.sync.listeningPort) {
+            parts.append(address)
         }
-        guard let address = DropHostAddress.hostPort(state.sync.listeningPort) else {
-            return DropL("正在广播 · 端口 %@", state.sync.listeningPort.map(String.init) ?? "—")
-        }
-        return DropL("正在广播 · %@", address)
+        return parts.joined(separator: " · ")
     }
 
     /// 已配对设备：横向一行一台，地址和收件数都在同一行里。
@@ -214,34 +212,40 @@ struct DropDevicesPane: View {
     /// 这台机器的全部信息 + 配对码，收在同一张卡里。
     private var pairingCodeCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
                 DropDeviceBadgeView(deviceID: state.library.localDevice.id, size: 20, symbol: "laptopcomputer")
-                Text(state.library.localDevice.name)
-                    .font(.system(size: 13, weight: .semibold))
-                Button {
-                    nameDraft = state.library.localDevice.name
-                    showRename = true
-                } label: {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 10))
-                }
-                .buttonStyle(.plain)
-                .help("修改本机名称")
 
-                Text(state.folderAccess.acceptURL.path)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Text(state.library.localDevice.name)
+                            .font(.system(size: 13, weight: .semibold))
+                        Button {
+                            nameDraft = state.library.localDevice.name
+                            showRename = true
+                        } label: {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .help(DropL("修改本机名称"))
+
+                        Text(state.folderAccess.acceptURL.path)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.tertiary)
+                    }
+
+                    HStack(spacing: 5) {
+                        DropDot(tone: state.sync.isBroadcasting ? .online : .offline, size: 5)
+                        Text(localIdentityLine)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
 
                 Spacer(minLength: 8)
-
-                HStack(spacing: 5) {
-                    DropDot(tone: state.sync.isBroadcasting ? .online : .offline, size: 6)
-                    Text(broadcastNote)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
             }
 
             Divider().opacity(0.4)
