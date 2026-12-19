@@ -253,7 +253,7 @@ struct DropSettingsView: View {
                     secondaryText: Color.dropInk3,
                     accent: Color.dropGreen,
                     title: DropL("语言"),
-                    subtitle: DropL("切换后立即生效；未翻译的语言先显示英文。"),
+                    subtitle: DropL("切换后立即生效。"),
                     currentTitle: DropL("当前"),
                     cancelTitle: DropL("取消")
                 ),

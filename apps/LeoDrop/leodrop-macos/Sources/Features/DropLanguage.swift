@@ -76,7 +76,7 @@ struct DropLanguageSheet: View {
                 hairline: DropTheme.hairline,
                 title: DropL("界面语言"),
                 doneTitle: DropL("完成"),
-                note: DropL("切换后整个 App 立即生效；未翻译的语言先显示英文。")
+                note: DropL("切换后整个 App 立即生效。")
             ),
             searchPlaceholder: DropL("搜索语言"),
             systemTitle: DropL("跟随系统")
