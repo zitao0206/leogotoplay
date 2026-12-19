@@ -9,6 +9,7 @@ private func dropPeerStatus(_ peer: DropPeer) -> String {
 struct DropDevicesView: View {
     @EnvironmentObject private var model: DropAppModel
     @State private var showPairing = false
+    @State private var pairingStart: DropPairingFlowSheet.Start = .nearby
     @State private var detailPeer: DropPeer?
     @State private var showRename = false
     @State private var nameDraft = ""
@@ -19,40 +20,75 @@ struct DropDevicesView: View {
             Color.dropBg.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        localCard
-                        DropPairCard(text: pairEntryText) { showPairing = true }
-
-                        HStack {
-                            Text(String(format: DropL("%lld 台已配对"), model.devices.count))
-                            Spacer()
-                            Text(DropL(model.devices.isEmpty ? "还没有设备" : "点卡查看详情"))
-                        }
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.dropInk3)
-                        .padding(.horizontal, 22)
-                        .padding(.top, 12)
-                        .padding(.bottom, 9)
-
-                        if model.devices.isEmpty {
-                            DropEmptyState(
-                                icon: "laptopcomputer.and.iphone",
-                                title: "还没有配对设备",
-                                detail: "在另一台设备上打开 LeoDrop，用 6 位配对码建立长期连接。"
-                            )
-                        } else {
-                            VStack(spacing: 10) {
-                                ForEach(model.devices) { peer in
-                                    deviceCard(peer)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            localCard
+                            DropPairCard(text: pairEntryText) {
+                                withAnimation(.easeOut(duration: 0.25)) {
+                                    proxy.scrollTo("nearby", anchor: .top)
                                 }
                             }
+
+                            sectionTitle("已经配对设备")
+
+                            if model.devices.isEmpty {
+                                DropEmptyState(
+                                    icon: "laptopcomputer.and.iphone",
+                                    title: "还没有配对设备",
+                                    detail: "在另一台设备上打开 LeoDrop，用 6 位配对码建立长期连接。"
+                                )
+                            } else {
+                                VStack(spacing: 10) {
+                                    ForEach(model.devices) { peer in
+                                        deviceCard(peer)
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 8)
+                            }
+
+                            sectionTitle("附近设备")
+                                .id("nearby")
+
+                            DropNearbyPeerList(horizontalPadding: 20, excludesPaired: true) { peer in
+                                pairingStart = .choice(peer)
+                                showPairing = true
+                            }
+
+                            Button {
+                                pairingStart = .code(nil)
+                                showPairing = true
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "number.square")
+                                        .font(.system(size: 14, weight: .medium))
+                                    Text(DropL("不知道选哪台？直接输入配对码"))
+                                        .font(.system(size: 11.5, weight: .medium))
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(Color.dropInk3)
+                                }
+                                .foregroundStyle(Color.dropInk2)
+                                .padding(.horizontal, 14)
+                                .frame(height: 42)
+                                .background(Color.dropCard)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(Color.dropLine, lineWidth: 0.5)
+                                )
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                             .padding(.horizontal, 20)
-                            .padding(.bottom, 26)
+                            .padding(.top, 10)
+                            .padding(.bottom, 28)
                         }
                     }
+                    .scrollIndicators(.hidden)
                 }
-                .scrollIndicators(.hidden)
             }
         }
         .alert(DropL("修改本机名称"), isPresented: $showRename) {
@@ -65,7 +101,7 @@ struct DropDevicesView: View {
             Text(DropL("局域网里对外报的就是这个名字；对方按它给你建收件目录。"))
         }
         .sheet(isPresented: $showPairing) {
-            DropPairingFlowSheet()
+            DropPairingFlowSheet(start: pairingStart)
                 .environmentObject(model)
                 .presentationDetents([.fraction(0.84)])
                 .presentationDragIndicator(.visible)
@@ -85,13 +121,28 @@ struct DropDevicesView: View {
             if args.contains("-openPairing"),
                args.contains("-startTab"),
                args.contains("devices") {
+                pairingStart = .nearby
                 showPairing = true
             }
+            model.scanNearby()
             if args.contains("-openDeviceDetail"),
                let first = model.devices.first {
                 detailPeer = first
             }
         }
+    }
+
+    /// 段落标题：和 Mac 设备页一样，一行小字带上下留白。
+    private func sectionTitle(_ key: String) -> some View {
+        HStack {
+            Text(DropL(key))
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 11))
+        .foregroundStyle(Color.dropInk3)
+        .padding(.horizontal, 22)
+        .padding(.top, 16)
+        .padding(.bottom, 9)
     }
 
     /// 本机身份卡：名字、设备码、广播地址和配对码，和 Mac 设备页顶部那张对齐。
@@ -327,11 +378,156 @@ struct DropPairCard: View {
     }
 }
 
+// MARK: - 附近设备行
+
+/// 名字可以重名（两台都叫「iPhone」），地址才是唯一的那台。
+@MainActor
+private func dropPeerListTitle(_ peer: DropPeerInfo, model: DropAppModel) -> String {
+    let name = model.shortName(peer.name).trimmingCharacters(in: .whitespacesAndNewlines)
+    let generic: Set<String> = ["", "另一台设备", "Another device", "Unknown device"]
+    guard generic.contains(name) else { return name }
+    let kind = dropPeerKindLabel(peer)
+    let suffix = String(peer.id.suffix(4)).uppercased()
+    return "\(kind) \(suffix)"
+}
+
+private func dropPeerKindLabel(_ peer: DropPeerInfo) -> String {
+    switch peer.kind.lowercased() {
+    case "mac": return "Mac"
+    case "pad", "ipad": return "iPad"
+    case "phone", "iphone": return "iPhone"
+    default: return "Device"
+    }
+}
+
+/// 和设备卡左上角大图标同一套语义，小号再标一次，免得列表里一眼看不出是 Mac 还是 iPhone。
+private func dropPeerKindSymbol(_ peer: DropPeerInfo) -> String {
+    switch peer.kind.lowercased() {
+    case "mac": return "laptopcomputer"
+    case "pad", "ipad": return "ipad"
+    case "phone", "iphone": return "iphone"
+    default: return "questionmark.circle"
+    }
+}
+
+private func dropPeerAddressText(_ peer: DropPeerInfo) -> String {
+    guard let host = peer.host, !host.isEmpty else { return DropL("正在识别地址…") }
+    return host
+}
+
+/// 附近可配对设备：设备管理页内联在「已经配对设备」下方，配对面板里也复用同一套行样式。
+struct DropNearbyPeerList: View {
+    @EnvironmentObject private var model: DropAppModel
+    var horizontalPadding: CGFloat = 16
+    /// 设备页把「已经配对」单独列开，附近这里就不再重复已配对的机器。
+    var excludesPaired = false
+    var rowBackground: Color = Color.dropSheetRow
+    var borderColor: Color = Color.white.opacity(0.07)
+    let onPick: (DropPeerInfo) -> Void
+
+    var body: some View {
+        let peers = model.pairingPeers.filter { peer in
+            !excludesPaired || !model.devices.contains { $0.peerID == peer.id }
+        }
+        if peers.isEmpty {
+            VStack(spacing: 8) {
+                if model.isScanning {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(Color.dropInk2)
+                        .padding(.bottom, 2)
+                }
+                Text(DropL(model.isScanning ? "正在搜索附近设备…" : "附近没有新的可配对设备。"))
+                Text(DropL("让另一台设备打开 LeoDrop 后再试。"))
+            }
+            .font(.system(size: 11.5))
+            .foregroundStyle(Color.dropInk3)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 30)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(Array(peers.enumerated()), id: \.element.id) { index, peer in
+                    HStack(spacing: 11) {
+                        DropDeviceBadgeView(
+                            deviceID: peer.id,
+                            size: 38,
+                            symbol: dropPeerKindSymbol(peer)
+                        )
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(dropPeerListTitle(peer, model: model))
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(Color.dropInk)
+                                .lineLimit(1)
+                            // 名字已经在上一行，这里只留状态、设备码和地址，和三处设备卡一个口径。
+                            HStack(spacing: 5) {
+                                DropStatusDot(online: true)
+                                Text(DropDeviceBadge.code(for: peer.id))
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(Color(dropHex: 0x8E8E96))
+                                    .tracking(0.5)
+                                Text("·")
+                                    .foregroundStyle(Color(dropHex: 0x62626A))
+                                Text(dropPeerAddressText(peer))
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(Color.dropInk3)
+                                    .lineLimit(1)
+                            }
+                            .font(.system(size: 11.5))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        }
+                        Spacer(minLength: 0)
+                        Button {
+                            onPick(peer)
+                        } label: {
+                            Text(DropL(model.devices.contains { $0.peerID == peer.id } ? "重新配对" : "配对"))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 13)
+                                .frame(height: 30)
+                                .background(Color.dropAccent)
+                                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 13)
+                    .overlay(alignment: .bottom) {
+                        if index < peers.count - 1 {
+                            Rectangle()
+                                .fill(Color.white.opacity(0.06))
+                                .frame(height: 0.5)
+                        }
+                    }
+                }
+            }
+            .background(rowBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(borderColor, lineWidth: 0.5)
+            )
+            .padding(.horizontal, horizontalPadding)
+        }
+    }
+}
+
 // MARK: - 配对新设备
 
 struct DropPairingFlowSheet: View {
+    /// 打开时先落在哪一步：附近列表、直接输码，或某台设备的配对方式选择。
+    enum Start {
+        case nearby
+        case code(DropPeerInfo?)
+        case choice(DropPeerInfo)
+    }
+
     @EnvironmentObject private var model: DropAppModel
     @Environment(\.dismiss) private var dismiss
+
+    var start: Start = .nearby
 
     @State private var target: DropPeerInfo?
     @State private var choicePeer: DropPeerInfo?
@@ -356,6 +552,14 @@ struct DropPairingFlowSheet: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .onAppear {
             model.scanNearby()
+            switch start {
+            case .nearby:
+                break
+            case .code(let peer):
+                if let peer { target = peer } else { directCodeEntry = true }
+            case .choice(let peer):
+                choicePeer = peer
+            }
             // 调试入口：截图和自测直接落到输码页，省掉两步点击。
             if ProcessInfo.processInfo.arguments.contains("-openCodeEntry") {
                 directCodeEntry = true
@@ -474,86 +678,11 @@ struct DropPairingFlowSheet: View {
     }
 
     private var nearbyDevices: some View {
-        VStack(spacing: 0) {
-            let peers = model.pairingPeers
-            if peers.isEmpty {
-                VStack(spacing: 8) {
-                    if model.isScanning {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(Color.dropInk2)
-                            .padding(.bottom, 2)
-                    }
-                    Text(DropL(model.isScanning ? "正在搜索附近设备…" : "附近没有新的可配对设备。"))
-                    Text(DropL("让另一台设备打开 LeoDrop 后再试。"))
-                }
-                .font(.system(size: 11.5))
-                .foregroundStyle(Color.dropInk3)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 34)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(peers.enumerated()), id: \.element.id) { index, peer in
-                        HStack(spacing: 11) {
-                            DropDeviceBadgeView(
-                                deviceID: peer.id,
-                                size: 38,
-                                symbol: peerKindSymbol(peer)
-                            )
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(peerTitle(peer))
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundStyle(Color.dropInk)
-                                    .lineLimit(1)
-                                HStack(spacing: 5) {
-                                    DropStatusDot(online: true)
-                                    Image(systemName: peerKindSymbol(peer))
-                                        .font(.system(size: 9.5, weight: .semibold))
-                                        .foregroundStyle(Color.dropInk3)
-                                    Text("\(peerTitle(peer)) · \(peerAddressText(peer)) · \(DropDeviceBadge.code(for: peer.id))")
-                                        .font(.system(size: 10.5))
-                                        .foregroundStyle(Color.dropInk3)
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.8)
-                                }
-                            }
-                            Spacer(minLength: 0)
-                            Button {
-                                choicePeer = peer
-                            } label: {
-                                Text(DropL(model.devices.contains { $0.peerID == peer.id } ? "重新配对" : "配对"))
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 13)
-                                    .frame(height: 30)
-                                    .background(Color.dropAccent)
-                                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 13)
-                        .overlay(alignment: .bottom) {
-                            if index < peers.count - 1 {
-                                Rectangle()
-                                    .fill(Color.white.opacity(0.06))
-                                    .frame(height: 0.5)
-                            }
-                        }
-                    }
-                }
-                .background(Color.dropSheetRow)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Color.white.opacity(0.07), lineWidth: 0.5)
-                )
-                .padding(.horizontal, 16)
-            }
+        DropNearbyPeerList(horizontalPadding: 16) { peer in
+            choicePeer = peer
         }
     }
+
 
     private func codeEntry(_ target: DropPeerInfo?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -781,41 +910,11 @@ struct DropPairingFlowSheet: View {
 
     private func phrase(_ zh: String, _: String) -> String { DropL(zh) }
 
-    private func peerKindLabel(_ peer: DropPeerInfo) -> String {
-        switch peer.kind.lowercased() {
-        case "mac": return "Mac"
-        case "pad", "ipad": return "iPad"
-        case "phone", "iphone": return "iPhone"
-        default: return "Device"
-        }
-    }
+    private func peerKindSymbol(_ peer: DropPeerInfo) -> String { dropPeerKindSymbol(peer) }
 
-    /// 和设备卡左上角大图标同一套语义，小号再标一次，免得列表里一眼看不出是 Mac 还是 iPhone。
-    private func peerKindSymbol(_ peer: DropPeerInfo) -> String {
-        switch peer.kind.lowercased() {
-        case "mac": return "laptopcomputer"
-        case "pad", "ipad": return "ipad"
-        case "phone", "iphone": return "iphone"
-        default: return "questionmark.circle"
-        }
-    }
+    private func peerAddressText(_ peer: DropPeerInfo) -> String { dropPeerAddressText(peer) }
 
-    /// 名字可以重名（两台都叫「iPhone」），地址才是唯一的那台。
-    private func peerAddressText(_ peer: DropPeerInfo) -> String {
-        guard let host = peer.host, !host.isEmpty else { return DropL("正在识别地址…") }
-        return host
-    }
-
-    private func peerIDSuffix(_ peer: DropPeerInfo) -> String {
-        String(peer.id.suffix(4)).uppercased()
-    }
-
-    private func peerTitle(_ peer: DropPeerInfo) -> String {
-        let name = model.shortName(peer.name).trimmingCharacters(in: .whitespacesAndNewlines)
-        let generic: Set<String> = ["", "另一台设备", "Another device", "Unknown device"]
-        guard generic.contains(name) else { return name }
-        return "\(peerKindLabel(peer)) \(peerIDSuffix(peer))"
-    }
+    private func peerTitle(_ peer: DropPeerInfo) -> String { dropPeerListTitle(peer, model: model) }
 }
 
 // MARK: - 设备详情
