@@ -347,10 +347,14 @@ struct DropPairingFlowSheet: View {
                                     .lineLimit(1)
                                 HStack(spacing: 5) {
                                     DropStatusDot(online: true)
-                                    Text("\(peerKindLabel(peer)) · \(peerIDSuffix(peer)) · \(DropL("可配对"))")
+                                    Image(systemName: peerKindSymbol(peer))
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundStyle(Color.dropInk3)
+                                    Text("\(peerTitle(peer)) · \(peerAddressText(peer))")
                                         .font(.system(size: 10.5))
                                         .foregroundStyle(Color.dropInk3)
                                         .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
                                 }
                             }
                             Spacer(minLength: 0)
@@ -408,10 +412,14 @@ struct DropPairingFlowSheet: View {
                             .lineLimit(1)
                         HStack(spacing: 5) {
                             DropStatusDot(online: true)
-                            Text("\(peerKindLabel(target)) · \(peerIDSuffix(target)) · \(DropL("等待确认"))")
+                            Image(systemName: peerKindSymbol(target))
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(Color.dropInk3)
+                            Text("\(peerTitle(target)) · \(peerAddressText(target)) · \(DropL("等待确认"))")
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(Color.dropInk3)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
                     }
                     Spacer(minLength: 0)
@@ -602,6 +610,22 @@ struct DropPairingFlowSheet: View {
         case "phone", "iphone": return "iPhone"
         default: return "Device"
         }
+    }
+
+    /// 和设备卡左上角大图标同一套语义，小号再标一次，免得列表里一眼看不出是 Mac 还是 iPhone。
+    private func peerKindSymbol(_ peer: DropPeerInfo) -> String {
+        switch peer.kind.lowercased() {
+        case "mac": return "laptopcomputer"
+        case "pad", "ipad": return "ipad"
+        case "phone", "iphone": return "iphone"
+        default: return "questionmark.circle"
+        }
+    }
+
+    /// 名字可以重名（两台都叫「iPhone」），地址才是唯一的那台。
+    private func peerAddressText(_ peer: DropPeerInfo) -> String {
+        guard let host = peer.host, !host.isEmpty else { return DropL("正在识别地址…") }
+        return host
     }
 
     private func peerIDSuffix(_ peer: DropPeerInfo) -> String {

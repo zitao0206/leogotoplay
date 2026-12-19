@@ -54,6 +54,9 @@ struct SyncResponse: Codable, Sendable {
     var deviceName: String?
     var kind: String?
     var rootPath: String?
+    /// 应答方自报的局域网 IPv4。连接可能落在 IPv6 链路本地地址上，
+    /// 那个地址用户在自己机器的网络设置里对不上号。
+    var address: String?
 }
 
 public enum DropFileAccess: String, Codable, LocalizedError, Sendable {
@@ -1111,6 +1114,7 @@ public final class DropSyncEngine: ObservableObject {
                 response.deviceName = library.localDevice.name
                 response.kind = "mac"
                 response.rootPath = library.localDevice.rootPath
+                response.address = DropHostAddress.primaryIPv4()
                 try await channel.sendJSON(response)
 
             case .presence:
@@ -1119,6 +1123,7 @@ public final class DropSyncEngine: ObservableObject {
                 response.deviceName = library.localDevice.name
                 response.kind = "mac"
                 response.rootPath = library.localDevice.rootPath
+                response.address = DropHostAddress.primaryIPv4()
                 try await channel.sendJSON(response)
 
             case .pair:

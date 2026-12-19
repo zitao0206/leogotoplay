@@ -71,9 +71,10 @@ struct DropPeer: Identifiable, Hashable, Codable {
 }
 
 extension DropPeer {
+    /// 有 IP 就先给 IP：同名设备靠它才能分开。手输/探测都没拿到才退回「附近设备」。
     var addressText: String {
-        guard isOnline else { return host ?? "未连接" }
-        return discoveredByBonjour == true ? "附近设备" : (host ?? "附近设备")
+        if let host, !host.isEmpty { return host }
+        return isOnline ? "附近设备" : "未连接"
     }
 }
 
@@ -1312,6 +1313,8 @@ final class DropAppModel: ObservableObject {
     /// 用户确认后，把对方写进本机已配对列表。
     private func acceptPairRequestFromPeer(_ request: DropPairRequest) {
         DropFileAccess.record(request.deviceID, revoked: false)
+        // 请求进来的这条只知道身份，地址从发现结果里补，设备卡才能显示 IP。
+        let known = pusher.peers.first { $0.id == request.deviceID }
         let peer = DropPeer(
             id: "paired-\(request.deviceID)",
             peerID: request.deviceID,
@@ -1320,8 +1323,8 @@ final class DropAppModel: ObservableObject {
             pairedAt: Date(),
             isOnline: true,
             sharePath: request.rootPath,
-            host: nil,
-            port: nil
+            host: known?.host,
+            port: known?.port
         )
         if let index = devices.firstIndex(where: { $0.peerID == request.deviceID }) {
             devices[index].name = request.deviceName

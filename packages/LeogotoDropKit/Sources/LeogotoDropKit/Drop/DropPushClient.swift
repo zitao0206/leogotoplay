@@ -73,6 +73,8 @@ public final class DropPushClient: ObservableObject {
     private var discovered: [DropPeerInfo] = []
     /// hello 探测到的真实身份。浏览结果刷新时 TXT 仍然缺失，靠它避免名字被冲回占位。
     private var resolvedIdentities: [String: DropPeerInfo] = [:]
+    /// 连过去取到的对端 IP。同名设备（都叫「iPhone」）只靠名字分不出来，地址才是唯一的。
+    private var peerAddresses: [String: String] = [:]
     /// 占位身份（TXT 缺失）的候选需要连过去问一次 hello 才知道是 Mac 还是 iPhone。
     /// 记录探测时间，避免每次浏览结果刷新都重新拨一遍。
     private var identityProbedAt: [String: Date] = [:]
@@ -192,14 +194,17 @@ public final class DropPushClient: ObservableObject {
         // 记下的 host 就成了死地址，优先用它会永远连不上。
         endpoints = map
         rebuildPeers()
-        probePlaceholderIdentities()
+        probePeers()
     }
 
     /// iOS 26 的 NWBrowser 经常只给 `.service` 不给 TXT，候选就只剩占位名和未知类型。
     /// 对这些候选发一次 hello（协议里不需要配对即可应答），拿回真实的名字和类型。
-    private func probePlaceholderIdentities() {
+    private func probePeers() {
         let now = Date()
-        for peer in discovered where peer.name == "另一台设备" || peer.kind == "unknown" {
+        for peer in discovered {
+            let needsIdentity = peer.name == "另一台设备" || peer.kind == "unknown"
+            let needsAddress = peerAddresses[peer.id] == nil
+            guard needsIdentity || needsAddress else { continue }
             guard !identityProbeInFlight.contains(peer.id) else { continue }
             if let last = identityProbedAt[peer.id], now.timeIntervalSince(last) < 60 { continue }
             identityProbeInFlight.insert(peer.id)
@@ -212,6 +217,7 @@ public final class DropPushClient: ObservableObject {
         }
     }
 
+    /// 连一次拿两样东西：对端自报的地址（配对列表要认出是哪一台）和真实身份（TXT 没给到时）。
     private func probeIdentity(of peer: DropPeerInfo) async {
         guard let endpoint = endpoints[peer.id] else { return }
         let channel = FrameChannel(routes: endpoint)
@@ -227,6 +233,18 @@ public final class DropPushClient: ObservableObject {
                 )
             )
             let response = try await channel.receiveJSON(SyncResponse.self)
+
+            // 地址优先用对端自报的局域网 IPv4：这条连接可能落在 fe80:: 这类链路本地地址上，
+            // 用户在自己机器的网络设置里根本对不上号。对端没报才退回连接地址。
+            let reported = response.address?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let address = (reported?.isEmpty == false ? reported : nil)
+                ?? Self.addressText(of: channel.remoteEndpoint)
+            if let address, peerAddresses[peer.id] != address {
+                peerAddresses[peer.id] = address
+                rebuildPeers()
+                log.notice("address resolved id=\(peer.id, privacy: .public) address=\(address, privacy: .public)")
+            }
+
             // 应答身份必须对得上：模拟器里 127.0.0.1 可能连回自己或别的设备。
             guard response.ok, response.deviceID == peer.id else { return }
             let resolved = DropPeerInfo(
@@ -234,7 +252,7 @@ public final class DropPushClient: ObservableObject {
                 name: response.deviceName ?? peer.name,
                 kind: response.kind ?? peer.kind,
                 rootPath: response.rootPath ?? peer.rootPath,
-                host: peer.host,
+                host: peerAddresses[peer.id] ?? peer.host,
                 port: peer.port
             )
             resolvedIdentities[peer.id] = resolved
@@ -246,6 +264,24 @@ public final class DropPushClient: ObservableObject {
         } catch {
             // 对方暂时不应答；60 秒后再试，不在 UI 上刷错误。
         }
+    }
+
+    /// 把 `NWEndpoint` 里的地址转成界面上能看的文本。IPv6 的 scope 后缀对用户没意义，去掉。
+    static func addressText(of endpoint: NWEndpoint?) -> String? {
+        guard case let .hostPort(host, _)? = endpoint else { return nil }
+        let text: String
+        switch host {
+        case .ipv4(let address):
+            text = "\(address)"
+        case .ipv6(let address):
+            text = "\(address)"
+        case .name(let name, _):
+            text = name
+        @unknown default:
+            return nil
+        }
+        let cleaned = text.split(separator: "%").first.map(String.init) ?? text
+        return cleaned.isEmpty ? nil : cleaned
     }
 
     /// 直接加一台知道地址的设备，不依赖 mDNS。
@@ -267,7 +303,17 @@ public final class DropPushClient: ObservableObject {
 
     private func rebuildPeers() {
         var merged = manualPeers
-        for peer in discovered { merged[peer.id] = peer }
+        for peer in discovered {
+            // 广播里没有地址，探测拿到的 IP 单独补上，界面才能认出是哪一台。
+            if peer.host == nil, let address = peerAddresses[peer.id] {
+                merged[peer.id] = DropPeerInfo(
+                    id: peer.id, name: peer.name, kind: peer.kind,
+                    rootPath: peer.rootPath, host: address, port: peer.port
+                )
+            } else {
+                merged[peer.id] = peer
+            }
+        }
         // 自己广播的自己不认。
         merged[localDeviceID] = nil
         peers = merged.values.sorted { $0.name < $1.name }

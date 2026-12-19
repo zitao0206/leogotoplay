@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import Network
+import os
 
 /// 让这台设备「可被敲门」。
 ///
@@ -18,6 +19,7 @@ public struct DropIncomingMessage: Sendable {
 
 public final class DropPresenceResponder: ObservableObject {
     public static let serviceType = "_leodrop._tcp"
+    static let probeLog = Logger(subsystem: "com.leogotocool.leodrop", category: "discovery")
 
     @Published public private(set) var isServing = false
     @Published public private(set) var listeningPort: UInt16?
@@ -341,6 +343,8 @@ public final class DropPresenceResponder: ObservableObject {
                 response.deviceName = deviceName
                 response.kind = kind
                 response.rootPath = rootPath
+                response.address = DropHostAddress.primaryIPv4()
+                Self.probeLog.notice("hello reply id=\(response.deviceID ?? "", privacy: .public) address=\(response.address ?? "nil", privacy: .public)")
                 try await channel.sendJSON(response)
             } catch {
                 // 对端提前断开是常态（扫描会主动掐掉慢的），不记错误。
