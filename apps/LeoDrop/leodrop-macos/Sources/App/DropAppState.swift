@@ -634,6 +634,10 @@ final class DropAppState: ObservableObject {
 
     /// Accept 设备目录右键处理：删除目录和文件，或者只从列表移除。
     /// 两种情况都保留设备记录和配对关系。
+    func hideDevice(_ device: DropDevice) {
+        removeIncomingFolder(device, deleteFiles: false)
+    }
+
     func deleteIncomingFolder(_ device: DropDevice) {
         let folder = library.incomingFolderName(for: device.id)
         let count = library.incomingFiles(from: device.id).count
@@ -646,14 +650,20 @@ final class DropAppState: ObservableObject {
         alert.addButton(withTitle: DropL("取消"))
         alert.alertStyle = .warning
         let choice = alert.runModal()
-        if choice == .alertThirdButtonReturn { return }
-        let deleteFiles = choice == .alertSecondButtonReturn
+        guard choice == .alertFirstButtonReturn || choice == .alertSecondButtonReturn else { return }
+        removeIncomingFolder(device, deleteFiles: choice == .alertSecondButtonReturn)
+    }
+
+    private func removeIncomingFolder(_ device: DropDevice, deleteFiles: Bool) {
+        let folder = library.incomingFolderName(for: device.id)
         do {
             try library.removeIncomingFolder(for: device.id, deleteFiles: deleteFiles)
-            if scope == .device(device.id) {
+            if currentDropDeviceID == device.id {
                 scope = .drop
                 selectedFolder = nil
                 selectedFileID = nil
+                showingQueue = false
+                selectInitialDropDeviceIfNeeded()
             }
             toast = deleteFiles
                 ? DropL("已删除接收目录 %@", folder)
@@ -783,7 +793,7 @@ final class DropAppState: ObservableObject {
     /// 第二栏的设备和第三栏的 Message 共用同一个当前设备。
     /// 置顶的设备不管在线离线都留在最上面，其余仍按在线优先、名字排序。
     var dropDevices: [DropDevice] {
-        let devices = library.prioritizedDevices.filter { !$0.isLocal }
+        let devices = library.visibleTransferDevices
         let pinned = devices.filter { pinnedDeviceIDs.contains($0.id) }
         guard !pinned.isEmpty else { return devices }
         return pinned.sorted { left, right in

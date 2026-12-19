@@ -908,9 +908,6 @@ public final class DropLibrary: ObservableObject {
         // 同名设备在这里会自动带上短 ID，不会共用一个目录。
         let folder = senderID.map { incomingFolderName(for: $0) }
             ?? DropPaths.deviceFolderName(from: deviceName)
-        if let senderID {
-            state.hiddenIncomingFolders.removeAll { $0 == senderID }
-        }
         let nestedPath = folder + "/" + relativePath
         let destination = paths.acceptURL(forRelativePath: nestedPath)
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -944,6 +941,7 @@ public final class DropLibrary: ObservableObject {
         }
         // 再记一份映射，老目录结构升级上来的也能对上设备。
         if let senderID {
+            state.hiddenIncomingFolders.removeAll { $0 == senderID }
             state.receivedFrom[landed] = senderID
             // 不依赖 Finder 文件事件，在回复发送方前发布实际落盘的文件名。
             incomingRevision &+= 1
@@ -1028,6 +1026,17 @@ public final class DropLibrary: ObservableObject {
         state.hiddenIncomingFolders.contains(deviceID)
     }
 
+    public var visibleTransferDevices: [DropDevice] {
+        prioritizedDevices.filter { !isIncomingFolderHidden($0.id) }
+    }
+
+    public func restoreIncomingFolder(for deviceID: String) {
+        guard isIncomingFolderHidden(deviceID) else { return }
+        objectWillChange.send()
+        state.hiddenIncomingFolders.removeAll { $0 == deviceID }
+        saveState()
+    }
+
     /// 处理某台设备的接收目录。
     ///
     /// - `deleteFiles == true`：删除目录和里面的文件，并从列表移除；
@@ -1048,6 +1057,7 @@ public final class DropLibrary: ObservableObject {
             }
         }
         if !state.hiddenIncomingFolders.contains(deviceID) {
+            objectWillChange.send()
             state.hiddenIncomingFolders.append(deviceID)
         }
         saveState()

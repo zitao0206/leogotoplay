@@ -25,6 +25,28 @@ final class StateStorageTests: XCTestCase {
         )
     }
 
+    func testOfflineDeviceRemovalSurvivesRestartAndRestoresOnDelivery() throws {
+        let paths = makePaths()
+        let device = DropDevice(id: "offline-test", name: "Offline phone", kind: .phone,
+                                rootPath: "Documents", isLocal: false, isOnline: false, lastSeenAt: Date())
+        let library = DropLibrary(paths: paths)
+        library.updateRemoteDevice(device)
+        let path = try library.acceptIncomingFile(Data([1]), relativePath: "a.txt", byteCount: 1, senderID: device.id)
+        try library.removeIncomingFolder(for: device.id, deleteFiles: false)
+        XCTAssertFalse(library.visibleTransferDevices.contains { $0.id == device.id })
+        XCTAssertTrue(fm.fileExists(atPath: paths.acceptURL(forRelativePath: path).path))
+        let restored = DropLibrary(paths: paths)
+        restored.updateRemoteDevice(device)
+        XCTAssertFalse(restored.visibleTransferDevices.contains { $0.id == device.id })
+        restored.restoreIncomingFolder(for: device.id)
+        XCTAssertTrue(restored.visibleTransferDevices.contains { $0.id == device.id })
+        try restored.removeIncomingFolder(for: device.id, deleteFiles: true)
+        XCTAssertFalse(fm.fileExists(atPath: paths.acceptURL(forRelativePath: path).path))
+        XCTAssertFalse(restored.visibleTransferDevices.contains { $0.id == device.id })
+        _ = try restored.acceptIncomingFile(Data([2]), relativePath: "b.txt", byteCount: 1, senderID: device.id)
+        XCTAssertTrue(restored.visibleTransferDevices.contains { $0.id == device.id })
+    }
+
     func testStateFilesLiveOutsideShareRoot() throws {
         let paths = makePaths()
         let library = DropLibrary(paths: paths)

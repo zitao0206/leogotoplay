@@ -13,7 +13,7 @@ struct DropTreePane: View {
                 ForEach(state.dropDevices) { device in
                     deviceRow(device)
                 }
-                if state.dropDevices.isEmpty {
+                if state.library.prioritizedDevices.isEmpty {
                     Text(DropL("还没有配对的设备")).foregroundStyle(.secondary).padding(.vertical, 16)
                 }
                 if !state.library.unassignedIncoming.isEmpty { unassignedRow }
@@ -54,6 +54,7 @@ struct DropTreePane: View {
                     .appendingPathComponent(state.library.incomingFolderName(for: device.id), isDirectory: true)
                 NSWorkspace.shared.activateFileViewerSelecting([folder])
             }
+            Button(DropL("仅从列表移除")) { state.hideDevice(device) }
             Button("删除接收目录…", role: .destructive) { state.deleteIncomingFolder(device) }
         }
     }

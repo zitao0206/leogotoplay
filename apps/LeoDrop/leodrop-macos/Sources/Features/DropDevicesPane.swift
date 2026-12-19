@@ -93,6 +93,17 @@ struct DropDevicesPane: View {
             Spacer(minLength: 8)
 
             HStack(spacing: 6) {
+                if state.library.isIncomingFolderHidden(device.id) {
+                    Button {
+                        state.library.restoreIncomingFolder(for: device.id)
+                        state.selectShareDevice(device.id)
+                        state.open(.drop)
+                    } label: {
+                        Image(systemName: "eye")
+                    }
+                    .help(DropL("在侧栏显示"))
+                    .accessibilityLabel(DropL("在侧栏显示"))
+                }
                 Button("重命名") { state.beginRenameDevice(device) }
                 Button("解除配对") { state.library.unpair(id: device.id) }
             }

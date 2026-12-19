@@ -130,8 +130,8 @@ struct DropWorkspacePane: View {
             } else {
                 VStack(spacing: 16) {
                     Image(systemName: "laptopcomputer.and.iphone").font(.system(size: 44)).foregroundStyle(DropTheme.accent)
-                    Text(DropL("还没有配对的设备")).font(.title2.bold())
-                    Button(DropL("添加设备")) { state.open(.devices) }
+                    Text(DropL(state.library.prioritizedDevices.isEmpty ? "还没有配对的设备" : "我的设备")).font(.title2.bold())
+                    Button(DropL(state.library.prioritizedDevices.isEmpty ? "添加设备" : "设备管理")) { state.open(.devices) }
                         .buttonStyle(.borderedProminent).controlSize(.large)
                 }
             }
