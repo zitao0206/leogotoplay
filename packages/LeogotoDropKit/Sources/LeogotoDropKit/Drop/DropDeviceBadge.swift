@@ -88,14 +88,15 @@ public struct DropDeviceBadgeView: View {
             .overlay(alignment: .bottomTrailing) {
                 if let symbol {
                     Image(systemName: symbol)
-                        .font(.system(size: size * 0.2, weight: .semibold))
+                        .font(.system(size: size * 0.17, weight: .semibold))
                         .foregroundStyle(tint)
-                        .frame(width: size * 0.34, height: size * 0.34)
+                        .frame(width: size * 0.3, height: size * 0.3)
                         .background(
                             Circle()
-                                .fill(Color.black.opacity(0.55))
+                                .fill(Color(white: 0.1))
+                                .overlay(Circle().strokeBorder(tint.opacity(0.45), lineWidth: 0.5))
                         )
-                        .offset(x: size * 0.04, y: size * 0.04)
+                        .padding(size * 0.035)
                 }
             }
             .accessibilityHidden(true)

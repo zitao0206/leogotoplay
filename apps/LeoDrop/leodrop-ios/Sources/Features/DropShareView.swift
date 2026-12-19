@@ -301,7 +301,11 @@ struct DropShareView: View {
 
     private func deviceCard(_ peer: DropPeer) -> some View {        Button { showDeviceMenu = true } label: {
             HStack(spacing: 12) {
-                DropDeviceGlyph(name: peer.name, size: 40)
+                DropDeviceBadgeView(
+                    deviceID: peer.peerID ?? peer.id,
+                    size: 40,
+                    symbol: DropDeviceGlyph.symbol(for: peer.name)
+                )
                 VStack(alignment: .leading, spacing: 4) {
                     Text(peer.name).font(.headline).lineLimit(1).truncationMode(.middle)
                     HStack(spacing: 5) {
@@ -963,7 +967,11 @@ struct DropShareView: View {
                             showDeviceMenu = false
                         } label: {
                             HStack(spacing: 12) {
-                                DropDeviceGlyph(name: device.name, size: 38)
+                                DropDeviceBadgeView(
+                                    deviceID: device.peerID ?? device.id,
+                                    size: 38,
+                                    symbol: DropDeviceGlyph.symbol(for: device.name)
+                                )
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(device.name).font(.headline).lineLimit(1).truncationMode(.middle)
                                     HStack(spacing: 5) {
@@ -982,17 +990,15 @@ struct DropShareView: View {
                 }.padding(.horizontal, 8)
             }
             Divider()
-            ForEach([DeviceAction.pair, .manage], id: \.self) { action in
-                Button {
-                    afterDeviceMenu = action
-                    showDeviceMenu = false
-                } label: {
-                    Label(DropL(action == .pair ? "配对新设备" : "管理设备"),
-                          systemImage: action == .pair ? "plus" : "slider.horizontal.3")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                }.padding(.horizontal, 22)
+            Button {
+                afterDeviceMenu = .manage
+                showDeviceMenu = false
+            } label: {
+                Label(DropL("管理设备"), systemImage: "slider.horizontal.3")
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }
+            .padding(.horizontal, 22)
         }.buttonStyle(.plain).padding(.bottom, 12)
     }
 

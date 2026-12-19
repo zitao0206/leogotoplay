@@ -10,6 +10,8 @@ struct DropDevicesView: View {
     @EnvironmentObject private var model: DropAppModel
     @State private var showPairing = false
     @State private var detailPeer: DropPeer?
+    @State private var showRename = false
+    @State private var nameDraft = ""
     @State private var detailSheetHeight: CGFloat = 230
 
     var body: some View {
@@ -19,6 +21,7 @@ struct DropDevicesView: View {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
+                        localCard
                         pairBar
 
                         HStack {
@@ -55,6 +58,15 @@ struct DropDevicesView: View {
         .toolbar {
             DropPlainToolbarItem(placement: .topBarTrailing) { DropOnlineBadge(count: model.onlinePeerCount) }
         }
+        .alert(DropL("修改本机名称"), isPresented: $showRename) {
+            TextField(DropL("设备名称"), text: $nameDraft)
+            Button(DropL("取消"), role: .cancel) {}
+            Button(DropL("保存")) {
+                _ = model.renameLocalDevice(nameDraft)
+            }
+        } message: {
+            Text(DropL("局域网里对外报的就是这个名字；对方按它给你建收件目录。"))
+        }
         .sheet(isPresented: $showPairing) {
             DropPairingFlowSheet()
                 .environmentObject(model)
@@ -83,6 +95,134 @@ struct DropDevicesView: View {
                 detailPeer = first
             }
         }
+    }
+
+    /// 本机身份卡：名字、设备码、广播地址和配对码，和 Mac 设备页顶部那张对齐。
+    private var localCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 11) {
+                DropDeviceBadgeView(
+                    deviceID: model.localID,
+                    size: 42,
+                    symbol: localKindSymbol
+                )
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(model.localDeviceName)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color.dropInk)
+                            .lineLimit(1)
+                        Button {
+                            nameDraft = model.localDeviceName
+                            showRename = true
+                        } label: {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(Color.dropInk3)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(DropL("修改本机名称"))
+                    }
+
+                    HStack(spacing: 6) {
+                        DropStatusDot(online: model.responder.listeningPort != nil)
+                        Text("\(DropL("本机")) · \(DropDeviceBadge.code(for: model.localID))")
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .foregroundStyle(Color.dropInk3)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer(minLength: 0)
+            }
+
+            Rectangle()
+                .fill(Color.dropLine)
+                .frame(height: 0.5)
+                .padding(.top, 11)
+
+            HStack(alignment: .top, spacing: 14) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(DropL("配对码"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color.dropInk3)
+                    Text(model.responder.pairingCode.isEmpty ? "—" : model.responder.pairingCode)
+                        .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Color.dropInk)
+                        .textSelection(.enabled)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(DropL("选择附近设备发起配对，或在对方设备输入此码。"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color.dropInk2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(DropL("配对码每 24 小时更换，使用后立即失效。"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color.dropInk3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(DropL("没配对的人能看见这台机器，但推不进来。"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color.dropInk3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 0)
+
+                Button(DropL("换一个")) {
+                    model.responder.hidePairingCode()
+                    model.responder.showPairingCode()
+                }
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Color(dropHex: 0xFF8A72))
+                .buttonStyle(.plain)
+            }
+            .padding(.top, 10)
+
+            HStack(spacing: 6) {
+                Image(systemName: "antenna.radiowaves.left.and.right")
+                    .font(.system(size: 9.5))
+                Text(broadcastNote)
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .foregroundStyle(Color.dropInk3)
+            .padding(.top, 10)
+        }
+        .padding(13)
+        .background(Color.dropAccent.opacity(0.065))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.dropAccent.opacity(0.18), lineWidth: 0.5)
+        )
+        .padding(.horizontal, 20)
+        .task {
+            while !Task.isCancelled {
+                model.responder.showPairingCode()
+                do { try await Task.sleep(for: .seconds(1)) } catch { break }
+            }
+        }
+    }
+
+    private var localKindSymbol: String {
+        #if targetEnvironment(macCatalyst)
+        return "laptopcomputer"
+        #else
+        return UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        #endif
+    }
+
+    private var broadcastNote: String {
+        guard model.responder.listeningPort != nil else {
+            return DropL("没有广播：其他设备看不到这台机器")
+        }
+        guard let address = DropHostAddress.hostPort(model.responder.listeningPort) else {
+            return DropL("正在广播 · 端口 %@", model.responder.listeningPort.map(String.init) ?? "—")
+        }
+        return DropL("正在广播 · %@", address)
     }
 
     private var pairBar: some View {
@@ -439,7 +579,7 @@ struct DropPairingFlowSheet: View {
 
             if let target {
                 HStack(spacing: 11) {
-                    DropDeviceGlyph(name: peerTitle(target), size: 38, accented: false)
+                    DropDeviceBadgeView(deviceID: target.id, size: 38, symbol: peerKindSymbol(target))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(peerTitle(target))
                             .font(.system(size: 13.5, weight: .semibold))

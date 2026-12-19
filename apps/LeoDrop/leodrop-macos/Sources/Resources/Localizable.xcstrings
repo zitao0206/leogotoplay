@@ -39171,6 +39171,7 @@
       }
     },
     "修改本机名称": {
+      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -39235,7 +39236,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rename this Mac"
+            "value": "Rename this device"
           }
         },
         "es": {
@@ -39505,7 +39506,7 @@
         "zh-HK": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新命名此 Mac"
+            "value": "修改本機名稱"
           }
         },
         "zh-Hans": {
@@ -39517,7 +39518,7 @@
         "zh-TW": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新命名此 Mac"
+            "value": "修改本機名稱"
           }
         }
       }
@@ -89226,6 +89227,359 @@
         }
       }
     },
+    "局域网里对外报的就是这个名字；对方按它给你建收件目录。": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا هو الاسم الذي تراه الأجهزة الأخرى على الشبكة المحلية؛ يستخدمونه لإنشاء مجلد البريد الوارد الخاص بك."
+          }
+        },
+        "az": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu, digər cihazların yerli şəbəkədə gördüyü addır; ondan gələnlər qutusu qovluğunu yaratmaq üçün istifadə edirlər."
+          }
+        },
+        "be": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Гэта імя бачаць іншыя прылады ў лакальнай сетцы; яны выкарыстоўваюць яго для стварэння папкі \"Уваходныя\"."
+          }
+        },
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Това е името, което другите устройства виждат в локалната мрежа; те го използват, за да създадат вашата папка \"Входящи\"."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "স্থানীয় নেটওয়ার্কে অন্যান্য ডিভাইসগুলি এই নামটি দেখতে পায়; তারা আপনার ইনবক্স ফোল্ডার তৈরি করতে এটি ব্যবহার করে।"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquest és el nom que veuen altres dispositius a la xarxa local; l'utilitzen per crear la carpeta de la safata d'entrada."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toto je název, který uvidí ostatní zařízení v místní síti; používají jej k vytvoření složky doručené pošty."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dette er navnet, som andre enheder ser på det lokale netværk; de bruger det til at oprette din indbakkemappe."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dies ist der Name, den andere Geräte im lokalen Netzwerk sehen; Sie verwenden es, um Ihren Posteingangsordner zu erstellen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Αυτό είναι το όνομα που βλέπουν άλλες συσκευές στο τοπικό δίκτυο. το χρησιμοποιούν για να δημιουργήσουν τον φάκελο εισερχομένων σας."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the name other devices see on the local network; they use it to create your inbox folder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este es el nombre que ven otros dispositivos en la red local; lo usan para crear su carpeta de bandeja de entrada."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See on nimi, mida teised seadmed kohalikus võrgus näevad; nad kasutavad seda teie postkasti kausta loomiseks."
+          }
+        },
+        "eu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hau da beste gailuek sare lokalean ikusten duten izena; zure sarrera-ontziaren karpeta sortzeko erabiltzen dute."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "این نامی است که سایر دستگاه ها در شبکه محلی می بینند. آنها از آن برای ایجاد پوشه صندوق ورودی شما استفاده می کنند."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tämä on nimi, jonka muut laitteet näkevät paikallisessa verkossa; he käyttävät sitä postilaatikkosi luomiseen."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ito ang pangalang nakikita ng iba pang mga device sa lokal na network; ginagamit nila ito upang gawin ang iyong inbox folder."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il s'agit du nom que voient les autres appareils sur le réseau local ; ils l'utilisent pour créer votre dossier de boîte de réception."
+          }
+        },
+        "ga": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seo é an t-ainm a fheiceann gléasanna eile ar an líonra áitiúil; úsáideann siad é chun fillteán do bhosca isteach a chruthú."
+          }
+        },
+        "gl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este é o nome que ven outros dispositivos na rede local; úsano para crear o teu cartafol da caixa de entrada."
+          }
+        },
+        "gu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "આ તે નામ છે જે અન્ય ઉપકરણો સ્થાનિક નેટવર્ક પર જુએ છે; તેઓ તેનો ઉપયોગ તમારું ઇનબોક્સ ફોલ્ડર બનાવવા માટે કરે છે."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "זה השם שמכשירים אחרים רואים ברשת המקומית; הם משתמשים בו כדי ליצור את תיקיית תיבת הדואר הנכנס שלך."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यह वह नाम है जिसे अन्य डिवाइस स्थानीय नेटवर्क पर देखते हैं; वे इसका उपयोग आपका इनबॉक्स फ़ोल्डर बनाने के लिए करते हैं।"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ezt a nevet látják más eszközök a helyi hálózaton; a beérkező levelek mappájának létrehozásához használják."
+          }
+        },
+        "hy": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Սա այն անունն է, որը մյուս սարքերը տեսնում են տեղական ցանցում. նրանք օգտագործում են այն ձեր մուտքի արկղի թղթապանակը ստեղծելու համար:"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ini adalah nama yang dilihat perangkat lain di jaringan lokal; mereka menggunakannya untuk membuat folder kotak masuk Anda."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo è il nome che gli altri dispositivi vedono sulla rete locale; lo usano per creare la cartella della posta in arrivo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これは、ローカル ネットワーク上で他のデバイスに表示される名前です。彼らはそれを使用して受信トレイフォルダーを作成します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이는 로컬 네트워크에서 다른 장치에 표시되는 이름입니다. 그들은 그것을 사용하여 받은 편지함 폴더를 만듭니다."
+          }
+        },
+        "ky": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бул башка түзмөктөрдүн жергиликтүү тармакта көргөн аты; алар сиздин келген куту папкаңызды түзүү үчүн колдонушат."
+          }
+        },
+        "lo": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ນີ້ແມ່ນຊື່ທີ່ອຸປະກອນອື່ນເຫັນຢູ່ໃນເຄືອຂ່າຍທ້ອງຖິ່ນ; ພວກເຂົາໃຊ້ມັນເພື່ອສ້າງໂຟນເດີ inbox ຂອງທ່ານ."
+          }
+        },
+        "lo-LA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ນີ້ແມ່ນຊື່ທີ່ອຸປະກອນອື່ນເຫັນຢູ່ໃນເຄືອຂ່າຍທ້ອງຖິ່ນ; ພວກເຂົາໃຊ້ມັນເພື່ອສ້າງໂຟນເດີ inbox ຂອງທ່ານ."
+          }
+        },
+        "ml": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "പ്രാദേശിക നെറ്റ്‌വർക്കിൽ മറ്റ് ഉപകരണങ്ങൾ കാണുന്ന പേരാണിത്; നിങ്ങളുടെ ഇൻബോക്സ് ഫോൾഡർ സൃഷ്ടിക്കാൻ അവർ അത് ഉപയോഗിക്കുന്നു."
+          }
+        },
+        "mn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Энэ нь бусад төхөөрөмжүүдийн дотоод сүлжээнд хардаг нэр юм; Тэд үүнийг таны ирсэн имэйл хавтас үүсгэхэд ашигладаг."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ini adalah nama peranti lain yang dilihat pada rangkaian tempatan; mereka menggunakannya untuk mencipta folder peti masuk anda."
+          }
+        },
+        "ne": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यो स्थानीय नेटवर्कमा अन्य उपकरणहरूले देख्ने नाम हो; तिनीहरूले यसलाई तपाईंको इनबक्स फोल्डर सिर्जना गर्न प्रयोग गर्छन्।"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is de naam die andere apparaten op het lokale netwerk zien; ze gebruiken het om uw inbox-map te maken."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jest to nazwa, którą widzą inne urządzenia w sieci lokalnej; używają go do tworzenia folderu skrzynki odbiorczej."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este é o nome que outros dispositivos veem na rede local; eles o usam para criar sua pasta de caixa de entrada."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este é o nome que os outros dispositivos veem na rede local; utilizam-no para criar a sua pasta de caixa de entrada."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acesta este numele pe care îl văd alte dispozitive în rețeaua locală; îl folosesc pentru a-ți crea dosarul căsuței primite."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это имя видят другие устройства в локальной сети; они используют его для создания папки «Входящие»."
+          }
+        },
+        "si": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "දේශීය ජාලයේ අනෙකුත් උපාංග දකින නම මෙයයි; ඔවුන් එය ඔබගේ එන ලිපි ෆෝල්ඩරය සෑදීමට භාවිතා කරයි."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toto je názov, ktorý vidia ostatné zariadenia v lokálnej sieti; používajú ho na vytvorenie priečinka doručenej pošty."
+          }
+        },
+        "sl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To je ime, ki ga vidijo druge naprave v lokalnem omrežju; uporabljajo ga za ustvarjanje vaše mape »Prejeto«."
+          }
+        },
+        "sr-Cyrl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ово је назив који други уређаји виде на локалној мрежи; користе га за креирање фасцикле вашег пријемног сандучета."
+          }
+        },
+        "sr-Latn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ovo je ime koje drugi uređaji vide na lokalnoj mreži; koriste ga za stvaranje vaše mape pristigle pošte."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detta är namnet som andra enheter ser på det lokala nätverket; de använder den för att skapa din inkorgsmapp."
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "உள்ளூர் நெட்வொர்க்கில் மற்ற சாதனங்கள் பார்க்கும் பெயர் இதுவாகும்; உங்கள் இன்பாக்ஸ் கோப்புறையை உருவாக்க அவர்கள் அதைப் பயன்படுத்துகிறார்கள்."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "นี่คือชื่อที่อุปกรณ์อื่นๆ เห็นบนเครือข่ายท้องถิ่น พวกเขาใช้มันเพื่อสร้างโฟลเดอร์กล่องจดหมายของคุณ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu, diğer cihazların yerel ağda gördüğü addır; gelen kutusu klasörünüzü oluşturmak için kullanırlar."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Це ім’я, яке бачать інші пристрої в локальній мережі; вони використовують його для створення вашої папки \"Вхідні\"."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "یہ وہ نام ہے جو دوسرے آلات مقامی نیٹ ورک پر دیکھتے ہیں۔ وہ اسے آپ کا ان باکس فولڈر بنانے کے لیے استعمال کرتے ہیں۔"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu boshqa qurilmalar mahalliy tarmoqda ko'radigan nom; ular undan kirish qutingiz papkasini yaratish uchun foydalanadilar."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đây là tên mà các thiết bị khác nhìn thấy trên mạng cục bộ; họ sử dụng nó để tạo thư mục hộp thư đến của bạn."
+          }
+        },
+        "zh-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在區域網絡上對外公布的就是這個名稱；對方會依它為你建立收件資料夾。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "局域网里对外报的就是这个名字；对方按它给你建收件目录。"
+          }
+        },
+        "zh-TW": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在區域網路上對外公布的就是這個名稱；對方會依它為你建立收件資料夾。"
+          }
+        }
+      }
+    },
     "展开侧栏": {
       "extractionState": "stale",
       "localizations": {
@@ -117041,6 +117395,7 @@
       }
     },
     "换一个": {
+      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -117105,7 +117460,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rotate"
+            "value": "New code"
           }
         },
         "es": {
@@ -117375,7 +117730,7 @@
         "zh-HK": {
           "stringUnit": {
             "state": "translated",
-            "value": "旋轉"
+            "value": "換一個"
           }
         },
         "zh-Hans": {
@@ -117387,7 +117742,7 @@
         "zh-TW": {
           "stringUnit": {
             "state": "translated",
-            "value": "旋轉"
+            "value": "換一個"
           }
         }
       }
@@ -143141,7 +143496,7 @@
       }
     },
     "本机": {
-      "extractionState": "stale",
+      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -143206,7 +143561,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This Mac"
+            "value": "This device"
           }
         },
         "es": {
@@ -143476,7 +143831,7 @@
         "zh-HK": {
           "stringUnit": {
             "state": "translated",
-            "value": "這台Mac"
+            "value": "本機"
           }
         },
         "zh-Hans": {
@@ -143488,7 +143843,7 @@
         "zh-TW": {
           "stringUnit": {
             "state": "translated",
-            "value": "這台Mac"
+            "value": "本機"
           }
         }
       }
@@ -149848,7 +150203,7 @@
       }
     },
     "正在广播 · %@": {
-      "extractionState": "stale",
+      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -150183,7 +150538,7 @@
         "zh-HK": {
           "stringUnit": {
             "state": "translated",
-            "value": "廣播·%@"
+            "value": "正在廣播 · %@"
           }
         },
         "zh-Hans": {
@@ -150195,7 +150550,7 @@
         "zh-TW": {
           "stringUnit": {
             "state": "translated",
-            "value": "廣播·%@"
+            "value": "正在廣播 · %@"
           }
         }
       }
@@ -154435,7 +154790,7 @@
       }
     },
     "没有广播：其他设备看不到这台机器": {
-      "extractionState": "stale",
+      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -154500,7 +154855,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not broadcasting: other devices cannot see this Mac"
+            "value": "Not broadcasting: other devices can't see this machine"
           }
         },
         "es": {
@@ -154770,7 +155125,7 @@
         "zh-HK": {
           "stringUnit": {
             "state": "translated",
-            "value": "不廣播：其他裝置無法看到此 Mac"
+            "value": "沒有廣播：其他裝置看不到這台機器"
           }
         },
         "zh-Hans": {
@@ -154782,7 +155137,7 @@
         "zh-TW": {
           "stringUnit": {
             "state": "translated",
-            "value": "不廣播：其他裝置無法看到此 Mac"
+            "value": "沒有廣播：其他裝置看不到這台機器"
           }
         }
       }
@@ -158318,6 +158673,7 @@
       }
     },
     "没配对的人能看见这台机器，但推不进来。": {
+      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -158382,7 +158738,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unpaired devices can see this Mac but cannot push files in."
+            "value": "Unpaired devices can see this machine but can't send anything to it."
           }
         },
         "es": {
@@ -158652,7 +159008,7 @@
         "zh-HK": {
           "stringUnit": {
             "state": "translated",
-            "value": "未配對的裝置可以看到這台 Mac，但無法推送檔案。"
+            "value": "未配對的裝置能看見這台機器，但無法推送任何內容。"
           }
         },
         "zh-Hans": {
@@ -158664,7 +159020,7 @@
         "zh-TW": {
           "stringUnit": {
             "state": "translated",
-            "value": "未配對的裝置可以看到這台 Mac，但無法推送檔案。"
+            "value": "未配對的裝置能看見這台機器，但無法推送任何內容。"
           }
         }
       }

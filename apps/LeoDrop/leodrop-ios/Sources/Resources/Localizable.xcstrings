@@ -719,6 +719,7 @@
       }
     },
     "%@ · %@": {
+      "extractionState": "stale",
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -5300,7 +5301,7 @@
         "sr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld доступно"
+            "value": "Доступно је %lld"
           }
         },
         "sr-Cyrl": {
@@ -17864,7 +17865,7 @@
         "sr": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@” није било могуће открити: %@"
+            "value": "„%@“ није могло да се открије: %@"
           }
         },
         "sr-Cyrl": {
@@ -30871,6 +30872,359 @@
         }
       }
     },
+    "修改本机名称": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة تسمية هذا الجهاز"
+          }
+        },
+        "az": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu cihazın adını dəyişin"
+          }
+        },
+        "be": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перайменаваць гэту прыладу"
+          }
+        },
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Преименувайте това устройство"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "এই ডিভাইসটির নাম পরিবর্তন করুন"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canvia el nom d'aquest dispositiu"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přejmenujte toto zařízení"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omdøb denne enhed"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benennen Sie dieses Gerät um"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Μετονομάστε αυτήν τη συσκευή"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename this device"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar el nombre de este dispositivo"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimetage see seade ümber"
+          }
+        },
+        "eu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aldatu izena gailu honi"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نام این دستگاه را تغییر دهید"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimeä tämä laite uudelleen"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palitan ang pangalan ng device na ito"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renommer cet appareil"
+          }
+        },
+        "ga": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Athainmnigh an gléas seo"
+          }
+        },
+        "gl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambia o nome deste dispositivo"
+          }
+        },
+        "gu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "આ ઉપકરણનું નામ બદલો"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שנה את שם המכשיר הזה"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "इस डिवाइस का नाम बदलें"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nevezze át ezt az eszközt"
+          }
+        },
+        "hy": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Վերանվանել այս սարքը"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ganti nama perangkat ini"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rinomina questo dispositivo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデバイスの名前を変更する"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 장치의 이름을 바꾸세요"
+          }
+        },
+        "ky": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бул аппараттын атын өзгөртүү"
+          }
+        },
+        "lo": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ປ່ຽນຊື່ອຸປະກອນນີ້"
+          }
+        },
+        "lo-LA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ປ່ຽນຊື່ອຸປະກອນນີ້"
+          }
+        },
+        "ml": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ഈ ഉപകരണത്തിൻ്റെ പേര് മാറ്റുക"
+          }
+        },
+        "mn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Энэ төхөөрөмжийн нэрийг өөрчил"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Namakan semula peranti ini"
+          }
+        },
+        "ne": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यो यन्त्र पुन: नामाकरण गर्नुहोस्"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hernoem dit apparaat"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień nazwę tego urządzenia"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renomear este dispositivo"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renomear este dispositivo"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redenumiți acest dispozitiv"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименуйте это устройство"
+          }
+        },
+        "si": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "මෙම උපාංගය නැවත නම් කරන්න"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Premenujte toto zariadenie"
+          }
+        },
+        "sl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preimenujte to napravo"
+          }
+        },
+        "sr-Cyrl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Преименујте овај уређај"
+          }
+        },
+        "sr-Latn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preimenujte ovaj uređaj"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Byt namn på den här enheten"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "இந்த சாதனத்தை மறுபெயரிடவும்"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เปลี่ยนชื่ออุปกรณ์นี้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu cihazı yeniden adlandırın"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейменуйте цей пристрій"
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اس ڈیوائس کا نام تبدیل کریں۔"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ushbu qurilma nomini o'zgartiring"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đổi tên thiết bị này"
+          }
+        },
+        "zh-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改本機名稱"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改本机名称"
+          }
+        },
+        "zh-TW": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改本機名稱"
+          }
+        }
+      }
+    },
     "先在左侧选一台设备": {
       "extractionState": "manual",
       "localizations": {
@@ -41029,7 +41383,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Избрисати %lld изабраних ставки?"
+                  "value": "Желите ли да избришете %lld изабраних ставки?"
                 }
               }
             }
@@ -70670,6 +71024,359 @@
         }
       }
     },
+    "局域网里对外报的就是这个名字；对方按它给你建收件目录。": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا هو الاسم الذي تراه الأجهزة الأخرى على الشبكة المحلية؛ يستخدمونه لإنشاء مجلد البريد الوارد الخاص بك."
+          }
+        },
+        "az": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu, digər cihazların yerli şəbəkədə gördüyü addır; ondan gələnlər qutusu qovluğunu yaratmaq üçün istifadə edirlər."
+          }
+        },
+        "be": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Гэта імя бачаць іншыя прылады ў лакальнай сетцы; яны выкарыстоўваюць яго для стварэння папкі \"Уваходныя\"."
+          }
+        },
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Това е името, което другите устройства виждат в локалната мрежа; те го използват, за да създадат вашата папка \"Входящи\"."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "স্থানীয় নেটওয়ার্কে অন্যান্য ডিভাইসগুলি এই নামটি দেখতে পায়; তারা আপনার ইনবক্স ফোল্ডার তৈরি করতে এটি ব্যবহার করে।"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquest és el nom que veuen altres dispositius a la xarxa local; l'utilitzen per crear la carpeta de la safata d'entrada."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toto je název, který uvidí ostatní zařízení v místní síti; používají jej k vytvoření složky doručené pošty."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dette er navnet, som andre enheder ser på det lokale netværk; de bruger det til at oprette din indbakkemappe."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dies ist der Name, den andere Geräte im lokalen Netzwerk sehen; Sie verwenden es, um Ihren Posteingangsordner zu erstellen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Αυτό είναι το όνομα που βλέπουν άλλες συσκευές στο τοπικό δίκτυο. το χρησιμοποιούν για να δημιουργήσουν τον φάκελο εισερχομένων σας."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the name other devices see on the local network; they use it to create your inbox folder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este es el nombre que ven otros dispositivos en la red local; lo usan para crear su carpeta de bandeja de entrada."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See on nimi, mida teised seadmed kohalikus võrgus näevad; nad kasutavad seda teie postkasti kausta loomiseks."
+          }
+        },
+        "eu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hau da beste gailuek sare lokalean ikusten duten izena; zure sarrera-ontziaren karpeta sortzeko erabiltzen dute."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "این نامی است که سایر دستگاه ها در شبکه محلی می بینند. آنها از آن برای ایجاد پوشه صندوق ورودی شما استفاده می کنند."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tämä on nimi, jonka muut laitteet näkevät paikallisessa verkossa; he käyttävät sitä postilaatikkosi luomiseen."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ito ang pangalang nakikita ng iba pang mga device sa lokal na network; ginagamit nila ito upang gawin ang iyong inbox folder."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il s'agit du nom que voient les autres appareils sur le réseau local ; ils l'utilisent pour créer votre dossier de boîte de réception."
+          }
+        },
+        "ga": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seo é an t-ainm a fheiceann gléasanna eile ar an líonra áitiúil; úsáideann siad é chun fillteán do bhosca isteach a chruthú."
+          }
+        },
+        "gl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este é o nome que ven outros dispositivos na rede local; úsano para crear o teu cartafol da caixa de entrada."
+          }
+        },
+        "gu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "આ તે નામ છે જે અન્ય ઉપકરણો સ્થાનિક નેટવર્ક પર જુએ છે; તેઓ તેનો ઉપયોગ તમારું ઇનબોક્સ ફોલ્ડર બનાવવા માટે કરે છે."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "זה השם שמכשירים אחרים רואים ברשת המקומית; הם משתמשים בו כדי ליצור את תיקיית תיבת הדואר הנכנס שלך."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यह वह नाम है जिसे अन्य डिवाइस स्थानीय नेटवर्क पर देखते हैं; वे इसका उपयोग आपका इनबॉक्स फ़ोल्डर बनाने के लिए करते हैं।"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ezt a nevet látják más eszközök a helyi hálózaton; a beérkező levelek mappájának létrehozásához használják."
+          }
+        },
+        "hy": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Սա այն անունն է, որը մյուս սարքերը տեսնում են տեղական ցանցում. նրանք օգտագործում են այն ձեր մուտքի արկղի թղթապանակը ստեղծելու համար:"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ini adalah nama yang dilihat perangkat lain di jaringan lokal; mereka menggunakannya untuk membuat folder kotak masuk Anda."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo è il nome che gli altri dispositivi vedono sulla rete locale; lo usano per creare la cartella della posta in arrivo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これは、ローカル ネットワーク上で他のデバイスに表示される名前です。彼らはそれを使用して受信トレイフォルダーを作成します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이는 로컬 네트워크에서 다른 장치에 표시되는 이름입니다. 그들은 그것을 사용하여 받은 편지함 폴더를 만듭니다."
+          }
+        },
+        "ky": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бул башка түзмөктөрдүн жергиликтүү тармакта көргөн аты; алар сиздин келген куту папкаңызды түзүү үчүн колдонушат."
+          }
+        },
+        "lo": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ນີ້ແມ່ນຊື່ທີ່ອຸປະກອນອື່ນເຫັນຢູ່ໃນເຄືອຂ່າຍທ້ອງຖິ່ນ; ພວກເຂົາໃຊ້ມັນເພື່ອສ້າງໂຟນເດີ inbox ຂອງທ່ານ."
+          }
+        },
+        "lo-LA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ນີ້ແມ່ນຊື່ທີ່ອຸປະກອນອື່ນເຫັນຢູ່ໃນເຄືອຂ່າຍທ້ອງຖິ່ນ; ພວກເຂົາໃຊ້ມັນເພື່ອສ້າງໂຟນເດີ inbox ຂອງທ່ານ."
+          }
+        },
+        "ml": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "പ്രാദേശിക നെറ്റ്‌വർക്കിൽ മറ്റ് ഉപകരണങ്ങൾ കാണുന്ന പേരാണിത്; നിങ്ങളുടെ ഇൻബോക്സ് ഫോൾഡർ സൃഷ്ടിക്കാൻ അവർ അത് ഉപയോഗിക്കുന്നു."
+          }
+        },
+        "mn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Энэ нь бусад төхөөрөмжүүдийн дотоод сүлжээнд хардаг нэр юм; Тэд үүнийг таны ирсэн имэйл хавтас үүсгэхэд ашигладаг."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ini adalah nama peranti lain yang dilihat pada rangkaian tempatan; mereka menggunakannya untuk mencipta folder peti masuk anda."
+          }
+        },
+        "ne": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यो स्थानीय नेटवर्कमा अन्य उपकरणहरूले देख्ने नाम हो; तिनीहरूले यसलाई तपाईंको इनबक्स फोल्डर सिर्जना गर्न प्रयोग गर्छन्।"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is de naam die andere apparaten op het lokale netwerk zien; ze gebruiken het om uw inbox-map te maken."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jest to nazwa, którą widzą inne urządzenia w sieci lokalnej; używają go do tworzenia folderu skrzynki odbiorczej."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este é o nome que outros dispositivos veem na rede local; eles o usam para criar sua pasta de caixa de entrada."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este é o nome que os outros dispositivos veem na rede local; utilizam-no para criar a sua pasta de caixa de entrada."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acesta este numele pe care îl văd alte dispozitive în rețeaua locală; îl folosesc pentru a-ți crea dosarul căsuței primite."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это имя видят другие устройства в локальной сети; они используют его для создания папки «Входящие»."
+          }
+        },
+        "si": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "දේශීය ජාලයේ අනෙකුත් උපාංග දකින නම මෙයයි; ඔවුන් එය ඔබගේ එන ලිපි ෆෝල්ඩරය සෑදීමට භාවිතා කරයි."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toto je názov, ktorý vidia ostatné zariadenia v lokálnej sieti; používajú ho na vytvorenie priečinka doručenej pošty."
+          }
+        },
+        "sl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To je ime, ki ga vidijo druge naprave v lokalnem omrežju; uporabljajo ga za ustvarjanje vaše mape »Prejeto«."
+          }
+        },
+        "sr-Cyrl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ово је назив који други уређаји виде на локалној мрежи; користе га за креирање фасцикле вашег пријемног сандучета."
+          }
+        },
+        "sr-Latn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ovo je ime koje drugi uređaji vide na lokalnoj mreži; koriste ga za stvaranje vaše mape pristigle pošte."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detta är namnet som andra enheter ser på det lokala nätverket; de använder den för att skapa din inkorgsmapp."
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "உள்ளூர் நெட்வொர்க்கில் மற்ற சாதனங்கள் பார்க்கும் பெயர் இதுவாகும்; உங்கள் இன்பாக்ஸ் கோப்புறையை உருவாக்க அவர்கள் அதைப் பயன்படுத்துகிறார்கள்."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "นี่คือชื่อที่อุปกรณ์อื่นๆ เห็นบนเครือข่ายท้องถิ่น พวกเขาใช้มันเพื่อสร้างโฟลเดอร์กล่องจดหมายของคุณ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu, diğer cihazların yerel ağda gördüğü addır; gelen kutusu klasörünüzü oluşturmak için kullanırlar."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Це ім’я, яке бачать інші пристрої в локальній мережі; вони використовують його для створення вашої папки \"Вхідні\"."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "یہ وہ نام ہے جو دوسرے آلات مقامی نیٹ ورک پر دیکھتے ہیں۔ وہ اسے آپ کا ان باکس فولڈر بنانے کے لیے استعمال کرتے ہیں۔"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu boshqa qurilmalar mahalliy tarmoqda ko'radigan nom; ular undan kirish qutingiz papkasini yaratish uchun foydalanadilar."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đây là tên mà các thiết bị khác nhìn thấy trên mạng cục bộ; họ sử dụng nó để tạo thư mục hộp thư đến của bạn."
+          }
+        },
+        "zh-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在區域網絡上對外公布的就是這個名稱；對方會依它為你建立收件資料夾。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "局域网里对外报的就是这个名字；对方按它给你建收件目录。"
+          }
+        },
+        "zh-TW": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在區域網路上對外公布的就是這個名稱；對方會依它為你建立收件資料夾。"
+          }
+        }
+      }
+    },
     "局域网里的文件池": {
       "extractionState": "manual",
       "localizations": {
@@ -73284,7 +73991,7 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Избрисана датотека %lld"
+                  "value": "Избрисана је %lld датотека"
                 }
               },
               "other": {
@@ -83287,13 +83994,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld одабрана ставка"
+                  "value": "Изабрана ставка: %lld"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld изабраних ставки"
+                  "value": "Изабраних ставки: %lld"
                 }
               }
             }
@@ -89546,10 +90253,16 @@
             "value": "Donacija"
           }
         },
-        "sr-Cyrl": {
+        "sr": {
           "stringUnit": {
             "state": "translated",
             "value": "Донација"
+          }
+        },
+        "sr-Cyrl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Савет"
           }
         },
         "sr-Latn": {
@@ -89899,10 +90612,16 @@
             "value": "Donacije niso obvezne. Vse funkcije delujejo brez donacij."
           }
         },
-        "sr-Cyrl": {
+        "sr": {
           "stringUnit": {
             "state": "translated",
             "value": "Донације су опционе. Све функције раде без донација."
+          }
+        },
+        "sr-Cyrl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Савети су опциони. Све функције раде без напојнице."
           }
         },
         "sr-Latn": {
@@ -90252,10 +90971,16 @@
             "value": "Donacije še niso na voljo."
           }
         },
-        "sr-Cyrl": {
+        "sr": {
           "stringUnit": {
             "state": "translated",
             "value": "Донације још нису доступне."
+          }
+        },
+        "sr-Cyrl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Савети још нису доступни."
           }
         },
         "sr-Latn": {
@@ -92403,7 +93128,7 @@
         "sr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Достава није успела: %@"
+            "value": "Испорука није успела: %@"
           }
         },
         "sr-Cyrl": {
@@ -93200,6 +93925,359 @@
           "stringUnit": {
             "state": "translated",
             "value": "依裝置查看收到的文字和檔案，支援篩選、複製和批次管理。傳輸內容不經過 LeoDrop 雲端。"
+          }
+        }
+      }
+    },
+    "换一个": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رمز جديد"
+          }
+        },
+        "az": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni kod"
+          }
+        },
+        "be": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новы код"
+          }
+        },
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нов код"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "নতুন কোড"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nou codi"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový kód"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ny kode"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Code"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Νέος κωδικός"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New code"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo código"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uus kood"
+          }
+        },
+        "eu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kode berria"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "کد جدید"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uusi koodi"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bagong code"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveau code"
+          }
+        },
+        "ga": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cóid nua"
+          }
+        },
+        "gl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novo código"
+          }
+        },
+        "gu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "નવો કોડ"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קוד חדש"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "नया कोड"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Új kód"
+          }
+        },
+        "hy": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Նոր կոդ"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kode baru"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuovo codice"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいコード"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새로운 코드"
+          }
+        },
+        "ky": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Жаңы код"
+          }
+        },
+        "lo": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ລະຫັດໃຫມ່"
+          }
+        },
+        "lo-LA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ລະຫັດໃຫມ່"
+          }
+        },
+        "ml": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "പുതിയ കോഡ്"
+          }
+        },
+        "mn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шинэ код"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kod baharu"
+          }
+        },
+        "ne": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "नयाँ कोड"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieuwe code"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowy kod"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novo código"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novo código"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cod nou"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый код"
+          }
+        },
+        "si": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "නව කේතය"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový kód"
+          }
+        },
+        "sl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nova koda"
+          }
+        },
+        "sr-Cyrl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нови код"
+          }
+        },
+        "sr-Latn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novi kod"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ny kod"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "புதிய குறியீடு"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รหัสใหม่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni kod"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новий код"
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نیا کوڈ"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yangi kod"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mã mới"
+          }
+        },
+        "zh-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "換一個"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "换一个"
+          }
+        },
+        "zh-TW": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "換一個"
           }
         }
       }
@@ -95990,10 +97068,16 @@
             "value": "Podprite razvijalca"
           }
         },
-        "sr-Cyrl": {
+        "sr": {
           "stringUnit": {
             "state": "translated",
             "value": "Подржите програмера"
+          }
+        },
+        "sr-Cyrl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подршка програмеру"
           }
         },
         "sr-Latn": {
@@ -114362,6 +115446,359 @@
         }
       }
     },
+    "本机": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا الجهاز"
+          }
+        },
+        "az": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu cihaz"
+          }
+        },
+        "be": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Гэта прылада"
+          }
+        },
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Това устройство"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "এই ডিভাইস"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquest dispositiu"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toto zařízení"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denne enhed"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Gerät"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Αυτή η συσκευή"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "este dispositivo"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See seade"
+          }
+        },
+        "eu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gailu hau"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "این دستگاه"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tämä laite"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ang device na ito"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cet appareil"
+          }
+        },
+        "ga": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An gléas seo"
+          }
+        },
+        "gl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este dispositivo"
+          }
+        },
+        "gu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "આ ઉપકરણ"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המכשיר הזה"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यह डिवाइस"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ez a készülék"
+          }
+        },
+        "hy": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Այս սարքը"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perangkat ini"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo dispositivo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデバイス"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 장치"
+          }
+        },
+        "ky": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бул аппарат"
+          }
+        },
+        "lo": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ອຸປະກອນນີ້"
+          }
+        },
+        "lo-LA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ອຸປະກອນນີ້"
+          }
+        },
+        "ml": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ഈ ഉപകരണം"
+          }
+        },
+        "mn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Энэ төхөөрөмж"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peranti ini"
+          }
+        },
+        "ne": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यो यन्त्र"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit apparaat"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To urządzenie"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este dispositivo"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este dispositivo"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acest dispozitiv"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это устройство"
+          }
+        },
+        "si": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "මෙම උපාංගය"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toto zariadenie"
+          }
+        },
+        "sl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta naprava"
+          }
+        },
+        "sr-Cyrl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Овај уређај"
+          }
+        },
+        "sr-Latn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ovaj uređaj"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denna enhet"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "இந்த சாதனம்"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "อุปกรณ์นี้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu cihaz"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цей пристрій"
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "یہ ڈیوائس"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ushbu qurilma"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thiết bị này"
+          }
+        },
+        "zh-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机"
+          }
+        },
+        "zh-TW": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機"
+          }
+        }
+      }
+    },
     "本机名称改成 %@": {
       "extractionState": "stale",
       "localizations": {
@@ -117952,6 +119389,359 @@
         }
       }
     },
+    "正在广播 · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البث · %@"
+          }
+        },
+        "az": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yayım · %@"
+          }
+        },
+        "be": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Трансляцыя · %@"
+          }
+        },
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Излъчване · %@"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সম্প্রচার করা হচ্ছে · %@"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transmissió · %@"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vysílání · %@"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udsender · %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausstrahlung · %@"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Μετάδοση · %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broadcasting · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radiodifusión · %@"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ringhääling · %@"
+          }
+        },
+        "eu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Igortzen · %@"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پخش · %@"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lähetys · %@"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagbo-broadcast · %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diffusion · %@"
+          }
+        },
+        "ga": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ag craoladh · %@"
+          }
+        },
+        "gl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transmisión · %@"
+          }
+        },
+        "gu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "પ્રસારણ · %@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שידור · %@"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "प्रसारण · %@"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adás · %@"
+          }
+        },
+        "hy": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Հեռարձակում · %@"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Penyiaran · %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trasmissione · %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブロードキャスト · %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "방송 · %@"
+          }
+        },
+        "ky": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Берүү · %@"
+          }
+        },
+        "lo": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ການອອກອາກາດ · %@"
+          }
+        },
+        "lo-LA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ການອອກອາກາດ · %@"
+          }
+        },
+        "ml": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "പ്രക്ഷേപണം ചെയ്യുന്നു · %@"
+          }
+        },
+        "mn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нэвтрүүлэг · %@"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Penyiaran · %@"
+          }
+        },
+        "ne": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "प्रसारण · %@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uitzending · %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadawanie · %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transmissão · %@"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transmissão · %@"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Difuzare · %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вещание · %@"
+          }
+        },
+        "si": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "විකාශනය · %@"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vysielanie · %@"
+          }
+        },
+        "sl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oddajanje · %@"
+          }
+        },
+        "sr-Cyrl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Емитовање · %@"
+          }
+        },
+        "sr-Latn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emitiranje · %@"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sändning · %@"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ஒளிபரப்பு · %@"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "การแพร่ภาพ · %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yayınlanıyor · %@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Трансляція · %@"
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نشریات · %@"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translatsiya · %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phát sóng · %@"
+          }
+        },
+        "zh-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在廣播 · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在广播 · %@"
+          }
+        },
+        "zh-TW": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在廣播 · %@"
+          }
+        }
+      }
+    },
     "正在搜索附近设备…": {
       "extractionState": "stale",
       "localizations": {
@@ -120824,6 +122614,359 @@
         }
       }
     },
+    "没有广播：其他设备看不到这台机器": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يتم البث: الأجهزة الأخرى لا يمكنها رؤية هذا الجهاز"
+          }
+        },
+        "az": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yayımlanmır: digər cihazlar bu maşını görə bilmir"
+          }
+        },
+        "be": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вяшчае: іншыя прылады не бачаць гэту машыну"
+          }
+        },
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не се излъчва: други устройства не могат да видят тази машина"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সম্প্রচার হচ্ছে না: অন্য ডিভাইসগুলি এই মেশিনটি দেখতে পাচ্ছে না৷"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No s'emet: altres dispositius no poden veure aquesta màquina"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nevysílá: ostatní zařízení tento stroj nevidí"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udsender ikke: andre enheder kan ikke se denne maskine"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Übertragung: Andere Geräte können dieses Gerät nicht sehen"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Δεν μεταδίδεται: άλλες συσκευές δεν μπορούν να δουν αυτό το μηχάνημα"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not broadcasting: other devices can't see this machine"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No transmitiendo: otros dispositivos no pueden ver esta máquina"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ei edasta: teised seadmed ei näe seda masinat"
+          }
+        },
+        "eu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ez da igortzen: beste gailuek ezin dute makina hau ikusi"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پخش نشدن: دستگاه های دیگر نمی توانند این دستگاه را ببینند"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ei lähetystä: muut laitteet eivät näe tätä laitetta"
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hindi nagbo-broadcast: hindi makikita ng ibang mga device ang makinang ito"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas de diffusion : les autres appareils ne peuvent pas voir cette machine"
+          }
+        },
+        "ga": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gan craoladh: ní féidir le gléasanna eile an meaisín seo a fheiceáil"
+          }
+        },
+        "gl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non se transmite: outros dispositivos non poden ver esta máquina"
+          }
+        },
+        "gu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "બ્રોડકાસ્ટિંગ નથી: અન્ય ઉપકરણો આ મશીનને જોઈ શકતા નથી"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא משדר: מכשירים אחרים לא יכולים לראות את המכונה הזו"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "प्रसारण नहीं: अन्य डिवाइस इस मशीन को नहीं देख सकते"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nem sugároz: más eszközök nem látják ezt a gépet"
+          }
+        },
+        "hy": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Չի հեռարձակվում. այլ սարքերը չեն կարող տեսնել այս սարքը"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak menyiarkan: perangkat lain tidak dapat melihat mesin ini"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessuna trasmissione: altri dispositivi non possono vedere questa macchina"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブロードキャストしていません: 他のデバイスはこのマシンを認識できません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브로드캐스트하지 않음: 다른 장치에서 이 컴퓨터를 볼 수 없습니다."
+          }
+        },
+        "ky": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Берилбейт: башка түзмөктөр бул машинаны көрө албайт"
+          }
+        },
+        "lo": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ບໍ່ໄດ້ອອກອາກາດ: ອຸປະກອນອື່ນບໍ່ສາມາດເຫັນເຄື່ອງນີ້"
+          }
+        },
+        "lo-LA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ບໍ່ໄດ້ອອກອາກາດ: ອຸປະກອນອື່ນບໍ່ສາມາດເຫັນເຄື່ອງນີ້"
+          }
+        },
+        "ml": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "പ്രക്ഷേപണം ചെയ്യുന്നില്ല: മറ്റ് ഉപകരണങ്ങൾക്ക് ഈ മെഷീൻ കാണാൻ കഴിയില്ല"
+          }
+        },
+        "mn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Өргөн нэвтрүүлдэггүй: бусад төхөөрөмж энэ машиныг харах боломжгүй"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak penyiaran: peranti lain tidak dapat melihat mesin ini"
+          }
+        },
+        "ne": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "प्रसारण छैन: अन्य उपकरणहरूले यो मेसिन देख्न सक्दैन"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niet uitzenden: andere apparaten kunnen deze machine niet zien"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak transmisji: inne urządzenia nie widzą tego urządzenia"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não transmitindo: outros dispositivos não conseguem ver esta máquina"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não a transmitir: outros dispositivos não conseguem ver esta máquina"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu difuzează: alte dispozitive nu pot vedea acest aparat"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не транслируется: другие устройства не видят эту машину"
+          }
+        },
+        "si": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "විකාශනය නොවේ: වෙනත් උපාංගවලට මෙම යන්ත්‍රය දැකිය නොහැක"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nevysiela: iné zariadenia toto zariadenie nevidia"
+          }
+        },
+        "sl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne oddaja: druge naprave ne vidijo te naprave"
+          }
+        },
+        "sr-Cyrl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не емитује: други уређаји не могу да виде ову машину"
+          }
+        },
+        "sr-Latn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne emitira: drugi uređaji ne mogu vidjeti ovaj stroj"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sänder inte: andra enheter kan inte se den här maskinen"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ஒளிபரப்பப்படவில்லை: பிற சாதனங்களால் இந்த இயந்திரத்தைப் பார்க்க முடியாது"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไม่ออกอากาศ: อุปกรณ์อื่นไม่สามารถมองเห็นเครื่องนี้ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yayınlanmıyor: diğer cihazlar bu makineyi göremiyor"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не транслюється: інші пристрої не бачать цю машину"
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نشر نہیں کیا جا رہا ہے: دوسرے آلات اس مشین کو نہیں دیکھ سکتے ہیں۔"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translyatsiya qilinmayapti: boshqa qurilmalar bu qurilmani ko‘ra olmaydi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không phát sóng: các thiết bị khác không thể nhìn thấy máy này"
+          }
+        },
+        "zh-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有廣播：其他裝置看不到這台機器"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有广播：其他设备看不到这台机器"
+          }
+        },
+        "zh-TW": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有廣播：其他裝置看不到這台機器"
+          }
+        }
+      }
+    },
     "没有新内容": {
       "extractionState": "stale",
       "localizations": {
@@ -122974,6 +125117,359 @@
           "stringUnit": {
             "state": "translated",
             "value": "未交付。稍後再試。"
+          }
+        }
+      }
+    },
+    "没配对的人能看见这台机器，但推不进来。": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكن للأجهزة غير المقترنة رؤية هذا الجهاز ولكن لا يمكنها إرسال أي شيء إليه."
+          }
+        },
+        "az": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qoşulmamış cihazlar bu maşını görə bilər, lakin ona heç nə göndərə bilmir."
+          }
+        },
+        "be": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неспалучаныя прылады могуць бачыць гэту машыну, але не могуць нічога ёй адпраўляць."
+          }
+        },
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Несдвоените устройства могат да виждат тази машина, но не могат да изпращат нищо до нея."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সংযোগহীন ডিভাইসগুলি এই মেশিনটি দেখতে পারে কিন্তু এতে কিছু পাঠাতে পারে না৷"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Els dispositius no aparellats poden veure aquesta màquina, però no hi poden enviar res."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nespárovaná zařízení vidí tento stroj, ale nemohou do něj nic odesílat."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ikke-parrede enheder kan se denne maskine, men kan ikke sende noget til den."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungepaarte Geräte können dieses Gerät sehen, aber nichts an es senden."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Οι μη συζευγμένες συσκευές μπορούν να δουν αυτό το μηχάνημα, αλλά δεν μπορούν να του στείλουν τίποτα."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpaired devices can see this machine but can't send anything to it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los dispositivos no emparejados pueden ver esta máquina pero no pueden enviarle nada."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumata seadmed näevad seda masinat, kuid ei saa sellele midagi saata."
+          }
+        },
+        "eu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parekatu gabeko gailuek makina hau ikus dezakete, baina ezin diote ezer bidali."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دستگاه‌های جفت‌نشده می‌توانند این دستگاه را ببینند اما نمی‌توانند چیزی به آن ارسال کنند."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laitteet, joissa ei ole laiteparia, näkevät tämän laitteen, mutta eivät voi lähettää sille mitään."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nakikita ng mga hindi nakapares na device ang makinang ito ngunit hindi makapagpadala ng anuman dito."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les appareils non couplés peuvent voir cette machine mais ne peuvent rien lui envoyer."
+          }
+        },
+        "ga": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Is féidir le gléasanna gan péire an meaisín seo a fheiceáil ach ní féidir leo faic a sheoladh chuige."
+          }
+        },
+        "gl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os dispositivos sen emparellar poden ver esta máquina pero non poden enviarlle nada."
+          }
+        },
+        "gu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "જોડાણ વગરના ઉપકરણો આ મશીનને જોઈ શકે છે પરંતુ તેમાં કંઈપણ મોકલી શકતા નથી."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מכשירים לא מותאמים יכולים לראות את המחשב הזה אבל לא יכולים לשלוח אליו כלום."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "अयुग्मित उपकरण इस मशीन को देख सकते हैं लेकिन इसे कुछ भी नहीं भेज सकते।"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A nem párosított eszközök látják ezt a gépet, de nem küldhetnek rá semmit."
+          }
+        },
+        "hy": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Չզուգակցված սարքերը կարող են տեսնել այս մեքենան, բայց չեն կարող որևէ բան ուղարկել դրան:"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perangkat yang tidak dipasangkan dapat melihat mesin ini tetapi tidak dapat mengirim apa pun ke mesin tersebut."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I dispositivi non accoppiati possono vedere questa macchina ma non possono inviarle nulla."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペアリングされていないデバイスはこのマシンを認識できますが、何も送信できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "페어링되지 않은 장치는 이 컴퓨터를 볼 수 있지만 아무 것도 보낼 수는 없습니다."
+          }
+        },
+        "ky": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Жупташтырылбаган түзмөктөр бул машинаны көрө алат, бирок ага эч нерсе жөнөтө албайт."
+          }
+        },
+        "lo": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ອຸປະກອນທີ່ບໍ່ໄດ້ຈັບຄູ່ສາມາດເຫັນເຄື່ອງນີ້ແຕ່ບໍ່ສາມາດສົ່ງອັນໃດໄປຫາມັນໄດ້."
+          }
+        },
+        "lo-LA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ອຸປະກອນທີ່ບໍ່ໄດ້ຈັບຄູ່ສາມາດເຫັນເຄື່ອງນີ້ແຕ່ບໍ່ສາມາດສົ່ງອັນໃດໄປຫາມັນໄດ້."
+          }
+        },
+        "ml": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ജോടിയാക്കാത്ത ഉപകരണങ്ങൾക്ക് ഈ മെഷീൻ കാണാനാവും എന്നാൽ ഇതിലേക്ക് ഒന്നും അയയ്‌ക്കാനാകില്ല."
+          }
+        },
+        "mn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хослогдоогүй төхөөрөмжүүд энэ машиныг харах боломжтой боловч түүн рүү юу ч илгээх боломжгүй."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peranti yang tidak berpasangan boleh melihat mesin ini tetapi tidak boleh menghantar apa-apa kepadanya."
+          }
+        },
+        "ne": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "जोडा नगरिएका यन्त्रहरूले यो मेसिन देख्न सक्छन् तर यसमा केही पठाउन सक्दैनन्।"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niet-gekoppelde apparaten kunnen deze machine zien, maar kunnen er niets naartoe sturen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niesparowane urządzenia widzą to urządzenie, ale nie mogą nic do niego wysyłać."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispositivos não emparelhados podem ver esta máquina, mas não podem enviar nada para ela."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os dispositivos não emparelhados podem ver esta máquina, mas não podem enviar nada para ela."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispozitivele neîmperecheate pot vedea acest aparat, dar nu îi pot trimite nimic."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Несопряженные устройства видят этот компьютер, но не могут ничего отправлять на него."
+          }
+        },
+        "si": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "යුගල නොකළ උපාංගවලට මෙම යන්ත්‍රය දැකිය හැකි නමුත් එයට කිසිවක් යැවිය නොහැක."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nespárované zariadenia vidia tento stroj, ale nemôžu doň nič odosielať."
+          }
+        },
+        "sl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neseznanjene naprave lahko vidijo to napravo, vendar ji ne morejo poslati ničesar."
+          }
+        },
+        "sr-Cyrl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неупарени уређаји могу да виде ову машину, али не могу да јој пошаљу ништа."
+          }
+        },
+        "sr-Latn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neupareni uređaji mogu vidjeti ovaj stroj, ali mu ne mogu ništa poslati."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oparade enheter kan se den här maskinen men kan inte skicka något till den."
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "இணைக்கப்படாத சாதனங்கள் இந்த இயந்திரத்தைப் பார்க்க முடியும் ஆனால் இதற்கு எதையும் அனுப்ப முடியாது."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "อุปกรณ์ที่ไม่ได้จับคู่สามารถดูเครื่องนี้ได้แต่ไม่สามารถส่งอะไรไปที่เครื่องได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eşleştirilmemiş cihazlar bu makineyi görebilir ancak ona hiçbir şey gönderemez."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неспарені пристрої можуть бачити цю машину, але не можуть нічого їй надіслати."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جوڑا نہ بنائے گئے آلات اس مشین کو دیکھ سکتے ہیں لیکن اسے کچھ بھی نہیں بھیج سکتے۔"
+          }
+        },
+        "uz": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ulanmagan qurilmalar bu qurilmani ko‘ra oladi, lekin unga hech narsa yubora olmaydi."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các thiết bị chưa ghép nối có thể nhìn thấy máy này nhưng không thể gửi bất cứ thứ gì tới nó."
+          }
+        },
+        "zh-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未配對的裝置能看見這台機器，但無法推送任何內容。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没配对的人能看见这台机器，但推不进来。"
+          }
+        },
+        "zh-TW": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未配對的裝置能看見這台機器，但無法推送任何內容。"
           }
         }
       }
@@ -133833,13 +136329,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ван мреже · пре %lld сат"
+                  "value": "Офлајн · пре %lld сат"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ван мреже · пре %lld сати"
+                  "value": "Офлајн · пре %lld сати"
                 }
               }
             }
@@ -143320,6 +145816,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Koda naprave"
+          }
+        },
+        "sr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код уређаја"
           }
         },
         "sr-Cyrl": {

@@ -25,7 +25,7 @@ struct DropTreePane: View {
     private func deviceRow(_ device: DropDevice) -> some View {
         let targeted = hoveredID == device.id
         return senderRow(
-            icon: device.dropSymbol, title: device.displayName,
+            icon: device.dropSymbol, badgeID: device.id, title: device.displayName,
             subtitle: targeted
                 ? "松开以发送"
                 : "\(device.isOnline ? DropL("在线") : DropL("离线")) · \(DropDeviceBadge.code(for: device.id))",
@@ -94,6 +94,7 @@ struct DropTreePane: View {
     /// 两行的高度、缩进、徽标位置必须一致，否则一眼看去像上下级。
     private func senderRow(
         icon: String,
+        badgeID: String? = nil,
         title: String,
         subtitle: String,
         count: Int,
@@ -106,10 +107,15 @@ struct DropTreePane: View {
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 7) {
-                Image(systemName: icon)
-                    .font(.system(size: 13))
-                    .foregroundStyle(online == true ? DropTheme.accent : Color.secondary)
-                    .frame(width: 16)
+                if let badgeID {
+                    DropDeviceBadgeView(deviceID: badgeID, size: 18, symbol: icon)
+                        .frame(width: 18)
+                } else {
+                    Image(systemName: icon)
+                        .font(.system(size: 13))
+                        .foregroundStyle(online == true ? DropTheme.accent : Color.secondary)
+                        .frame(width: 18)
+                }
 
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(alignment: .firstTextBaseline, spacing: 3) {

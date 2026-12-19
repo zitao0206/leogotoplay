@@ -233,6 +233,8 @@ final class DropAppModel: ObservableObject {
     /// 让 iPhone 也能被敲门发现，否则 Mac 永远看不到它。
     let responder: DropPresenceResponder
     private let deviceID: String
+    /// 给界面用的本机身份：设备码、徽标都按它派生。
+    var localID: String { deviceID }
     private var watcher: DropDirectoryWatcher?
     private var heartbeatTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()

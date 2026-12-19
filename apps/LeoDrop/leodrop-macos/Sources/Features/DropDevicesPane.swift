@@ -68,8 +68,9 @@ struct DropDevicesPane: View {
                 }
                 if !result.isEmpty { Text(result).foregroundStyle(.secondary) }
                 ForEach(state.sync.nearbyDevices) { device in
-                    HStack {
-                        Label(device.displayName, systemImage: device.kind.systemImage)
+                    HStack(spacing: 9) {
+                        DropDeviceBadgeView(deviceID: device.id, size: 22, symbol: device.kind.systemImage)
+                        Text(device.displayName)
                         Text(DropDeviceBadge.code(for: device.id))
                             .font(.system(size: 10, design: .monospaced))
                             .foregroundStyle(.secondary)
@@ -141,10 +142,8 @@ struct DropDevicesPane: View {
 
     private func remoteRow(_ device: DropDevice) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: device.kind.systemImage)
-                .font(.system(size: 13))
-                .foregroundStyle(DropTheme.accent)
-                .frame(width: 16)
+            DropDeviceBadgeView(deviceID: device.id, size: 20, symbol: device.kind.systemImage)
+                .frame(width: 20)
 
             HStack(spacing: 5) {
                 Text(device.displayName)
@@ -216,9 +215,7 @@ struct DropDevicesPane: View {
     private var pairingCodeCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Image(systemName: "laptopcomputer")
-                    .font(.system(size: 12))
-                    .foregroundStyle(DropTheme.accent)
+                DropDeviceBadgeView(deviceID: state.library.localDevice.id, size: 20, symbol: "laptopcomputer")
                 Text(state.library.localDevice.name)
                     .font(.system(size: 13, weight: .semibold))
                 Button {
