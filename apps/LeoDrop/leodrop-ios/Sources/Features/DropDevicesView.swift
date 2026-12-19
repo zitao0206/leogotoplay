@@ -2,7 +2,7 @@ import SwiftUI
 import LeogotoDropKit
 
 private func dropPeerStatus(_ peer: DropPeer) -> String {
-    "\(DropL(peer.isOnline ? "在线" : "离线")) · \(DropL(peer.addressText))"
+    DropL(peer.isOnline ? "在线" : "离线")
 }
 
 /// 设备：已配对设备列表、配对新设备、设备详情与解除配对。
@@ -278,13 +278,29 @@ struct DropDevicesView: View {
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Color.dropInk)
                             .lineLimit(1)
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5) {
                             DropStatusDot(online: peer.isOnline)
                             Text(dropPeerStatus(peer))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(Color.dropInk3)
-                                .lineLimit(1)
+                            Text("·")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(Color(dropHex: 0x62626A))
+                            Text(dropDeviceCode(peer))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(Color(dropHex: 0x8E8E96))
+                                .tracking(0.5)
+                            if let address = dropPeerEndpoint(peer) {
+                                Text("·")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(Color(dropHex: 0x62626A))
+                                Text(address)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(Color.dropInk3)
+                            }
                         }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     }
 
                     Spacer(minLength: 0)
@@ -294,18 +310,6 @@ struct DropDevicesView: View {
                         .foregroundStyle(Color(dropHex: 0x62626A))
                 }
 
-                HStack(spacing: 6) {
-                    Text(DropL("设备码"))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(Color(dropHex: 0x6D6D75))
-                    Text(dropDeviceCode(peer))
-                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(Color(dropHex: 0x8E8E96))
-                        .tracking(0.8)
-                }
-                .lineLimit(1)
-                .padding(.top, 10)
-                .padding(.leading, 53)
             }
             .padding(14)
             .background(Color.dropCard)
@@ -314,15 +318,6 @@ struct DropDevicesView: View {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .stroke(Color.dropLine, lineWidth: 0.5)
             )
-            .overlay(alignment: .topLeading) {
-                // 指纹上方细分隔线，和设计稿的路径行保持一致。
-                Rectangle()
-                    .fill(Color.dropLine)
-                    .frame(height: 0.5)
-                    .padding(.leading, 67)
-                    .padding(.trailing, 14)
-                    .offset(y: 64)
-            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

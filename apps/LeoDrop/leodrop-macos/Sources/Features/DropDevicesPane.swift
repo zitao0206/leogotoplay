@@ -51,6 +51,8 @@ struct DropDevicesPane: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 pairingCodeCard
+                Text(DropL("已配对设备")).font(.headline)
+                pairedList
                 HStack {
                     Text(DropL("附近设备")).font(.headline)
                     Button { state.sync.rescanSubnet() } label: { Image(systemName: "arrow.clockwise") }
@@ -79,8 +81,6 @@ struct DropDevicesPane: View {
                         pairButton(device)
                     }.padding(12).background(DropTheme.surface, in: RoundedRectangle(cornerRadius: 10))
                 }
-                Text(DropL("已配对设备")).font(.headline)
-                pairedList
             }
             .padding(18)
         }

@@ -54,6 +54,13 @@ public enum DropHostAddress {
         return address
     }
 
+    /// 对端地址：`192.168.1.5:58419`；端口未知就只给地址，地址为空返回 nil。
+    public static func endpoint(host: String?, port: UInt16?) -> String? {
+        guard let host = normalizedHost(host) else { return nil }
+        guard let port else { return host }
+        return "\(host):\(port)"
+    }
+
     /// `192.168.1.5:58419`，端口未知时只给地址。
     public static func hostPort(_ port: UInt16?) -> String? {
         guard let address = primaryIPv4() else { return nil }

@@ -289,6 +289,11 @@ struct DropStatusDot: View {
 }
 
 /// 设备码：由 deviceID 派生的 4 位短码，用来在列表里认出具体哪一台。
+/// 对端地址：`192.168.10.4:54473`；没拿到地址就不显示这一段。
+func dropPeerEndpoint(_ peer: DropPeer) -> String? {
+    DropHostAddress.endpoint(host: peer.host, port: peer.port)
+}
+
 func dropDeviceCode(_ peer: DropPeer) -> String {
     DropDeviceBadge.code(for: peer.peerID ?? peer.id)
 }
