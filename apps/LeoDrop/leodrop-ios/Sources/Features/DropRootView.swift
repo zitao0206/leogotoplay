@@ -17,19 +17,7 @@ struct DropRootView: View {
         .onChange(of: scenePhase) { _, phase in
             model.handleScenePhase(phase)
         }
-        .alert(
-            "建立连接",
-            isPresented: Binding(
-                get: { model.pendingPairRequest != nil },
-                set: { if !$0 { model.respondToPairRequest(accept: false) } }
-            ),
-            presenting: model.pendingPairRequest
-        ) { _ in
-            Button("确认") { model.respondToPairRequest(accept: true) }
-            Button("拒绝", role: .cancel) { model.respondToPairRequest(accept: false) }
-        } message: { request in
-            Text("\(DropLibrary.alias(for: request.deviceID) ?? request.deviceName) 想要与你建立连接")
-        }
+        .pairApproval(model, inSheet: false)
         .overlay(alignment: .bottom) {
             toast
                 .padding(.bottom, keyboardVisible ? 18 : 40)
@@ -82,5 +70,24 @@ extension DropTab {
             }
         }
         return .drop
+    }
+}
+
+extension View {
+    func pairApproval(_ model: DropAppModel, inSheet: Bool) -> some View {
+        self
+        .alert(
+            "建立连接",
+            isPresented: Binding(
+                get: { model.pairingSheetVisible == inSheet && model.pendingPairRequest != nil },
+                set: { if !$0 { model.respondToPairRequest(accept: false) } }
+            ),
+            presenting: model.pendingPairRequest
+        ) { _ in
+            Button("确认") { model.respondToPairRequest(accept: true) }
+            Button("拒绝", role: .cancel) { model.respondToPairRequest(accept: false) }
+        } message: { request in
+            Text("\(DropLibrary.alias(for: request.deviceID) ?? request.deviceName) 想要与你建立连接")
+        }
     }
 }

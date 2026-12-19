@@ -1275,7 +1275,7 @@ final class DropAppModel: ObservableObject {
     // 单方解除后本机仍可能保留记录，允许用户明确选择这台设备重新配对。
     var pairingPeers: [DropPeerInfo] {
         pusher.peers.map { info in
-            let alias = DropLibrary.alias(for: info.id)
+            let alias = DropLibrary.alias(for: info.id) ?? devices.first { $0.peerID == info.id }?.name
             return DropPeerInfo(id: info.id, name: alias ?? info.name, kind: info.kind,
                                 rootPath: info.rootPath, host: info.host, port: info.port)
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -1304,6 +1304,11 @@ final class DropAppModel: ObservableObject {
     func unpair(_ peer: DropPeer) {
         devices.removeAll { $0.id == peer.id }
         if let key = peer.peerID {
+            // 旧版本只在设备记录里保存备注。解除前保留用户看到的名称。
+            if DropLibrary.alias(for: key) == nil, !key.hasPrefix("manual-"),
+               pusher.peers.first(where: { $0.id == key })?.name != peer.name {
+                DropLibrary.saveAlias(peer.name, for: key)
+            }
             DropFileAccess.record(key, revoked: true)
             deliveredTo.removeValue(forKey: key)
             persistDeliveries()
@@ -1329,6 +1334,7 @@ final class DropAppModel: ObservableObject {
     }
 
     /// 别的设备请求和这台建立连接：弹框内容。
+    @Published var pairingSheetVisible = false
     var pendingPairRequest: DropPairRequest? {
         responder.pendingPairRequest
     }
@@ -1344,7 +1350,7 @@ final class DropAppModel: ObservableObject {
         // 请求进来的这条只知道身份，地址从发现结果里补，设备卡才能显示 IP。
         let known = pusher.peers.first { $0.id == request.deviceID }
         reachablePeerIDs.insert(request.deviceID)
-        let displayName = DropLibrary.alias(for: request.deviceID) ?? request.deviceName
+        let displayName = DropLibrary.alias(for: request.deviceID) ?? devices.first { $0.peerID == request.deviceID }?.name ?? request.deviceName
         let peer = DropPeer(
             id: "paired-\(request.deviceID)",
             peerID: request.deviceID,
@@ -1441,7 +1447,7 @@ final class DropAppModel: ObservableObject {
     ) {
         DropFileAccess.record(result.deviceID, revoked: false)
         reachablePeerIDs.insert(result.deviceID)
-        let displayName = DropLibrary.alias(for: result.deviceID) ?? result.name
+        let displayName = DropLibrary.alias(for: result.deviceID) ?? devices.first { $0.peerID == result.deviceID }?.name ?? result.name
         let peer = DropPeer(
             id: "paired-\(result.deviceID)",
             peerID: result.deviceID,

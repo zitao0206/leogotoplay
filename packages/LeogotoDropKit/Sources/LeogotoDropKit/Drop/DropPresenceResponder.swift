@@ -249,9 +249,48 @@ public final class DropPresenceResponder: ObservableObject {
         }
     }
 
+    @MainActor private func handlePair(_ request: SyncRequest, over channel: FrameChannel) async throws {
+        guard let sender = request.deviceID, !sender.isEmpty, sender != deviceID else {
+            try await channel.sendJSON(SyncResponse(ok: false, error: "缺设备身份"))
+            return
+        }
+        let requester = DropPairRequest(
+            deviceID: sender,
+            deviceName: request.deviceName ?? DropText("另一台设备"),
+            kind: "mac",
+            rootPath: request.path ?? "/LeoDrop"
+        )
+        let accepted: Bool
+        if request.method == SyncMethod.pair.rawValue {
+            guard consumePairingCode(request.text) else {
+                try await channel.sendJSON(SyncResponse(ok: false, error: "配对码不对，或者已经过期"))
+                return
+            }
+            accepted = true
+        } else {
+            accepted = await waitForPairDecision(requester)
+        }
+        guard accepted else {
+            try await channel.sendJSON(SyncResponse(ok: false, error: "对方拒绝了连接"))
+            return
+        }
+        guard let onPairAccepted else { return }
+        onPairAccepted(requester)
+        if case let .hostPort(host, _)? = channel.remoteEndpoint {
+            onPresence?(sender, String(describing: host), request.listenPort)
+        }
+        var response = SyncResponse(ok: true)
+        response.deviceID = deviceID
+        response.deviceName = deviceName
+        response.listenPort = listeningPort
+        response.kind = kind
+        response.rootPath = rootPath
+        try await channel.sendJSON(response)
+    }
+
     private func accept(_ connection: NWConnection) {
         let channel = FrameChannel(connection: connection)
-        Task { @MainActor in
+        Task {
             defer { channel.close() }
             do {
                 // 从监听器拿到的连接也要显式 start，否则只能发不能收，读请求会一直挂着。
@@ -277,42 +316,7 @@ public final class DropPresenceResponder: ObservableObject {
                 }
 
                 if request.method == SyncMethod.pairRequest.rawValue || request.method == SyncMethod.pair.rawValue {
-                    guard let sender = request.deviceID, !sender.isEmpty, sender != deviceID else {
-                        try await channel.sendJSON(SyncResponse(ok: false, error: "缺设备身份"))
-                        return
-                    }
-                    let requester = DropPairRequest(
-                        deviceID: sender,
-                        deviceName: request.deviceName ?? DropText("另一台设备"),
-                        kind: "mac",
-                        rootPath: request.path ?? "/LeoDrop"
-                    )
-                    let accepted: Bool
-                    if request.method == SyncMethod.pair.rawValue {
-                        guard consumePairingCode(request.text) else {
-                            try await channel.sendJSON(SyncResponse(ok: false, error: "配对码不对，或者已经过期"))
-                            return
-                        }
-                        accepted = true
-                    } else {
-                        accepted = await waitForPairDecision(requester)
-                    }
-                    guard accepted else {
-                        try await channel.sendJSON(SyncResponse(ok: false, error: "对方拒绝了连接"))
-                        return
-                    }
-                    guard let onPairAccepted else { return }
-                    onPairAccepted(requester)
-                    if case let .hostPort(host, _)? = channel.remoteEndpoint {
-                        onPresence?(sender, String(describing: host), request.listenPort)
-                    }
-                    var response = SyncResponse(ok: true)
-                    response.deviceID = deviceID
-                    response.deviceName = deviceName
-                    response.listenPort = listeningPort
-                    response.kind = kind
-                    response.rootPath = rootPath
-                    try await channel.sendJSON(response)
+                    try await handlePair(request, over: channel)
                     return
                 }
 

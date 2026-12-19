@@ -9,6 +9,7 @@ import Network
 /// 传文件时连发两帧：先一帧声明 byteCount，再一帧原始字节。
 /// 不引入 HTTP，是因为这里只需要「五条命令 + 一条流」，多一层协议只会多一处出错。
 struct SyncRequest: Codable, Sendable {
+    var senderKind: String?
     var reuseFileChannel: Bool?
     var checkFileAccess: Bool?
     var method: String
@@ -26,7 +27,8 @@ struct SyncRequest: Codable, Sendable {
 
     init(method: String, path: String? = nil, byteCount: Int64? = nil, text: String? = nil,
          sentAt: Date? = nil, deviceID: String? = nil, deviceName: String? = nil, since: Date? = nil,
-         messageID: String? = nil, listenPort: UInt16? = nil) {
+         messageID: String? = nil, listenPort: UInt16? = nil, senderKind: String? = nil) {
+        self.senderKind = senderKind
         self.method = method
         self.path = path
         self.byteCount = byteCount
@@ -918,7 +920,7 @@ public final class DropSyncEngine: ObservableObject {
                 text: code,
                 deviceID: library.localDevice.id,
                 deviceName: library.localDevice.name,
-                listenPort: listeningPort
+                listenPort: listeningPort, senderKind: "mac"
             )
         )
         let response = try await channel.receiveJSON(SyncResponse.self)
@@ -1273,7 +1275,7 @@ public final class DropSyncEngine: ObservableObject {
                     DropDevice(
                         id: deviceID,
                         name: request.deviceName ?? DropText("另一台设备"),
-                        kind: DropDevice.Kind(rawValue: "phone") ?? .phone,
+                        kind: request.senderKind == "mac" ? .mac : .phone,
                         rootPath: request.path ?? "/LeoDrop",
                         isLocal: false,
                         isOnline: true,
@@ -1304,7 +1306,7 @@ public final class DropSyncEngine: ObservableObject {
                 let requester = DropPairRequest(
                     deviceID: deviceID,
                     deviceName: request.deviceName ?? DropText("另一台设备"),
-                    kind: "phone",
+                    kind: request.senderKind ?? "phone",
                     rootPath: request.path ?? "/LeoDrop"
                 )
                 let accepted = await waitForPairDecision(requester)
@@ -1316,7 +1318,7 @@ public final class DropSyncEngine: ObservableObject {
                     DropDevice(
                         id: deviceID,
                         name: requester.deviceName,
-                        kind: .phone,
+                        kind: requester.kind == "mac" ? .mac : .phone,
                         rootPath: requester.rootPath,
                         isLocal: false,
                         isOnline: true,

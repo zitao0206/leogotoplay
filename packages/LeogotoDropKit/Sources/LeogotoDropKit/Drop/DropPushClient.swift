@@ -344,7 +344,8 @@ public final class DropPushClient: ObservableObject {
         guard response.ok else {
             throw DropActionError.transferFailed(response.error ?? "对方没有确认连接")
         }
-        guard let deviceID = response.deviceID else {
+        guard let deviceID = response.deviceID, !deviceID.isEmpty, deviceID != localDeviceID,
+              peerID.hasPrefix("manual-") || peerID == deviceID else {
             throw DropActionError.transferFailed(DropText("对端没有回身份"))
         }
         return (deviceID, response.deviceName ?? "另一台设备", response.rootPath ?? "/LeoDrop")
@@ -375,7 +376,8 @@ public final class DropPushClient: ObservableObject {
         guard response.ok else {
             throw DropActionError.transferFailed(response.error ?? "配对没成")
         }
-        guard let deviceID = response.deviceID else {
+        guard let deviceID = response.deviceID, !deviceID.isEmpty, deviceID != localDeviceID,
+              peerID.hasPrefix("manual-") || peerID == deviceID else {
             throw DropActionError.transferFailed(DropText("对端没有回身份"))
         }
         return (deviceID, response.deviceName ?? "另一台设备", response.rootPath ?? "/LeoDrop")
