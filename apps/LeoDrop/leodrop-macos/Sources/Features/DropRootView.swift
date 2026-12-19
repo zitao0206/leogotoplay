@@ -1112,7 +1112,13 @@ private struct DropOutboxCard: View {
             if item.kind == .text {
                 DropTextGlyph()
             } else {
-                DropFileGlyph(ext: (item.fileName as NSString).pathExtension.lowercased())
+                let url = URL(fileURLWithPath: item.storedPath)
+                if !item.storedPath.isEmpty && DropThumbnailLoader.supports(url) {
+                    DropFileThumbnail(url: url, fallbackIcon: UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true ? "photo" : "film",
+                                      fallbackColor: DropTheme.accent, size: CGSize(width: 38, height: 38), cornerRadius: 9)
+                } else {
+                    DropFileGlyph(ext: (item.fileName as NSString).pathExtension.lowercased())
+                }
             }
 
             VStack(alignment: .leading, spacing: 3) {

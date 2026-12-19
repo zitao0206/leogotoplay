@@ -53,7 +53,7 @@ struct DropDevicesView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { DropOnlineBadge(count: model.onlinePeerCount) }
+            DropPlainToolbarItem(placement: .topBarTrailing) { DropOnlineBadge(count: model.onlinePeerCount) }
         }
         .sheet(isPresented: $showPairing) {
             DropPairingFlowSheet()

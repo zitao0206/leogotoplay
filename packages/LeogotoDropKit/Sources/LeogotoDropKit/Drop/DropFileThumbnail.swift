@@ -81,12 +81,14 @@ public struct DropFileThumbnail: View {
             failed = false
             return
         }
+        image = nil
         failed = false
         let resolved = await withCheckedContinuation { (continuation: CheckedContinuation<CGImage?, Never>) in
             DropThumbnailLoader.shared.load(for: url, size: target) { result in
                 continuation.resume(returning: result)
             }
         }
+        guard !Task.isCancelled else { return }
         image = resolved
         failed = resolved == nil
     }

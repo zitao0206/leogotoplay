@@ -2282,6 +2282,111 @@
         }
       }
     },
+    "两台设备需连接同一局域网。使用 Wi-Fi 时，信号越弱，传输速度和稳定性越容易受到影响。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两台设备需连接同一局域网。使用 Wi-Fi 时，信号越弱，传输速度和稳定性越容易受到影响。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect both devices to the same local network. A weak Wi-Fi signal can slow down or interrupt transfers."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beide Geräte müssen im selben lokalen Netzwerk sein. Schwaches WLAN kann Übertragungen verlangsamen oder unterbrechen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez les deux appareils au même réseau local. Un signal Wi-Fi faible peut ralentir ou interrompre le transfert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conecta ambos dispositivos a la misma red local. Una señal Wi-Fi débil puede ralentizar o interrumpir la transferencia."
+          }
+        }
+      }
+    },
+    "类似 AirDrop，使用苹果系统的点对点连接。两台设备靠近并保持 Wi-Fi 和蓝牙开启，无需互联网或同一 Wi-Fi 网络。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "类似 AirDrop，使用苹果系统的点对点连接。两台设备靠近并保持 Wi-Fi 和蓝牙开启，无需互联网或同一 Wi-Fi 网络。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Like AirDrop, this uses Apple’s peer-to-peer connection. Keep both devices nearby with Wi-Fi and Bluetooth on. No internet or shared Wi-Fi network is required."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie AirDrop nutzt dieser Modus Apples direkte Verbindung. Halte die Geräte nah beieinander und WLAN und Bluetooth eingeschaltet. Internet oder ein gemeinsames WLAN ist nicht nötig."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comme AirDrop, ce mode utilise la connexion directe d’Apple. Gardez les appareils proches, avec le Wi-Fi et le Bluetooth activés. Aucun accès à Internet ni réseau Wi-Fi commun n’est nécessaire."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al igual que AirDrop, usa la conexión directa de Apple. Mantén los dispositivos cerca con Wi-Fi y Bluetooth activados. No se necesita internet ni una red Wi-Fi común."
+          }
+        }
+      }
+    },
+    "推荐日常使用。LeoDrop 同时尝试局域网和点对点连接，优先使用先连通的路径，无需手动切换。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推荐日常使用。LeoDrop 同时尝试局域网和点对点连接，优先使用先连通的路径，无需手动切换。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended for everyday use. LeoDrop tries both local and peer-to-peer connections and uses the first one that connects. No manual switching is needed."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für den Alltag empfohlen. LeoDrop versucht beide Verbindungen und nutzt diejenige, die zuerst zustande kommt. Kein manuelles Umschalten nötig."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommandé au quotidien. LeoDrop essaie les deux modes et utilise la première connexion établie, sans intervention de votre part."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se recomienda para el uso diario. LeoDrop prueba ambas rutas y usa la primera que se conecta, sin tener que cambiar de modo manualmente."
+          }
+        }
+      }
+    },
     "传输方式" : {
       "extractionState" : "manual",
       "localizations" : {

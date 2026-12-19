@@ -837,3 +837,17 @@ struct DropExportPicker: UIViewControllerRepresentable {
         }
     }
 }
+
+struct DropPlainToolbarItem<Content: View>: ToolbarContent {
+    let placement: ToolbarItemPlacement
+    @ViewBuilder let content: () -> Content
+
+    var body: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: placement) { content().buttonStyle(.plain).foregroundStyle(Color.dropAccent) }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: placement) { content() }
+        }
+    }
+}

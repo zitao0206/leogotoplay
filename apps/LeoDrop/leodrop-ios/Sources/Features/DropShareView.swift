@@ -388,12 +388,20 @@ struct DropShareView: View {
         }
     }
 
+    private func modeExplanation(_ mode: DropTransferMode, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(DropL(mode.title)).font(.headline)
+            Text(DropL(detail)).font(.body).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private var sendingModesSheet: some View {
         NavigationStack {
             ScrollView { DropSendingModes().padding() }
                 .background(Color.dropBg.ignoresSafeArea())
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
+                    DropPlainToolbarItem(placement: .confirmationAction) {
                         Button(DropL("完成")) { showSendingModes = false; helpModes = false }
                     }
                 }
@@ -413,23 +421,26 @@ struct DropShareView: View {
         .sheet(isPresented: $showSendingModes) { sendingModesSheet }
         .sheet(isPresented: $showTransferHelp) {
             NavigationStack {
-                List {
-                    ForEach(DropTransferMode.allCases, id: \.self) { mode in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(DropL(mode.title)).font(.headline)
-                            Text(DropL(mode.hint)).font(.subheadline).foregroundStyle(.secondary)
-                        }.padding(.vertical, 6)
-                    }
-                    Section {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        modeExplanation(.lan, "两台设备需连接同一局域网。使用 Wi-Fi 时，信号越弱，传输速度和稳定性越容易受到影响。")
+                        modeExplanation(.p2p, "类似 AirDrop，使用苹果系统的点对点连接。两台设备靠近并保持 Wi-Fi 和蓝牙开启，无需互联网或同一 Wi-Fi 网络。")
+                        modeExplanation(.smart, "推荐日常使用。LeoDrop 同时尝试局域网和点对点连接，优先使用先连通的路径，无需手动切换。")
                         Button(DropL("更改传输方式")) { helpModes = true }
-                    } footer: {
+                            .foregroundStyle(Color.dropAccent)
+                            .buttonStyle(.plain)
+                            .frame(minHeight: 44)
                         Text(DropL("仅影响本机发送，不限制接收。"))
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(20)
                 }
+                .background(Color.dropBg.ignoresSafeArea())
                 .navigationTitle(DropL("传输帮助"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
+                    DropPlainToolbarItem(placement: .confirmationAction) {
                         Button(DropL("完成")) { showTransferHelp = false }
                     }
                 }
@@ -447,7 +458,7 @@ struct DropShareView: View {
                 }
             }
             if selectionMode {
-                ToolbarItem(placement: .topBarTrailing) {
+                DropPlainToolbarItem(placement: .topBarTrailing) {
                     Button(DropL("取消")) { cancelSelection() }
                 }
             } else {

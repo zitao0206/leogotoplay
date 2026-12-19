@@ -1,3 +1,5 @@
+import AVFoundation
+import ImageIO
 import CoreGraphics
 import Foundation
 import QuickLookThumbnailing
@@ -20,7 +22,7 @@ public final class DropThumbnailLoader {
     /// 同一个文件可能同时出现在列表和详情里：后来者在这里排队，
     /// 等第一次生成结束后统一回调，不能直接丢掉（否则其中一处会永远空白）。
     private var waiting: [String: [@MainActor (CGImage?) -> Void]] = [:]
-    private var misses: Set<String> = []
+    private var misses: [String: Date] = [:]
 
     private init() {}
 
@@ -57,9 +59,9 @@ public final class DropThumbnailLoader {
         cache[key(for: url, size: size)]
     }
 
-    /// 已确认生成不出来的文件不再重试，避免每次滚动又排一遍队。
+    /// 短暂缓存失败，避免滚动时反复请求。
     public func knownMiss(for url: URL, size: CGSize) -> Bool {
-        misses.contains(key(for: url, size: size))
+        (misses[key(for: url, size: size)] ?? .distantPast) > Date()
     }
 
     public func load(
@@ -72,7 +74,7 @@ public final class DropThumbnailLoader {
             completion(image)
             return
         }
-        if misses.contains(cacheKey) {
+        if let expiry = misses[cacheKey], expiry > Date() {
             completion(nil)
             return
         }
@@ -83,19 +85,34 @@ public final class DropThumbnailLoader {
         inflight.insert(cacheKey)
         waiting[cacheKey] = [completion]
 
-        let scale = 2.0
-        let request = QLThumbnailGenerator.Request(
-            fileAt: url,
-            size: size,
-            scale: scale,
-            representationTypes: .thumbnail
-        )
-        QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { [weak self] representation, _ in
-            Task { @MainActor in
-                guard let self else { return }
-                self.finish(cacheKey, image: representation?.cgImage)
+        Task {
+            let image = await Self.generate(url, size: size)
+            self.finish(cacheKey, image: image)
+        }
+    }
+
+    nonisolated private static func generate(_ url: URL, size: CGSize) async -> CGImage? {
+        let video = ["mp4", "mov", "m4v", "mkv", "avi", "webm"].contains(url.pathExtension.lowercased())
+        if !video, let source = CGImageSourceCreateWithURL(url as CFURL, nil) {
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: Int(max(size.width, size.height) * 2),
+                kCGImageSourceShouldCacheImmediately: true
+            ]
+            if let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+                return image
             }
         }
+        let request = QLThumbnailGenerator.Request(fileAt: url, size: size, scale: 2, representationTypes: .thumbnail)
+        if let result = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) {
+            return result.cgImage
+        }
+        guard video else { return nil }
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: size.width * 2, height: size.height * 2)
+        return try? await generator.image(at: .zero).image
     }
 
     private func finish(_ cacheKey: String, image: CGImage?) {
@@ -103,7 +120,7 @@ public final class DropThumbnailLoader {
         if let image {
             store(image, for: cacheKey)
         } else {
-            misses.insert(cacheKey)
+            misses[cacheKey] = Date().addingTimeInterval(5)
         }
         let callbacks = waiting.removeValue(forKey: cacheKey) ?? []
         for callback in callbacks { callback(image) }
@@ -136,7 +153,7 @@ public final class DropThumbnailLoader {
                 cachedBytes -= image.bytesPerRow * image.height
             }
         }
-        misses = misses.filter { !$0.hasPrefix(prefix) }
+        misses = misses.filter { !$0.key.hasPrefix(prefix) }
         let dropped = waiting.filter { $0.key.hasPrefix(prefix) }
         for key in dropped.keys { waiting.removeValue(forKey: key) }
         for callbacks in dropped.values {
