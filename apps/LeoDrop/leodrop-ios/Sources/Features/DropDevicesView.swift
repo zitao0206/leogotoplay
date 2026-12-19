@@ -22,7 +22,7 @@ struct DropDevicesView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         localCard
-                        pairBar
+                        DropPairCard(title: DropL("配对新设备")) { showPairing = true }
 
                         HStack {
                             Text(String(format: DropL("%lld 台已配对"), model.devices.count))
@@ -212,52 +212,6 @@ struct DropDevicesView: View {
         return parts.joined(separator: " · ")
     }
 
-    private var pairBar: some View {
-        Button {
-            showPairing = true
-        } label: {
-            HStack(spacing: 11) {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(Color.dropAccent.opacity(0.13))
-                    .frame(width: 38, height: 38)
-                    .overlay(
-                        Image(systemName: "plus")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(Color(dropHex: 0xFF8A72))
-                    )
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(DropL("配对新设备"))
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(Color.dropInk)
-                    Text(DropL("请在两台设备上打开 LeoDrop，并同时开启蓝牙和 Wi-Fi，或将两台设备连接到同一局域网。"))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(Color.dropInk3)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 0)
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color(dropHex: 0x8B6A63))
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 11)
-            .background(Color.dropAccent.opacity(0.065))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.dropAccent.opacity(0.18), lineWidth: 0.5)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 20)
-        .padding(.top, 6)
-    }
-
     private func deviceCard(_ peer: DropPeer) -> some View {
         Button {
             detailPeer = peer
@@ -318,6 +272,55 @@ struct DropDevicesView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+struct DropPairCard: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button { action() } label: {
+            HStack(spacing: 11) {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(Color.dropAccent.opacity(0.13))
+                    .frame(width: 38, height: 38)
+                    .overlay(
+                        Image(systemName: "plus")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(Color(dropHex: 0xFF8A72))
+                    )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Color.dropInk)
+                    Text(DropL("请在两台设备上打开 LeoDrop，并同时开启蓝牙和 Wi-Fi，或将两台设备连接到同一局域网。"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color.dropInk3)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 0)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color(dropHex: 0x8B6A63))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .background(Color.dropAccent.opacity(0.065))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color.dropAccent.opacity(0.18), lineWidth: 0.5)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 20)
+        .padding(.top, 6)
     }
 }
 

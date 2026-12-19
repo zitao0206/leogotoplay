@@ -260,32 +260,29 @@ struct DropShareView: View {
             .buttonStyle(.plain).padding(.leading, 18).padding(.trailing, 13)
             if let peer {
                 deviceCard(peer)
-                transferTabs
-                    .padding(.horizontal, 18)
-                    .onChange(of: segment) { _, _ in cancelSelection() }
-
-                ZStack(alignment: .top) {
-                    if segment == .share {
-                        ViewThatFits(in: .vertical) {
-                            workspace(peer)
-                            ScrollView { workspace(peer) }
-                        }
-                    } else {
-                        mailboxContent
-                            .onAppear { markInboxRead() }
-                            .onChange(of: unread) { _, _ in markInboxRead() }
-                            .onChange(of: peer.id) { _, _ in markInboxRead() }
-                    }
-                }
-                .frame(maxHeight: .infinity, alignment: .top)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: segment)
             } else {
-                DropEmptyState(icon: "laptopcomputer.and.iphone", title: "还没有配对设备",
-                    detail: "先配对一台 Mac、iPhone 或 iPad，文件只会投递给已配对的设备。",
-                    actionTitle: "配对新设备", action: { showPairing = true })
-                    .padding(20)
-                Spacer()
+                DropPairCard(title: DropL("去配对设备")) { showDevices = true }
             }
+
+            transferTabs
+                .padding(.horizontal, 18)
+                .onChange(of: segment) { _, _ in cancelSelection() }
+
+            ZStack(alignment: .top) {
+                if segment == .share {
+                    ViewThatFits(in: .vertical) {
+                        workspace(peer)
+                        ScrollView { workspace(peer) }
+                    }
+                } else {
+                    mailboxContent
+                        .onAppear { markInboxRead() }
+                        .onChange(of: unread) { _, _ in markInboxRead() }
+                        .onChange(of: peer?.id) { _, _ in markInboxRead() }
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: segment)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .foregroundStyle(Color.dropInk)
@@ -327,7 +324,7 @@ struct DropShareView: View {
         .padding(.horizontal, 18)
     }
 
-    private func workspace(_ peer: DropPeer) -> some View {
+    private func workspace(_ peer: DropPeer?) -> some View {
         VStack(spacing: 12) {
             outboxEntry(peer, items: model.outboxList(for: peer))
                 .buttonStyle(.plain)
@@ -366,7 +363,7 @@ struct DropShareView: View {
         .padding(.horizontal, 18).padding(.bottom, 12)
     }
 
-    private func outboxEntry(_ peer: DropPeer, items: [DropOutboxItem]) -> some View {
+    private func outboxEntry(_ peer: DropPeer?, items: [DropOutboxItem]) -> some View {
         let sending = items.first { $0.state == .sending }
         let failed = items.filter { $0.state == .failed }.count
         let active = items.filter { $0.state != .sent }.count
@@ -382,7 +379,7 @@ struct DropShareView: View {
                     Text(sending.progress.formatted(.percent.precision(.fractionLength(0))))
                 } else if failed > 0 {
                     Text(String(format: DropL("%lld 项失败"), failed))
-                } else if !peer.isOnline && active > 0 {
+                } else if peer?.isOnline == false && active > 0 {
                     Text(DropL("上线后自动发送")).lineLimit(2)
                 }
                 Image(systemName: "chevron.right")
@@ -1010,7 +1007,13 @@ struct DropShareView: View {
         subtitle: String,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        Button {
+            guard peer != nil else {
+                model.toast = DropL("还没有配对设备")
+                return
+            }
+            action()
+        } label: {
             HStack(spacing: 16) {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(background)
@@ -1048,6 +1051,7 @@ struct DropShareView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .opacity(peer == nil ? 0.55 : 1)
     }
 
     // MARK: - 发送文字
