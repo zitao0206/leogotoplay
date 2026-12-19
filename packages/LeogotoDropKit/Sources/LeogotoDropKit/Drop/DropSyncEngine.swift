@@ -107,6 +107,7 @@ private final class RouteRace: @unchecked Sendable {
 
     func run(timeout: TimeInterval, mode: DropTransferMode) async throws -> NWConnection {
         guard !pending.isEmpty else { throw DropActionError.transferFailed(DropText("当前传输模式下没有可用路径")) }
+        let attempt = DropSendAttempt.current
         return try await withCheckedThrowingContinuation { continuation in
             queue.async { [self] in
                 completion = continuation
@@ -127,8 +128,10 @@ private final class RouteRace: @unchecked Sendable {
                     }
                     candidate.start(queue: queue)
                 }
-                queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
-                    self?.finish(.failure(DropActionError.transferFailed(DropText("对方没响应，连不上"))))
+                queue.asyncAfter(deadline: .now() + timeout) { [weak self, weak attempt] in
+                    guard let self, self.completion != nil else { return }
+                    attempt?.cancel()
+                    self.finish(.failure(DropActionError.transferFailed(DropText("对方没响应，连不上"))))
                 }
             }
         }
@@ -149,6 +152,60 @@ private final class RouteRace: @unchecked Sendable {
         pending.removeAll()
         completion?.resume(with: result)
         completion = nil
+    }
+}
+
+/// One queue attempt owns only its own probe and transfer connections.
+/// Presence, pairing and incoming transfers run outside this task-local scope.
+public final class DropSendAttempt: @unchecked Sendable {
+    @TaskLocal public static var current: DropSendAttempt?
+    public let id: String
+    public let deviceID: String
+    private let lock = NSLock()
+    private var connections: [NWConnection] = []
+    private var stopped = false
+    private let timer = DispatchSource.makeTimerSource()
+
+    private let idleTimeout: TimeInterval
+
+    public convenience init(id: String, deviceID: String) {
+        self.init(id: id, deviceID: deviceID, idleTimeout: 20)
+    }
+
+    init(id: String, deviceID: String, idleTimeout: TimeInterval) {
+        self.idleTimeout = idleTimeout
+        self.id = id
+        self.deviceID = deviceID
+        timer.setEventHandler { [weak self] in self?.cancel() }
+        timer.resume()
+    }
+
+    deinit { timer.cancel() }
+
+    public var interrupted: Bool { lock.withLock { stopped } }
+
+    func track(_ candidates: [NWConnection]) throws {
+        try lock.withLock {
+            guard !stopped else { throw CancellationError() }
+            connections = candidates
+            timer.schedule(deadline: .now() + idleTimeout)
+        }
+    }
+
+    func didSend() {
+        lock.withLock {
+            if !stopped { timer.schedule(deadline: .now() + idleTimeout) }
+        }
+    }
+
+    public func cancel() {
+        let pending = lock.withLock { () -> [NWConnection] in
+            stopped = true
+            timer.cancel()
+            defer { connections = [] }
+            return connections
+        }
+        pending.forEach { $0.cancel() }
     }
 }
 
@@ -217,7 +274,14 @@ final class FrameChannel {
     var permitsLocalSend: Bool { DropTransferMode.current.permits(connection?.currentPath) }
 
     func start(timeout: TimeInterval = 20) async throws {
-        connection = try await RouteRace(candidates).run(timeout: timeout, mode: mode)
+        let attempt = DropSendAttempt.current
+        try attempt?.track(candidates)
+        do {
+            connection = try await RouteRace(candidates).run(timeout: timeout, mode: mode)
+        } catch {
+            if error is NWError { attempt?.cancel() }
+            throw error
+        }
     }
 
     func close() {
@@ -240,11 +304,14 @@ final class FrameChannel {
         var length = UInt32(payload.count).bigEndian
         withUnsafeBytes(of: &length) { frame.append(contentsOf: $0) }
         frame.append(payload)
+        let attempt = DropSendAttempt.current
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             connection.send(content: frame, completion: .contentProcessed { error in
                 if let error {
+                    attempt?.cancel()
                     continuation.resume(throwing: error)
                 } else {
+                    attempt?.didSend()
                     continuation.resume()
                 }
             })
@@ -425,8 +492,10 @@ final class FrameChannel {
         guard let connection else {
             throw DropActionError.transferFailed(DropText("连接尚未建立"))
         }
+        let attempt = DropSendAttempt.current
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data?, Error>) in
             connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
+                if error != nil || (data?.isEmpty ?? true) { attempt?.cancel() }
                 if let error {
                     continuation.resume(throwing: error)
                 } else if let data, !data.isEmpty {
@@ -1640,9 +1709,11 @@ public final class DropSyncEngine: ObservableObject {
         progress: @escaping (Double) -> Void = { _ in }
     ) async -> String? {
         guard let device = library.remoteDevices.first(where: { $0.id == deviceID }) else {
+            DropSendAttempt.current?.cancel()
             return "找不到这台设备"
         }
         guard let endpoint = endpoint(for: device) else {
+            DropSendAttempt.current?.cancel()
             return "\(device.name) 离线"
         }
         guard FileManager.default.fileExists(atPath: url.path),
@@ -1684,12 +1755,22 @@ public final class DropSyncEngine: ObservableObject {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "内容是空的" }
         guard let device = library.remoteDevices.first(where: { $0.id == deviceID }) else {
+            DropSendAttempt.current?.cancel()
             return "找不到这台设备"
         }
-        guard let note = messages.send(trimmed, pendingDeviceIDs: [deviceID]) else {
+        // The outbox owns retries. Avoid adding another pending sync message and
+        // use the same identifier when the previous acknowledgement was lost.
+        let note: DropMessage
+        if let attempt = DropSendAttempt.current, let id = UUID(uuidString: attempt.id) {
+            note = DropMessage(id: id, text: trimmed, senderDeviceID: library.localDevice.id,
+                               senderName: library.localDevice.name, isMine: true)
+        } else if let queued = messages.send(trimmed, pendingDeviceIDs: [deviceID]) {
+            note = queued
+        } else {
             return "消息没能进队列"
         }
         guard let endpoint = endpoint(for: device) else {
+            DropSendAttempt.current?.cancel()
             return "\(device.name) 离线"
         }
         let channel = FrameChannel(routes: endpoint, mode: .current)
@@ -2003,7 +2084,11 @@ public final class DropSyncEngine: ObservableObject {
         guard let response = try? await channel.receiveJSON(SyncResponse.self), response.ok else {
             throw DropActionError.transferFailed(DropText("对方没接收这条消息"))
         }
-        messages.markDelivered(message.id, to: deviceID)
+        if DropSendAttempt.current != nil {
+            messages.recordDelivery(message, to: deviceID)
+        } else {
+            messages.markDelivered(message.id, to: deviceID)
+        }
     }
 
     private static func summaryText(pulled: Int, pushed: Int, notes: [String], failures: [String]) -> String {

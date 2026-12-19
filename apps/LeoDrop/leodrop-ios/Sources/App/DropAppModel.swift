@@ -1216,6 +1216,10 @@ final class DropAppModel: ObservableObject {
             }
         }
 
+        if let activeSend, !devices.contains(where: { $0.id == activeSend.deviceID && $0.isOnline }) {
+            stopSend(activeSend)
+        }
+
         // 配对过、又同时在线的设备：不用再点任何按钮，池子里的东西直接往外走。
         if online != lastOnlinePeers {
             lastOnlinePeers = online
@@ -1317,6 +1321,7 @@ final class DropAppModel: ObservableObject {
     }
 
     func unpair(_ peer: DropPeer) {
+        if let activeSend, activeSend.deviceID == peer.id { stopSend(activeSend) }
         devices.removeAll { $0.id == peer.id }
         if let key = peer.peerID {
             // 旧版本只在设备记录里保存备注。解除前保留用户看到的名称。
@@ -1873,7 +1878,17 @@ final class DropAppModel: ObservableObject {
     // MARK: - 待发送队列
 
     @Published private(set) var outboxItems: [DropOutboxItem] = []
+    private var activeSend: DropSendAttempt?
     private var outboxFlushing = false
+
+    private func stopSend(_ attempt: DropSendAttempt) {
+        attempt.cancel()
+        guard let index = outboxItems.firstIndex(where: { $0.id == attempt.id && $0.state == .sending }) else { return }
+        outboxItems[index].state = .waiting
+        outboxItems[index].progress = 0
+        outboxItems[index].errorText = nil
+        saveOutbox()
+    }
     private var outboxPurgeTasks: [String: Task<Void, Never>] = [:]
     private static let outboxKey = "leodrop.outbox.v1"
 
@@ -1982,6 +1997,9 @@ final class DropAppModel: ObservableObject {
 
     func retryOutbox(_ id: String) {
         guard let index = outboxItems.firstIndex(where: { $0.id == id }) else { return }
+        guard outboxItems[index].state != .sent else { return }
+        if activeSend?.id == id { activeSend?.cancel() }
+        outboxItems[index].progress = 0
         outboxItems[index].pairingRevoked = nil
         outboxItems[index].state = .waiting
         outboxItems[index].errorText = nil
@@ -1990,6 +2008,7 @@ final class DropAppModel: ObservableObject {
     }
 
     func removeOutbox(_ id: String) {
+        if activeSend?.id == id { activeSend?.cancel() }
         outboxPurgeTasks[id]?.cancel()
         outboxPurgeTasks[id] = nil
         if let item = outboxItems.first(where: { $0.id == id }), !item.storedPath.isEmpty {
@@ -2008,7 +2027,9 @@ final class DropAppModel: ObservableObject {
         outboxFlushing = true
         Task { @MainActor [weak self] in
             guard let self else { return }
+            var interruptedPeers = Set<String>()
             for snapshot in pending {
+                guard !interruptedPeers.contains(snapshot.peerKey) else { continue }
                 guard let peer = self.devices.first(where: { $0.id == snapshot.peerKey }),
                       peer.isOnline,
                       let peerID = peer.peerID else { continue }
@@ -2017,13 +2038,22 @@ final class DropAppModel: ObservableObject {
                 self.outboxItems[index].progress = 0
                 self.outboxItems[index].errorText = nil
                 self.saveOutbox()
-                await self.deliver(snapshot, to: peer, peerID: peerID)
+                let attempt = DropSendAttempt(id: snapshot.id, deviceID: snapshot.peerKey)
+                self.activeSend = attempt
+                await DropSendAttempt.$current.withValue(attempt) {
+                    await self.deliver(snapshot, to: peer, peerID: peerID)
+                }
+                self.activeSend = nil
+                if attempt.interrupted, self.outboxItems.contains(where: { $0.id == snapshot.id && $0.state == .sending }) {
+                    self.stopSend(attempt)
+                    interruptedPeers.insert(snapshot.peerKey)
+                }
             }
             self.outboxFlushing = false
             self.saveOutbox()
             // 传输期间新增的任务不在快照中。只续发在线设备的待发项，失败项留给心跳重试。
             if self.outboxItems.contains(where: { item in
-                item.state == .waiting && self.devices.contains {
+                item.state == .waiting && !interruptedPeers.contains(item.peerKey) && self.devices.contains {
                     $0.id == item.peerKey && $0.isOnline && $0.peerID != nil
                 }
             }) {
@@ -2055,11 +2085,10 @@ final class DropAppModel: ObservableObject {
                     host: peer.host,
                     port: peer.port
                 ) { [weak self] progress in
-                    Task { @MainActor in
-                        guard let self,
-                              let index = self.outboxItems.firstIndex(where: { $0.id == item.id }) else { return }
-                        self.outboxItems[index].progress = min(0.99, max(0, progress))
-                    }
+                    guard let self, let attempt = DropSendAttempt.current, !attempt.interrupted,
+                          self.activeSend === attempt,
+                          let index = self.outboxItems.firstIndex(where: { $0.id == item.id }) else { return }
+                    self.outboxItems[index].progress = min(0.99, max(0, progress))
                 }
                 finishOutbox(item.id, error: nil)
             } catch {
@@ -2069,6 +2098,7 @@ final class DropAppModel: ObservableObject {
     }
 
     private func finishOutbox(_ id: String, error: String?) {
+        guard activeSend?.interrupted == false else { return }
         guard let index = outboxItems.firstIndex(where: { $0.id == id }) else { return }
         if let error {
             outboxItems[index].state = .failed

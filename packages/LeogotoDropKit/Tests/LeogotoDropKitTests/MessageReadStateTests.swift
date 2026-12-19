@@ -23,6 +23,16 @@ final class MessageReadStateTests: XCTestCase {
         root = nil
     }
 
+    func testRepeatedAcknowledgementRecordsOneDeliveryWithoutPendingSync() async {
+        let store = makeStore()
+        let note = DropMessage(text: "Hello", senderDeviceID: "mac", senderName: "Mac", isMine: true)
+        store.recordDelivery(note, to: "phone")
+        store.recordDelivery(note, to: "phone")
+        XCTAssertEqual(store.messages.filter { $0.id == note.id }.count, 1)
+        XCTAssertEqual(store.messages.first { $0.id == note.id }?.deliveredCount, 1)
+        XCTAssertTrue(store.messagesPending(for: "phone").isEmpty)
+    }
+
     private func makeStore() -> DropMessageStore {
         let paths = DropPaths(
             shareRoot: root.appendingPathComponent("Share", isDirectory: true),

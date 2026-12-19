@@ -234,6 +234,14 @@ public final class DropMessageStore: ObservableObject {
     }
 
     /// 对端确认收到：从待发里摘掉，记进已送达。
+    func recordDelivery(_ message: DropMessage, to deviceID: String) {
+        if !contains(id: message.id) {
+            messages.append(message)
+            trim()
+        }
+        markDelivered(message.id, to: deviceID)
+    }
+
     public func markDelivered(_ messageID: UUID, to deviceID: String) {
         guard let index = messages.firstIndex(where: { $0.id == messageID }) else { return }
         messages[index].pendingDeviceIDs.removeAll { $0 == deviceID }

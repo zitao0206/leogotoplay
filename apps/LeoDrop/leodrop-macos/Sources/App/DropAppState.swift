@@ -227,6 +227,7 @@ final class DropAppState: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] devices in
                 Task { @MainActor in
+                    self?.outbox.updateAvailability(devices)
                     await self?.outbox.flush(onlineDevices: devices)
                 }
             }
@@ -1023,6 +1024,27 @@ final class DropOutboxStore: ObservableObject {
 
     var onRevoked: (() -> Void)?
     private weak var sync: DropSyncEngine?
+    private var activeSend: DropSendAttempt?
+    private var offlineIDs = Set<String>()
+
+    func updateAvailability(_ devices: [DropDevice]) {
+        let online = Set(devices.filter(\.isOnline).map(\.id))
+        offlineIDs = Set(items.map(\.deviceID)).subtracting(online)
+        pendingOnlineIDs.formIntersection(online)
+        if let activeSend, !online.contains(activeSend.deviceID) {
+            activeSend.cancel()
+            resetProgress(activeSend.id)
+        }
+    }
+
+    private func resetProgress(_ id: String) {
+        guard let index = items.firstIndex(where: { $0.id == id && $0.state == .sending }) else { return }
+        items[index].state = .waiting
+        items[index].progress = 0
+        items[index].errorText = nil
+        save()
+    }
+
     private var flushing = false
     private var pendingOnlineIDs = Set<String>()
     private var purgeTasks: [String: Task<Void, Never>] = [:]
@@ -1101,30 +1123,49 @@ final class DropOutboxStore: ObservableObject {
     }
 
     private func sendPending(to targets: Set<String>, sync: DropSyncEngine, includeFailed: Bool) async {
+        var interrupted = Set<String>()
         for snapshot in items where snapshot.state == .waiting || (includeFailed && snapshot.state == .failed && snapshot.pairingRevoked != true) {
-            guard targets.contains(snapshot.deviceID) else { continue }
-            guard let index = items.firstIndex(where: { $0.id == snapshot.id }) else { continue }
+            let deviceID = snapshot.deviceID
+            guard targets.contains(deviceID), !offlineIDs.contains(deviceID), !interrupted.contains(deviceID),
+                  let index = items.firstIndex(where: { $0.id == snapshot.id }) else { continue }
             items[index].state = .sending
             items[index].progress = 0
             items[index].errorText = nil
 
-            let id = snapshot.id
-            switch snapshot.kind {
-            case .text:
-                let failure = await sync.sendText(snapshot.text, to: snapshot.deviceID)
-                finish(id, failure: failure)
-            case .file:
-                let url = URL(fileURLWithPath: snapshot.storedPath)
-                let failure = await sync.sendFile(at: url, to: snapshot.deviceID) { [weak self] fraction in
-                    Task { @MainActor in self?.setProgress(id, fraction) }
+            let attempt = DropSendAttempt(id: snapshot.id, deviceID: deviceID)
+            activeSend = attempt
+            let failure = await DropSendAttempt.$current.withValue(attempt) {
+                switch snapshot.kind {
+                case .text:
+                    return await sync.sendText(snapshot.text, to: deviceID)
+                case .file:
+                    let url = URL(fileURLWithPath: snapshot.storedPath)
+                    return await sync.sendFile(at: url, to: deviceID) { [weak self] fraction in
+                        Task { @MainActor in
+                            guard self?.activeSend === attempt, !attempt.interrupted else { return }
+                            self?.setProgress(snapshot.id, fraction)
+                        }
+                    }
                 }
-                finish(id, failure: failure)
+            }
+            activeSend = nil
+            if attempt.interrupted {
+                if items.contains(where: { $0.id == snapshot.id && $0.state == .sending }) {
+                    resetProgress(snapshot.id)
+                    interrupted.insert(deviceID)
+                    pendingOnlineIDs.remove(deviceID)
+                }
+            } else {
+                finish(snapshot.id, failure: failure)
             }
         }
     }
 
     func retry(_ id: String) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        guard items[index].state != .sent else { return }
+        if activeSend?.id == id { activeSend?.cancel() }
+        items[index].progress = 0
         items[index].pairingRevoked = nil
         items[index].state = .waiting
         items[index].errorText = nil
@@ -1132,6 +1173,7 @@ final class DropOutboxStore: ObservableObject {
     }
 
     func remove(_ id: String) {
+        if activeSend?.id == id { activeSend?.cancel() }
         purgeTasks[id]?.cancel()
         purgeTasks[id] = nil
         if let item = items.first(where: { $0.id == id }), !item.storedPath.isEmpty {

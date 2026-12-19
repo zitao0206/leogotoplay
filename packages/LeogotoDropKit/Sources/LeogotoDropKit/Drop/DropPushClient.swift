@@ -491,6 +491,7 @@ public final class DropPushClient: ObservableObject {
     /// 推一条消息。对端存下来就点头；重复推同一条不会变成两条（按 ID 去重）。
     public func pushMessage(id: String, text: String, sentAt: Date, to peerID: String) async throws {
         guard let endpoint = routes(for: peerID) else {
+            DropSendAttempt.current?.cancel()
             throw DropActionError.transferFailed(DropText("对方不在线了"))
         }
         let normalizedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -519,6 +520,7 @@ public final class DropPushClient: ObservableObject {
     /// 拉对方的非本机消息。Mac 里的消息只有它自己能发，拉回来就能看到。
     public func pullMessages(from peerID: String) async throws -> [DropMessage] {
         guard let endpoint = routes(for: peerID) else {
+            DropSendAttempt.current?.cancel()
             throw DropActionError.transferFailed(DropText("对方不在线了"))
         }
         let channel = FrameChannel(routes: endpoint)
@@ -551,6 +553,7 @@ public final class DropPushClient: ObservableObject {
             endpoint = [.hostPort(host: NWEndpoint.Host(host), port: nwPort)]
         }
         guard let endpoint else {
+            DropSendAttempt.current?.cancel()
             throw DropActionError.transferFailed(DropText("对方不在线了"))
         }
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0

@@ -1103,7 +1103,28 @@ private struct DropCopyGlyphButton: View {
     }
 }
 
+/// Leave normal clicks, scrolling and the inline retry button to SwiftUI.
+private struct QueueSecondaryClick: NSViewRepresentable {
+    let action: () -> Void
+
+    final class Target: NSView {
+        var action: (() -> Void)?
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = NSApp.currentEvent,
+                  event.type == .rightMouseDown ||
+                  (event.type == .leftMouseDown && event.modifierFlags.contains(.control)) else { return nil }
+            return super.hitTest(point)
+        }
+        override func rightMouseDown(with event: NSEvent) { action?() }
+        override func mouseDown(with event: NSEvent) { action?() }
+    }
+
+    func makeNSView(context: Context) -> Target { Target() }
+    func updateNSView(_ view: Target, context: Context) { view.action = action }
+}
+
 private struct DropOutboxCard: View {
+    @State private var showActions = false
     let item: DropOutboxItem
     var onRetry: () -> Void
     var onDelete: () -> Void
@@ -1192,11 +1213,32 @@ private struct DropOutboxCard: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(DropTheme.hairline, lineWidth: 1)
         )
-        .contextMenu {
-            if item.state == .failed {
-                Button("重试", action: onRetry)
+        .overlay {
+            QueueSecondaryClick { showActions = true }
+        }
+        .onLongPressGesture { showActions = true }
+        .sheet(isPresented: $showActions) {
+            VStack(spacing: 18) {
+                Text(item.kind == .text ? item.text : item.fileName)
+                    .font(.headline).lineLimit(1).truncationMode(.middle)
+                HStack(spacing: 12) {
+                    Button(DropL("取消")) { showActions = false }
+                        .keyboardShortcut(.cancelAction)
+                    Button(DropL("删除"), role: .destructive) {
+                        showActions = false
+                        onDelete()
+                    }
+                    Button(DropL("重试")) {
+                        showActions = false
+                        onRetry()
+                    }
+                    .disabled(item.state == .sent)
+                    .buttonStyle(.borderedProminent)
+                }
             }
-            Button("从待发送列表移除", role: .destructive, action: onDelete)
+            .padding(24)
+            .frame(minWidth: 320, maxWidth: 440)
+            .background(DropTheme.surface)
         }
     }
 }
