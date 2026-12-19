@@ -42,5 +42,12 @@
 	<string>© 2026 LeoDrop</string>
 	<key>NSSupportsAutomaticTermination</key>
 	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>LeoDrop 使用本地网络发现附近设备并互传文件，数据不会离开当前局域网。
+LeoDrop uses the local network to find nearby devices and transfer files; nothing leaves your Wi-Fi.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_leodrop._tcp</string>
+	</array>
 </dict>
 </plist>
