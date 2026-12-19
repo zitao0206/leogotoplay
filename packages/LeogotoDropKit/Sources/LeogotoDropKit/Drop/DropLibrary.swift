@@ -265,13 +265,19 @@ public final class DropLibrary: ObservableObject {
     }
 
     /// 扫接收根。别人送来的东西落在这里，和「我放出去的」分开列。
+    private var incomingRevision: UInt64 = 0
+
     public func scanIncoming() async {
+        incomingRevision &+= 1
+        let revision = incomingRevision
         let root = paths.acceptRoot
         let includeHidden = DropSettingsStore.shared.value.syncHiddenFiles
         let result = await Task.detached(priority: .utility) { () -> ScanResult in
             Self.readDirectory(root: root, includeHidden: includeHidden)
         }.value
 
+        // 扫描期间可能有新文件落盘，旧快照不能覆盖新收件。
+        guard revision == incomingRevision, root == paths.acceptRoot else { return }
         let knownFolders = knownIncomingFolderNames
         incoming = result.entries.compactMap { entry in
             let parts = entry.relativePath.split(separator: "/", omittingEmptySubsequences: true)
@@ -863,6 +869,13 @@ public final class DropLibrary: ObservableObject {
         // 再记一份映射，老目录结构升级上来的也能对上设备。
         if let senderID {
             state.receivedFrom[landed] = senderID
+            // 不依赖 Finder 文件事件，在回复发送方前发布实际落盘的文件名。
+            incomingRevision &+= 1
+            let file = DropFile(relativePath: landed, name: target.lastPathComponent,
+                                byteCount: Int64(data.count), modifiedAt: Date(),
+                                originDeviceID: senderID, status: .synced(deviceCount: 1))
+            incoming = [file] + incoming.filter { $0.relativePath != landed }
+            scheduleAutoScan()
         }
         saveState()
         return landed
@@ -1059,9 +1072,11 @@ public final class DropLibrary: ObservableObject {
             return ScanResult(entries: [], errorMessage: "共享目录还不存在")
         }
 
+        // macOS 沙盒的 Downloads 是符号链接，枚举器返回解析后的真实路径。
+        let scanRoot = root.resolvingSymlinksInPath().standardizedFileURL
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
         guard let enumerator = fileManager.enumerator(
-            at: root,
+            at: scanRoot,
             includingPropertiesForKeys: keys,
             options: [.skipsPackageDescendants],
             errorHandler: { _, _ in true }
@@ -1069,7 +1084,7 @@ public final class DropLibrary: ObservableObject {
             return ScanResult(entries: [], errorMessage: "读不动这个目录")
         }
 
-        let rootPath = root.standardizedFileURL.path
+        let rootPath = scanRoot.path == "/" ? "/" : scanRoot.path + "/"
 
         for case let url as URL in enumerator {
             let name = url.lastPathComponent
@@ -1091,8 +1106,9 @@ public final class DropLibrary: ObservableObject {
 
             guard values?.isRegularFile == true else { continue }
 
-            let relative = String(url.standardizedFileURL.path.dropFirst(rootPath.count))
-                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let path = url.standardizedFileURL.path
+            guard path.hasPrefix(rootPath) else { continue }
+            let relative = String(path.dropFirst(rootPath.count))
             guard !relative.isEmpty else { continue }
 
             entries.append(

@@ -16,6 +16,28 @@ final class IncomingNamingTests: XCTestCase {
         root = nil
     }
 
+    func testSandboxDownloadsLinkPreservesIncomingPathsAfterRestart() async throws {
+        let downloads = root.appendingPathComponent("Downloads")
+        let link = root.appendingPathComponent("ContainerWithLongerPathToDownloads")
+        let fm = FileManager.default
+        try fm.createDirectory(at: downloads, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: link, withDestinationURL: downloads)
+        let paths = DropPaths(shareRoot: root.appendingPathComponent("Share"),
+                              acceptRoot: link.appendingPathComponent("LeoDrop"))
+        let phone = DropDevice(id: "phone-test", name: "iPhone 16 Plus", kind: .phone,
+                               rootPath: "Documents", isLocal: false, isOnline: true, lastSeenAt: Date())
+        let writer = DropLibrary(paths: paths)
+        writer.updateRemoteDevice(phone)
+        for name in ["a.mov", "a.pdf"] {
+            _ = try writer.acceptIncomingFile(Data([1]), relativePath: name, byteCount: 1, senderID: phone.id)
+        }
+        let reader = DropLibrary(paths: paths)
+        reader.updateRemoteDevice(phone)
+        await reader.scanIncoming()
+        XCTAssertEqual(Set(reader.incomingFiles(from: phone.id).map(\.relativePath)),
+                       ["iPhone 16 Plus/a.mov", "iPhone 16 Plus/a.pdf"])
+    }
+
     func testDuplicateIncomingNamesGetNumberedSuffix() throws {
         let paths = DropPaths(
             shareRoot: root.appendingPathComponent("Share", isDirectory: true),
@@ -42,6 +64,11 @@ final class IncomingNamingTests: XCTestCase {
             senderID: "DEVICE-1"
         )
 
+        // 未启动目录监听时，接收列表也必须立即包含三次投递。
+        let inbox = library.incomingFiles(from: "DEVICE-1")
+        XCTAssertEqual(inbox.count, 3)
+        XCTAssertEqual(Set(inbox.map(\.relativePath)), Set([first, second, third]))
+        XCTAssertTrue(library.incomingFiles(from: "OTHER").isEmpty)
         XCTAssertTrue(first.hasSuffix("/WEERRT.mp4"), first)
         XCTAssertTrue(second.hasSuffix("/WEERRT（1）.mp4"), second)
         XCTAssertTrue(third.hasSuffix("/WEERRT（2）.mp4"), third)
