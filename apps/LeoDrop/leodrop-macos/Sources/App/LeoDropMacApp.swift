@@ -23,6 +23,9 @@ struct LeoDropMacApp: App {
                 .tint(DropTheme.accent)
                 .background(
                     DropWindowConfigurator { window in
+                        window.backgroundColor = NSColor(DropTheme.canvas)
+                        window.titlebarAppearsTransparent = true
+                        window.titlebarSeparatorStyle = .none
                         DropWindowCorners.apply(to: window)
                     }
                 )

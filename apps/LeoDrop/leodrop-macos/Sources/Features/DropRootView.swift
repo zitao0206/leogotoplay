@@ -52,6 +52,11 @@ struct DropRootView: View {
                 }
             }
         }
+        .toolbarBackground(.hidden, for: .windowToolbar)
+        .background(DropTheme.canvas.ignoresSafeArea(edges: .top))
+        .overlay(alignment: .top) {
+            DropTheme.hairline.frame(height: 1).allowsHitTesting(false)
+        }
         .navigationTitle(state.route.title)
         .task {
             await state.start()
