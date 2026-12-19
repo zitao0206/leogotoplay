@@ -249,6 +249,8 @@ final class DropAppModel: ObservableObject {
     private var reachablePeerIDs: Set<String> = []
     /// 心跳确认在线后，补发待发文件的节流。
     private var lastPendingRetry: Date = .distantPast
+    /// 失败过的条目退避重试：一直失败还每 10 秒重发，会把流量和电都烧掉。
+    private var retryBackoff: [String: (attempts: Int, nextAt: Date)] = [:]
     /// 看过的消息 ID / 收件路径，跨启动保留。
     private var readMessageIDs: Set<String> = []
     private var seenIncomingPaths: Set<String> = []
@@ -447,12 +449,15 @@ final class DropAppModel: ObservableObject {
                 }
                 // 退后台时任务被取消；这一轮迟到的结果不能再把在线状态写回来。
                 if Task.isCancelled { return }
+                let wasReachable = self.reachablePeerIDs
                 self.reachablePeerIDs = reachable
                 self.applyOnlineState()
                 self.retryPendingTransfersIfNeeded()
                 beat += 1
                 // 对端推送失败时也要靠这里补拉，红点才不会等到下次进消息页才出现。
-                if beat % 2 == 0 {
+                // 全量拉取降到 30 秒一次；有新设备上线时立刻补一次。
+                let newlyReached = !reachable.subtracting(wasReachable).isEmpty
+                if newlyReached || beat % 6 == 0 {
                     self.refreshMessages()
                 }
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -1736,10 +1741,15 @@ final class DropAppModel: ObservableObject {
         }
     }
 
-    /// 条件一变就把之前失败的补发一次。
+    /// 条件一变就把之前失败的补发一次。同一条目连续失败按 10s → 20s → … → 5min 退避。
     private func retryFailed() {
         guard devices.contains(where: \.isOnline) else { return }
+        let now = Date()
         for entry in entries where entry.kind == .share && isFailed(entry.transfer) {
+            if let slot = retryBackoff[entry.relativePath], slot.nextAt > now { continue }
+            let attempts = (retryBackoff[entry.relativePath]?.attempts ?? 0) + 1
+            let delay = min(pow(2.0, Double(attempts - 1)) * 10, 300)
+            retryBackoff[entry.relativePath] = (attempts, now.addingTimeInterval(delay))
             send(entry)
         }
     }

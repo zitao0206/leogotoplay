@@ -90,4 +90,31 @@ final class StateStorageTests: XCTestCase {
         XCTAssertEqual(library.state.receivedFrom["Mac A/photo.jpg"], "DEV-A")
         XCTAssertEqual(library.state.receivedFrom["Mac B/photo.jpg"], "DEV-B")
     }
+
+    /// 同名的两份文件大小一样但内容不同，必须算冲突；内容一样才是重复投递。
+    func testSameSizeDifferentContentCountsAsConflict() throws {
+        let paths = makePaths()
+        let library = DropLibrary(paths: paths)
+
+        _ = try library.acceptIncomingFile(
+            Data("abcd".utf8), relativePath: "x.txt", byteCount: 4, senderID: "DEV-1"
+        )
+        _ = try library.acceptIncomingFile(
+            Data("wxyz".utf8), relativePath: "x.txt", byteCount: 4, senderID: "DEV-1"
+        )
+        XCTAssertEqual(library.state.conflicts.count, 1)
+    }
+
+    func testSameSizeSameContentIsSilentDuplicate() throws {
+        let paths = makePaths()
+        let library = DropLibrary(paths: paths)
+
+        _ = try library.acceptIncomingFile(
+            Data("abcd".utf8), relativePath: "x.txt", byteCount: 4, senderID: "DEV-1"
+        )
+        _ = try library.acceptIncomingFile(
+            Data("abcd".utf8), relativePath: "x.txt", byteCount: 4, senderID: "DEV-1"
+        )
+        XCTAssertTrue(library.state.conflicts.isEmpty)
+    }
 }

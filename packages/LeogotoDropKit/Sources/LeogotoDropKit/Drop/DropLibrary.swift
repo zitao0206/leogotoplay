@@ -179,8 +179,20 @@ public final class DropLibrary: ObservableObject {
         var rebuilt: [DropFile] = []
         rebuilt.reserveCapacity(result.entries.count)
 
+        // 先把远端清单和本地集合摊平成表，避免在每个文件上重新遍历一遍清单（O(n×m)）。
+        let localPaths = Set(result.entries.map(\.relativePath))
+        let receipts = Set(state.receipts)
+        var holdersByPath: [String: Int] = [:]
+        for manifest in remoteManifests.values {
+            for entry in manifest.entries {
+                holdersByPath[entry.relativePath, default: 0] += 1
+            }
+        }
+        var pendingPaths: Set<String> = []
+        for list in state.pendingTo.values { pendingPaths.formUnion(list) }
+
         for entry in result.entries {
-            let holders = holderCount(for: entry.relativePath, localHasFile: true)
+            let holders = (holdersByPath[entry.relativePath] ?? 0) + 1
             let status = statusForLocalFile(relativePath: entry.relativePath, holders: holders)
             rebuilt.append(
                 DropFile(
@@ -196,12 +208,11 @@ public final class DropLibrary: ObservableObject {
 
         // 远端有、本机没有的，也要出现在列表里，否则用户永远不知道该去取什么。
         for (deviceID, manifest) in remoteManifests {
-            let localPaths = Set(result.entries.map(\.relativePath))
             for entry in manifest.entries where !localPaths.contains(entry.relativePath) {
                 let name = (entry.relativePath as NSString).lastPathComponent
-                let status: DropFileStatus = state.receipts.contains(entry.relativePath)
+                let status: DropFileStatus = receipts.contains(entry.relativePath)
                     ? .localMissing(deviceID: deviceName(for: deviceID))
-                    : .awaitingPickup(deviceCount: holderCount(for: entry.relativePath, localHasFile: false))
+                    : .awaitingPickup(deviceCount: holdersByPath[entry.relativePath] ?? 0)
                 rebuilt.append(
                     DropFile(
                         relativePath: entry.relativePath,
@@ -231,7 +242,7 @@ public final class DropLibrary: ObservableObject {
             let url = paths.url(forRelativePath: file.relativePath)
             guard fileManager.fileExists(atPath: url.path) else { continue }
             // 还有设备在等这份文件时不能删：离线设备会永远收不到。
-            let stillPending = state.pendingTo.values.contains { $0.contains(file.relativePath) }
+            let stillPending = pendingPaths.contains(file.relativePath)
             if DropShareCleanup.shouldRemove(
                 sentAt: state.sharedAt[file.relativePath],
                 policy: policy,
@@ -894,8 +905,10 @@ public final class DropLibrary: ObservableObject {
         if fileManager.fileExists(atPath: destination.path) {
             let existingSize = (try? fileManager.attributesOfItem(atPath: destination.path)[.size] as? Int64) ?? 0
             target = uniqueURL(for: destination)
-            // 同名但大小不同才算真冲突，界面要提示；大小一致只是重复投递，安静留一份副本。
-            if existingSize != actualSize, let copyRelative = paths.acceptRelativePath(for: target) {
+            // 只有大小一致还不算重复：两张尺寸相同的照片就是不同内容。
+            let sameContent = existingSize == actualSize
+                && filesLookIdentical(tempURL, destination, size: actualSize)
+            if !sameContent, let copyRelative = paths.acceptRelativePath(for: target) {
                 registerConflict(
                     DropConflict(
                         relativePath: nestedPath,
@@ -925,6 +938,34 @@ public final class DropLibrary: ObservableObject {
         }
         saveState()
         return landed
+    }
+
+    /// 判断同名同大小的两份文件是不是真的同一份内容。
+    ///
+    /// 小文件整份比；大文件只比头尾各 64 KB，避免为了判重要把几个 G 读两遍。
+    /// 头尾也一样就当成重复投递，不再弹冲突提示。
+    private func filesLookIdentical(_ lhs: URL, _ rhs: URL, size: Int64) -> Bool {
+        let sample = 64 * 1024
+        if size <= Int64(sample * 2) {
+            guard let a = try? Data(contentsOf: lhs),
+                  let b = try? Data(contentsOf: rhs) else { return false }
+            return a == b
+        }
+        guard let a = try? FileHandle(forReadingFrom: lhs),
+              let b = try? FileHandle(forReadingFrom: rhs) else { return false }
+        defer {
+            try? a.close()
+            try? b.close()
+        }
+        guard let headA = try? a.read(upToCount: sample),
+              let headB = try? b.read(upToCount: sample),
+              headA == headB else { return false }
+        let offset = UInt64(max(0, size - Int64(sample)))
+        try? a.seek(toOffset: offset)
+        try? b.seek(toOffset: offset)
+        guard let tailA = try? a.read(upToCount: sample),
+              let tailB = try? b.read(upToCount: sample) else { return false }
+        return tailA == tailB
     }
 
     /// 整文件删除。这是池内文件唯一允许的破坏性动作——不能编辑，只能删。
@@ -1026,24 +1067,39 @@ public final class DropLibrary: ObservableObject {
         }
     }
 
+    /// 每个文件上一次真正推给界面的进度，用来给高频回调做节流。
+    private var lastProgressPush: [String: (at: Date, value: Double)] = [:]
+
     public func setTransferProgress(_ progress: Double?, for relativePath: String) {
-        if let progress {
-            transferProgress[relativePath] = progress
-        } else {
+        guard let progress else {
             transferProgress[relativePath] = nil
+            lastProgressPush.removeValue(forKey: relativePath)
+            return
         }
-        if let index = files.firstIndex(where: { $0.relativePath == relativePath }), let progress {
-            let old = files[index]
-            files[index] = DropFile(
-                relativePath: old.relativePath,
-                name: old.name,
-                byteCount: old.byteCount,
-                modifiedAt: old.modifiedAt,
-                fingerprint: old.fingerprint,
-                originDeviceID: old.originDeviceID,
-                status: .transferring(progress: progress)
-            )
+        transferProgress[relativePath] = progress
+
+        // 传输回调每 1 MB 就来一次，每次都重建整棵文件列表会让界面一直重绘。
+        // 100 ms 以内、变化不到 2% 的中间态只记数值；0 和 1 这两个边界一定推。
+        let now = Date()
+        if let last = lastProgressPush[relativePath],
+           now.timeIntervalSince(last.at) < 0.1,
+           abs(progress - last.value) < 0.02,
+           progress > 0, progress < 1 {
+            return
         }
+        lastProgressPush[relativePath] = (now, progress)
+
+        guard let index = files.firstIndex(where: { $0.relativePath == relativePath }) else { return }
+        let old = files[index]
+        files[index] = DropFile(
+            relativePath: old.relativePath,
+            name: old.name,
+            byteCount: old.byteCount,
+            modifiedAt: old.modifiedAt,
+            fingerprint: old.fingerprint,
+            originDeviceID: old.originDeviceID,
+            status: .transferring(progress: progress)
+        )
     }
 
     // MARK: - 存储
@@ -1070,7 +1126,13 @@ public final class DropLibrary: ObservableObject {
         }
     }
 
+    /// 送达台账只用来认「以前收过」，留最近的够用；老版本会一直追加到无限大。
+    private static let maxReceipts = 5_000
+
     private func saveState() {
+        if state.receipts.count > Self.maxReceipts {
+            state.receipts.removeFirst(state.receipts.count - Self.maxReceipts)
+        }
         do {
             try fileManager.createDirectory(at: paths.stateDirectory, withIntermediateDirectories: true)
             let data = try JSONEncoder.drop.encode(state)

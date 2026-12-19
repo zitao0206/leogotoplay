@@ -827,6 +827,11 @@ public final class DropSyncEngine: ObservableObject {
     private static let pairingCodeKey = "leodrop.pairing.code.v1"
     private static let pairingCodeIssuedKey = "leodrop.pairing.code.issuedAt.v1"
 
+    /// 配对码只有 6 位，一百万种组合。不加节流的话，局域网里任何人都能慢慢试出来。
+    /// 连续错 5 次就锁一分钟，成功一次清零。
+    private var pairFailures = 0
+    private var pairBlockedUntil: Date?
+
     /// 配对码：生成一次记下时间，七天内一直用它，到期自动换；也能手动换。
     ///
     /// 以前是一天一个，抄码太折腾；七天既不用天天跑机器前，码也不会一直不变。
@@ -1227,10 +1232,23 @@ public final class DropSyncEngine: ObservableObject {
                     try await channel.sendJSON(SyncResponse(ok: false, error: "缺设备身份"))
                     continue
                 }
+                if let blocked = pairBlockedUntil, blocked > Date() {
+                    try await channel.sendJSON(SyncResponse(ok: false, error: "配对码试错次数太多，请稍后再试"))
+                    continue
+                }
                 guard let code = request.text, code == pairingCode else {
+                    pairFailures += 1
+                    if pairFailures >= 5 {
+                        pairFailures = 0
+                        pairBlockedUntil = Date().addingTimeInterval(60)
+                        try await channel.sendJSON(SyncResponse(ok: false, error: "配对码试错次数太多，请稍后再试"))
+                        continue
+                    }
                     try await channel.sendJSON(SyncResponse(ok: false, error: "配对码不对，或者已经过期"))
                     continue
                 }
+                pairFailures = 0
+                pairBlockedUntil = nil
                 library.pair(
                     DropDevice(
                         id: deviceID,
@@ -1245,6 +1263,8 @@ public final class DropSyncEngine: ObservableObject {
                 if let reported = request.deviceName {
                     library.rememberName(reported, for: deviceID)
                 }
+                // 一台设备用码进来之后立刻换号：旧码已经泄露给了它，不能继续有效。
+                rotatePairingCode()
                 nearbyDevices.removeAll { $0.id == deviceID }
                 rebuildNearby()
                 var response = SyncResponse(ok: true)
