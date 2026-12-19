@@ -230,7 +230,14 @@ public final class DropLibrary: ObservableObject {
         for file in rebuilt where file.originDeviceID == nil {
             let url = paths.url(forRelativePath: file.relativePath)
             guard fileManager.fileExists(atPath: url.path) else { continue }
-            if DropShareCleanup.shouldRemove(sentAt: state.sharedAt[file.relativePath], policy: policy, now: now) {
+            // 还有设备在等这份文件时不能删：离线设备会永远收不到。
+            let stillPending = state.pendingTo.values.contains { $0.contains(file.relativePath) }
+            if DropShareCleanup.shouldRemove(
+                sentAt: state.sharedAt[file.relativePath],
+                policy: policy,
+                now: now,
+                hasPendingDelivery: stillPending
+            ) {
                 try? fileManager.removeItem(at: url)
                 state.sharedAt.removeValue(forKey: file.relativePath)
                 state.receipts.removeAll { $0 == file.relativePath }
@@ -822,6 +829,12 @@ public final class DropLibrary: ObservableObject {
         return imported
     }
 
+    /// 接收过程中的半成品位置。放在接收根下，move 到目标目录时是同卷操作。
+    public func makeIncomingTempURL() throws -> URL {
+        try fileManager.createDirectory(at: paths.acceptRoot, withIntermediateDirectories: true)
+        return paths.acceptRoot.appendingPathComponent(".incoming-\(UUID().uuidString).part")
+    }
+
     /// 收下对方传来的一份文件。
     ///
     /// 同名且大小一致视为同一份，直接跳过；同名但内容不同，**永不覆盖**，保留两份。
@@ -833,6 +846,35 @@ public final class DropLibrary: ObservableObject {
         from deviceName: String = "另一台设备",
         senderID: String? = nil
     ) throws -> String {
+        // 旧入口：数据已经在内存里，先落到临时文件，再走统一的落盘逻辑。
+        let temp = try makeIncomingTempURL()
+        defer { try? fileManager.removeItem(at: temp) }
+        try data.write(to: temp, options: .atomic)
+        return try acceptIncomingFile(
+            at: temp,
+            relativePath: relativePath,
+            byteCount: byteCount,
+            from: deviceName,
+            senderID: senderID
+        )
+    }
+
+    /// 收下一份已经流式写到临时文件的内容。
+    ///
+    /// 大文件不再整份读进内存：网络层边收边写 `.incoming-*.part`，这里只负责
+    /// 校验路径、算冲突、move 到目标位置。
+    @discardableResult
+    public func acceptIncomingFile(
+        at tempURL: URL,
+        relativePath: String,
+        byteCount: Int64,
+        from deviceName: String = "另一台设备",
+        senderID: String? = nil
+    ) throws -> String {
+        // 路径来自对端，`..` 会写到接收根外面，必须先拒绝。
+        guard DropPaths.isSafeRelativePath(relativePath) else {
+            throw DropActionError.transferFailed("对端传来的路径不合法")
+        }
         // 收件按发送方分区：`Accept/<设备名>/<文件名>`；
         // 同名设备在这里会自动带上短 ID，不会共用一个目录。
         let folder = senderID.map { incomingFolderName(for: $0) }
@@ -844,24 +886,27 @@ public final class DropLibrary: ObservableObject {
         let destination = paths.acceptURL(forRelativePath: nestedPath)
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
 
+        let actualSize = (try? fileManager.attributesOfItem(atPath: tempURL.path)[.size] as? Int64) ?? byteCount
+
         // 同名一律存成「名字（1）.扩展名」，不覆盖、也不静默丢掉重复的一份。
         var target = destination
         if fileManager.fileExists(atPath: destination.path) {
             let existingSize = (try? fileManager.attributesOfItem(atPath: destination.path)[.size] as? Int64) ?? 0
             target = uniqueURL(for: destination)
             // 同名但大小不同才算真冲突，界面要提示；大小一致只是重复投递，安静留一份副本。
-            if existingSize != byteCount, let copyRelative = paths.acceptRelativePath(for: target) {
+            if existingSize != actualSize, let copyRelative = paths.acceptRelativePath(for: target) {
                 registerConflict(
                     DropConflict(
                         relativePath: nestedPath,
                         copyRelativePath: copyRelative,
-                        remoteDeviceID: deviceName
+                        // 这个字段是设备 ID，不是名字；填名字会让冲突提示查不到设备。
+                        remoteDeviceID: senderID ?? deviceName
                     )
                 )
             }
         }
 
-        try data.write(to: target, options: .atomic)
+        try fileManager.moveItem(at: tempURL, to: target)
         let landed = paths.acceptRelativePath(for: target) ?? nestedPath
         if !state.receipts.contains(landed) {
             state.receipts.append(landed)
@@ -872,7 +917,7 @@ public final class DropLibrary: ObservableObject {
             // 不依赖 Finder 文件事件，在回复发送方前发布实际落盘的文件名。
             incomingRevision &+= 1
             let file = DropFile(relativePath: landed, name: target.lastPathComponent,
-                                byteCount: Int64(data.count), modifiedAt: Date(),
+                                byteCount: actualSize, modifiedAt: Date(),
                                 originDeviceID: senderID, status: .synced(deviceCount: 1))
             incoming = [file] + incoming.filter { $0.relativePath != landed }
             scheduleAutoScan()

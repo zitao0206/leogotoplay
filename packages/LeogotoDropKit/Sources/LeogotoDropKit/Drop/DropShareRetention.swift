@@ -52,17 +52,20 @@ public enum DropShareRetention: String, CaseIterable, Sendable {
 
 /// 判断一件已经发出去的文件该不该清掉。
 public enum DropShareCleanup {
+    /// - Parameter hasPendingDelivery: 还有设备在等这份文件（`pendingTo` 里仍挂着）。
+    ///   「送达即删」只在没有任何设备排队时成立，否则先删原件会让离线设备永远收不到。
     public static func shouldRemove(
         sentAt: Date?,
         policy: DropShareRetention,
-        now: Date = Date()
+        now: Date = Date(),
+        hasPendingDelivery: Bool = false
     ) -> Bool {
         guard let sentAt else { return false }
         switch policy {
         case .never:
             return false
         case .immediate:
-            return true
+            return !hasPendingDelivery
         case .after3Days, .after7Days:
             guard let interval = policy.retentionInterval else { return false }
             return now.timeIntervalSince(sentAt) >= interval

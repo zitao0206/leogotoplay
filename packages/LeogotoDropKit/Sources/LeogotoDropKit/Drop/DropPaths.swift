@@ -62,12 +62,48 @@ public struct DropPaths: Sendable {
     // MARK: - 接收根分区
 
     /// 设备显示名 → 接收根里的目录名。只做最小清洗：去掉路径分隔符和首尾空白。
+    ///
+    /// 名字是对端自报的，`..` / `.` 必须挡掉，否则接收目录会指到接收根外面去。
     public static func deviceFolderName(from deviceName: String) -> String {
         let cleaned = deviceName
             .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: "\\", with: "-")
             .replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return cleaned.isEmpty ? "未知设备" : cleaned
+        if cleaned.isEmpty || cleaned == "." || cleaned == ".." { return "未知设备" }
+        return cleaned
+    }
+
+    // MARK: - 路径安全
+
+    /// 单独一段是否安全：非空、不是 `.` / `..`、也不含分隔符。
+    public static func isSafeComponent(_ component: String) -> Bool {
+        !component.isEmpty
+            && component != "."
+            && component != ".."
+            && !component.contains("/")
+            && !component.contains("\\")
+    }
+
+    /// 对端传来的相对路径是否可以落地。
+    ///
+    /// 网络入口必须先过这一关，再拿去拼绝对路径；`..` 一旦拼进 `appendingPathComponent`，
+    /// 读会读到池子外面，写会写到池子外面（甚至覆盖本机状态文件）。
+    public static func isSafeRelativePath(_ relativePath: String) -> Bool {
+        guard !relativePath.hasPrefix("/"), !relativePath.hasPrefix("~") else { return false }
+        let parts = relativePath
+            .split(separator: "/", omittingEmptySubsequences: true)
+            .map(String.init)
+        guard !parts.isEmpty else { return false }
+        return parts.allSatisfy(isSafeComponent)
+    }
+
+    /// 只保留安全段：历史数据里万一有 `..`，也保证只在根内落地。
+    static func safeComponents(_ relativePath: String) -> [String] {
+        relativePath
+            .split(separator: "/", omittingEmptySubsequences: true)
+            .map(String.init)
+            .filter(isSafeComponent)
     }
 
     /// 某台设备发来的东西落在 `Accept/<设备名>/`。
@@ -145,9 +181,7 @@ public struct DropPaths: Sendable {
 
     /// 根内相对路径 → 共享根下的绝对路径。
     public func url(forRelativePath relativePath: String) -> URL {
-        relativePath
-            .split(separator: "/", omittingEmptySubsequences: true)
-            .reduce(root) { $0.appendingPathComponent(String($1)) }
+        Self.safeComponents(relativePath).reduce(root) { $0.appendingPathComponent($1) }
     }
 
     /// 共享根下的绝对路径 → 根内相对路径。不在共享根内返回 nil。
@@ -159,9 +193,7 @@ public struct DropPaths: Sendable {
 
     /// 根内相对路径 → 接收根下的绝对路径。别人送来的东西落这里。
     public func acceptURL(forRelativePath relativePath: String) -> URL {
-        relativePath
-            .split(separator: "/", omittingEmptySubsequences: true)
-            .reduce(acceptRoot) { $0.appendingPathComponent(String($1)) }
+        Self.safeComponents(relativePath).reduce(acceptRoot) { $0.appendingPathComponent($1) }
     }
 
     /// 接收根下的绝对路径 → 根内相对路径。
@@ -172,7 +204,8 @@ public struct DropPaths: Sendable {
     private static func relativePath(for url: URL, under base: URL) -> String? {
         let basePath = base.standardizedFileURL.path
         let filePath = url.standardizedFileURL.path
-        guard filePath.hasPrefix(basePath) else { return nil }
+        // 必须按目录边界比，否则 `/a/bc` 会被当成在 `/a/b` 里。
+        guard filePath == basePath || filePath.hasPrefix(basePath + "/") else { return nil }
         let trimmed = String(filePath.dropFirst(basePath.count))
         let cleaned = trimmed.hasPrefix("/") ? String(trimmed.dropFirst()) : trimmed
         return cleaned.isEmpty ? nil : cleaned

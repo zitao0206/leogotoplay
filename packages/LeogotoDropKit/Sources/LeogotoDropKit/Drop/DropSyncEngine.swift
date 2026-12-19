@@ -151,6 +151,12 @@ private final class RouteRace: @unchecked Sendable {
 
 /// 仅在 start 成功后收发数据。
 final class FrameChannel {
+    /// 单个帧的上限。命令与 JSON 帧都很小，文件内容帧是 1 MB 一块；
+    /// 8 MB 留足余量，同时能在对端发来异常长度头时立刻断开，而不是把内存吃光。
+    static let maxFrameBytes = 8 << 20
+    /// 单个文件的上限。真正的大文件走流式落盘，但声明值本身也要有上限。
+    static let maxFileBytes: Int64 = 8 << 30
+
     private var connection: NWConnection!
     private let candidates: [NWConnection]
     private var buffer = Data()
@@ -220,6 +226,9 @@ final class FrameChannel {
     }
 
     func send(_ payload: Data) async throws {
+        guard payload.count <= Self.maxFrameBytes else {
+            throw DropActionError.transferFailed("单帧数据过大，已中止传输")
+        }
         var frame = Data()
         var length = UInt32(payload.count).bigEndian
         withUnsafeBytes(of: &length) { frame.append(contentsOf: $0) }
@@ -247,6 +256,10 @@ final class FrameChannel {
             buffer.append(chunk)
         }
         let length = buffer.prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+        // 长度头是对端自己写的，必须先设上限，否则一个 0xFFFFFFFF 就能把内存拖爆。
+        guard length <= UInt32(Self.maxFrameBytes) else {
+            throw DropActionError.transferFailed("数据帧长度异常（\(length) 字节），已断开连接")
+        }
         while buffer.count < 4 + Int(length) {
             guard let chunk = try await receiveChunk() else {
                 throw DropActionError.transferFailed("数据没传完")
@@ -265,6 +278,9 @@ final class FrameChannel {
 
     /// 直接读 N 个字节，用于接收文件内容。
     func receiveBytes(count: Int64) async throws -> Data {
+        guard count >= 0, count <= Self.maxFileBytes else {
+            throw DropActionError.transferFailed("文件大小超出上限（\(count) 字节）")
+        }
         var result = Data()
         if !buffer.isEmpty {
             let take = min(Int64(buffer.count), count)
@@ -305,6 +321,9 @@ final class FrameChannel {
 
     /// 按声明的字节数收齐所有分块。
     func receiveFileBytes(count: Int64) async throws -> Data {
+        guard count >= 0, count <= Self.maxFileBytes else {
+            throw DropActionError.transferFailed("文件大小超出上限（\(count) 字节）")
+        }
         let target = Int(count)
         var result = Data()
         if target == 0 { return result }
@@ -316,6 +335,83 @@ final class FrameChannel {
             result.append(frame)
         }
         return result
+    }
+
+    /// 把声明的字节数流式写到 `url`，整份文件不驻留内存。
+    ///
+    /// 之前的实现把每一帧 append 进 `Data` 再一次性写盘，收 1–2 GB 的视频会直接
+    /// 把 iOS 的内存吃满被杀。这里改成边收边写，失败时由调用方删除半成品。
+    func receiveFile(
+        to url: URL,
+        count: Int64,
+        onProgress: ((Double) -> Void)? = nil
+    ) async throws {
+        guard count >= 0, count <= Self.maxFileBytes else {
+            throw DropActionError.transferFailed("文件大小超出上限（\(count) 字节）")
+        }
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // 先看磁盘余量，避免把对端的整份文件收一半才失败。
+        if let available = try? url.deletingLastPathComponent()
+            .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            .volumeAvailableCapacityForImportantUsage,
+           available < count {
+            throw DropActionError.transferFailed("接收目录空间不足")
+        }
+        guard fileManager.createFile(atPath: url.path, contents: nil) else {
+            throw DropActionError.transferFailed("无法创建接收临时文件")
+        }
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        var written: Int64 = 0
+        do {
+            while written < count {
+                let frame = try await receiveFrame()
+                if frame.isEmpty {
+                    throw DropActionError.transferFailed("文件内容没传完")
+                }
+                let take = min(Int64(frame.count), count - written)
+                try handle.write(contentsOf: frame.prefix(Int(take)))
+                written += take
+                // 对端多发的那几个字节属于下一帧，塞回缓冲区，别丢。
+                if Int64(frame.count) > take {
+                    buffer = Data(frame.suffix(Int(Int64(frame.count) - take))) + buffer
+                }
+                onProgress?(Double(written) / Double(max(count, 1)))
+            }
+            try handle.synchronize()
+        } catch {
+            try? fileManager.removeItem(at: url)
+            throw error
+        }
+    }
+
+    /// 从磁盘分块发送，避免整份文件读进内存。
+    @discardableResult
+    func sendFile(
+        from url: URL,
+        chunkSize: Int = 1 << 20,
+        onProgress: ((Double) -> Void)? = nil
+    ) async throws -> Int64 {
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: url.path) else {
+            throw DropActionError.fileMissing(url.lastPathComponent)
+        }
+        let total = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+        guard total <= Self.maxFileBytes else {
+            throw DropActionError.transferFailed("文件大小超出上限（\(total) 字节）")
+        }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var sent: Int64 = 0
+        while true {
+            let chunk = try handle.read(upToCount: chunkSize) ?? Data()
+            if chunk.isEmpty { break }
+            try await send(chunk)
+            sent += Int64(chunk.count)
+            onProgress?(min(1, Double(sent) / Double(max(total, 1))))
+        }
+        return sent
     }
 
     private func receiveChunk() async throws -> Data? {
@@ -1207,6 +1303,11 @@ public final class DropSyncEngine: ObservableObject {
                     try await channel.sendJSON(SyncResponse(ok: false, error: "缺路径"))
                     continue
                 }
+                // 路径来自对端，`..` 会读到共享根外面。
+                guard DropPaths.isSafeRelativePath(path) else {
+                    try await channel.sendJSON(SyncResponse(ok: false, error: "路径不合法"))
+                    continue
+                }
                 let url = library.paths.url(forRelativePath: path)
                 guard FileManager.default.fileExists(atPath: url.path) else {
                     try await channel.sendJSON(SyncResponse(ok: false, error: "本机没有这个文件"))
@@ -1235,7 +1336,19 @@ public final class DropSyncEngine: ObservableObject {
                     try await channel.sendJSON(SyncResponse(ok: false, error: "缺路径或长度"))
                     continue
                 }
-                let data = try await channel.receiveFileBytes(count: byteCount)
+                guard DropPaths.isSafeRelativePath(path) else {
+                    try await channel.sendJSON(SyncResponse(ok: false, error: "路径不合法"))
+                    return
+                }
+                guard byteCount >= 0, byteCount <= FrameChannel.maxFileBytes else {
+                    try await channel.sendJSON(SyncResponse(ok: false, error: "文件大小超出上限"))
+                    return
+                }
+                // 边收边写，整份文件不再驻留内存；半成品留在接收根下，失败就删。
+                let temp = try library.makeIncomingTempURL()
+                var landed = false
+                defer { if !landed { try? FileManager.default.removeItem(at: temp) } }
+                try await channel.receiveFile(to: temp, count: byteCount)
                 if let denial = DropFileAccess.denial(for: sender, paired: library.isPaired(sender)) {
                     try await channel.sendJSON(SyncResponse(fileAccess: denial, ok: false, error: denial.errorDescription))
                     return
@@ -1246,12 +1359,13 @@ public final class DropSyncEngine: ObservableObject {
                         library.rememberName(reported, for: sender)
                     }
                     try library.acceptIncomingFile(
-                        data,
+                        at: temp,
                         relativePath: path,
                         byteCount: byteCount,
                         from: library.deviceName(for: sender),
                         senderID: sender
                     )
+                    landed = true
                     try await channel.sendJSON(SyncResponse(ok: true))
                 } catch {
                     try await channel.sendJSON(SyncResponse(ok: false, error: error.localizedDescription))
@@ -1339,7 +1453,10 @@ public final class DropSyncEngine: ObservableObject {
             for path in relativePaths {
                 if !force, library.isDelivered(path, to: deviceID) { continue }
                 let url = library.paths.url(forRelativePath: path)
-                guard let data = try? Data(contentsOf: url) else { continue }
+                guard FileManager.default.fileExists(atPath: url.path),
+                      let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) else {
+                    continue
+                }
                 phase = .syncing("把 \(path) 投递给 \(device.name)")
                 let startedAt = Date()
                 library.setTransferProgress(0.02, for: path)
@@ -1347,13 +1464,14 @@ public final class DropSyncEngine: ObservableObject {
                     SyncRequest(
                         method: SyncMethod.pushFile.rawValue,
                         path: path,
-                        byteCount: Int64(data.count),
+                        byteCount: size,
                         deviceID: library.localDevice.id,
                         deviceName: library.localDevice.name,
                         listenPort: listeningPort
                     )
                 )
-                try await channel.sendFileBytes(data) { [weak self] fraction in
+                // 分块发，别把整份文件读进内存。
+                try await channel.sendFile(from: url) { [weak self] fraction in
                     // 小文件会瞬间传完；进度至少走满这一格，别让条一闪而过。
                     self?.library.setTransferProgress(0.05 + fraction * 0.9, for: path)
                 }
@@ -1406,7 +1524,8 @@ public final class DropSyncEngine: ObservableObject {
         guard let endpoint = endpoint(for: device) else {
             return "\(device.name) 离线"
         }
-        guard let data = try? Data(contentsOf: url) else {
+        guard FileManager.default.fileExists(atPath: url.path),
+              let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) else {
             return "读不到这个文件"
         }
         let name = url.lastPathComponent
@@ -1419,13 +1538,13 @@ public final class DropSyncEngine: ObservableObject {
                 SyncRequest(
                     method: SyncMethod.pushFile.rawValue,
                     path: name,
-                    byteCount: Int64(data.count),
+                    byteCount: size,
                     deviceID: library.localDevice.id,
                     deviceName: library.localDevice.name,
                     listenPort: listeningPort
                 )
             )
-            try await channel.sendFileBytes(data) { fraction in
+            try await channel.sendFile(from: url) { fraction in
                 progress(fraction)
             }
             let ack = try await channel.receiveJSON(SyncResponse.self)
@@ -1474,8 +1593,14 @@ public final class DropSyncEngine: ObservableObject {
             return
         }
 
+        // 手机端只接收投递，没有清单服务；把它当同步目标会让整轮失败。
         let targets = library.remoteDevices.filter {
-            !$0.isLocal && ($0.isOnline || $0.lastKnownPort != nil)
+            !$0.isLocal && $0.supportsManifest && ($0.isOnline || $0.lastKnownPort != nil)
+        }
+        guard !targets.isEmpty else {
+            lastSummary = "没有可交换清单的电脑端（手机只接收投递）"
+            phase = .done(Date())
+            return
         }
         var pulled = 0
         var pushed = 0
@@ -1553,8 +1678,18 @@ public final class DropSyncEngine: ObservableObject {
                 guard header.ok, let size = header.byteCount else {
                     throw DropActionError.transferFailed(header.error ?? "对方没发这个文件")
                 }
-                let data = try await channel.receiveFileBytes(count: size)
-                try library.acceptIncomingFile(data, relativePath: entry.relativePath, byteCount: size)
+                guard size >= 0, size <= FrameChannel.maxFileBytes else {
+                    throw DropActionError.transferFailed("文件大小超出上限")
+                }
+                // 边收边写，不把整份文件读进内存。
+                let temp = try library.makeIncomingTempURL()
+                do {
+                    try await channel.receiveFile(to: temp, count: size)
+                    try library.acceptIncomingFile(at: temp, relativePath: entry.relativePath, byteCount: size)
+                } catch {
+                    try? FileManager.default.removeItem(at: temp)
+                    throw error
+                }
                 result.pulled += 1
             } catch {
                 library.setTransferProgress(nil, for: entry.relativePath)
@@ -1573,15 +1708,18 @@ public final class DropSyncEngine: ObservableObject {
         for entry in outgoing {
             phase = .syncing("把 \(entry.relativePath) 推给 \(device.name)")
             let url = library.paths.url(forRelativePath: entry.relativePath)
-            guard let data = try? Data(contentsOf: url) else { continue }
+            guard FileManager.default.fileExists(atPath: url.path),
+                  let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) else {
+                continue
+            }
             try await outbound.sendJSON(
                 SyncRequest(
                     method: SyncMethod.pushFile.rawValue,
                     path: entry.relativePath,
-                    byteCount: Int64(data.count), deviceID: library.localDevice.id
+                    byteCount: size, deviceID: library.localDevice.id
                 )
             )
-            try await outbound.sendFileBytes(data)
+            try await outbound.sendFile(from: url)
             let ack = try await outbound.receiveJSON(SyncResponse.self)
             guard ack.ok else {
                 throw DropActionError.transferFailed(ack.error ?? "对方没接收这个文件")

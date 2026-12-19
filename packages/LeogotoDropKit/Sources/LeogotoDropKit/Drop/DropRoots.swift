@@ -173,16 +173,14 @@ public struct DropRoots: Sendable {
 
     /// `Share/Images/a.jpg` → 绝对路径。
     public func url(forRelativePath relativePath: String) -> URL {
-        relativePath
-            .split(separator: "/", omittingEmptySubsequences: true)
-            .reduce(root) { $0.appendingPathComponent(String($1)) }
+        DropPaths.safeComponents(relativePath).reduce(root) { $0.appendingPathComponent($1) }
     }
 
     /// 绝对路径 → `Share/Images/a.jpg`。不在池内的返回 nil。
     public func relativePath(for url: URL) -> String? {
         let rootPath = root.standardizedFileURL.path
         let filePath = url.standardizedFileURL.path
-        guard filePath.hasPrefix(rootPath) else { return nil }
+        guard filePath == rootPath || filePath.hasPrefix(rootPath + "/") else { return nil }
         let trimmed = String(filePath.dropFirst(rootPath.count))
         let cleaned = trimmed.hasPrefix("/") ? String(trimmed.dropFirst()) : trimmed
         return cleaned.isEmpty ? nil : cleaned

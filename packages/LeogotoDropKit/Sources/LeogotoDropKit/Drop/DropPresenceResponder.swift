@@ -302,16 +302,12 @@ public final class DropPresenceResponder: ObservableObject {
                     }
                     guard let acceptRoot,
                           let byteCount = request.byteCount,
-                          byteCount >= 0 else {
+                          byteCount >= 0,
+                          byteCount <= FrameChannel.maxFileBytes else {
                         try await channel.sendJSON(SyncResponse(ok: false, error: "接收目录还没准备好"))
                         return
                     }
 
-                    let data = try await channel.receiveFileBytes(count: byteCount)
-                    if let denial = DropFileAccess.denial(for: sender, paired: acceptsSender?(sender) ?? false) {
-                        try await channel.sendJSON(SyncResponse(fileAccess: denial, ok: false, error: denial.errorDescription))
-                        return
-                    }
                     let senderName = request.deviceName ?? "另一台设备"
                     let folder = acceptRoot.appendingPathComponent(
                         DropPaths.deviceFolderName(from: senderName),
@@ -320,8 +316,20 @@ public final class DropPresenceResponder: ObservableObject {
                     try DropDirectoryGuard.ensure(folder)
                     let rawName = (request.path as NSString?)?.lastPathComponent
                     let fileName = (rawName?.isEmpty == false ? rawName! : "未命名文件")
+                    guard DropPaths.isSafeComponent(fileName) else {
+                        try await channel.sendJSON(SyncResponse(ok: false, error: "文件名不合法"))
+                        return
+                    }
+                    // 边收边写半成品，收完再 move 到最终名字，避免整份文件占内存。
+                    let temp = folder.appendingPathComponent(".incoming-\(UUID().uuidString).part")
+                    defer { try? FileManager.default.removeItem(at: temp) }
+                    try await channel.receiveFile(to: temp, count: byteCount)
+                    if let denial = DropFileAccess.denial(for: sender, paired: acceptsSender?(sender) ?? false) {
+                        try await channel.sendJSON(SyncResponse(fileAccess: denial, ok: false, error: denial.errorDescription))
+                        return
+                    }
                     let destination = uniqueDestination(in: folder, name: fileName)
-                    try data.write(to: destination, options: .atomic)
+                    try FileManager.default.moveItem(at: temp, to: destination)
                     onFileReceived?(destination)
                     try await channel.sendJSON(SyncResponse(ok: true))
                     return

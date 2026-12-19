@@ -93,6 +93,15 @@ public struct DropDevice: Identifiable, Codable, Hashable, Sendable {
     public var canSyncNow: Bool {
         isLocal || isOnline
     }
+
+    /// 是否支持清单交换与反向拉取。
+    ///
+    /// 手机端只做「接收投递」：它没有 `manifest` / `fetchFile` 服务，
+    /// 拿它当同步目标会让整轮同步以「对方拒绝了清单请求」失败。
+    /// 所以清单类操作必须先看这个标记。
+    public var supportsManifest: Bool {
+        kind == .mac
+    }
 }
 
 /// 局域网里广播出去的一台设备摘要，不含任何文件内容。
