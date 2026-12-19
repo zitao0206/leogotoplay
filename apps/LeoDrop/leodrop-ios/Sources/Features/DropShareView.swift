@@ -69,6 +69,7 @@ struct DropShareView: View {
 
     @State private var showDeviceMenu = false
     @State private var showOutbox = false
+    @State private var showSendingModes = false
     @State private var afterDeviceMenu: DeviceAction?
     @State private var batchShare: BatchShare?
     private enum DeviceAction { case pair, manage }
@@ -414,6 +415,18 @@ struct DropShareView: View {
             }
         }
         .background(Color.dropBg.ignoresSafeArea())
+        .sheet(isPresented: $showSendingModes) {
+            NavigationStack {
+                ScrollView { DropSendingModes().padding() }
+                    .background(Color.dropBg.ignoresSafeArea())
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(DropL("完成")) { showSendingModes = false }
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(selectionMode)
         .toolbar {
@@ -435,6 +448,26 @@ struct DropShareView: View {
     private var mailboxContent: some View {
         VStack(spacing: 0) {
             filterBar
+            if segment == .share, !shareSelecting, shareFilter != .waiting,
+               model.outboxList(for: peer).contains(where: { $0.state == .failed && $0.pairingRevoked != true }) {
+                Button { showSendingModes = true } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "info.circle")
+                        Text(DropL("请检查传输方式，必要时更改后重试。"))
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Color.dropAccent)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(Color.dropAccent.opacity(0.09))
+                }
+                .buttonStyle(.plain)
+
+            }
             fileWorkspace
         }
         .onChange(of: visibleRowIDs) { _, ids in
@@ -1371,13 +1404,9 @@ struct DropOutboxRow: View {
                         .truncationMode(.tail)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Button(action: item.state == .failed ? onRetry : {}) {
-                        Text(item.stateHint)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(item.state == .failed ? Color.dropRed : Color.dropInk3)
+                    if item.state != .failed {
+                        Text(item.stateHint).font(.caption2).foregroundStyle(Color.dropInk3)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(item.state != .failed)
                 } else {
                     Text(item.fileName)
                         .font(.system(size: 13.5, weight: .medium))
@@ -1399,18 +1428,29 @@ struct DropOutboxRow: View {
 
             Spacer(minLength: 6)
 
-            if item.isText {
-                DropCopyIconButton(text: item.text)
-            } else {
-                Button(action: item.state == .failed ? onRetry : {}) {
-                    Text(item.stateHint)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(item.state == .failed ? Color.dropRed : Color.dropInk3)
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 84, alignment: .trailing)
+            if item.state == .failed {
+                Button(action: onRetry) {
+                    HStack(spacing: 6) {
+                        Text(item.stateHint)
+                            .font(.caption)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: 100, alignment: .trailing)
+                        Image(systemName: "arrow.clockwise").font(.body.weight(.medium))
+                    }
+                    .foregroundStyle(Color.dropRed)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(item.state != .failed)
+                .accessibilityLabel(item.stateHint + ", " + DropL("重试"))
+            } else if !item.isText {
+                Text(item.stateHint)
+                    .font(.caption2)
+                    .foregroundStyle(Color.dropInk3)
+                    .frame(maxWidth: 84, alignment: .trailing)
+            }
+            if item.isText {
+                DropCopyIconButton(text: item.text)
             }
         }
         .padding(.vertical, 8)

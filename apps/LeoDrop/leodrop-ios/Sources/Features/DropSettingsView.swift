@@ -54,44 +54,6 @@ struct DropSettingsView: View {
         }
     }
 
-    @AppStorage(DropTransferMode.key) private var sendingMode: DropTransferMode = .smart
-
-    private var sendingModes: some View {
-        DropSettingsGroup(label: "传输方式") {
-            ForEach(DropTransferMode.allCases, id: \.self) { mode in
-                Button {
-                    sendingMode = mode
-                } label: {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(DropL(mode.title)).font(.body)
-                            Text(DropL(mode.hint))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .multilineTextAlignment(.leading)
-                        Spacer(minLength: 4)
-                        Image(systemName: sendingMode == mode ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(sendingMode == mode ? Color.dropAccent : Color.secondary)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(sendingMode == mode ? .isSelected : [])
-                Divider()
-            }
-            Text(DropL("仅影响本机发送，不限制接收。"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-        }
-    }
-
     var body: some View {
         ZStack {
             Color.dropBg.ignoresSafeArea()
@@ -101,7 +63,7 @@ struct DropSettingsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         generalGroup
-                        sendingModes
+                        DropSendingModes()
                         supportGroup
                     }
                     .padding(.horizontal, 20)
@@ -512,6 +474,46 @@ private struct DropLegalSheet: View {
             }
 
             Spacer(minLength: 0)
+        }
+    }
+}
+
+struct DropSendingModes: View {
+    @AppStorage(DropTransferMode.key) private var sendingMode: DropTransferMode = .smart
+
+    var body: some View {
+        DropSettingsGroup(label: "传输方式") {
+            ForEach(DropTransferMode.allCases, id: \.self) { mode in
+                Button {
+                    sendingMode = mode
+                } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(DropL(mode.title)).font(.body)
+                            Text(DropL(mode.hint))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .multilineTextAlignment(.leading)
+                        Spacer(minLength: 4)
+                        Image(systemName: sendingMode == mode ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(sendingMode == mode ? Color.dropAccent : Color.secondary)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(sendingMode == mode ? .isSelected : [])
+                Divider()
+            }
+            Text(DropL("仅影响本机发送，不限制接收。"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
         }
     }
 }
