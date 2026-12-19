@@ -57,7 +57,7 @@ private struct DropLaunchSplash: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: designSize.width, height: designSize.height)
-                    .position(x: proxy.size.width / 2, y: proxy.size.height / 2 - 26.666667)
+                    .position(x: proxy.size.width / 2, y: proxy.size.height / 2 - 36.666667)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }

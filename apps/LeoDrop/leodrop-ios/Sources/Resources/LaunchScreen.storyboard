@@ -16,7 +16,7 @@
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
                             <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchImage" translatesAutoresizingMaskIntoConstraints="NO" id="img-01">
-                                <rect key="frame" x="108" y="208.333333" width="186" height="404"/>
+                                <rect key="frame" x="108" y="198.333333" width="186" height="404"/>
                                 <constraints>
                                     <constraint firstAttribute="width" constant="186" id="img-w"/>
                                     <constraint firstAttribute="height" constant="404" id="img-h"/>
@@ -27,7 +27,7 @@
                         <color key="backgroundColor" red="0.054902" green="0.023529" blue="0.019608" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
                             <constraint firstItem="img-01" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="img-cx"/>
-                            <constraint firstItem="img-01" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" constant="-26.666667" id="img-cy"/>
+                            <constraint firstItem="img-01" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" constant="-36.666667" id="img-cy"/>
                         </constraints>
                     </view>
                 </viewController>
