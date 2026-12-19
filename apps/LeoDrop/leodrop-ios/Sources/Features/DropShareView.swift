@@ -44,31 +44,13 @@ private enum DropListFilter: String, CaseIterable, Identifiable {
     }
 }
 
-private enum QueueFilter: CaseIterable {
-    case all, waiting, failed
-
-    var title: String {
-        switch self {
-        case .all: return DropL("全部")
-        case .waiting: return DropL("待发送")
-        case .failed: return DropL("失败")
-        }
-    }
-
-    func includes(_ item: DropOutboxItem) -> Bool {
-        switch self {
-        case .all: return true
-        case .waiting: return item.state == .waiting || item.state == .sending
-        case .failed: return item.state == .failed
-        }
-    }
-}
-
 struct DropShareView: View {
     @EnvironmentObject private var model: DropAppModel
 
     @State private var showDeviceMenu = false
     @State private var showOutbox = false
+    @State private var helpModes = false
+    @State private var showTransferHelp = false
     @State private var showSendingModes = false
     @State private var afterDeviceMenu: DeviceAction?
     @State private var batchShare: BatchShare?
@@ -114,7 +96,7 @@ struct DropShareView: View {
         }
     }
 
-    @State private var shareFilter: QueueFilter = .all
+    @State private var shareFilter: DropListFilter = .all
     @State private var inboxFilter: DropListFilter = .all
 
     @Environment(\.displayScale) private var displayScale
@@ -406,6 +388,19 @@ struct DropShareView: View {
         }
     }
 
+    private var sendingModesSheet: some View {
+        NavigationStack {
+            ScrollView { DropSendingModes().padding() }
+                .background(Color.dropBg.ignoresSafeArea())
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(DropL("完成")) { showSendingModes = false; helpModes = false }
+                    }
+                }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
     private var outboxPage: some View {
         VStack(spacing: 0) {
             if let peer {
@@ -415,17 +410,31 @@ struct DropShareView: View {
             }
         }
         .background(Color.dropBg.ignoresSafeArea())
-        .sheet(isPresented: $showSendingModes) {
+        .sheet(isPresented: $showSendingModes) { sendingModesSheet }
+        .sheet(isPresented: $showTransferHelp) {
             NavigationStack {
-                ScrollView { DropSendingModes().padding() }
-                    .background(Color.dropBg.ignoresSafeArea())
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(DropL("完成")) { showSendingModes = false }
-                        }
+                List {
+                    ForEach(DropTransferMode.allCases, id: \.self) { mode in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(DropL(mode.title)).font(.headline)
+                            Text(DropL(mode.hint)).font(.subheadline).foregroundStyle(.secondary)
+                        }.padding(.vertical, 6)
                     }
+                    Section {
+                        Button(DropL("更改传输方式")) { helpModes = true }
+                    } footer: {
+                        Text(DropL("仅影响本机发送，不限制接收。"))
+                    }
+                }
+                .navigationTitle(DropL("传输帮助"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(DropL("完成")) { showTransferHelp = false }
+                    }
+                }
+                .sheet(isPresented: $helpModes) { sendingModesSheet }
             }
-            .presentationDetents([.medium, .large])
         }
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(selectionMode)
@@ -441,6 +450,13 @@ struct DropShareView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(DropL("取消")) { cancelSelection() }
                 }
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showTransferHelp = true } label: {
+                        Image(systemName: "questionmark.circle")
+                    }
+                    .accessibilityLabel(DropL("传输帮助"))
+                }
             }
         }
     }
@@ -448,8 +464,8 @@ struct DropShareView: View {
     private var mailboxContent: some View {
         VStack(spacing: 0) {
             filterBar
-            if segment == .share, !shareSelecting, shareFilter != .waiting,
-               model.outboxList(for: peer).contains(where: { $0.state == .failed && $0.pairingRevoked != true }) {
+            if segment == .share, !shareSelecting,
+               model.outboxList(for: peer).contains(where: { shareFilter.matches(text: $0.isText) && $0.state == .failed && $0.pairingRevoked != true }) {
                 Button { showSendingModes = true } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "info.circle")
@@ -501,7 +517,7 @@ struct DropShareView: View {
                         filterChip(item.title, selected: inboxFilter == item) { inboxFilter = item }
                     }
                 } else {
-                    ForEach(QueueFilter.allCases, id: \.self) { item in
+                    ForEach(DropListFilter.allCases, id: \.self) { item in
                         filterChip(item.title, selected: shareFilter == item) { shareFilter = item }
                     }
                 }
@@ -588,7 +604,7 @@ struct DropShareView: View {
     @ViewBuilder
     private var shareList: some View {
         let all = model.outboxList(for: peer)
-        let list = all.filter { shareFilter.includes($0) }
+        let list = all.filter { shareFilter.matches(text: $0.isText) }
         if list.isEmpty {
             if all.isEmpty {
                 listEmptyState(
@@ -768,7 +784,7 @@ struct DropShareView: View {
         switch segment {
         case .share:
             return model.outboxList(for: peer)
-                .filter { shareFilter.includes($0) }
+                .filter { shareFilter.matches(text: $0.isText) }
                 .map(\.id)
         case .accept:
             let entries = acceptGroup?.entries ?? []

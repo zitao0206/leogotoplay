@@ -439,6 +439,16 @@ struct DropOutboxPane: View {
 
     @State private var filter: MailboxFilter = .all
 
+    @State private var selectingQueue = false
+    @State private var queueSelection: Set<String> = []
+    @State private var confirmRemoval = false
+
+    private func endQueueSelection() {
+        queueSelection.removeAll()
+        selectingQueue = false
+        confirmRemoval = false
+    }
+
     private var queue: some View {
         let visible = items.filter { item in
             switch filter {
@@ -447,11 +457,24 @@ struct DropOutboxPane: View {
             case .file: return item.kind == .file
             }
         }
+        let eligible = Set(visible.filter { $0.state == .waiting || $0.state == .failed }.map(\.id))
+        let selected = queueSelection.intersection(eligible)
         return VStack(spacing: 0) {
-            MailboxFilters(filter: $filter)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+            HStack(spacing: 6) {
+                MailboxFilters(filter: $filter)
+                Spacer()
+                if selectingQueue {
+                    pill(selected == eligible ? "全不选" : "全选") {
+                        queueSelection = selected == eligible ? [] : eligible
+                    }
+                    pill("取消", emphasized: true) { endQueueSelection() }
+                } else {
+                    pill("选择") { selectingQueue = true }
+                        .disabled(eligible.isEmpty)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
             Divider()
             ScrollView {
                 LazyVStack(spacing: 8) {
@@ -463,17 +486,57 @@ struct DropOutboxPane: View {
                             .padding(.top, 48)
                     }
                     ForEach(visible) { item in
-                        DropOutboxCard(item: item) {
-                            state.outbox.retry(item.id)
-                            Task { await state.outbox.flush(onlineDevices: [device]) }
-                        } onDelete: {
-                            state.outbox.remove(item.id)
+                        HStack(spacing: 9) {
+                            if selectingQueue {
+                                DropInboxSelectMark(isOn: selected.contains(item.id))
+                                    .opacity(eligible.contains(item.id) ? 1 : 0.3)
+                            }
+                            DropOutboxCard(item: item) {
+                                state.outbox.retry(item.id)
+                                Task { await state.outbox.flush(onlineDevices: [device]) }
+                            } onDelete: {
+                                state.outbox.remove(item.id)
+                            }
+                            .allowsHitTesting(!selectingQueue)
                         }
+                        .contentShape(Rectangle())
+                        .gesture(TapGesture().onEnded {
+                            guard eligible.contains(item.id) else { return }
+                            if !queueSelection.insert(item.id).inserted { queueSelection.remove(item.id) }
+                        }, including: selectingQueue ? .gesture : .subviews)
                     }
                 }.padding(16)
             }
+            if selectingQueue {
+                Divider()
+                HStack {
+                    Text(String(format: DropL("已选 %lld 项"), selected.count))
+                    Spacer()
+                    Button(DropL("从待发送列表移除")) { confirmRemoval = true }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(selected.isEmpty ? Color.secondary : DropTheme.danger)
+                        .disabled(selected.isEmpty)
+                }
+                .font(.system(size: 11.5, weight: .medium))
+                .padding(.horizontal, 14)
+                .frame(height: 38)
+            }
         }
-        .onDisappear { filter = .all }
+        .onChange(of: eligible) { ids in
+            queueSelection.formIntersection(ids)
+            if ids.isEmpty { endQueueSelection() }
+        }
+        .onChange(of: filter) { _ in queueSelection.removeAll() }
+        .onDisappear { filter = .all; endQueueSelection() }
+        .alert(String(format: DropL("删除选中的 %lld 项？"), selected.count), isPresented: $confirmRemoval) {
+            Button(DropL("从待发送列表移除"), role: .destructive) {
+                for item in items where selected.contains(item.id) && (item.state == .waiting || item.state == .failed) {
+                    state.outbox.remove(item.id)
+                }
+                endQueueSelection()
+            }
+            Button(DropL("取消"), role: .cancel) {}
+        }
     }
 
     private func paste() {
@@ -697,7 +760,6 @@ struct DropInboxPane: View {
     @State private var expandedMessage: DropMessage?
     @State private var previewURL: URL?
     @State private var filter: MailboxFilter = .all
-    @State private var confirmClear = false
     @State private var selecting = false
     @State private var selection: Set<String> = []
     @State private var confirmDeleteSelection = false
@@ -819,14 +881,6 @@ struct DropInboxPane: View {
             .padding(20)
             .frame(width: 520, height: 380)
         }
-        .alert("清空收件箱里的文本？", isPresented: $confirmClear) {
-            Button("清空", role: .destructive) {
-                for message in texts { state.messages.delete(message) }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("只删除文字记录；收到的文件还在 Accept 目录里，不受影响。")
-        }
         .alert("删除选中的 \(selection.count) 项？", isPresented: $confirmDeleteSelection) {
             Button("删除", role: .destructive) { deleteSelection() }
             Button("取消", role: .cancel) {}
@@ -849,13 +903,6 @@ struct DropInboxPane: View {
                 pill(allSelected ? "全不选" : "全选") { toggleSelectAll() }
                 pill("取消", emphasized: true) { cancelSelection() }
             } else if !entries.isEmpty {
-                if filter != .file && !texts.isEmpty {
-                    Button("清空文本") { confirmClear = true }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .padding(.trailing, 6)
-                }
                 pill("选择") { beginSelection() }
             }
         }
@@ -878,21 +925,6 @@ struct DropInboxPane: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 38)
-    }
-
-    private func pill(_ title: String, emphasized: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 11, weight: emphasized ? .semibold : .regular))
-                .foregroundStyle(emphasized ? Color.primary : Color.secondary)
-                .padding(.horizontal, 11)
-                .frame(height: 22)
-                .background(Capsule().fill(Color.white.opacity(emphasized ? 0.09 : 0.05)))
-                .overlay(
-                    Capsule().stroke(emphasized ? Color.white.opacity(0.18) : DropTheme.hairline, lineWidth: 1)
-                )
-        }
-        .buttonStyle(.plain)
     }
 
     private var emptyState: some View {
@@ -1287,4 +1319,19 @@ private struct ThumbnailKey: Equatable {
     let url: URL
     let modified: Date
     let scale: CGFloat
+}
+
+private func pill(_ title: String, emphasized: Bool = false, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        Text(DropL(title))
+            .font(.system(size: 11, weight: emphasized ? .semibold : .regular))
+            .foregroundStyle(emphasized ? Color.primary : Color.secondary)
+            .padding(.horizontal, 11)
+            .frame(height: 22)
+            .background(Capsule().fill(Color.white.opacity(emphasized ? 0.09 : 0.05)))
+            .overlay(
+                Capsule().stroke(emphasized ? Color.white.opacity(0.18) : DropTheme.hairline, lineWidth: 1)
+            )
+    }
+    .buttonStyle(.plain)
 }
