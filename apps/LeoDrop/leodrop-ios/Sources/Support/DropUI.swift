@@ -900,3 +900,82 @@ struct DropPlainToolbarItem<Content: View>: ToolbarContent {
         }
     }
 }
+
+// MARK: - Navigation
+
+extension View {
+    func dropBackButton(hidden: Bool = false) -> some View {
+        modifier(DropBackButton(hidden: hidden))
+    }
+}
+
+private struct DropBackButton: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    let hidden: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(true)
+            .toolbar {
+                if !hidden {
+                    DropPlainToolbarItem(placement: .topBarLeading) {
+                        Button { dismiss() } label: {
+                            Image(systemName: "chevron.backward")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(Color.dropInk)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(DropL("返回"))
+                    }
+                }
+            }
+            .background {
+                if !hidden { DropSwipeBack() }
+            }
+    }
+}
+
+/// Hiding the native history button can also disable interactive pop.
+/// Borrow the gesture only while this destination is visible.
+private struct DropSwipeBack: UIViewControllerRepresentable {
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        private weak var gesture: UIGestureRecognizer?
+        private weak var originalDelegate: UIGestureRecognizerDelegate?
+        private var wasEnabled = false
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard let pop = navigationController?.interactivePopGestureRecognizer,
+                  pop.delegate !== self else { return }
+            gesture = pop
+            originalDelegate = pop.delegate
+            wasEnabled = pop.isEnabled
+            pop.delegate = self
+            pop.isEnabled = true
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let nav = navigationController else { return false }
+            return nav.viewControllers.count > 1 && nav.transitionCoordinator == nil
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            restore()
+        }
+
+        func restore() {
+            guard let gesture, gesture.delegate === self else { return }
+            gesture.delegate = originalDelegate
+            gesture.isEnabled = wasEnabled
+            self.gesture = nil
+        }
+    }
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+    static func dismantleUIViewController(_ controller: Controller, coordinator: ()) {
+        controller.restore()
+    }
+}

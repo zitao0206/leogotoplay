@@ -115,10 +115,10 @@ struct DropShareView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(isPresented: $showOutbox) { outboxPage }
                 .navigationDestination(isPresented: $showSettings) {
-                    DropSettingsView().navigationTitle(DropL("设置")).navigationBarTitleDisplayMode(.inline)
+                    DropSettingsView().dropBackButton().navigationTitle(DropL("设置")).navigationBarTitleDisplayMode(.inline)
                 }
                 .navigationDestination(isPresented: $showDevices) {
-                    DropDevicesView().navigationTitle(DropL("设备管理")).navigationBarTitleDisplayMode(.inline)
+                    DropDevicesView().dropBackButton().navigationTitle(DropL("设备管理")).navigationBarTitleDisplayMode(.inline)
                 }
         }
         .sheet(isPresented: $showDeviceMenu, onDismiss: {
@@ -439,7 +439,7 @@ struct DropShareView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(selectionMode)
+        .dropBackButton(hidden: selectionMode)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 if selectionMode {

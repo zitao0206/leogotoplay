@@ -102,6 +102,7 @@ struct DropSettingsView: View {
         }
         .navigationDestination(isPresented: $showSupport) {
             DropInfoView(.support, localize: DropL)
+                .dropBackButton()
                 .tint(DropTheme.accent)
                 .background(Color.dropBg.ignoresSafeArea())
                 .navigationTitle(DropL("支持开发者"))

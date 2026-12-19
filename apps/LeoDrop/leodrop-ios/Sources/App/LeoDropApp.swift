@@ -51,7 +51,7 @@ private struct DropLaunchSplash: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                Color(red: 14.0 / 255, green: 6.0 / 255, blue: 5.0 / 255)
+                Color("LaunchBackground")
 
                 Image("LaunchImage")
                     .resizable()
