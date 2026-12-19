@@ -154431,6 +154431,359 @@
         }
       }
     },
+    "还没有配对任何设备，点击去配对设备。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا توجد أجهزة مقترنة حتى الآن. انقر لإقران واحد."
+          }
+        },
+        "az" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hələ qoşalaşdırılmış cihaz yoxdur. Birini cütləşdirmək üçün toxunun."
+          }
+        },
+        "be" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спалучаных прылад пакуль няма. Націсніце, каб спалучыць адзін."
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все още няма сдвоени устройства. Докоснете, за да сдвоите един."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এখনো কোনো জোড়া ডিভাইস নেই। একটি জোড়া দিতে আলতো চাপুন।"
+          }
+        },
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encara no hi ha cap dispositiu vinculat. Toqueu per vincular-ne un."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zatím žádná spárovaná zařízení. Klepnutím jeden spárujete."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen parrede enheder endnu. Tryk for at parre en."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine gekoppelten Geräte. Tippen Sie, um einen zu koppeln."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δεν υπάρχουν ακόμη συζευγμένες συσκευές. Πατήστε για σύζευξη ενός."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No paired devices yet. Tap to pair one."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay dispositivos emparejados. Toca para emparejar uno."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seotud seadmeid pole veel. Puudutage ühe sidumiseks."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oraindik ez dago parekatuta dagoen gailurik. Ukitu bat parekatzeko."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هنوز دستگاه جفت شده ای وجود ندارد. برای جفت کردن یکی ضربه بزنید."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ei vielä laitepareja. Muodosta laitepari napauttamalla."
+          }
+        },
+        "fil" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wala pang nakapares na device. I-tap para ipares ang isa."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun appareil couplé pour l'instant. Appuyez pour en associer un."
+          }
+        },
+        "ga" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Níl aon ghléas péireáilte fós. Tapáil chun péire amháin."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aínda non hai dispositivos vinculados. Toca para vincular un."
+          }
+        },
+        "gu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "હજી સુધી કોઈ જોડી કરેલ ઉપકરણો નથી. એક જોડવા માટે ટૅપ કરો."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עדיין אין מכשירים מותאמים. הקש כדי להתאים אחד."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अभी तक कोई युग्मित डिवाइस नहीं. एक को जोड़ने के लिए टैप करें."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Még nincsenek párosított eszközök. Érintse meg az egyik párosításához."
+          }
+        },
+        "hy" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Զուգակցված սարքեր դեռ չկան: Հպեք՝ մեկը զուգավորելու համար:"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belum ada perangkat yang dipasangkan. Ketuk untuk memasangkannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun dispositivo ancora associato. Tocca per accoppiarne uno."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペアリングされたデバイスはまだありません。タップしてペアリングします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 페어링된 기기가 없습니다. 페어링하려면 탭하세요."
+          }
+        },
+        "ky" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Азырынча жупташтырылган түзмөктөр жок. Бирин жупташтыруу үчүн таптаңыз."
+          }
+        },
+        "lo" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ບໍ່ມີອຸປະກອນທີ່ຈັບຄູ່ເທື່ອ. ແຕະເພື່ອຈັບຄູ່."
+          }
+        },
+        "lo-LA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ບໍ່ມີອຸປະກອນທີ່ຈັບຄູ່ເທື່ອ. ແຕະເພື່ອຈັບຄູ່."
+          }
+        },
+        "ml" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ഇതുവരെ ജോടിയാക്കിയ ഉപകരണങ്ങളൊന്നുമില്ല. ഒന്ന് ജോടിയാക്കാൻ ടാപ്പ് ചെയ്യുക."
+          }
+        },
+        "mn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одоогоор хосолсон төхөөрөмж алга. Хослуулахын тулд товшино уу."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiada peranti berpasangan lagi. Ketik untuk memasangkan satu."
+          }
+        },
+        "ne" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अहिलेसम्म कुनै पनि जोडा बनाइएको यन्त्रहरू छैनन्। एउटा जोडा बनाउन ट्याप गर्नुहोस्।"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nog geen gekoppelde apparaten. Tik om er een te koppelen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie ma jeszcze sparowanych urządzeń. Kliknij, aby sparować jeden."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não há dispositivos pareados. Toque para emparelhar um."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não há dispositivos emparelhados. Toque para emparelhar um."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Încă nu există dispozitive asociate. Atingeți pentru a asocia unul."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сопряженных устройств пока нет. Нажмите, чтобы выполнить сопряжение."
+          }
+        },
+        "si" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "තවම යුගල කළ උපාංග නැත. එකක් යුගල කිරීමට තට්ටු කරන්න."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zatiaľ žiadne spárované zariadenia. Klepnutím jeden spárujete."
+          }
+        },
+        "sl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ni še nobene seznanjene naprave. Tapnite za seznanitev enega."
+          }
+        },
+        "sr-Cyrl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Још нема упарених уређаја. Додирните да бисте упарили један."
+          }
+        },
+        "sr-Latn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Još nema uparenih uređaja. Dodirnite za uparivanje jednog."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inga parade enheter ännu. Tryck för att para ihop en."
+          }
+        },
+        "ta" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "இணைக்கப்பட்ட சாதனங்கள் எதுவும் இல்லை. ஒன்றை இணைக்க தட்டவும்."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ยังไม่มีอุปกรณ์ที่จับคู่ แตะเพื่อจับคู่อันหนึ่ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henüz eşleştirilmiş cihaz yok. Birini eşleştirmek için dokunun."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ще немає сполучених пристроїв. Торкніться, щоб створити пару."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ابھی تک کوئی جوڑا نہیں بنایا گیا آلات۔ ایک جوڑا بنانے کے لیے تھپتھپائیں۔"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hali ulangan qurilmalar yo‘q. Birini ulash uchun bosing."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa có thiết bị nào được ghép nối. Nhấn để ghép nối một."
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未配對裝置，點擊即可配對。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有配对任何设备，点击去配对设备。"
+          }
+        },
+        "zh-TW" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未配對裝置，點擊即可配對。"
+          }
+        }
+      }
+    },
     "还没有配对设备" : {
       "extractionState" : "manual",
       "localizations" : {

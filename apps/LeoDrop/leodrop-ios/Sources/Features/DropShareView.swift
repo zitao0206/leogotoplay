@@ -261,7 +261,7 @@ struct DropShareView: View {
             if let peer {
                 deviceCard(peer)
             } else {
-                DropPairCard(title: DropL("去配对设备")) { showDevices = true }
+                DropPairCard(text: pairEntryText) { showDevices = true }
             }
 
             transferTabs
@@ -665,9 +665,7 @@ struct DropShareView: View {
                 item: item,
                 showsDivider: true,
                 onRetry: { model.retryOutbox(item.id) },
-                onDelete: {
-                    requestDelete(count: 1) { model.removeOutbox(item.id) }
-                }
+                onDelete: { model.removeOutbox(item.id) }
             )
             .allowsHitTesting(!shareSelecting)
         }
@@ -1054,6 +1052,13 @@ struct DropShareView: View {
         .opacity(peer == nil ? 0.55 : 1)
     }
 
+    /// 配对入口卡片只有一行字：还没配过就是一句提示，配过就直接是动作名。
+    private var pairEntryText: String {
+        model.devices.isEmpty
+            ? DropL("还没有配对任何设备，点击去配对设备。")
+            : DropL("去配对设备")
+    }
+
     // MARK: - 发送文字
 
     private var composeSheet: some View {
@@ -1436,6 +1441,7 @@ enum DropInboxRow: Identifiable {
 
 /// 待发送条目：文字显示正文，文件显示图标 + 名称 + 大小 + 进度。
 struct DropOutboxRow: View {
+    @State private var showActions = false
     let item: DropOutboxItem
     var showsDivider = true
     var onRetry: () -> Void
@@ -1522,15 +1528,25 @@ struct DropOutboxRow: View {
                     .frame(height: DropRowMetrics.dividerHeight)
             }
         }
-        .contextMenu {
-            if item.state == .failed {
-                Button(action: onRetry) {
-                    Label(DropL("重试"), systemImage: "arrow.clockwise")
+        .contentShape(Rectangle())
+        .onLongPressGesture(minimumDuration: 0.45) { showActions = true }
+        .sheet(isPresented: $showActions) {
+            VStack(spacing: 10) {
+                Text(item.isText ? item.text : item.fileName)
+                    .font(.headline).lineLimit(1).truncationMode(.middle)
+                DropSheetButton(title: "重试", style: .primary, isDisabled: item.state == .sent) {
+                    showActions = false
+                    onRetry()
                 }
+                DropSheetButton(title: "删除", style: .danger) {
+                    showActions = false
+                    onDelete()
+                }
+                DropSheetButton(title: "取消") { showActions = false }
             }
-            Button(role: .destructive, action: onDelete) {
-                Label(DropL("从待发送移除"), systemImage: "trash")
-            }
+            .padding(20)
+            .presentationDetents([.height(260)])
+            .presentationBackground(Color.dropSheet)
         }
     }
 }

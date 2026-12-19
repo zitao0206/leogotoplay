@@ -22,7 +22,7 @@ struct DropDevicesView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         localCard
-                        DropPairCard(title: DropL("配对新设备")) { showPairing = true }
+                        DropPairCard(text: pairEntryText) { showPairing = true }
 
                         HStack {
                             Text(String(format: DropL("%lld 台已配对"), model.devices.count))
@@ -203,6 +203,13 @@ struct DropDevicesView: View {
         #endif
     }
 
+    /// 配对入口卡片只有一行字：还没配过就是一句提示，配过就直接是动作名。
+    private var pairEntryText: String {
+        model.devices.isEmpty
+            ? DropL("还没有配对任何设备，点击去配对设备。")
+            : DropL("去配对设备")
+    }
+
     /// 本机身份：本机 · 设备码 · 局域网地址和端口。
     private var localIdentityLine: String {
         var parts = [DropL("本机"), DropDeviceBadge.code(for: model.localID)]
@@ -276,7 +283,8 @@ struct DropDevicesView: View {
 }
 
 struct DropPairCard: View {
-    let title: String
+    /// 只有一个入口，文案随「有没有配对过设备」切换。
+    let text: String
     let action: () -> Void
 
     var body: some View {
@@ -291,16 +299,11 @@ struct DropPairCard: View {
                             .foregroundStyle(Color(dropHex: 0xFF8A72))
                     )
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(Color.dropInk)
-                    Text(DropL("请在两台设备上打开 LeoDrop，并同时开启蓝牙和 Wi-Fi，或将两台设备连接到同一局域网。"))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(Color.dropInk3)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(text)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(Color.dropInk)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Spacer(minLength: 0)
 
