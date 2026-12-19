@@ -888,7 +888,7 @@ final class DropAppState: ObservableObject {
 
     /// 消息页的输入框是视图自己的本地状态，所以文字从外面传进来，别再读 `draft`。
     /// 现在只发给当前对话设备；离线消息留在 pending 里，回网补发。
-    func sendDraft(_ text: String, to deviceID: String? = nil) {
+    func sendDraft(_ text: String, to deviceID: String? = nil, allowArchive: Bool = true) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         guard let target = deviceID ?? activeMessageDeviceID,
@@ -900,7 +900,7 @@ final class DropAppState: ObservableObject {
         messages.send(trimmed, pendingDeviceIDs: [target])
         draft = ""
 
-        if settings.value.autoArchiveMessages, let last = messages.messages.last {
+        if allowArchive, settings.value.autoArchiveMessages, let last = messages.messages.last {
             _ = try? messages.archive(last)
             Task { await library.scan() }
         }

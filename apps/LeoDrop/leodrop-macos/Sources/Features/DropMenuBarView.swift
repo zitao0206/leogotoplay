@@ -7,7 +7,6 @@ struct DropMenuBarView: View {
     @EnvironmentObject private var state: DropAppState
     @Environment(\.openWindow) private var openWindow
     @State private var draft = ""
-    @State private var autoArchive = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -44,56 +43,26 @@ struct DropMenuBarView: View {
                 .font(.system(size: 12))
                 .scrollContentBackground(.hidden)
                 .frame(height: 62)
+                .overlay(alignment: .topLeading) {
+                    if draft.isEmpty {
+                        Text("在这里粘贴或输入文本…")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.tertiary)
+                            .padding(.leading, 5)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .padding(5)
                 .background(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .fill(Color.primary.opacity(0.05))
                 )
-                .overlay(alignment: .topLeading) {
-                    if draft.isEmpty {
-                        Text("输入或粘贴，回车发送…")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.tertiary)
-                            .padding(.leading, 10)
-                            .padding(.top, 12)
-                            .allowsHitTesting(false)
-                    }
-                }
 
             HStack(spacing: 8) {
-                Toggle(isOn: $autoArchive) {
-                    Text("同时归档成文件")
-                        .font(.system(size: 10.5))
-                }
-                .toggleStyle(.checkbox)
-                .controlSize(.small)
-
                 Spacer()
-
                 Text("⌘↩ 发送")
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
-            }
-
-            HStack(spacing: 6) {
-                Button {
-                    state.importViaPanel()
-                } label: {
-                    Label("放文件", systemImage: "doc.badge.plus")
-                        .font(.system(size: 11))
-                }
-                .controlSize(.small)
-
-                Button {
-                    openWindow(id: "compose")
-                    NSApp.activate(ignoringOtherApps: true)
-                } label: {
-                    Label("定时投递", systemImage: "clock")
-                        .font(.system(size: 11))
-                }
-                .controlSize(.small)
-
-                Spacer()
 
                 Button {
                     send()
@@ -216,14 +185,7 @@ struct DropMenuBarView: View {
     private func send() {
         let text = draft
         draft = ""
-        if autoArchive {
-            state.settings.value.autoArchiveMessages = true
-        }
-        state.draft = text
-        state.sendDraft(text)
-        if autoArchive {
-            state.settings.value.autoArchiveMessages = false
-        }
+        state.sendDraft(text, allowArchive: false)
     }
 }
 
