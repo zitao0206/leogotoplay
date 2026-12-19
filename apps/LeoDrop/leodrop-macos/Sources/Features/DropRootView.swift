@@ -1,5 +1,7 @@
 import AppKit
 import PhotosUI
+import QuickLook
+import QuickLookThumbnailing
 import UniformTypeIdentifiers
 import LeogotoDropKit
 import SwiftUI
@@ -695,6 +697,8 @@ private struct MailboxFilters: View {
 /// Accept 一栏改成收件箱：当前设备送来的文字和文件按时间混排。
 struct DropInboxPane: View {
     @EnvironmentObject private var state: DropAppState
+    @State private var expandedMessage: DropMessage?
+    @State private var previewURL: URL?
     @State private var filter: MailboxFilter = .all
     @State private var confirmClear = false
     @State private var selecting = false
@@ -777,9 +781,8 @@ struct DropInboxPane: View {
                                     .allowsHitTesting(!selecting)
                             }
                             .contentShape(Rectangle())
-                            .onTapGesture {
-                                if selecting { toggle(entry.id) }
-                            }
+                            .gesture(TapGesture().onEnded { toggle(entry.id) },
+                                     including: selecting ? .gesture : .subviews)
                         }
                     }
                 }
@@ -797,6 +800,27 @@ struct DropInboxPane: View {
         .background(DropTheme.canvas)
         .onAppear {
             if let id = device?.id { state.messages.markRead(from: id) }
+        }
+        .quickLookPreview($previewURL)
+        .sheet(item: $expandedMessage) { message in
+            VStack(spacing: 16) {
+                HStack {
+                    Text(DropL("文本")).font(.headline)
+                    Spacer()
+                    DropCopyGlyphButton(text: message.text)
+                        .accessibilityLabel(DropL("复制"))
+                    Button(DropL("关闭")) { expandedMessage = nil }
+                        .keyboardShortcut(.cancelAction)
+                }
+                ScrollView {
+                    Text(verbatim: message.text)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(20)
+            .frame(width: 520, height: 380)
         }
         .alert("清空收件箱里的文本？", isPresented: $confirmClear) {
             Button("清空", role: .destructive) {
@@ -898,15 +922,25 @@ struct DropInboxPane: View {
                 message: message,
                 onDelete: { state.messages.delete(message) }
             )
+            .contentShape(Rectangle())
+            .onTapGesture { expandedMessage = message }
+            .overlay(alignment: .trailing) {
+                DropCopyGlyphButton(text: message.text)
+                    .padding(.trailing, 10)
+            }
         case .file(let file):
+            let url = state.library.paths.acceptURL(forRelativePath: file.relativePath)
             DropInboxFileCard(
                 file: file,
+                url: url,
                 onOpen: { open(file) },
                 onReveal: { state.reveal(file) },
                 onDelete: {
                     try? state.library.remove(file, fromIncoming: true)
                 }
             )
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { previewURL = url }
         }
     }
 
@@ -1152,7 +1186,7 @@ private struct DropInboxTextCard: View {
 
             Spacer(minLength: 6)
 
-            DropCopyGlyphButton(text: message.text)
+            Color.clear.frame(width: 32, height: 32)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
@@ -1170,13 +1204,28 @@ private struct DropInboxTextCard: View {
 
 private struct DropInboxFileCard: View {
     let file: DropFile
+    let url: URL
+    @Environment(\.displayScale) private var scale
+    @State private var thumbnail: NSImage?
+
+    private var isMedia: Bool {
+        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        return type.conforms(to: .image) || type.conforms(to: .movie) || type.conforms(to: .video)
+    }
+
     var onOpen: () -> Void
     var onReveal: () -> Void
     var onDelete: () -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 11) {
-            DropFileGlyph(ext: (file.name as NSString).pathExtension.lowercased())
+            if isMedia {
+                DropFileGlyph(ext: url.pathExtension)
+            } else {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                    .resizable().scaledToFit()
+                    .frame(width: 38, height: 38)
+            }
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(file.name)
@@ -1189,6 +1238,14 @@ private struct DropInboxFileCard: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let thumbnail {
+                Image(nsImage: thumbnail)
+                    .resizable().scaledToFill()
+                    .frame(width: 60, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .accessibilityHidden(true)
+            }
 
             Menu {
                 Button("打开", action: onOpen)
@@ -1207,6 +1264,17 @@ private struct DropInboxFileCard: View {
             .frame(width: 32)
             .help("更多操作")
         }
+        .task(id: ThumbnailKey(url: url, modified: file.modifiedAt, scale: scale)) {
+            thumbnail = nil
+            guard isMedia else { return }
+            let request = QLThumbnailGenerator.Request(
+                fileAt: url, size: CGSize(width: 88, height: 88),
+                scale: scale, representationTypes: .thumbnail
+            )
+            let result = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
+            guard !Task.isCancelled else { return }
+            thumbnail = result?.nsImage
+        }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(minHeight: 64)
@@ -1216,4 +1284,10 @@ private struct DropInboxFileCard: View {
                 .stroke(DropTheme.hairline, lineWidth: 1)
         )
     }
+}
+
+private struct ThumbnailKey: Equatable {
+    let url: URL
+    let modified: Date
+    let scale: CGFloat
 }
