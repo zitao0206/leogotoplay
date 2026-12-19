@@ -64,6 +64,8 @@ func DropL(_ key: String, _ args: CVarArg...) -> String {
 /// 与设计稿 `leodrop-ios-final-v3` 对齐的深色 token。
 enum DropTheme {
     static let accent = Color(dropHex: 0xFF5C3D)
+    /// 压暗一档的橘红：工具栏里的小图标用它，避免在深底上过亮抢视线。
+    static let accentDeep = Color(dropHex: 0xBF4430)
     static let canvas = Color(dropHex: 0x0F0F11)
     static let surface = Color(dropHex: 0x1A1B20)
     static let surfaceElevated = Color(dropHex: 0x202127)
@@ -102,6 +104,7 @@ extension Color {
     }
 
     static let dropAccent = DropTheme.accent
+    static let dropAccentDeep = DropTheme.accentDeep
     static let dropBg = DropTheme.canvas
     static let dropCard = DropTheme.surface
     static let dropCard2 = DropTheme.surfaceElevated

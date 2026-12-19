@@ -470,7 +470,7 @@ struct DropShareView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.dropAccent)
+        .foregroundStyle(Color.dropAccentDeep)
         .accessibilityLabel(DropL("传输帮助"))
     }
 
