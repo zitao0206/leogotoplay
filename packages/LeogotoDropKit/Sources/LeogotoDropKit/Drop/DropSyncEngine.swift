@@ -755,33 +755,45 @@ public final class DropSyncEngine: ObservableObject {
         refreshBlockingReason()
     }
 
-    private func startBrowser() {
-        let parameters = DropNetwork.tcp()
-        let browser = NWBrowser(for: .bonjour(type: serviceType, domain: nil), using: parameters)
+    @Published public private(set) var discoveryError: String?
 
-        browser.stateUpdateHandler = { [weak self] state in
+    private func startBrowser() {
+        browser?.cancel()
+        discoveryError = nil
+        let parameters = DropNetwork.tcp()
+        let browser = NWBrowser(for: .bonjourWithTXTRecord(type: serviceType, domain: nil), using: parameters)
+
+        browser.stateUpdateHandler = { [weak self, weak browser] state in
             Task { @MainActor in
-                if case .failed(let error) = state {
-                    self?.errorMessage = DropText("找不到局域网里的其他设备：%@", error.localizedDescription)
+                guard let self, let browser, self.browser === browser else { return }
+                switch state {
+                case .ready:
+                    self.discoveryError = nil
+                case .waiting(let error), .failed(let error):
+                    self.discoveryError = DropText("找不到局域网里的其他设备：%@", error.localizedDescription)
+                default: break
                 }
             }
         }
 
         browser.browseResultsChangedHandler = { [weak self, weak browser] results, _ in
             Task { @MainActor in
-                guard self?.browser === browser else { return }
+                guard let browser, self?.browser === browser else { return }
                 self?.handleBrowseResults(results)
             }
         }
 
-        browser.start(queue: .global(qos: .utility))
         self.browser = browser
+        browser.start(queue: .global(qos: .utility))
     }
 
     // MARK: - 网段扫描
 
     /// mDNS 被路由器挡住时的兜底：按固定端口挨个敲门，回话的才算一台。
     public func rescanSubnet() {
+        startBrowser()
+        // 已有扫描仍在进行时复用结果，避免取消后新任务又被 isScanning 拦截。
+        guard !isScanning else { return }
         scanTask?.cancel()
         scanTask = Task { [weak self] in
             await self?.scanSubnet()
@@ -812,7 +824,7 @@ public final class DropSyncEngine: ObservableObject {
             port: DropSyncEngine.preferredPort,
             localDeviceID: currentDeviceID
         )
-        guard !found.isEmpty else { return }
+        guard !Task.isCancelled else { return }
 
         for item in found {
             guard item.deviceID != currentDeviceID else { continue }
@@ -999,7 +1011,7 @@ public final class DropSyncEngine: ObservableObject {
         let now = Date()
         // 十分钟内见过的都留着：扫一次网段不容易，不该两分钟就从列表里消失。
         var fresh = all.values.filter { device in
-            guard let last = device.lastSeenAt else { return true }
+            guard browsedDevices[device.id] == nil, let last = device.lastSeenAt else { return true }
             return now.timeIntervalSince(last) < 600
         }
         // 组播/扫网段都不通时，只要对方敲过门（noteContact 已标在线），

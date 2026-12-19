@@ -52,6 +52,9 @@ struct DropDevicesPane: View {
                     Button { state.sync.rescanSubnet() } label: { Image(systemName: "arrow.clockwise") }
                         .accessibilityLabel(DropL("刷新"))
                 }
+                if let error = state.sync.discoveryError {
+                    Text(error).font(.caption).foregroundStyle(.secondary)
+                }
                 if !result.isEmpty { Text(result).foregroundStyle(.secondary) }
                 ForEach(state.sync.nearbyDevices) { device in
                     HStack {

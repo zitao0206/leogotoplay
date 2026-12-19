@@ -21,7 +21,7 @@ struct LeoDropMacApp: App {
     @ObservedObject private var language = DropLanguageStore.drop
 
     var body: some Scene {
-        WindowGroup("LeoDrop", id: "main") {
+        Window("LeoDrop", id: "main") {
             DropRootView()
                 .environmentObject(state)
                 .environment(\.locale, language.current.locale)
