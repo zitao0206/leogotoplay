@@ -20,73 +20,65 @@ struct DropDevicesView: View {
             Color.dropBg.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 0) {
-                            localCard
-                            DropPairCard(text: pairEntryText) {
-                                withAnimation(.easeOut(duration: 0.25)) {
-                                    proxy.scrollTo("nearby", anchor: .top)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        localCard
+                        sectionTitle("已经配对设备")
+
+                        if model.devices.isEmpty {
+                            DropEmptyState(
+                                icon: "laptopcomputer.and.iphone",
+                                title: "还没有配对设备",
+                                detail: "在另一台设备上打开 LeoDrop，用 6 位配对码建立长期连接。"
+                            )
+                        } else {
+                            VStack(spacing: 10) {
+                                ForEach(model.devices) { peer in
+                                    deviceCard(peer)
                                 }
                             }
-
-                            sectionTitle("已经配对设备")
-
-                            if model.devices.isEmpty {
-                                DropEmptyState(
-                                    icon: "laptopcomputer.and.iphone",
-                                    title: "还没有配对设备",
-                                    detail: "在另一台设备上打开 LeoDrop，用 6 位配对码建立长期连接。"
-                                )
-                            } else {
-                                VStack(spacing: 10) {
-                                    ForEach(model.devices) { peer in
-                                        deviceCard(peer)
-                                    }
-                                }
-                                .padding(.horizontal, 20)
-                                .padding(.bottom, 8)
-                            }
-
-                            sectionTitle("附近设备")
-                                .id("nearby")
-
-                            DropNearbyPeerList(horizontalPadding: 20, excludesPaired: true) { peer in
-                                pairingStart = .choice(peer)
-                                showPairing = true
-                            }
-
-                            Button {
-                                pairingStart = .code(nil)
-                                showPairing = true
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "number.square")
-                                        .font(.system(size: 14, weight: .medium))
-                                    Text(DropL("不知道选哪台？直接输入配对码"))
-                                        .font(.system(size: 11.5, weight: .medium))
-                                    Spacer(minLength: 0)
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundStyle(Color.dropInk3)
-                                }
-                                .foregroundStyle(Color.dropInk2)
-                                .padding(.horizontal, 14)
-                                .frame(height: 42)
-                                .background(Color.dropCard)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .stroke(Color.dropLine, lineWidth: 0.5)
-                                )
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
                             .padding(.horizontal, 20)
-                            .padding(.top, 10)
-                            .padding(.bottom, 28)
+                            .padding(.bottom, 8)
                         }
-                    }
+
+                        sectionTitle("附近设备")
+                            .id("nearby")
+
+                        DropNearbyPeerList(horizontalPadding: 20, excludesPaired: true) { peer in
+                            pairingStart = .choice(peer)
+                            showPairing = true
+                        }
+
+                        Button {
+                            pairingStart = .code(nil)
+                            showPairing = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "number.square")
+                                    .font(.system(size: 14, weight: .medium))
+                                Text(DropL("不知道选哪台？直接输入配对码"))
+                                    .font(.system(size: 11.5, weight: .medium))
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Color.dropInk3)
+                            }
+                            .foregroundStyle(Color.dropInk2)
+                            .padding(.horizontal, 14)
+                            .frame(height: 42)
+                            .background(Color.dropCard)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(Color.dropLine, lineWidth: 0.5)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 10)
+                        .padding(.bottom, 28)
+                }
                     .scrollIndicators(.hidden)
                 }
             }
@@ -252,13 +244,6 @@ struct DropDevicesView: View {
         #else
         return UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
         #endif
-    }
-
-    /// 配对入口卡片只有一行字：还没配过就是一句提示，配过就直接是动作名。
-    private var pairEntryText: String {
-        model.devices.isEmpty
-            ? DropL("还没有配对任何设备，点击去配对设备。")
-            : DropL("去配对设备")
     }
 
     /// 本机身份：本机 · 设备码 · 局域网地址和端口。
