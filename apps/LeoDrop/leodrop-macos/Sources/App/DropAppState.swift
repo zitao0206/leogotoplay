@@ -227,8 +227,7 @@ final class DropAppState: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] devices in
                 Task { @MainActor in
-                    self?.outbox.updateAvailability(devices)
-                    await self?.outbox.flush(onlineDevices: devices)
+                    await self?.outbox.updateAvailability(devices)
                 }
             }
             .store(in: &nestedObservers)
@@ -1007,13 +1006,16 @@ struct DropOutboxItem: Identifiable, Codable, Equatable {
         }
     }
 
+    // 建连和权限检查期间还没有发送文件内容。
+    var showsProgress: Bool { state == .sending && kind == .file && progress > 0 }
+    var showsRetry: Bool {
+        state == .waiting || state == .failed || (state == .sending && kind == .file && !showsProgress)
+    }
+
     var stateHint: String {
-        switch state {
-        case .waiting: return DropL("上线后自动发送")
-        case .sending: return kind == .file ? "\(Int(progress * 100))%" : DropL("发送中")
-        case .sent: return DropL("即将移除")
-        case .failed: return errorText ?? DropL("点此重试")
-        }
+        if showsRetry { return DropL("待发送") }
+        if state == .sent { return DropL("已送达") }
+        return showsProgress ? "\(Int(progress * 100))%" : DropL("发送中")
     }
 }
 
@@ -1027,13 +1029,21 @@ final class DropOutboxStore: ObservableObject {
     private var activeSend: DropSendAttempt?
     private var offlineIDs = Set<String>()
 
-    func updateAvailability(_ devices: [DropDevice]) {
+    private var onlineIDs = Set<String>()
+
+    func updateAvailability(_ devices: [DropDevice]) async {
         let online = Set(devices.filter(\.isOnline).map(\.id))
+        let newlyOnline = online.subtracting(onlineIDs)
+        onlineIDs = online
         offlineIDs = Set(items.map(\.deviceID)).subtracting(online)
         pendingOnlineIDs.formIntersection(online)
         if let activeSend, !online.contains(activeSend.deviceID) {
             activeSend.cancel()
             resetProgress(activeSend.id)
+        }
+        // 心跳更新不应反复启动历史任务。
+        if !newlyOnline.isEmpty {
+            await flush(onlineDevices: devices.filter { newlyOnline.contains($0.id) })
         }
     }
 
@@ -1112,19 +1122,17 @@ final class DropOutboxStore: ObservableObject {
         flushing = true
         defer { flushing = false }
 
-        // 网络回调和新入队可能在 await 时到达。续轮只处理待发，避免失败任务立即循环。
-        var includeFailed = true
+        // 已失败的条目由用户点击重试后再转回 waiting。
         while !pendingOnlineIDs.isEmpty {
             let targets = pendingOnlineIDs
             pendingOnlineIDs.removeAll()
-            await sendPending(to: targets, sync: sync, includeFailed: includeFailed)
-            includeFailed = false
+            await sendPending(to: targets, sync: sync)
         }
     }
 
-    private func sendPending(to targets: Set<String>, sync: DropSyncEngine, includeFailed: Bool) async {
+    private func sendPending(to targets: Set<String>, sync: DropSyncEngine) async {
         var interrupted = Set<String>()
-        for snapshot in items where snapshot.state == .waiting || (includeFailed && snapshot.state == .failed && snapshot.pairingRevoked != true) {
+        for snapshot in items where snapshot.state == .waiting {
             let deviceID = snapshot.deviceID
             guard targets.contains(deviceID), !offlineIDs.contains(deviceID), !interrupted.contains(deviceID),
                   let index = items.firstIndex(where: { $0.id == snapshot.id }) else { continue }
@@ -1199,6 +1207,7 @@ final class DropOutboxStore: ObservableObject {
     private func finish(_ id: String, failure: String?) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         if let failure {
+            items[index].progress = 0
             items[index].state = .failed
             items[index].errorText = failure
             if failure == DropFileAccess.revoked.localizedDescription {
@@ -1235,8 +1244,8 @@ final class DropOutboxStore: ObservableObject {
             $0.kind == .text || FileManager.default.fileExists(atPath: $0.storedPath)
         }
         // 上次退出时正在发的条目，重启后回到待发。
-        for index in items.indices where items[index].state == .sending {
-            items[index].state = .waiting
+        for index in items.indices where items[index].state != .sent {
+            if items[index].state == .sending { items[index].state = .waiting }
             items[index].progress = 0
         }
         // 已送达的条目上次没来得及清：连本地缓存一起删，别留孤儿文件。

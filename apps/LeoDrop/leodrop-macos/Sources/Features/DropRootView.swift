@@ -388,11 +388,9 @@ struct DropOutboxPane: View {
                     Image(systemName: "paperplane").foregroundStyle(DropTheme.accent)
                     Text(DropL("待发送（%lld）", items.count)).font(.headline)
                     Spacer()
-                    if let active = items.first(where: { $0.state == .sending }) {
+                    if let active = items.first(where: { $0.showsProgress }) {
                         ProgressView(value: active.progress).frame(width: 100)
                         Text(active.stateHint)
-                    } else if items.contains(where: { $0.state == .failed }) {
-                        Text(DropL("发送失败")).foregroundStyle(DropTheme.danger)
                     } else if let first = items.first { Text(first.stateHint).foregroundStyle(.secondary) }
                     Image(systemName: "chevron.right").foregroundStyle(.secondary)
                 }.padding(.horizontal, 18).frame(height: 52)
@@ -1130,12 +1128,7 @@ private struct DropOutboxCard: View {
     var onDelete: () -> Void
 
     private var stateHint: String {
-        switch item.state {
-        case .waiting: return "上线后自动发出"
-        case .sending: return "发送中"
-        case .sent: return "已送达"
-        case .failed: return DropL("传输失败")
-        }
+        item.showsProgress ? DropL("发送中") : item.stateHint
     }
 
     var body: some View {
@@ -1161,7 +1154,7 @@ private struct DropOutboxCard: View {
                         .truncationMode(.tail)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    if item.state != .failed {
+                    if !item.showsRetry {
                         Text(stateHint).font(.system(size: 10.5)).foregroundStyle(.secondary)
                     }
                 } else {
@@ -1176,7 +1169,7 @@ private struct DropOutboxCard: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if item.state == .sending {
+                if item.showsProgress {
                     DropProgressBar(progress: item.progress)
                         .padding(.top, 3)
                 }
@@ -1184,14 +1177,14 @@ private struct DropOutboxCard: View {
 
             Spacer(minLength: 6)
 
-            if item.state == .failed {
+            if item.showsRetry {
                 Button(action: onRetry) {
                     HStack(spacing: 6) {
                         Text(stateHint).font(.system(size: 11))
                         Image(systemName: "arrow.clockwise").font(.system(size: 13, weight: .medium))
                     }
                     .fixedSize()
-                    .foregroundStyle(DropTheme.danger)
+                    .foregroundStyle(DropTheme.accent)
                     .frame(minHeight: 32)
                     .contentShape(Rectangle())
                 }
