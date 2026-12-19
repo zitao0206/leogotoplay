@@ -604,20 +604,24 @@ struct DropGrabber: View {
 struct DropSheetHeader: View {
     let title: String
     var subtitle: String? = nil
+    /// 输入配对码页把标题居中；其余弹层保持左对齐。
+    var centered: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: centered ? .center : .leading, spacing: 4) {
             Text(DropL(title))
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(Color.dropInk)
+                .multilineTextAlignment(centered ? .center : .leading)
             if let subtitle {
                 Text(DropL(subtitle))
                     .font(.system(size: 11.5))
                     .foregroundStyle(Color.dropInk3)
                     .lineSpacing(2)
+                    .multilineTextAlignment(centered ? .center : .leading)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
         .padding(.horizontal, 20)
         .padding(.top, 12)
         .padding(.bottom, 12)

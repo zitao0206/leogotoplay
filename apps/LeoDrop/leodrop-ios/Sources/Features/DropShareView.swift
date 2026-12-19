@@ -309,15 +309,23 @@ struct DropShareView: View {
         .background(Color.dropBg.ignoresSafeArea())
     }
 
-    private func deviceCard(_ peer: DropPeer) -> some View {
-        Button { showDeviceMenu = true } label: {
+    /// 设备卡第二行：在线状态 + 局域网地址。两台设备重名时，地址才认得出是哪一台。
+    private func peerStatusText(_ peer: DropPeer) -> String {
+        let status = DropL(peer.isOnline ? "在线" : "离线")
+        guard let host = peer.host, !host.isEmpty else { return status }
+        return "\(status) · \(host)"
+    }
+
+    private func deviceCard(_ peer: DropPeer) -> some View {        Button { showDeviceMenu = true } label: {
             HStack(spacing: 12) {
                 DropDeviceGlyph(name: peer.name, size: 40)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(peer.name).font(.headline).lineLimit(1).truncationMode(.middle)
                     HStack(spacing: 5) {
                         DropStatusDot(online: peer.isOnline)
-                        Text(DropL(peer.isOnline ? "在线" : "离线"))
+                        Text(peerStatusText(peer))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                     }.font(.caption).foregroundStyle(Color.dropInk3)
                 }
                 Spacer(minLength: 0)

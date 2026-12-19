@@ -216,7 +216,13 @@ struct DropPairingFlowSheet: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .onAppear { model.scanNearby() }
+        .onAppear {
+            model.scanNearby()
+            // 调试入口：截图和自测直接落到输码页，省掉两步点击。
+            if ProcessInfo.processInfo.arguments.contains("-openCodeEntry") {
+                directCodeEntry = true
+            }
+        }
         .sheet(item: $choicePeer) { peer in
             DropPairChoiceSheet(peer: peer) {
                 requestPair(peer)
@@ -399,7 +405,8 @@ struct DropPairingFlowSheet: View {
                 title: "输入配对码",
                 subtitle: target.map {
                     String(format: DropL("在 %@ 上查看并输入 6 位配对码。"), model.shortName($0.name))
-                } ?? DropL("输入目标设备上显示的 6 位配对码，LeoDrop 会自动找到它。")
+                } ?? DropL("输入目标设备上显示的 6 位配对码，LeoDrop 会自动找到它。"),
+                centered: true
             )
 
             if let target {
@@ -467,6 +474,8 @@ struct DropPairingFlowSheet: View {
                 .contentShape(Rectangle())
                 .onTapGesture { codeFocused = true }
             }
+            // 撑满可用宽度：只剩格子时 VStack 的左对齐会把整排码格带到左边。
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 20)
             .padding(.top, 18)
             .padding(.bottom, 6)
@@ -507,6 +516,13 @@ struct DropPairingFlowSheet: View {
                 } else {
                     DropSheetButton(title: "取消", style: .ghost) { dismiss() }
                 }
+            }
+        }
+        // 进来就是要填码：等 sheet 滑入动画结束再聚焦，否则键盘会被当场收回去。
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                guard code.count < 6 else { return }
+                codeFocused = true
             }
         }
     }

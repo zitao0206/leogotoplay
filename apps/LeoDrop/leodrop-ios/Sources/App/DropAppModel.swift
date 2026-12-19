@@ -1179,9 +1179,19 @@ final class DropAppModel: ObservableObject {
     /// 在线 = presence 真收到应答。mDNS 只负责找路，不负责证明对方还在。
     private func applyOnlineState() {
         let online = reachablePeerIDs
+        // 发现阶段拿到的局域网地址回填到已配对记录：设备卡上要能看见对方 IP。
+        var addresses: [String: String] = [:]
+        for info in pusher.peers {
+            if let host = info.host, !host.isEmpty { addresses[info.id] = host }
+        }
         for index in devices.indices {
             let isOnline = devices[index].peerID.map { online.contains($0) } ?? false
             devices[index].isOnline = isOnline
+            if let id = devices[index].peerID,
+               let address = addresses[id],
+               devices[index].host != address {
+                devices[index].host = address
+            }
         }
 
         // 配对过、又同时在线的设备：不用再点任何按钮，池子里的东西直接往外走。
