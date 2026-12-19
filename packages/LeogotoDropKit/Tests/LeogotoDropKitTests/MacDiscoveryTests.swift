@@ -28,4 +28,30 @@ final class MacDiscoveryTests: XCTestCase {
         }
         XCTFail(engine.discoveryError ?? "No Bonjour result")
     }
+
+    func testPhoneCanAnnounceWithoutAdvertisingBonjour() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = DropPaths(shareRoot: root.appendingPathComponent("Share"), acceptRoot: root.appendingPathComponent("Accept"))
+        let library = DropLibrary(paths: paths)
+        let macID = library.localDevice.id
+        let engine = DropSyncEngine(library: library, messages: DropMessageStore(paths: paths, deviceID: macID, deviceName: "Mac"))
+        engine.start()
+        defer { engine.stop() }
+        for _ in 0..<100 where engine.listeningPort == nil { try await Task.sleep(nanoseconds: 20_000_000) }
+        let id = UUID().uuidString
+        let client = DropPushClient(localDeviceID: id, localDeviceName: "Nearby iPhone")
+        client.localListenPort = 59123
+        client.addManualPeer(id: macID, name: "Mac", host: "127.0.0.1", port: try XCTUnwrap(engine.listeningPort))
+        client.announceToNearbyMacs(excluding: [])
+        for _ in 0..<100 where !engine.nearbyDevices.contains(where: { $0.id == id }) {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let peer = try XCTUnwrap(engine.nearbyDevices.first { $0.id == id })
+        XCTAssertEqual(peer.name, "Nearby iPhone")
+        XCTAssertEqual(peer.lastKnownPort, 59123)
+        XCTAssertFalse(library.isPaired(id))
+        engine.expireAnnouncements(now: Date().addingTimeInterval(25))
+        XCTAssertFalse(engine.nearbyDevices.contains { $0.id == id })
+    }
 }

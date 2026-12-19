@@ -434,6 +434,7 @@ final class DropAppModel: ObservableObject {
                     guard let id = peer.peerID else { return nil }
                     return (id, peer.host, peer.port)
                 }
+                self.pusher.announceToNearbyMacs(excluding: Set(peers.map { $0.0 }))
                 var reachable: Set<String> = []
                 for (id, host, port) in peers {
                     if Task.isCancelled { break }

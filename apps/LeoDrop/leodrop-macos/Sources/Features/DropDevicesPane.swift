@@ -52,6 +52,13 @@ struct DropDevicesPane: View {
                     Button { state.sync.rescanSubnet() } label: { Image(systemName: "arrow.clockwise") }
                         .accessibilityLabel(DropL("刷新"))
                 }
+                if state.sync.nearbyDevices.isEmpty && state.sync.discoveryError == nil {
+                    HStack {
+                        if state.sync.isScanning { ProgressView().controlSize(.small) }
+                        Text(DropL("双方打开 LeoDrop，开启 Wi-Fi 和蓝牙即可近距离互传，无需连接同一 Wi-Fi。也可通过同一局域网传输。"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 if let error = state.sync.discoveryError {
                     Text(error).font(.caption).foregroundStyle(.secondary)
                 }

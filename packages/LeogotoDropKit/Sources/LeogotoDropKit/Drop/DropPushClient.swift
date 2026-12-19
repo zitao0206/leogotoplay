@@ -101,7 +101,7 @@ public final class DropPushClient: ObservableObject {
 
     public func start() {
         guard browser == nil else { return }
-        let browser = NWBrowser(for: .bonjour(type: Self.serviceType, domain: nil), using: DropNetwork.tcp())
+        let browser = NWBrowser(for: .bonjourWithTXTRecord(type: Self.serviceType, domain: nil), using: DropNetwork.tcp())
         browser.stateUpdateHandler = { [weak self] state in
             Task { @MainActor in
                 guard let self else { return }
@@ -381,6 +381,22 @@ public final class DropPushClient: ObservableObject {
             throw DropActionError.transferFailed(DropText("对端没有回身份"))
         }
         return (deviceID, response.deviceName ?? "另一台设备", response.rootPath ?? "/LeoDrop")
+    }
+
+    private var announcing = Set<String>()
+
+    // Only contact discovered LeoDrop services, never an arbitrary user-entered address.
+    public func announceToNearbyMacs(excluding paired: Set<String>) {
+        guard let port = localListenPort, port != 0 else { return }
+        for peer in peers where peer.kind == "mac" && !paired.contains(peer.id)
+            && !peer.id.hasPrefix("manual-") && peer.id != localDeviceID {
+            guard announcing.insert(peer.id).inserted else { continue }
+            Task { [weak self] in
+                guard let self else { return }
+                defer { self.announcing.remove(peer.id) }
+                _ = await self.sendPresence(to: peer.id, expectedDeviceID: peer.id)
+            }
+        }
     }
 
     /// 轻量心跳：Mac 收到后会把本机标成在线；不拉清单，也不触发全量同步。

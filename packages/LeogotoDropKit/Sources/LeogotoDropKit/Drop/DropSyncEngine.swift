@@ -526,6 +526,7 @@ public final class DropSyncEngine: ObservableObject {
     /// 这个码什么时候自动换。UI 用它写「还剩几天」。
     @Published public private(set) var pairingCodeExpiresAt: Date?
     private var browsedDevices: [String: DropDevice] = [:]
+    private var announcements: [String: DropDevice] = [:]
     private var scannedDeviceMap: [String: DropDevice] = [:]
     private var pairingTimer: Task<Void, Never>?
     /// 自动投递的节流，别让浏览回调每跳一次就开一轮连接。
@@ -580,6 +581,7 @@ public final class DropSyncEngine: ObservableObject {
         autoFileTask?.cancel()
         autoFileTask = nil
         lastAutoFileFlush.removeAll()
+        announcements.removeAll()
         heartbeatSeen.removeAll()
         services.removeAll()
         listener?.cancel()
@@ -683,6 +685,7 @@ public final class DropSyncEngine: ObservableObject {
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
                 guard !Task.isCancelled, let self else { return }
                 self.expirePresenceHeartbeats()
+                self.expireAnnouncements()
             }
         }
     }
@@ -721,7 +724,7 @@ public final class DropSyncEngine: ObservableObject {
                     method: SyncMethod.presence.rawValue,
                     deviceID: library.localDevice.id,
                     deviceName: library.localDevice.name,
-                    listenPort: listeningPort
+                    listenPort: listeningPort, senderKind: "mac"
                 )
             )
             let response = try await channel.receiveJSON(SyncResponse.self)
@@ -987,6 +990,15 @@ public final class DropSyncEngine: ObservableObject {
     }
 
     /// 把「浏览器看到的」和「扫网段敲到的」合成一张附近列表；已配对的更新在线状态。
+    // Inbound discovery is an expiring hint, never a paired device or a trusted file route.
+    func expireAnnouncements(now: Date = Date()) {
+        let oldCount = announcements.count
+        announcements = announcements.filter {
+            now.timeIntervalSince($0.value.lastSeenAt ?? .distantPast) < 20
+        }
+        if announcements.count != oldCount { rebuildNearby() }
+    }
+
     private func rebuildNearby() {
         var all: [String: DropDevice] = [:]
         for (id, device) in browsedDevices { all[id] = device }
@@ -996,6 +1008,9 @@ public final class DropSyncEngine: ObservableObject {
                 all[id]?.lastKnownHost = device.lastKnownHost
                 all[id]?.lastKnownPort = device.lastKnownPort
             }
+        }
+        for (id, device) in announcements where !library.isPaired(id) && browsedDevices[id] == nil {
+            all[id] = device
         }
         for id in Array(all.keys) { all[id]?.localName = DropLibrary.alias(for: id) }
         // mDNS 拿不到 TXT 时会先叫「另一台设备」；配对记录里有真名就用真名，
@@ -1215,6 +1230,22 @@ public final class DropSyncEngine: ObservableObject {
                 var host: String?
                 if case let .hostPort(remoteHost, _)? = channel.remoteEndpoint {
                     host = "\(remoteHost)"
+                }
+                if !library.isPaired(sender), let host, let port = request.listenPort, port > 0,
+                   let name = request.deviceName, !name.isEmpty,
+                   request.method == SyncMethod.presence.rawValue ||
+                   (request.method == SyncMethod.hello.rawValue && request.checkFileAccess != true) {
+                    let previous = announcements[sender]
+                    if previous != nil || announcements.count < 128 {
+                        announcements[sender] = DropDevice(
+                            id: sender, name: name, kind: request.senderKind == "mac" ? .mac : .phone,
+                            rootPath: "/LeoDrop", isLocal: false, isOnline: true,
+                            lastSeenAt: Date(), lastKnownHost: host, lastKnownPort: port
+                        )
+                        if previous?.lastKnownHost != host || previous?.lastKnownPort != port || previous?.name != name {
+                            rebuildNearby()
+                        }
+                    }
                 }
                 library.noteContact(deviceID: sender, host: host, port: request.listenPort)
                 if request.method == SyncMethod.presence.rawValue, library.isPaired(sender) {
@@ -1598,7 +1629,7 @@ public final class DropSyncEngine: ObservableObject {
                     byteCount: size,
                     deviceID: library.localDevice.id,
                     deviceName: library.localDevice.name,
-                    listenPort: listeningPort
+                    listenPort: listeningPort, senderKind: "mac"
                 )
             )
             try await channel.sendFile(from: url) { fraction in
