@@ -70,6 +70,9 @@ struct DropDevicesPane: View {
                 ForEach(state.sync.nearbyDevices) { device in
                     HStack {
                         Label(device.displayName, systemImage: device.kind.systemImage)
+                        Text(DropDeviceBadge.code(for: device.id))
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.secondary)
                         Spacer()
                         addressField(device)
                         pairButton(device)
@@ -147,6 +150,9 @@ struct DropDevicesPane: View {
                 Text(device.displayName)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
+                Text(DropDeviceBadge.code(for: device.id))
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
             }
             .frame(minWidth: 65, maxWidth: 210, alignment: .leading)
 

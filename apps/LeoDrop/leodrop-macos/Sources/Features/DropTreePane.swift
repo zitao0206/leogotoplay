@@ -26,7 +26,9 @@ struct DropTreePane: View {
         let targeted = hoveredID == device.id
         return senderRow(
             icon: device.dropSymbol, title: device.displayName,
-            subtitle: targeted ? "松开以发送" : (device.isOnline ? "在线" : "离线"),
+            subtitle: targeted
+                ? "松开以发送"
+                : "\(device.isOnline ? DropL("在线") : DropL("离线")) · \(DropDeviceBadge.code(for: device.id))",
             count: state.unreadItems(for: device.id),
             selected: state.route == .drop && state.currentDropDeviceID == device.id,
             online: device.isOnline, status: device.isOnline,

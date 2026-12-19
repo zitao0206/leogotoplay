@@ -137,7 +137,11 @@ struct DropDevicesView: View {
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 11) {
-                    DropDeviceGlyph(name: peer.name, size: 42)
+                    DropDeviceBadgeView(
+                        deviceID: peer.peerID ?? peer.id,
+                        size: 42,
+                        symbol: DropDeviceGlyph.symbol(for: peer.name)
+                    )
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(model.shortName(peer.name))
@@ -160,12 +164,18 @@ struct DropDevicesView: View {
                         .foregroundStyle(Color(dropHex: 0x62626A))
                 }
 
-                Text(dropFingerprint(peer))
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(Color(dropHex: 0x6D6D75))
-                    .lineLimit(1)
-                    .padding(.top, 10)
-                    .padding(.leading, 53)
+                HStack(spacing: 6) {
+                    Text(DropL("设备码"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color(dropHex: 0x6D6D75))
+                    Text(dropDeviceCode(peer))
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Color(dropHex: 0x8E8E96))
+                        .tracking(0.8)
+                }
+                .lineLimit(1)
+                .padding(.top, 10)
+                .padding(.leading, 53)
             }
             .padding(14)
             .background(Color.dropCard)
@@ -359,7 +369,11 @@ struct DropPairingFlowSheet: View {
                 VStack(spacing: 0) {
                     ForEach(Array(peers.enumerated()), id: \.element.id) { index, peer in
                         HStack(spacing: 11) {
-                            DropDeviceGlyph(name: peerTitle(peer), size: 38, accented: false)
+                            DropDeviceBadgeView(
+                                deviceID: peer.id,
+                                size: 38,
+                                symbol: peerKindSymbol(peer)
+                            )
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(peerTitle(peer))
                                     .font(.system(size: 13.5, weight: .semibold))
@@ -370,7 +384,7 @@ struct DropPairingFlowSheet: View {
                                     Image(systemName: peerKindSymbol(peer))
                                         .font(.system(size: 9.5, weight: .semibold))
                                         .foregroundStyle(Color.dropInk3)
-                                    Text("\(peerTitle(peer)) · \(peerAddressText(peer))")
+                                    Text("\(peerTitle(peer)) · \(peerAddressText(peer)) · \(DropDeviceBadge.code(for: peer.id))")
                                         .font(.system(size: 10.5))
                                         .foregroundStyle(Color.dropInk3)
                                         .lineLimit(1)
@@ -705,7 +719,7 @@ private struct DropDeviceDetailSheet: View {
             case .actions:
                 DropSheetHeader(
                     title: model.shortName(peer.name),
-                    subtitle: dropPeerStatus(peer)
+                    subtitle: "\(dropPeerStatus(peer)) · \(DropL("设备码")) \(dropDeviceCode(peer))"
                 )
 
                 DropActionCard {

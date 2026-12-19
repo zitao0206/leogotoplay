@@ -256,12 +256,14 @@ struct DropDeviceGlyph: View {
     var size: CGFloat = 42
     var accented = true
 
-    private var icon: String {
+    static func symbol(for name: String) -> String {
         let lower = name.lowercased()
         if lower.contains("ipad") { return "ipad" }
         if lower.contains("mac") || lower.contains("book") || lower.contains("imac") { return "laptopcomputer" }
         return "iphone"
     }
+
+    private var icon: String { Self.symbol(for: name) }
 
     var body: some View {
         RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
@@ -286,15 +288,9 @@ struct DropStatusDot: View {
     }
 }
 
-func dropFingerprint(_ peer: DropPeer) -> String {
-    let raw = (peer.peerID ?? peer.id)
-        .replacingOccurrences(of: "-", with: "")
-        .uppercased()
-    let chars = Array(raw.filter { $0.isHexDigit })
-    guard chars.count >= 12 else { return peer.fingerprint }
-    return stride(from: 0, to: 12, by: 2)
-        .map { String(chars[$0..<min($0 + 2, chars.count)]) }
-        .joined(separator: ":")
+/// 设备码：由 deviceID 派生的 4 位短码，用来在列表里认出具体哪一台。
+func dropDeviceCode(_ peer: DropPeer) -> String {
+    DropDeviceBadge.code(for: peer.peerID ?? peer.id)
 }
 
 // MARK: - 文件
