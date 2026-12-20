@@ -1385,6 +1385,7 @@ final class DropAppModel: ObservableObject {
             host: known?.host,
             port: known?.port
         )
+        mergeStaleIdentities(for: peer)
         if let index = devices.firstIndex(where: { $0.peerID == request.deviceID }) {
             devices[index].name = displayName
             devices[index].isOnline = true
@@ -1492,6 +1493,7 @@ final class DropAppModel: ObservableObject {
             }
             devices.removeAll { $0.peerID?.hasPrefix("manual-") == true }
         }
+        mergeStaleIdentities(for: peer)
         if !devices.contains(where: { $0.peerID == result.deviceID }) {
             devices.append(peer)
             saveDevices()
@@ -2191,8 +2193,71 @@ final class DropAppModel: ObservableObject {
             copy.host = DropHostAddress.normalizedHost(copy.host)
             return copy
         }
+        dedupeLoadedDevices()
         selectedPeerID = UserDefaults.standard.string(forKey: "leodrop.lastTarget")
         ensureSelection()
+    }
+
+    /// 同一台机器因为重装/换安装身份会带着新的 deviceID 再来配一次，
+    /// 本机旧记录就成了一台永远离线的「同名幽灵设备」。配对时按
+    /// 「同名 + 同地址（或一方没地址）」把旧身份合并掉，只留新的这条。
+    private func mergeStaleIdentities(for peer: DropPeer) {
+        guard !peer.name.isEmpty else { return }
+        let stale = devices.filter { candidate in
+            guard candidate.peerID != peer.peerID, candidate.name == peer.name else { return false }
+            guard let oldHost = candidate.host, let newHost = peer.host else { return true }
+            return oldHost == newHost
+        }
+        guard !stale.isEmpty else { return }
+        for old in stale {
+            if let key = old.peerID {
+                if DropLibrary.alias(for: key) != nil, let newKey = peer.peerID,
+                   DropLibrary.alias(for: newKey) == nil {
+                    DropLibrary.saveAlias(old.name, for: newKey)
+                }
+                DropFileAccess.record(key, revoked: true)
+                deliveredTo.removeValue(forKey: key)
+            }
+            devices.removeAll { $0.id == old.id }
+            if selectedPeerID == old.id { selectedPeerID = peer.id }
+            if selectedMessagePeerID == old.id { selectedMessagePeerID = peer.id }
+        }
+        persistDeliveries()
+        saveDevices()
+    }
+
+    /// 老数据里同一台机器可能有两条配对记录，启动时合并：只留最近那条，备注名跟着走。
+    /// 这里只按「同名 + 同一 IP」合并——没有地址的记录不参与，免得把两台同名设备并掉。
+    private func dedupeLoadedDevices() {
+        var kept: [DropPeer] = []
+        for peer in devices {
+            let duplicateIndex = kept.firstIndex { existing in
+                existing.peerID != peer.peerID
+                    && existing.name == peer.name
+                    && existing.host != nil
+                    && existing.host == peer.host
+            }
+            guard let index = duplicateIndex else {
+                kept.append(peer)
+                continue
+            }
+            let newer = peer.pairedAt >= kept[index].pairedAt ? peer : kept[index]
+            let older = newer.id == peer.id ? kept[index] : peer
+            if let olderKey = older.peerID {
+                DropFileAccess.record(olderKey, revoked: true)
+                deliveredTo.removeValue(forKey: olderKey)
+                if DropLibrary.alias(for: olderKey) != nil, let newKey = newer.peerID,
+                   DropLibrary.alias(for: newKey) == nil {
+                    DropLibrary.saveAlias(older.name, for: newKey)
+                }
+            }
+            kept[kept.firstIndex { $0.id == older.id }!] = newer
+        }
+        if kept.count != devices.count {
+            devices = kept
+            persistDeliveries()
+            saveDevices()
+        }
     }
 
     private func saveDevices() {

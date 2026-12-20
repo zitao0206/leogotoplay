@@ -60,6 +60,7 @@ public final class DropLibrary: ObservableObject {
         )
         loadState()
         loadPairedDevices()
+        dedupePairedIdentities()
         localDevice = DropDevice(
             id: state.deviceID,
             name: state.deviceName,
@@ -625,10 +626,18 @@ public final class DropLibrary: ObservableObject {
 
     /// 配对：记住这台设备，并把它放进设备列表。
     public func pair(_ device: DropDevice) {
+        // 对端重装 / 换了安装身份后会带着新的 deviceID 重新配对，
+        // 本机旧的那条记录就成了一台「同名但永远离线」的幽灵设备。
+        // 配对时先按「同名 + 同类型 + 地址对得上」把旧身份合并掉。
+        let stale = staleIdentity(for: device)
+        if let stale {
+            forgetStaleIdentity(stale.id, replacingWith: device.id)
+        }
         DropFileAccess.record(device.id, revoked: false)
         pairedDeviceIDs.insert(device.id)
         var fresh = device
         fresh.isLocal = false
+        if fresh.pinnedAt == nil { fresh.pinnedAt = stale?.pinnedAt }
         fresh.localName = Self.alias(for: device.id) ?? device.localName
         restoreIncomingFolder(for: device.id)
         updateRemoteDevice(fresh)
@@ -645,6 +654,31 @@ public final class DropLibrary: ObservableObject {
         persistPairedDevices()
     }
 
+    /// 找到与新身份重复的旧记录：同名、同类型，且地址能对上（任一边没有地址时只按名字判断）。
+    private func staleIdentity(for device: DropDevice) -> DropDevice? {
+        guard !device.name.isEmpty, device.name != DropText("另一台设备") else { return nil }
+        return remoteDevices.first { candidate in
+            guard candidate.id != device.id, pairedDeviceIDs.contains(candidate.id) else { return false }
+            guard candidate.name == device.name, candidate.kind == device.kind else { return false }
+            guard let oldHost = candidate.lastKnownHost, let newHost = device.lastKnownHost else { return true }
+            return oldHost == newHost
+        }
+    }
+
+    /// 把旧身份从配对表里摘掉，但保留用户起的备注名、置顶和推进来的文件。
+    private func forgetStaleIdentity(_ staleID: String, replacingWith newID: String) {
+        if let alias = remoteDevices.first(where: { $0.id == staleID })?.localName {
+            Self.saveAlias(alias, for: staleID)
+            if Self.alias(for: newID) == nil { Self.saveAlias(alias, for: newID) }
+        }
+        // 置顶状态由调用方写进新记录（pair 会把 stale 的 pinnedAt 带过去）。
+        DropFileAccess.record(staleID, revoked: true)
+        pairedDeviceIDs.remove(staleID)
+        remoteDevices.removeAll { $0.id == staleID }
+        remoteManifests[staleID] = nil
+        Self.log.notice("merged stale paired identity \(staleID, privacy: .public) into \(newID, privacy: .public)")
+    }
+
     private static let pairedStorageKey = "leodrop.paired.devices.v1"
     private static let pairedSnapshotKey = "leodrop.paired.snapshots.v1"
 
@@ -659,6 +693,47 @@ public final class DropLibrary: ObservableObject {
                 remoteDevices.append(device)
             }
         }
+    }
+
+    /// 老版本留下的重复身份：同一台机器因为重装/换身份出现过两条配对记录。
+    /// 启动时按「同名 + 同类型 + 地址对得上」合并，只留最近见过的一条。
+    private func dedupePairedIdentities() {
+        var seen: [String: DropDevice] = [:]
+        var removed: [String] = []
+        for device in remoteDevices where pairedDeviceIDs.contains(device.id) {
+            guard !device.name.isEmpty, device.name != DropText("另一台设备") else { continue }
+            let key = device.name + "|" + device.kind.rawValue
+            guard let previous = seen[key] else {
+                seen[key] = device
+                continue
+            }
+            let hostConflict = previous.lastKnownHost != nil
+                && device.lastKnownHost != nil
+                && previous.lastKnownHost != device.lastKnownHost
+            if hostConflict {
+                // 地址对不上：两台不同的机器恰好同名，都保留。
+                removed.append("")
+                continue
+            }
+            let keepNewer = (device.lastSeenAt ?? .distantPast) >= (previous.lastSeenAt ?? .distantPast)
+            let keep = keepNewer ? device : previous
+            let drop = keepNewer ? previous : device
+            seen[key] = keep
+            removed.append(drop.id)
+            if let alias = drop.localName, Self.alias(for: keep.id) == nil {
+                Self.saveAlias(alias, for: keep.id)
+            }
+        }
+        let dropped = removed.filter { !$0.isEmpty }
+        guard !dropped.isEmpty else { return }
+        for id in dropped {
+            DropFileAccess.record(id, revoked: true)
+            pairedDeviceIDs.remove(id)
+            remoteDevices.removeAll { $0.id == id }
+            remoteManifests[id] = nil
+        }
+        persistPairedDevices()
+        Self.log.notice("deduped \(dropped.count, privacy: .public) duplicate paired identities")
     }
 
     private func persistPairedDevices() {
