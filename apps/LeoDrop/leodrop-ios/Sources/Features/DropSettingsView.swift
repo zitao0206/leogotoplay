@@ -168,12 +168,12 @@ struct DropSettingsView: View {
             supportLink(DropL("关于 LeoDrop")) { sheet = .about }
             supportLink(DropL("支持开发者"), detail: DropL("打赏")) { showSupport = true }
             supportLink(DropL("联系作者")) { showContact = true }
-            supportLink(DropL("给 App 打分")) { rateApp() }
+            supportLink(DropL("给 App 打分"), detail: "App Store") { rateApp() }
             supportLink(DropL("隐私政策")) { sheet = .legal(.privacy) }
             supportLink(DropL("用户协议")) { sheet = .legal(.terms) }
             DropSettingRow(title: DropL("版本号"), showsDivider: false) {
                 HStack(spacing: 10) {
-                    Text(versionText).font(.subheadline.monospacedDigit()).foregroundStyle(Color.dropInk3)
+                    Text(versionText).font(.subheadline.monospacedDigit()).foregroundStyle(Color.dropAccent)
                         .fixedSize()
                     DropUpdateButton(localize: DropL)
                         .font(.subheadline)
@@ -185,22 +185,16 @@ struct DropSettingsView: View {
         }
     }
 
+    /// 与 LeoCool 设置页一致：左侧标题白色，右侧值 / 动作橘红（不再用灰字 + 箭头）。
     private func supportLink(
         _ title: String,
         detail: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
-        DropSettingRow(title: title, titleColor: .dropAccent, action: action) {
-            HStack(spacing: 6) {
-                if let detail {
-                    Text(detail).font(.system(size: 13.5))
-                        .foregroundStyle(Color.dropInk2)
-                }
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(Color.dropInk3)
+        DropSettingRow(title: title, titleColor: .dropInk, action: action) {
+            Text(detail ?? DropL("查看"))
+                .font(.system(size: 13.5))
+                .foregroundStyle(Color.dropAccent)
         }
     }
 
