@@ -25,9 +25,6 @@ public struct CoolInfoView: View {
     @StateObject private var tips = CoolTipStore.shared
     @State private var alert: TipAlert?
 
-    /// 某个档位还拿不到商品时展示的占位金额（与商店定价一致），仅维持版式。
-    private static let placeholderAmounts = ["0.99", "1.99", "4.99", "9.99", "19.99"]
-
     private enum TipAlert: Int, Identifiable {
         case unavailable, thanks, failed
         var id: Int { rawValue }
@@ -95,7 +92,7 @@ public struct CoolInfoView: View {
 
     private var header: some View {
         HStack {
-            Text(localize(page == .about ? "关于 LeoCool" : "支持 LeoCool")).font(.title2.bold())
+            Text(localize(page == .about ? "关于 LeoCool" : "支持开发者")).font(.title2.bold())
             Spacer()
             Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title2) }
                 .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(localize("关闭"))
@@ -119,31 +116,24 @@ public struct CoolInfoView: View {
                 .font(.body).multilineTextAlignment(.center).lineSpacing(4)
                 .frame(maxWidth: 360).padding(.top, 30).padding(.bottom, 20)
 
-            ForEach(Array(CoolTipStore.productIDs.enumerated()), id: \.element) { index, id in
-                if let product = tips.products.first(where: { $0.id == id }) {
-                    Button {
-                        Task { await tips.purchase(product) }
-                    } label: {
-                        tipLabel(localize("赞赏") + " " + product.displayPrice,
-                                 busy: tips.purchasingID == product.id)
+            // 档位永远画满 5 个：真实商品 > 本地缓存价格 > 内置占位价，
+            // 商品还没回来时用户看到的也是上次拿到的价格，不会是一串空档位。
+            ForEach(tips.tiers) { tier in
+                Button {
+                    Task {
+                        await tips.purchase(id: tier.id)
+                        if tips.unavailable {
+                            tips.unavailable = false
+                            alert = .unavailable
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .disabled(tips.purchasingID != nil)
-                } else {
-                    // 商店尚未返回这一档（常见于新商品生效延迟）：保留档位但不可点。
-                    Button {
-                        guard !tips.isLoading else { return }
-                        alert = .unavailable
-                    } label: {
-                        tipLabel(tips.isLoading
-                                 ? localize("赞赏")
-                                 : localize("赞赏") + " US$" + Self.placeholderAmounts[index],
-                                 busy: false)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(tips.isLoading)
-                    .opacity(tips.isLoading ? 1 : 0.55)
+                } label: {
+                    tipLabel(localize("赞赏") + " " + tier.priceText,
+                             busy: tips.purchasingID == tier.id)
                 }
+                .buttonStyle(.plain)
+                .disabled(tips.purchasingID != nil)
+                .opacity(tier.isLive ? 1 : 0.65)
             }
 
             Text(localize("赞赏完全自愿，不影响任何功能的使用。"))

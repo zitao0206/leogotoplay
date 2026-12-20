@@ -17,12 +17,53 @@ public final class CoolTipStore: ObservableObject {
     @Published public private(set) var isLoading = false
     /// 商品拿不到（离线、未配置、商店不可用）时为真，界面退回占位样式。
     @Published public private(set) var isUnavailable = false
+    /// 上次成功取到的价格（按商品 ID），离线 / 冷启动时先顶上，避免整页空着。
+    @Published public private(set) var cachedPrices: [String: String] = CoolTipStore.readCachedPrices()
     @Published public private(set) var purchasingID: String?
     @Published public var thanked = false
     @Published public var failed = false
+    /// 点了一个当前拿不到商品的档位时为真，界面提示「赞赏暂未开放」。
+    @Published public var unavailable = false
 
     private var updatesTask: Task<Void, Never>?
     private var didLoad = false
+
+    // MARK: 价格缓存
+
+    private static let priceCacheKey = "cool.tips.prices.v1"
+    private static let priceCountryKey = "cool.tips.prices.country.v1"
+
+    /// 还没拿过任何价格的档位，用与 App Store Connect 一致的美元档位维持版式。
+    static let placeholderPrices = ["US$0.99", "US$1.99", "US$4.99", "US$9.99", "US$19.99"]
+
+    private static func readCachedPrices() -> [String: String] {
+        UserDefaults.standard.dictionary(forKey: priceCacheKey) as? [String: String] ?? [:]
+    }
+
+    /// 5 个档位的展示数据：优先真实商品 → 本地缓存价格 → 内置占位价。
+    public var tiers: [CoolTipTier] {
+        Self.productIDs.enumerated().map { index, id in
+            if let product = products.first(where: { $0.id == id }) {
+                return CoolTipTier(id: id, priceText: product.displayPrice, isLive: true)
+            }
+            if let cached = cachedPrices[id] {
+                return CoolTipTier(id: id, priceText: cached, isLive: false)
+            }
+            return CoolTipTier(id: id, priceText: Self.placeholderPrices[index], isLive: false)
+        }
+    }
+
+    /// 价格落盘：换了商店地区就整份作废，避免拿旧币种的价格误导用户。
+    private func rememberPrices(_ fetched: [Product], country: String?) {
+        var map: [String: String] = [:]
+        for product in fetched { map[product.id] = product.displayPrice }
+        guard !map.isEmpty else { return }
+        let stored = UserDefaults.standard.string(forKey: Self.priceCountryKey)
+        let merged = (country != nil && stored != nil && country != stored) ? map : map.merging(cachedPrices) { new, _ in new }
+        cachedPrices = merged
+        UserDefaults.standard.set(merged, forKey: Self.priceCacheKey)
+        if let country { UserDefaults.standard.set(country, forKey: Self.priceCountryKey) }
+    }
 
     private init() {}
 
@@ -55,12 +96,34 @@ public final class CoolTipStore: ObservableObject {
         do {
             let fetched = try await Self.fetchProducts()
             products = Self.sorted(fetched)
+            if !products.isEmpty {
+                rememberPrices(products, country: await Self.currentStorefrontCountry())
+            }
             isUnavailable = products.isEmpty
             didLoad = !products.isEmpty
         } catch {
             isUnavailable = products.isEmpty
             didLoad = false
         }
+    }
+
+    private static func currentStorefrontCountry() async -> String? {
+        await Storefront.current?.countryCode
+    }
+
+    /// 按 ID 打赏：商品还没拉到就先补拉一次，仍拿不到再交给界面提示。
+    public func purchase(id: String) async {
+        if let product = products.first(where: { $0.id == id }) {
+            await purchase(product)
+            return
+        }
+        guard !isLoading else { return }
+        await load()
+        guard let product = products.first(where: { $0.id == id }) else {
+            unavailable = true
+            return
+        }
+        await purchase(product)
     }
 
     private static func fetchProducts() async throws -> [Product] {
@@ -111,5 +174,19 @@ public final class CoolTipStore: ObservableObject {
 
     private static func sorted(_ products: [Product]) -> [Product] {
         productIDs.compactMap { id in products.first { $0.id == id } }
+    }
+}
+
+/// 打赏页单个档位的展示数据（可能来自真实商品、缓存或内置占位价）。
+public struct CoolTipTier: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let priceText: String
+    /// 是否已经拿到真实商品（只有真实商品可以直接购买）。
+    public let isLive: Bool
+
+    public init(id: String, priceText: String, isLive: Bool) {
+        self.id = id
+        self.priceText = priceText
+        self.isLive = isLive
     }
 }
