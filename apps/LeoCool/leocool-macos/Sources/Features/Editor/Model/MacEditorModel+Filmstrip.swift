@@ -470,6 +470,20 @@ extension MacEditorModel {
                 values.append(NSValue(time: time))
             }
 
+            if let media = decoding[sourceID] {
+                defer { pendingSlots.subtract(group.keys) }
+                for (key, time) in zip(group.keys, group.times) {
+                    guard !Task.isCancelled else { return }
+                    guard let image = try? await media.thumbnails.thumbnail(at: time) else { continue }
+                    storeSourceFrame(image, sourceID: sourceID, time: time)
+                    if key.step == MacFilmKey.token(max(thumbnailInterval, Self.minThumbnailInterval)) {
+                        provisionalSlots.remove(key)
+                        frameBuffer[key] = image
+                        scheduleFrameFlush()
+                    }
+                }
+                continue
+            }
             let generator = AVAssetImageGenerator(asset: group.asset)
             generator.appliesPreferredTrackTransform = true
             generator.maximumSize = CGSize(width: 200, height: 200)

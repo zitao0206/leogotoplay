@@ -61,8 +61,8 @@ final class MacEditorModel: ObservableObject {
 
     /// 每条素材的轨道（按素材 id 缓存，第一次用到时才读）
     struct MaterialTracks {
-        let asset: AVURLAsset
-        let videoTrack: AVAssetTrack?
+        var asset: AVURLAsset
+        var videoTrack: AVAssetTrack?
         let audioTrack: AVAssetTrack?
         let audioRange: CMTimeRange
         /// 视频轨真实覆盖的范围（容器时长可能比它长，见 loadTracks 里的截断防护）
@@ -82,6 +82,7 @@ final class MacEditorModel: ObservableObject {
         /// 源文件字节数（导出面板「视频大小」用）
         var fileSize: Int64 = 0
     }
+    var decoding: [UUID: EditorMedia] = [:]
     var materialTracks: [UUID: MaterialTracks] = [:]
     /// 哪些素材的 NV12 直读快路径会假报解码错（该素材用逐帧合成才稳定）：
     /// 记下来，下次同素材导出直接走慢路径，不用再白跑一遍几十万帧

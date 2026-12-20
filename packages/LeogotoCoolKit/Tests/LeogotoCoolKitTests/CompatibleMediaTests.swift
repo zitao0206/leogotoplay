@@ -52,6 +52,29 @@ final class CompatibleMediaTests: XCTestCase {
         XCTAssertGreaterThan(widths.count, 1)
     }
 
+    func testEditorPreview() async throws {
+        guard let path = ProcessInfo.processInfo.environment["LEOCOOL_STREAM_MP4"] else { throw XCTSkip() }
+        let url = URL(fileURLWithPath: path)
+        let asset = AVURLAsset(url: url)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let source = try XCTUnwrap(tracks.first)
+        let size = try await source.load(.naturalSize)
+        let reader = try XCTUnwrap(StreamingVideo(url, size: size, transform: .identity))
+        let comp = AVMutableComposition()
+        let track = try XCTUnwrap(comp.addMutableTrack(withMediaType: .video, preferredTrackID: 1))
+        let range = CMTimeRange(start: CMTime(seconds: 1500, preferredTimescale: 600), duration: CMTime(value: 8, timescale: 1))
+        try track.insertTimeRange(range, of: source, at: .zero)
+        track.scaleTimeRange(track.timeRange, toDuration: CMTime(value: 4, timescale: 1))
+        let geometry = CompositionSegment(timeRange: track.timeRange, naturalSize: size, preferredTransform: .identity)
+        let preview = try XCTUnwrap(EditorPreview.make(track: track, segments: [geometry], readers: [url: reader], size: size, fps: 30))
+        let generator = AVAssetImageGenerator(asset: comp)
+        generator.videoComposition = preview
+        for seconds in [2, 0, 3] {
+            let result = try await generator.image(at: CMTime(value: Int64(seconds), timescale: 1))
+            XCTAssertEqual(result.image.width, 1280)
+        }
+    }
+
     func testRemoteMediaBypassesLocalConversion() async throws {
         let url = URL(string: "https://example.invalid/media.mp4")!
         let result = try await CompatibleMedia.shared.resolve(url)

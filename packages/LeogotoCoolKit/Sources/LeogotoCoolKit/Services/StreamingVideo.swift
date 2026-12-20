@@ -27,6 +27,18 @@ public actor StreamingVideo {
         scopedURL?.stopAccessingSecurityScopedResource()
     }
 
+    private var lastPreview: CGImage?
+
+    func previewFrame(at seconds: Double) throws -> CGImage? {
+        switch try pull(seconds) {
+        case .pending: return nil
+        case .image(let frame): lastPreview = frame
+        case .unchanged:
+            guard lastPreview != nil else { throw AVError(.decodeFailed) }
+        }
+        return lastPreview
+    }
+
     enum Pull {
         case image(CGImage), pending, unchanged
     }

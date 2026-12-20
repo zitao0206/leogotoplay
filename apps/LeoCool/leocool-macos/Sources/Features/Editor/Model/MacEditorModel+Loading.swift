@@ -41,11 +41,10 @@ extension MacEditorModel {
         defer { mediaPreparation = nil }
         let asset: AVURLAsset
         do {
-            let resolved = try await CompatibleMedia.shared.resolve(material.url) { progress in
-                if !Task.isCancelled { self.mediaPreparation = progress }
-            }
+            let (original, media) = try await CompatibleMedia.shared.editing(material.url)
             try Task.checkCancellation()
-            asset = AVURLAsset(url: resolved)
+            decoding[material.id] = media
+            asset = original
         } catch {
             if !Task.isCancelled { errorMessage = error.localizedDescription }
             return

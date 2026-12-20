@@ -224,7 +224,7 @@ struct MacMineView: View {
                 HStack(spacing: 10) {
                     Text(appVersionText)
                         .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(MacTheme.accent)
                     linkButton(T("检查更新")) { checkUpdate() }
                 }
             }
@@ -328,7 +328,12 @@ struct MacMineView: View {
     }
 
     private func linkButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action).buttonStyle(.link)
+        // 右侧动作统一橘红（系统 .link 会跟着 Appearance 变成蓝/灰），与 iOS 一致。
+        Button(action: action) {
+            Text(title).foregroundStyle(MacTheme.accent)
+        }
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
     }
 
     /// 邮件反馈：一个 mailto 就够，带上主题方便筛反馈
@@ -391,7 +396,7 @@ struct MacMineView: View {
     private func settingRow<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         HStack {
             // V6.52：行文字比系统 .callout（13pt）大 2 号
-            Text(title).font(.system(size: 15))
+            Text(title).font(.system(size: 15)).foregroundStyle(.primary)
             Spacer()
             content()
         }

@@ -243,7 +243,18 @@ extension MacEditorModel {
         )
     }
 
+    // Swap only between edits, never replace a player item in the middle of a gesture.
+    func adoptReadyProxies() {
+        for (id, media) in decoding {
+            guard let proxy = media.proxy, let video = media.proxyTrack else { continue }
+            materialTracks[id]?.asset = proxy
+            materialTracks[id]?.videoTrack = video
+            decoding[id] = nil
+        }
+    }
+
     func rebuildComposition(preserveTime: Double?) {
+        adoptReadyProxies()
         player.pause()
         isPlaying = false
         guard !clips.isEmpty else {
@@ -280,7 +291,13 @@ extension MacEditorModel {
         let item = AVPlayerItem(asset: built.composition)
         // V2.10.0：多段素材尺寸 / 方向不一致时，按段等比适配到第一段的画布，
         // 否则第二段会被第一段的 transform 硬拉变形
-        if let videoComposition = previewVideoComposition(in: built.composition) {
+        var readers: [URL: StreamingVideo] = [:]
+        for media in decoding.values { readers[media.source.standardizedFileURL] = media.reader }
+        if let video = built.composition.tracks(withMediaType: .video).first,
+           let preview = EditorPreview.make(track: video, segments: compositionSegments(),
+                                            readers: readers, size: canvasSize, fps: 30) {
+            item.videoComposition = preview
+        } else if let videoComposition = previewVideoComposition(in: built.composition) {
             item.videoComposition = videoComposition
         }
         player.replaceCurrentItem(with: item)

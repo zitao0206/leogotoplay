@@ -113,6 +113,7 @@ final class EditorViewModel: ObservableObject {
     }
 
     let source: Source
+    private var decoding: EditorMedia?
     private var proxyURL: URL?
     var mediaURL: URL { proxyURL ?? source.url }
     let player: AVPlayer
@@ -289,12 +290,10 @@ final class EditorViewModel: ObservableObject {
         isLoading = true
         defer { mediaPreparation = nil }
         do {
-            let resolved = try await CompatibleMedia.shared.resolve(source.url) { progress in
-                if !Task.isCancelled { self.mediaPreparation = progress }
-            }
+            let (asset, media) = try await CompatibleMedia.shared.editing(source.url)
             try Task.checkCancellation()
-            proxyURL = resolved
-            player.replaceCurrentItem(with: AVPlayerItem(url: resolved))
+            proxyURL = asset.url
+            decoding = media
         } catch {
             isLoading = false
             if !Task.isCancelled { errorMessage = error.localizedDescription }
@@ -525,6 +524,14 @@ final class EditorViewModel: ObservableObject {
         guard !clips.isEmpty, outputDuration > 0.01, !isAudioSource else { return }
         let firstSource = sourceTime(forCompositionTime: 0)
         let clampedFirst = min(max(firstSource, 0), max(duration - 0.01, 0))
+        if let decoding {
+            if let image = try? await decoding.thumbnails.thumbnail(at: clampedFirst) {
+                posterFrame = UIImage(cgImage: image)
+                storeFrame(UIImage(cgImage: image), atSourceTime: clampedFirst)
+                scheduleRevisionBump()
+            }
+            return
+        }
         await ThumbnailService.generateFramesStreaming(
             forVideoAt: mediaURL,
             times: [clampedFirst]
@@ -612,7 +619,7 @@ final class EditorViewModel: ObservableObject {
     private func pumpFilmstripQueue() {
         guard !stripBusy, !stripQueue.isEmpty else { return }
         let url = mediaURL
-        let session = stripSession(for: url)
+
         let batch = Array(stripQueue.prefix(6))
         stripQueue.removeFirst(batch.count)
         stripBusy = true
@@ -622,6 +629,24 @@ final class EditorViewModel: ObservableObject {
         let sourceTimes = batch.map(\.source)
         let tolerance = decodeTolerance(for: sourceTimes)
 
+        if let decoding {
+            Task(priority: .utility) { [weak self] in
+                for item in batch {
+                    guard self?.stripBatchID == batchID else { return }
+                    if let image = try? await decoding.thumbnails.thumbnail(at: item.source),
+                       self?.filmstripGeneration == generation {
+                        self?.storeFrame(UIImage(cgImage: image), atSourceTime: item.source)
+                        self?.scheduleRevisionBump()
+                    }
+                }
+                guard let self, self.stripBatchID == batchID else { return }
+                for item in batch { self.frameRequestsInFlight.remove(item.tick) }
+                self.stripBusy = false
+                self.pumpFilmstripQueue()
+            }
+            return
+        }
+        let session = stripSession(for: url)
         session.request(times: sourceTimes, tolerance: tolerance) { index, image in
             guard sourceTimes.indices.contains(index) else { return }
             let frame = UIImage(cgImage: image)
@@ -1191,6 +1216,10 @@ final class EditorViewModel: ObservableObject {
         isRebuilding = true
         defer { isRebuilding = false }
 
+        if let proxy = decoding?.proxy {
+            proxyURL = proxy.url
+            decoding = nil
+        }
         let wasPlaying = resumePlayback ?? isPlaying
         let asset = AVURLAsset(url: mediaURL)
         let comp = AVMutableComposition()
@@ -1322,6 +1351,14 @@ final class EditorViewModel: ObservableObject {
         // 预览仍走图层旋转 + SwiftUI 裁剪框放大；逐段 videoComposition 只用于导出。
         // 播放器对带逐段变换的 videoComposition 在部分角度会渲染成黑屏，预览不能走这条。
         previewVideoSize = CGSize(width: abs(sourceDisplay.width), height: abs(sourceDisplay.height))
+        if let decoding, let compVideo {
+            // The view already applies user rotation and crop on iOS.
+            let geometry = videoSegments.map {
+                CompositionSegment(timeRange: $0.timeRange, naturalSize: sourceNaturalSize, preferredTransform: sourcePreferred)
+            }
+            item.videoComposition = EditorPreview.make(track: compVideo, segments: geometry,
+                readers: [decoding.source.standardizedFileURL: decoding.reader], size: previewVideoSize, fps: 30)
+        }
         syncPreviewRotation()
 
         suppressTimeUpdates = true
@@ -1574,7 +1611,21 @@ final class EditorViewModel: ObservableObject {
             isCancellingExport = false
         }
 
-        guard let videoURL = await performExport(options: options, composition: composition) else {
+        if let decoding {
+            do {
+                try await decoding.waitForProxy(cancelled: { self.isCancellingExport }) { progress in
+                    self.mediaPreparation = decoding.progress
+                }
+                mediaPreparation = nil
+                await rebuildComposition(playhead: currentTime, resumePlayback: false)
+            } catch {
+                mediaPreparation = nil
+                if !(error is CancellationError) { errorMessage = error.localizedDescription }
+                return nil
+            }
+        }
+        guard self.decoding == nil, !isRebuilding, let ready = self.composition else { return nil }
+        guard let videoURL = await performExport(options: options, composition: ready) else {
             return nil
         }
         try? await Task.sleep(nanoseconds: 1_000_000_000)

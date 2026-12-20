@@ -30,13 +30,13 @@ public actor CompatibleMedia {
         return folder
     }()
 
-    public func resolve(_ source: URL, onProgress: @MainActor @Sendable (Progress) -> Void = { _ in }) async throws -> URL {
+    public func resolve(_ source: URL, priority: TaskPriority = .userInitiated, onProgress: @MainActor @Sendable (Progress) -> Void = { _ in }) async throws -> URL {
         guard source.isFileURL, ["mov", "mp4", "m4v"].contains(source.pathExtension.lowercased()) else { return source }
         let key = try Self.signature(source)
         if native.contains(key) { return source }
         if preparing[key] == nil {
             let progress = Progress(totalUnitCount: 1000)
-            let work = Task.detached(priority: .userInitiated) {
+            let work = Task.detached(priority: priority) {
                 let scope = source.startAccessingSecurityScopedResource()
                 defer { if scope { source.stopAccessingSecurityScopedResource() } }
                 return try await Self.prepare(source, key: key, progress: progress)
@@ -103,6 +103,31 @@ public actor CompatibleMedia {
         // must not block playback of otherwise valid native media.
         guard (try? await decodes(asset, seconds: seconds)) == false else { return nil }
         return asset
+    }
+
+    public func editing(_ source: URL) async throws -> (AVURLAsset, EditorMedia?) {
+        let original = AVURLAsset(url: source)
+        guard source.isFileURL, ["mp4", "mov", "m4v"].contains(source.pathExtension.lowercased()) else {
+            return (original, nil)
+        }
+        let key = try Self.signature(source)
+        if let proxy = Self.cacheDirectory?.appendingPathComponent(key + ".mp4"),
+           FileManager.default.fileExists(atPath: proxy.path) {
+            return (AVURLAsset(url: proxy), nil)
+        }
+        guard !native.contains(key), let asset = try await Self.incompatibleAsset(source),
+              let track = try await asset.loadTracks(withMediaType: .video).first else {
+            native.insert(key)
+            return (original, nil)
+        }
+        try Task.checkCancellation()
+        let size = try await track.load(.naturalSize)
+        let transform = try await track.load(.preferredTransform)
+        guard let reader = StreamingVideo(source, size: size, transform: transform),
+              let strip = StreamingVideo(source, size: size, transform: transform) else {
+            throw AVError(.decodeFailed)
+        }
+        return (asset, await EditorMedia(source: source, reader: reader, thumbnails: strip))
     }
 
     /// Keep the original audio timeline for AVPlayer controls. Decode only the

@@ -831,6 +831,20 @@ extension MacEditorModel {
             exportStatusText = nil
         }
 
+        let needed = Set(clips.filter { $0.id != excludingClipID }.compactMap { $0.sourceID ?? materials.first?.id })
+        do {
+            for (id, media) in decoding where needed.contains(id) {
+                try await media.waitForProxy(cancelled: { self.exportCancelled }) { progress in
+                    self.exportStatusText = T("正在准备视频") + " \(Int(progress * 100))%"
+                }
+            }
+            adoptReadyProxies()
+            exportStatusText = nil
+        } catch {
+            if !(error is CancellationError) { errorMessage = error.localizedDescription }
+            return nil
+        }
+
         // 封面海报：设过封面就用它，没设过就沿用首页卡片上那张（首条素材首帧），
         // 导出时写进容器，Finder / 播放器里看到的才是用户在这里看到的那张图
         let artwork = coverArtworkData()

@@ -221,45 +221,79 @@ struct SettingsView: View {
     // MARK: - 其他（对齐 LeoDrop：关于 / 支持 / 联系 / 打分 / 法务 / 版本）
 
     private var aboutSection: some View {
+        // 左列文字统一白色，右列的值 / 动作统一橘红（Theme.accent），
+        // 避免 List 里 Button 默认把整个 label 染成 accent 色。
         Section {
-            Button(L("关于 LeoCool")) { infoPage = .about }
+            Button {
+                infoPage = .about
+            } label: {
+                aboutRow(L("关于 LeoCool"))
+            }
+            .buttonStyle(.plain)
+
             Button {
                 infoPage = .support
             } label: {
-                HStack {
-                    Text(L("支持开发者"))
-                    Spacer()
-                    Text(L("赞赏"))
-                        .foregroundStyle(.secondary)
-                }
+                aboutRow(L("支持开发者"), trailing: L("赞赏"))
             }
+            .buttonStyle(.plain)
+
             Button {
                 showContact = true
             } label: {
-                HStack {
-                    Text(L("联系作者"))
-                    Spacer()
-                    Text(L("查看"))
-                        .foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
+                aboutRow(L("联系作者"), trailing: L("查看"))
             }
             .buttonStyle(.plain)
-            Button(L("给 App 打分")) { openReviewPage() }
-            Button(L("隐私政策")) { showPrivacy = true }
-            Button(L("用户协议")) { showTerms = true }
+
+            Button {
+                openReviewPage()
+            } label: {
+                aboutRow(L("给 App 打分"), trailing: "App Store")
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                showPrivacy = true
+            } label: {
+                aboutRow(L("隐私政策"), trailing: L("查看"))
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                showTerms = true
+            } label: {
+                aboutRow(L("用户协议"), trailing: L("查看"))
+            }
+            .buttonStyle(.plain)
+
             HStack {
                 Text(L("版本号"))
+                    .foregroundStyle(.primary)
                 Spacer()
                 Text(appVersionText)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.accent)
                     .monospacedDigit()
                 Button(L("检查更新")) { checkUpdate() }
                     .buttonStyle(.borderless)
+                    .foregroundStyle(Theme.accent)
             }
         } header: {
             Text(L("其他"))
         }
+    }
+
+    /// 「其他」区块的一行：左白、右侧橘红。
+    private func aboutRow(_ title: String, trailing: String? = nil) -> some View {
+        HStack {
+            Text(title)
+                .foregroundStyle(.primary)
+            Spacer()
+            if let trailing {
+                Text(trailing)
+                    .foregroundStyle(Theme.accent)
+            }
+        }
+        .contentShape(Rectangle())
     }
 
     // MARK: - 辅助
