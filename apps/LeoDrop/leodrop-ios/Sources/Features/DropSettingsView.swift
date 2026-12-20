@@ -6,6 +6,7 @@ struct DropSettingsView: View {
     @EnvironmentObject private var model: DropAppModel
 
     @State private var sheet: SettingsSheet?
+    @State private var legalDocument: SupportDocument?
     @State private var showSupport = false
     @State private var showContact = false
     @State private var cacheBytes = 0
@@ -15,13 +16,11 @@ struct DropSettingsView: View {
 
     private enum SettingsSheet: Identifiable {
         case language
-        case legal(SupportDocument)
         case about
 
         var id: String {
             switch self {
             case .language: return "language"
-            case .legal(let doc): return "legal-\(doc.rawValue)"
             case .about: return "about"
             }
         }
@@ -40,20 +39,11 @@ struct DropSettingsView: View {
             }
         }
 
-        var paragraphs: [String] {
+        /// 与 LeoCool 一致：整篇正文（分条标题 + 更新日期），随界面语言切换。
+        var bodyText: String {
             switch self {
-            case .privacy:
-                return [
-                    DropL("LeoDrop 的文件传输只在你确认配对的设备之间、通过局域网或点对点 Wi-Fi 进行。文件保存在设备本机，不经过 LeoDrop 服务器。"),
-                    DropL("为了发现附近设备，App 会使用本地网络权限，并读取当前网络中的设备名称与地址。我们不会上传文件内容、文件名或设备标识。"),
-                    DropL("你可以随时在「设备」中解除配对，解除后不会继续建立连接。")
-                ]
-            case .terms:
-                return [
-                    DropL("LeoDrop 按现状提供，用于在可信局域网内传输你自己的文件。"),
-                    DropL("请勿发送违法、侵权或恶意内容；因设备丢失、网络配置或误删造成的文件损失，需由你自行承担。"),
-                    DropL("使用即表示你同意遵守当地法律和 App Store 的相关条款。")
-                ]
+            case .privacy: return DropLegal.privacy
+            case .terms: return DropLegal.terms
             }
         }
     }
@@ -93,8 +83,8 @@ struct DropSettingsView: View {
             try? await Task.sleep(nanoseconds: 500_000_000)
             switch args[index + 1] {
             case "language": sheet = .language
-            case "privacy": sheet = .legal(.privacy)
-            case "terms": sheet = .legal(.terms)
+            case "privacy": legalDocument = .privacy
+            case "terms": legalDocument = .terms
             case "about": sheet = .about
             case "support": showSupport = true
             default: break
@@ -116,6 +106,10 @@ struct DropSettingsView: View {
             }
         } message: {
             Text(Self.supportEmail)
+        }
+        // 与 LeoCool 同一套弹出方式：整页 sheet + 顶部导航栏 + 「完成」按钮
+        .sheet(item: $legalDocument) { doc in
+            DropLegalSheet(document: doc)
         }
         .sheet(item: $sheet) { item in
             settingsSheet(item)
@@ -169,11 +163,11 @@ struct DropSettingsView: View {
             supportLink(DropL("支持开发者"), detail: DropL("打赏")) { showSupport = true }
             supportLink(DropL("联系作者")) { showContact = true }
             supportLink(DropL("给 App 打分"), detail: "App Store") { rateApp() }
-            supportLink(DropL("隐私政策")) { sheet = .legal(.privacy) }
-            supportLink(DropL("用户协议")) { sheet = .legal(.terms) }
+            supportLink(DropL("隐私政策")) { legalDocument = .privacy }
+            supportLink(DropL("用户协议")) { legalDocument = .terms }
             DropSettingRow(title: DropL("版本号"), showsDivider: false) {
                 HStack(spacing: 10) {
-                    Text(versionText).font(.body.monospacedDigit()).foregroundStyle(Color.dropAccent)
+                    Text(versionText).font(.body.monospacedDigit()).foregroundStyle(Color.dropInk)
                         .fixedSize()
                     DropUpdateButton(localize: DropL)
                         .font(.body)
@@ -270,10 +264,6 @@ struct DropSettingsView: View {
                 model.toast = DropL("界面语言") + " · " + name
             }
             .presentationDetents([.large])
-
-        case .legal(let doc):
-            DropLegalSheet(document: doc)
-                .presentationDetents([.fraction(0.48)])
 
         case .about:
             DropInfoView(.about, localize: DropL)
@@ -456,31 +446,21 @@ private struct DropLegalSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            DropSheetHeader(
-                title: document.title,
-                subtitle: "最后更新：2026-12-17"
-            )
-
+        // 与 LeoCool 的 LegalTextView 完全一致：整页 sheet、行内标题、右上角「完成」
+        NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 9) {
-                    ForEach(Array(document.paragraphs.enumerated()), id: \.offset) { _, paragraph in
-                        Text(paragraph)
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.dropInk2)
-                            .lineSpacing(5)
-                    }
+                Text(document.bodyText)
+                    .font(.callout)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(20)
+            }
+            .navigationTitle(DropL(document.title))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(DropL("完成")) { dismiss() }
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 10)
             }
-            .scrollIndicators(.hidden)
-
-            DropSheetActions {
-                DropSheetButton(title: "关闭", style: .soft) { dismiss() }
-            }
-
-            Spacer(minLength: 0)
         }
     }
 }

@@ -270,8 +270,9 @@ struct SettingsView: View {
                 Text(L("版本号"))
                     .foregroundStyle(.primary)
                 Spacer()
+                // 版本号是只读信息，保持白字；动作（检查更新）才是橘红
                 Text(appVersionText)
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(.primary)
                     .monospacedDigit()
                 Button(L("检查更新")) { checkUpdate() }
                     .buttonStyle(.borderless)
