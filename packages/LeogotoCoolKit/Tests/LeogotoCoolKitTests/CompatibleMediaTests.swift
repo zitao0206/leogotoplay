@@ -52,6 +52,28 @@ final class CompatibleMediaTests: XCTestCase {
         XCTAssertGreaterThan(widths.count, 1)
     }
 
+    @MainActor
+    func testBackgroundProxy() async throws {
+        guard let path = ProcessInfo.processInfo.environment["LEOCOOL_VARIABLE_MP4"] else { throw XCTSkip() }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: path), to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let (original, session) = try await CompatibleMedia.shared.editing(url)
+        let media = try XCTUnwrap(session)
+        XCTAssertEqual(original.url, url)
+        XCTAssertNil(media.proxy)
+        let frame = try await media.thumbnails.thumbnail(at: 2)
+        XCTAssertLessThanOrEqual(frame.width, 200)
+        try await media.waitForProxy(cancelled: { false }, update: { _ in })
+        let proxy = try XCTUnwrap(media.proxy)
+        defer { try? FileManager.default.removeItem(at: proxy.url) }
+        XCTAssertNotNil(media.proxyTrack)
+        let (cached, next) = try await CompatibleMedia.shared.editing(url)
+        XCTAssertNil(next)
+        XCTAssertEqual(cached.url, proxy.url)
+    }
+
+    @MainActor
     func testEditorPreview() async throws {
         guard let path = ProcessInfo.processInfo.environment["LEOCOOL_STREAM_MP4"] else { throw XCTSkip() }
         let url = URL(fileURLWithPath: path)
@@ -67,6 +89,22 @@ final class CompatibleMediaTests: XCTestCase {
         track.scaleTimeRange(track.timeRange, toDuration: CMTime(value: 4, timescale: 1))
         let geometry = CompositionSegment(timeRange: track.timeRange, naturalSize: size, preferredTransform: .identity)
         let preview = try XCTUnwrap(EditorPreview.make(track: track, segments: [geometry], readers: [url: reader], size: size, fps: 30))
+        let item = AVPlayerItem(asset: comp)
+        item.videoComposition = preview
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
+        item.add(output)
+        let player = AVPlayer(playerItem: item)
+        player.play()
+        var frames = 0
+        for _ in 0..<200 {
+            try await Task.sleep(nanoseconds: 20_000_000)
+            let time = player.currentTime()
+            if output.hasNewPixelBuffer(forItemTime: time),
+               output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) != nil { frames += 1 }
+            if frames >= 5 { break }
+        }
+        player.pause()
+        XCTAssertGreaterThanOrEqual(frames, 5, "\(String(describing: item.error))")
         let generator = AVAssetImageGenerator(asset: comp)
         generator.videoComposition = preview
         for seconds in [2, 0, 3] {

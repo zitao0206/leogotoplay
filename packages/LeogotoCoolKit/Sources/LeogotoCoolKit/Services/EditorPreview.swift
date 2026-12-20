@@ -16,7 +16,8 @@ public enum EditorPreview {
         for part in track.segments {
             let mapping = part.timeMapping
             let reader = part.sourceURL.flatMap { readers[$0.standardizedFileURL] }
-            let geometry = segments.first { $0.timeRange.containsTime(mapping.target.start + CMTimeMultiplyByFloat64(mapping.target.duration, multiplier: 0.5)) }
+            let center = mapping.target.start + CMTimeMultiplyByFloat64(mapping.target.duration, multiplier: 0.5)
+            let geometry = segments.first { $0.timeRange.containsTime(center) }
             instructions.append(PreviewInstruction(mapping, geometry, reader, part.isEmpty ? nil : track.trackID))
         }
         guard instructions.contains(where: { $0.reader != nil }) else { return nil }
@@ -47,8 +48,8 @@ private final class PreviewInstruction: NSObject, AVVideoCompositionInstructionP
 }
 
 private final class PreviewCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
-    let sourcePixelBufferAttributes: [String: Any]? = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-    let requiredPixelBufferAttributesForRenderContext: [String: Any] = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+    let sourcePixelBufferAttributes: [String: any Sendable]? = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+    let requiredPixelBufferAttributesForRenderContext: [String: any Sendable] = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
     private let context = CIContext(options: [.cacheIntermediates: false])
     private let lock = NSLock()
     private var tail: Task<Void, Never>?

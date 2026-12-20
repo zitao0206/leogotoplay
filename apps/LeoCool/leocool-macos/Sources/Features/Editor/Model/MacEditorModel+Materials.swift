@@ -81,6 +81,7 @@ extension MacEditorModel {
         SecurityScopedMaterials.replace(materialID, with: url)
         materials[index].url = url
         materials[index].bookmark = MacProjectStore.bookmarkData(for: url)
+        decoding[materialID] = nil
         materialTracks[materialID] = nil
         materialThumbnails[materialID] = nil
         await loadTracks(for: materials[index])
@@ -96,6 +97,7 @@ extension MacEditorModel {
         materials.removeAll { ids.contains($0.id) }
         for id in ids {
             SecurityScopedMaterials.stop(id)
+            decoding[id] = nil
             materialTracks[id] = nil
             materialThumbnails[id] = nil
         }

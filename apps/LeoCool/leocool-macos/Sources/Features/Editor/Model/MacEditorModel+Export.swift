@@ -835,7 +835,7 @@ extension MacEditorModel {
         do {
             for (id, media) in decoding where needed.contains(id) {
                 try await media.waitForProxy(cancelled: { self.exportCancelled }) { progress in
-                    self.exportStatusText = T("正在准备视频") + " \(Int(progress * 100))%"
+                    self.exportStatusText = T("准备中…") + " \(Int(progress * 100))%"
                 }
             }
             adoptReadyProxies()

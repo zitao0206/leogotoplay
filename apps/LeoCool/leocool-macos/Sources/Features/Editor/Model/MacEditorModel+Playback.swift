@@ -15,6 +15,9 @@ extension MacEditorModel {
         guard outputDuration > 0 else { return }
         // 有素材的原文件不见了：合成是空的，按空格也别让它「假装在播」
         guard !hasMissingFootage else { return }
+        if !isPlaying, decoding.values.contains(where: { $0.proxy != nil }) {
+            rebuildComposition(preserveTime: currentTime)
+        }
         if currentTime >= outputDuration - 0.05 {
             seek(to: 0)
         }

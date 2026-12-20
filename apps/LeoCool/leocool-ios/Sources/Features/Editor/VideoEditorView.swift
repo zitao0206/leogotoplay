@@ -387,9 +387,12 @@ struct VideoEditorView: View {
                     ProcessingOrb()
 
                     VStack(spacing: 12) {
+                        if let progress = viewModel.mediaPreparation {
+                            MediaPreparationIndicator(progress)
+                        }
                         Text(viewModel.isCancellingExport
                              ? L("正在取消…")
-                             : L("正在导出 {1}%", Int(viewModel.exportProgress * 100)))
+                             : viewModel.mediaPreparation != nil ? L("准备中…") : L("正在导出 {1}%", Int(viewModel.exportProgress * 100)))
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(.white)
                             .monospacedDigit()

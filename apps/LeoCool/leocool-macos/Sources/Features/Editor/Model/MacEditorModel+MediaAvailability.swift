@@ -60,6 +60,7 @@ extension MacEditorModel {
             }
         }
         for material in materials where isSourceMissing(material.id) {
+            decoding[material.id] = nil
             materialTracks[material.id] = nil
         }
         guard hasClips else { return }

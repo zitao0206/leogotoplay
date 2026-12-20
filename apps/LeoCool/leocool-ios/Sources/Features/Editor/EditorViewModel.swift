@@ -823,6 +823,13 @@ final class EditorViewModel: ObservableObject {
         if currentTime >= clips[clips.count - 1].end - 0.02 {
             seek(sourceTime: clips[0].start)
         }
+        if !isPlaying, decoding?.proxy != nil, !isRebuilding {
+            Task { [weak self] in
+                guard let self else { return }
+                await self.rebuildComposition(playhead: self.currentTime, resumePlayback: true)
+            }
+            return
+        }
         player.playImmediately(atRate: 1)
         isPlaying = true
     }
@@ -1613,7 +1620,7 @@ final class EditorViewModel: ObservableObject {
 
         if let decoding {
             do {
-                try await decoding.waitForProxy(cancelled: { self.isCancellingExport }) { progress in
+                try await decoding.waitForProxy(cancelled: { self.isCancellingExport }) { _ in
                     self.mediaPreparation = decoding.progress
                 }
                 mediaPreparation = nil
