@@ -91,6 +91,54 @@ public actor CompatibleMedia {
         return true
     }
 
+    private static func incompatibleAsset(_ source: URL) async throws -> AVURLAsset? {
+        let asset = AVURLAsset(url: source)
+        guard let video = try await asset.loadTracks(withMediaType: .video).first,
+              let format = try await video.load(.formatDescriptions).first,
+              [kCMVideoCodecType_H264, kCMVideoCodecType_HEVC].contains(CMFormatDescriptionGetMediaSubType(format))
+        else { return nil }
+        let seconds = try await asset.load(.duration).seconds
+        guard seconds.isFinite, seconds > 0 else { return nil }
+        // A missing frame in a timeline gap or a transient generator error
+        // must not block playback of otherwise valid native media.
+        guard (try? await decodes(asset, seconds: seconds)) == false else { return nil }
+        return asset
+    }
+
+    /// Keep the original audio timeline for AVPlayer controls. Decode only the
+    /// video frames needed for display. Silent clips retain the proxy path.
+    public func playback(_ source: URL, onProgress: @MainActor @Sendable (Progress) -> Void) async throws -> (AVAsset, StreamingVideo?) {
+        guard source.isFileURL, ["mp4", "mov", "m4v"].contains(source.pathExtension.lowercased()) else {
+            return (AVURLAsset(url: source), nil)
+        }
+        let key = try Self.signature(source)
+        if let proxy = Self.cacheDirectory?.appendingPathComponent(key + ".mp4"),
+           FileManager.default.fileExists(atPath: proxy.path) {
+            return (AVURLAsset(url: proxy), nil)
+        }
+        guard !native.contains(key), let asset = try await Self.incompatibleAsset(source) else {
+            native.insert(key)
+            return (AVURLAsset(url: source), nil)
+        }
+        try Task.checkCancellation()
+        let clock = AVMutableComposition()
+        if let audio = try await asset.loadTracks(withMediaType: .audio).first,
+           let video = try await asset.loadTracks(withMediaType: .video).first,
+           let track = clock.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+            let duration = try await asset.load(.duration)
+            let range = CMTimeRange(start: .zero, duration: duration).intersection(try await audio.load(.timeRange))
+            if !range.isEmpty, (try? track.insertTimeRange(range, of: audio, at: range.start)) != nil,
+               let reader = StreamingVideo(source, size: try await video.load(.naturalSize),
+                                           transform: try await video.load(.preferredTransform)) {
+                if clock.duration < duration {
+                    clock.insertEmptyTimeRange(CMTimeRange(start: clock.duration, end: duration))
+                }
+                return (clock, reader)
+            }
+        }
+        return (AVURLAsset(url: try await resolve(source, onProgress: onProgress)), nil)
+    }
+
     private static func prepare(_ source: URL, key: String, progress: Progress) async throws -> URL {
         let fm = FileManager.default
         guard let directory = cacheDirectory else { return source }
@@ -99,16 +147,8 @@ public actor CompatibleMedia {
             try? fm.setAttributes([.modificationDate: Date()], ofItemAtPath: output.path)
             return output
         }
-        let asset = AVURLAsset(url: source)
-        guard let video = try await asset.loadTracks(withMediaType: .video).first,
-              let format = try await video.load(.formatDescriptions).first,
-              [kCMVideoCodecType_H264, kCMVideoCodecType_HEVC].contains(CMFormatDescriptionGetMediaSubType(format))
-        else { return source }
+        guard let asset = try await incompatibleAsset(source) else { return source }
         let seconds = try await asset.load(.duration).seconds
-        guard seconds.isFinite, seconds > 0 else { return source }
-        // A missing frame in a timeline gap or a transient generator error
-        // must not block playback of otherwise valid native media.
-        guard (try? await decodes(asset, seconds: seconds)) == false else { return source }
         if progress.isCancelled { throw CancellationError() }
 
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)

@@ -301,11 +301,16 @@ struct VideoPlayerView: View {
             // 否则横屏（整页旋转）时会被撑成竖屏尺寸。
             Color.black
 
-            VideoLayerView(
-                player: viewModel.player,
-                videoGravity: viewModel.isAspectFill ? .resizeAspectFill : .resizeAspect,
-                onLayerReady: { layer in pip.attach(playerLayer: layer) }
-            )
+            if let streaming = viewModel.streaming {
+                StreamingSurface(streaming, player: viewModel.player, fill: viewModel.isAspectFill,
+                                 preview: $viewModel.scrubPreview) { viewModel.streamingFailed($0) }
+            } else {
+                VideoLayerView(
+                    player: viewModel.player,
+                    videoGravity: viewModel.isAspectFill ? .resizeAspectFill : .resizeAspect,
+                    onLayerReady: { layer in pip.attach(playerLayer: layer) }
+                )
+            }
 
             // 音频素材没有画面：给唱片 + 音符占位，别让用户对着黑屏以为播放坏了
             if viewModel.item.isAudio && !pip.isActive {

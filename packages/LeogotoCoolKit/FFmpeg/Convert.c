@@ -143,3 +143,107 @@ done:
     sws_freeContext(scale);
     return result;
 }
+
+struct CoolReader {
+    AVFormatContext *input;
+    AVCodecContext *decoder;
+    AVPacket *packet;
+    AVFrame *frame, *rgb;
+    struct SwsContext *scale;
+    int video, started, ended;
+    double position, target;
+};
+
+void cool_close(CoolReader *r) {
+    if (!r) return;
+    avformat_close_input(&r->input);
+    avcodec_free_context(&r->decoder);
+    av_packet_free(&r->packet);
+    av_frame_free(&r->frame);
+    av_frame_free(&r->rgb);
+    sws_freeContext(r->scale);
+    av_free(r);
+}
+
+CoolReader *cool_open(const char *path) {
+    CoolReader *r = av_mallocz(sizeof(*r));
+    if (!r) return NULL;
+    const AVCodec *codec = NULL;
+    r->packet = av_packet_alloc();
+    r->frame = av_frame_alloc();
+    r->rgb = av_frame_alloc();
+    if (!r->packet || !r->frame || !r->rgb ||
+        avformat_open_input(&r->input, path, av_find_input_format("mov"), NULL) < 0 ||
+        avformat_find_stream_info(r->input, NULL) < 0) goto fail;
+    r->video = av_find_best_stream(r->input, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0);
+    if (r->video < 0) goto fail;
+    AVStream *track = r->input->streams[r->video];
+    r->decoder = avcodec_alloc_context3(codec);
+    if (!r->decoder || avcodec_parameters_to_context(r->decoder, track->codecpar) < 0) goto fail;
+    r->decoder->pkt_timebase = track->time_base;
+    r->decoder->thread_count = 3;
+    if (avcodec_open2(r->decoder, codec, NULL) < 0) goto fail;
+    return r;
+fail:
+    cool_close(r);
+    return NULL;
+}
+
+static int next_picture(CoolReader *r) {
+    for (;;) {
+        int status = avcodec_receive_frame(r->decoder, r->frame);
+        if (status != AVERROR(EAGAIN)) return status;
+        do {
+            av_packet_unref(r->packet);
+            status = av_read_frame(r->input, r->packet);
+        } while (status >= 0 && r->packet->stream_index != r->video);
+        if (status < 0 && status != AVERROR_EOF) return status;
+        status = avcodec_send_packet(r->decoder, status < 0 ? NULL : r->packet);
+        if (status < 0) return status;
+    }
+}
+
+int cool_frame(CoolReader *r, double seconds, unsigned char **pixels, int *width, int *height, int *stride) {
+    AVStream *track = r->input->streams[r->video];
+    double tick = av_q2d(track->time_base);
+    double origin = r->input->start_time == AV_NOPTS_VALUE ? 0 : r->input->start_time / (double)AV_TIME_BASE;
+    int result;
+    if (seconds < r->target - 0.001 || seconds > r->target + 0.5) {
+        CHECK(av_seek_frame(r->input, r->video, (int64_t)((seconds + origin) / tick), AVSEEK_FLAG_BACKWARD));
+        avcodec_flush_buffers(r->decoder);
+        r->started = r->ended = 0;
+    }
+    r->target = seconds;
+    if (r->ended || (r->started && r->position >= seconds)) return 0;
+    AVFrame *f = r->frame, *rgb = r->rgb;
+    // Bound each pull so a new scrub target can supersede a long GOP.
+    for (int i = 0; ; ++i) {
+        result = next_picture(r);
+        if (result == AVERROR_EOF) { r->ended = 1; return 0; }
+        if (result < 0) return result;
+        int64_t pts = f->pts == AV_NOPTS_VALUE ? f->best_effort_timestamp : f->pts;
+        if (pts == AV_NOPTS_VALUE) return AVERROR_INVALIDDATA;
+        r->position = pts * tick - origin;
+        r->started = 1;
+        if (r->position >= seconds || r->position + f->duration * tick >= r->input->duration / (double)AV_TIME_BASE) break;
+        if (i == 11) return 2;
+    }
+    if (rgb->width != f->width || rgb->height != f->height) {
+        av_frame_unref(rgb);
+        rgb->width = f->width;
+        rgb->height = f->height;
+        rgb->format = AV_PIX_FMT_BGRA;
+        CHECK(av_frame_get_buffer(rgb, 32));
+    }
+    r->scale = sws_getCachedContext(r->scale, f->width, f->height, f->format,
+        rgb->width, rgb->height, rgb->format, SWS_BILINEAR, NULL, NULL, NULL);
+    if (!r->scale) return AVERROR(ENOMEM);
+    CHECK(sws_scale(r->scale, (const uint8_t *const *)f->data, f->linesize, 0, f->height, rgb->data, rgb->linesize));
+    *pixels = rgb->data[0];
+    *stride = rgb->linesize[0];
+    *width = rgb->width;
+    *height = rgb->height;
+    return 1;
+done:
+    return result;
+}

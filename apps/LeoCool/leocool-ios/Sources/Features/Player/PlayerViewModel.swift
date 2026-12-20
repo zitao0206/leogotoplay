@@ -416,27 +416,37 @@ final class PlayerViewModel: ObservableObject {
         }
     }
 
+    @Published var scrubPreview: Double?
+    @Published var streaming: StreamingVideo?
     @Published var mediaPreparation: Progress?
     @Published private(set) var preparingMedia = false
     @Published private(set) var preparationError: String?
     private var preparation: Task<Void, Never>?
+
+    func streamingFailed(_ error: Error) {
+        isPlaying = false
+        preparationError = error.localizedDescription
+    }
 
     private func preparePlayback(autoplay: Bool) {
         preparation?.cancel()
         playbackArmToken += 1
         itemStatusObservation?.invalidate()
         player.replaceCurrentItem(with: nil)
+        streaming = nil
+        scrubPreview = nil
         mediaPreparation = nil
         preparingMedia = true
         preparationError = nil
         let source = previewURL ?? item.fileURL
         preparation = Task { [weak self] in
             do {
-                let url = try await CompatibleMedia.shared.resolve(source) { progress in
+                let (asset, decoder) = try await CompatibleMedia.shared.playback(source) { progress in
                     if !Task.isCancelled { self?.mediaPreparation = progress }
                 }
                 guard let self, !Task.isCancelled else { return }
-                self.player.replaceCurrentItem(with: AVPlayerItem(url: url))
+                self.streaming = decoder
+                self.player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
                 self.preparingMedia = false
                 self.refreshAirPlayRoute()
                 self.armPlayback(autoplay: autoplay)
@@ -588,6 +598,7 @@ final class PlayerViewModel: ObservableObject {
 
     /// V6.24：拖动中只改显示值，不发起连续 seek（那会让画面和进度条一起抖）。
     func scrub(to seconds: Double) {
+        if streaming != nil { scrubPreview = seconds }
         currentTime = min(max(0, seconds), duration)
     }
 
@@ -603,6 +614,7 @@ final class PlayerViewModel: ObservableObject {
     func endScrub(at seconds: Double) {
         guard isScrubbing else { return }
         isScrubbing = false
+        scrubPreview = nil
         seek(to: seconds)
         if resumeAfterScrub {
             resumeAfterScrub = false

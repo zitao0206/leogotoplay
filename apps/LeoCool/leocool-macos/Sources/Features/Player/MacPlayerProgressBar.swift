@@ -6,7 +6,7 @@ import LeogotoCoolKit
 struct MacPlayerProgressBar: View {
     let value: Double
     let duration: Double
-    var onScrub: (Double) -> Void
+    var onScrub: (Double, Bool) -> Void
 
     var body: some View {
         GeometryReader { geo in
@@ -30,7 +30,11 @@ struct MacPlayerProgressBar: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
                         let ratio = min(max(drag.location.x / width, 0), 1)
-                        onScrub(ratio * duration)
+                        onScrub(ratio * duration, false)
+                    }
+                    .onEnded { drag in
+                        let ratio = min(max(drag.location.x / width, 0), 1)
+                        onScrub(ratio * duration, true)
                     }
             )
         }

@@ -217,8 +217,18 @@ extension MacPlayerView {
                     .foregroundStyle(.white)
                     .frame(width: 62, alignment: .leading)
 
-                MacPlayerProgressBar(value: progress, duration: max(duration, 0.01)) { target in
-                    seek(to: target)
+                MacPlayerProgressBar(value: progress, duration: max(duration, 0.01)) { target, ended in
+                    if streaming == nil {
+                        if !ended { seek(to: target) }
+                    } else if ended {
+                        scrubPreview = nil
+                        seek(to: target)
+                        if isPlaying { player.rate = Float(rate) }
+                    } else {
+                        if scrubPreview == nil { player.pause() }
+                        scrubPreview = target
+                        progress = target
+                    }
                 }
 
                 Text(Self.hms(duration))

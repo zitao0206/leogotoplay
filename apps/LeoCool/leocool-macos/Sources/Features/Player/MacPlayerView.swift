@@ -13,6 +13,8 @@ struct MacPlayerView: View {
     /// 外部文件（Finder「打开方式」）直接用这个 URL 播放；普通库内视频为 nil
     @State var playbackURL: URL?
     @State var preparation: Task<Void, Never>?
+    @State var scrubPreview: Double?
+    @State var streaming: StreamingVideo?
     @State var mediaPreparation: Progress?
     @State var preparingMedia = false
     @State var preparationError: String?
@@ -253,7 +255,16 @@ struct MacPlayerView: View {
     var videoCanvas: some View {
         GeometryReader { geo in
             let filled = filledVideoSize(in: geo.size)
-            MacPlayerSurface(player: player)
+            Group {
+                if let streaming {
+                    StreamingSurface(streaming, player: player, fill: true, preview: $scrubPreview) {
+                        isPlaying = false
+                        preparationError = $0.localizedDescription
+                    }
+                } else {
+                    MacPlayerSurface(player: player)
+                }
+            }
                 .frame(width: filled.width, height: filled.height)
                 .rotationEffect(.degrees(Double(rotation)))
                 .scaleEffect(x: flipH ? -1 : 1, y: flipV ? -1 : 1)

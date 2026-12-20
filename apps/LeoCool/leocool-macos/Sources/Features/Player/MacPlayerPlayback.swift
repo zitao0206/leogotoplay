@@ -18,7 +18,7 @@ extension MacPlayerView {
             queue: .main
         ) { time in
             let seconds = time.seconds
-            guard seconds.isFinite else { return }
+            guard seconds.isFinite, scrubPreview == nil else { return }
             progress = seconds
             if let assetDuration = player.currentItem?.duration.seconds, assetDuration.isFinite, assetDuration > 0 {
                 duration = assetDuration
@@ -145,20 +145,23 @@ extension MacPlayerView {
     func preparePlayback() {
         preparation?.cancel()
         resumeToken += 1
+        scrubPreview = nil
+        streaming = nil
         mediaPreparation = nil
         preparingMedia = true
         preparationError = nil
         let source = playbackURL ?? current.fileURL
         preparation = Task { @MainActor in
             do {
-                let url = try await CompatibleMedia.shared.resolve(source) { progress in
+                let (asset, decoder) = try await CompatibleMedia.shared.playback(source) { progress in
                     if !Task.isCancelled { mediaPreparation = progress }
                 }
                 try Task.checkCancellation()
-                player.replaceCurrentItem(with: AVPlayerItem(url: url))
+                streaming = decoder
+                player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
                 preparingMedia = false
                 observeEnd()
-                loadVideoSize()
+                if let decoder { videoSize = decoder.size } else { loadVideoSize() }
                 armResume(autoplay: true)
             } catch {
                 guard !Task.isCancelled else { return }
@@ -249,7 +252,12 @@ extension MacPlayerView {
     func seek(to seconds: Double) {
         let clamped = min(max(0, seconds), max(duration, 0.01))
         progress = clamped
-        player.seek(to: CMTime(seconds: clamped, preferredTimescale: 600))
+        let time = CMTime(seconds: clamped, preferredTimescale: 600)
+        if streaming != nil {
+            player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+        } else {
+            player.seek(to: time)
+        }
     }
 
     /// 方向键快退 / 快进：每次 5 秒，片头片尾自动夹住。
