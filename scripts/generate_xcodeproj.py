@@ -39,7 +39,7 @@ def development_team():
 
 
 # 对外版本号：iOS / macOS 保持一致。
-MARKETING_VERSION = "1.3"
+MARKETING_VERSION = "1.4"
 
 
 def _build_number_file():
