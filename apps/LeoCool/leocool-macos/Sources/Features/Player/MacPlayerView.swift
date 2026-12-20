@@ -12,6 +12,10 @@ struct MacPlayerView: View {
     @State var current: VideoItem
     /// 外部文件（Finder「打开方式」）直接用这个 URL 播放；普通库内视频为 nil
     @State var playbackURL: URL?
+    @State var preparation: Task<Void, Never>?
+    @State var mediaPreparation: Progress?
+    @State var preparingMedia = false
+    @State var preparationError: String?
     @State var player: AVPlayer
     /// 当前已应用的换片请求；单窗口复用时不重建视图，只换 AVPlayerItem
     @State var appliedRequestID: UUID?
@@ -68,7 +72,7 @@ struct MacPlayerView: View {
         self.session = session
         _current = State(initialValue: item)
         _duration = State(initialValue: item.duration)
-        _player = State(initialValue: AVPlayer(url: playbackURL ?? item.fileURL))
+        _player = State(initialValue: AVPlayer())
         _pendingResume = State(initialValue: playbackURL == nil
             ? MacPlaybackPrefs.savedPosition(for: item.id) : nil)
         _playbackURL = State(initialValue: playbackURL)
@@ -179,6 +183,13 @@ struct MacPlayerView: View {
         }
         .onReceive(session.$request) { request in
             applySessionRequest(request)
+        }
+        .overlay {
+            if preparingMedia {
+                MediaPreparationIndicator(mediaPreparation).padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            } else if let message = preparationError {
+                Text(message).padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
         }
         .onAppear {
             start()

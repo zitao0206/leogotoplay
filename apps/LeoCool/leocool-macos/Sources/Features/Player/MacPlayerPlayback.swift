@@ -32,9 +32,7 @@ extension MacPlayerView {
         }
 
         player.volume = Float(volume)
-        observeEnd()
-        loadVideoSize()
-        armResume(autoplay: true)
+        preparePlayback()
     }
 
     // MARK: - V6.52 记住播放位置
@@ -144,7 +142,34 @@ extension MacPlayerView {
         }
     }
 
+    func preparePlayback() {
+        preparation?.cancel()
+        resumeToken += 1
+        mediaPreparation = nil
+        preparingMedia = true
+        preparationError = nil
+        let source = playbackURL ?? current.fileURL
+        preparation = Task { @MainActor in
+            do {
+                let url = try await CompatibleMedia.shared.resolve(source) { progress in
+                    if !Task.isCancelled { mediaPreparation = progress }
+                }
+                try Task.checkCancellation()
+                player.replaceCurrentItem(with: AVPlayerItem(url: url))
+                preparingMedia = false
+                observeEnd()
+                loadVideoSize()
+                armResume(autoplay: true)
+            } catch {
+                guard !Task.isCancelled else { return }
+                preparingMedia = false
+                preparationError = error.localizedDescription
+            }
+        }
+    }
+
     func stop() {
+        preparation?.cancel()
         savePosition()
         player.pause()
         setCursorHidden(false)
@@ -193,10 +218,8 @@ extension MacPlayerView {
         pendingResume = playbackURL == nil
             ? MacPlaybackPrefs.savedPosition(for: video.id) : nil
         player.pause()
-        player.replaceCurrentItem(with: AVPlayerItem(url: playbackURL ?? video.fileURL))
-        observeEnd()
-        loadVideoSize()
-        armResume(autoplay: true)
+        player.replaceCurrentItem(with: nil)
+        preparePlayback()
     }
 
     func step(by offset: Int) {

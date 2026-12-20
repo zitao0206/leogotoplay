@@ -25,7 +25,7 @@ extension MacEditorView {
         // 顶栏那行时间码去掉了（播放条上本来就有），载入中的转圈挪到画面左上角
         .overlay(alignment: .topLeading) {
             if model.isLoading {
-                ProgressView()
+                MediaPreparationIndicator(model.mediaPreparation)
                     .controlSize(.small)
                     .padding(.top, 10)
                     .padding(.leading, 12)

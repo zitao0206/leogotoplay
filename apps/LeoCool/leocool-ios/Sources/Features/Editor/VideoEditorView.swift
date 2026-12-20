@@ -332,7 +332,7 @@ struct VideoEditorView: View {
             }
 
             if viewModel.isLoading {
-                ProgressView().tint(.white)
+                MediaPreparationIndicator(viewModel.mediaPreparation).tint(.white)
             } else if !viewModel.isPlaying {
                 Image(systemName: "play.fill")
                     .font(.system(size: 24, weight: .semibold))

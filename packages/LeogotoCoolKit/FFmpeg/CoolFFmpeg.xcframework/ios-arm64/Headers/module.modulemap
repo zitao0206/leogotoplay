@@ -1,0 +1,4 @@
+module CoolFFmpeg {
+    header "CoolFFmpeg.h"
+    export *
+}

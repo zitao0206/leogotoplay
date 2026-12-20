@@ -45,7 +45,7 @@ extension EditorViewModel {
         let out = min(max(time, 0), max(outputDuration - 0.001, 0))
         let sourceSeconds = sourceTime(forCompositionTime: out)
         let clamped = min(max(sourceSeconds, 0), max(duration - 0.01, 0))
-        let url = source.url
+        let url = mediaURL
         let image = await Task.detached(priority: .userInitiated) {
             Self.decodeFrame(at: url, seconds: clamped, maxSide: maxSide)
         }.value
@@ -63,7 +63,7 @@ extension EditorViewModel {
             let out = min(max(time, 0), max(outputDuration - 0.001, 0))
             let sourceSeconds = sourceTime(forCompositionTime: out)
             // 贴片尾的那几秒常解不出帧（播放器停在最后一帧），往里留一点余量
-            return (index, source.url, min(max(sourceSeconds, 0), max(duration - 0.15, 0)))
+            return (index, mediaURL, min(max(sourceSeconds, 0), max(duration - 0.15, 0)))
         }
         guard !jobs.isEmpty else { return }
 

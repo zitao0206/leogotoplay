@@ -14,12 +14,21 @@ let package = Package(
         .package(path: "../LeoCore")
     ],
     targets: [
+        .binaryTarget(name: "CoolFFmpeg", path: "FFmpeg/CoolFFmpeg.xcframework"),
         .target(
             name: "LeogotoCoolKit",
             dependencies: [
+                "CoolFFmpeg",
                 .product(name: "LeoCore", package: "LeoCore")
             ],
-            path: "Sources/LeogotoCoolKit"
+            path: "Sources/LeogotoCoolKit",
+            resources: [.copy("Resources/FFmpeg-LGPL-2.1.txt")],
+            linkerSettings: [
+                .linkedFramework("VideoToolbox"),
+                .linkedFramework("CoreMedia"),
+                .linkedFramework("CoreVideo"),
+                .linkedFramework("CoreServices")
+            ]
         ),
         .testTarget(
             name: "LeogotoCoolKitTests",

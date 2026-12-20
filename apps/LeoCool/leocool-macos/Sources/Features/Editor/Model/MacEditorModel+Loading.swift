@@ -38,7 +38,18 @@ extension MacEditorModel {
     func loadTracks(for material: MacProjectMaterial) async {
         // 原文件已经不在了：直接跳过，素材按存档里的时长留着，界面上标「媒体丢失」
         guard !isSourceMissing(material.id) else { return }
-        let asset = AVURLAsset(url: material.url)
+        defer { mediaPreparation = nil }
+        let asset: AVURLAsset
+        do {
+            let resolved = try await CompatibleMedia.shared.resolve(material.url) { progress in
+                if !Task.isCancelled { self.mediaPreparation = progress }
+            }
+            try Task.checkCancellation()
+            asset = AVURLAsset(url: resolved)
+        } catch {
+            if !Task.isCancelled { errorMessage = error.localizedDescription }
+            return
+        }
         var duration = max(material.duration, 0.1)
         if let cmDuration = try? await asset.load(.duration) {
             duration = max(CMTimeGetSeconds(cmDuration), 0.1)
@@ -114,7 +125,7 @@ extension MacEditorModel {
             return
         }
         let id = material.id
-        let url = material.url
+        let url = materialTracks[material.id]?.asset.url ?? material.url
         Task { [weak self] in
             let asset = AVURLAsset(url: url)
             let generator = AVAssetImageGenerator(asset: asset)

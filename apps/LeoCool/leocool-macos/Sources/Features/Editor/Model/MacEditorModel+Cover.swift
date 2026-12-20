@@ -68,7 +68,7 @@ extension MacEditorModel {
                 let local = min(max(0, time - accumulated), max(0, duration))
                 return MacSourceHit(
                     materialID: sourceID,
-                    url: material.url,
+                    url: materialTracks[material.id]?.asset.url ?? material.url,
                     sourceTime: clip.start + local * clip.rate
                 )
             }

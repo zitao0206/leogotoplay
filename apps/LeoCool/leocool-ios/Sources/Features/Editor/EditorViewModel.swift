@@ -113,6 +113,8 @@ final class EditorViewModel: ObservableObject {
     }
 
     let source: Source
+    private var proxyURL: URL?
+    var mediaURL: URL { proxyURL ?? source.url }
     let player: AVPlayer
 
     /// 相册草稿源视频已落盘后的文件名。第一次落盘成功后记住，之后 saveDraft 重入
@@ -153,6 +155,7 @@ final class EditorViewModel: ObservableObject {
     @Published var isAspectFill = true
     /// 胶片缓存每补上一帧就 +1，SwiftUI 靠它重绘时间轴（不再维护固定 8 格数组）
     @Published private(set) var frameRevision = 0
+    @Published var mediaPreparation: Progress?
     @Published var isLoading = true
     @Published var isExporting = false
     @Published var exportProgress: Double = 0
@@ -230,7 +233,7 @@ final class EditorViewModel: ObservableObject {
         self.persistedDraftFileName = source.persistedDraftURL?.lastPathComponent
         // V6.8：剪辑页同样要能出声，静音拨片不再影响
         AudioSessionConfigurator.activate()
-        self.player = AVPlayer(url: source.url)
+        self.player = AVPlayer()
         player.actionAtItemEnd = .pause
         observePlayer()
     }
@@ -284,9 +287,22 @@ final class EditorViewModel: ObservableObject {
 
     func load() async {
         isLoading = true
-        let measured = await VideoImporter.duration(of: source.url)
+        defer { mediaPreparation = nil }
+        do {
+            let resolved = try await CompatibleMedia.shared.resolve(source.url) { progress in
+                if !Task.isCancelled { self.mediaPreparation = progress }
+            }
+            try Task.checkCancellation()
+            proxyURL = resolved
+            player.replaceCurrentItem(with: AVPlayerItem(url: resolved))
+        } catch {
+            isLoading = false
+            if !Task.isCancelled { errorMessage = error.localizedDescription }
+            return
+        }
+        let measured = await VideoImporter.duration(of: mediaURL)
         duration = max(measured, 0.01)
-        hasVideoTrack = ((try? await AVURLAsset(url: source.url).loadTracks(withMediaType: .video))?.first) != nil
+        hasVideoTrack = ((try? await AVURLAsset(url: mediaURL).loadTracks(withMediaType: .video))?.first) != nil
         let clip = Clip(start: 0, end: duration)
         clips = [clip]
         // 刚进页面不选中任何段，点时间轴或点功能键时才出现选中态
@@ -319,7 +335,7 @@ final class EditorViewModel: ObservableObject {
 
     /// 读源片的分辨率 / 帧率 / 码率 / 编码 / 容器，导出面板要显示这些
     private func probeSourceInfo() async {
-        let asset = AVURLAsset(url: source.url)
+        let asset = AVURLAsset(url: mediaURL)
         var display = CGSize(width: 1920, height: 1080)
         var fps: Double = 30
         var codec = "h264"
@@ -510,7 +526,7 @@ final class EditorViewModel: ObservableObject {
         let firstSource = sourceTime(forCompositionTime: 0)
         let clampedFirst = min(max(firstSource, 0), max(duration - 0.01, 0))
         await ThumbnailService.generateFramesStreaming(
-            forVideoAt: source.url,
+            forVideoAt: mediaURL,
             times: [clampedFirst]
         ) { _, image in
             let frame = UIImage(cgImage: image)
@@ -595,7 +611,7 @@ final class EditorViewModel: ObservableObject {
     /// 6 张在实测里单批 250～380ms，滚动中一个格子的等待基本感觉不到。
     private func pumpFilmstripQueue() {
         guard !stripBusy, !stripQueue.isEmpty else { return }
-        let url = source.url
+        let url = mediaURL
         let session = stripSession(for: url)
         let batch = Array(stripQueue.prefix(6))
         stripQueue.removeFirst(batch.count)
@@ -1108,7 +1124,7 @@ final class EditorViewModel: ObservableObject {
     /// 裁剪页用：取当前播放头那一帧（已按源片方向和当前片段旋转摆正）。
     func currentCropFrame(maxSide: CGFloat = 1600) async -> UIImage? {
         guard !isAudioSource else { return nil }
-        let url = source.url
+        let url = mediaURL
         let seconds = currentTime
         let turns = (selectedClip?.rotation ?? previewRotation) % 4
         let cg = await Task.detached(priority: .userInitiated) {
@@ -1176,7 +1192,7 @@ final class EditorViewModel: ObservableObject {
         defer { isRebuilding = false }
 
         let wasPlaying = resumePlayback ?? isPlaying
-        let asset = AVURLAsset(url: source.url)
+        let asset = AVURLAsset(url: mediaURL)
         let comp = AVMutableComposition()
         // 预览用图层旋转，不走 videoComposition：播放器对 270° 的逐段变换会渲染成黑屏。
         // 导出仍然走逐段 videoComposition，方向以导出为准。
@@ -1669,7 +1685,7 @@ final class EditorViewModel: ObservableObject {
         guard videoCount > 0, duration.isFinite, duration > 0.05 else {
             return L("导出的视频无法正常读取，请重试")
         }
-        let sourceHasAudio = ((try? await AVURLAsset(url: source.url).loadTracks(withMediaType: .audio))?.isEmpty == false)
+        let sourceHasAudio = ((try? await AVURLAsset(url: mediaURL).loadTracks(withMediaType: .audio))?.isEmpty == false)
         let wantsAudio = sourceHasAudio && clips.contains { $0.volume > 0.001 }
         if wantsAudio {
             let outputHasAudio = ((try? await output.loadTracks(withMediaType: .audio))?.isEmpty == false)

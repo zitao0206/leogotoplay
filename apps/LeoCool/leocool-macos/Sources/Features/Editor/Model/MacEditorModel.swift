@@ -29,6 +29,7 @@ final class MacEditorModel: ObservableObject {
     @Published var currentTime: Double = 0
     @Published var isPlaying = false
     @Published var isMuted = false
+    @Published var mediaPreparation: Progress?
     @Published var isLoading = false
     @Published var isExporting = false
     @Published var exportProgress: Double = 0

@@ -96,6 +96,13 @@ struct VideoPlayerView: View {
         .ignoresSafeArea()
         // 生命周期挂在最外层：切横竖屏只是换布局分支，不能触发 onDisappear，
         // 否则会立刻把横屏状态清掉（表现为点一下横屏马上弹回竖屏）。
+        .overlay {
+            if viewModel.preparingMedia {
+                MediaPreparationIndicator(viewModel.mediaPreparation).padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            } else if let message = viewModel.preparationError {
+                Text(message).padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
         .onAppear {
             AppStatusBar.setHidden(true, animated: false)
             // V3.2.1：暂停态控制层常驻，只有播放中才 3 秒自动隐藏

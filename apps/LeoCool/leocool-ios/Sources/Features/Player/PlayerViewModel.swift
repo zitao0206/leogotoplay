@@ -163,7 +163,7 @@ final class PlayerViewModel: ObservableObject {
         duration = max(item.duration, 0.01)
         // V6.8：进播放页先确保音频会话是 playback，静音拨片不再静音
         AudioSessionConfigurator.activate()
-        player = AVPlayer(url: previewURL ?? item.fileURL)
+        player = AVPlayer()
         // V6.50：投屏必须把「画面」送到电视，所以 AirPlay 视频直出（external playback）要打开。
         // V6.30 曾经关掉它，原因是打开后本地 AVPlayer 会 dormant、系统不再派发
         // AVPlayerItemDidPlayToEndTime，导致列表播放 / 循环卡在最后一帧；但关掉之后
@@ -185,7 +185,7 @@ final class PlayerViewModel: ObservableObject {
         // AVPlayer(url:) 刚创建时 item 还没 readyToPlay，seek 会被随后的起播从片头冲掉，
         // 而且 duration 此时可能只有 0.01，seek 目标还会被 clamp 成 0。
         // 统一交给 armPlayback：等 item.readyToPlay 后先精确 seek、completion 里再起播。
-        armPlayback(autoplay: true)
+        preparePlayback(autoplay: true)
     }
 
     /// V6.33：锁屏信息 + 远程控制接线
@@ -211,6 +211,7 @@ final class PlayerViewModel: ObservableObject {
     }
 
     deinit {
+        preparation?.cancel()
         // V6.46：这里不做进度落盘 —— deinit 是 nonisolated 上下文，读不到
         // @MainActor 隔离的 @Published currentTime / duration / item（编译报错）。
         // 落盘统一交给主线程上的时机：onDisappear / willResignActive /
@@ -415,6 +416,40 @@ final class PlayerViewModel: ObservableObject {
         }
     }
 
+    @Published var mediaPreparation: Progress?
+    @Published private(set) var preparingMedia = false
+    @Published private(set) var preparationError: String?
+    private var preparation: Task<Void, Never>?
+
+    private func preparePlayback(autoplay: Bool) {
+        preparation?.cancel()
+        playbackArmToken += 1
+        itemStatusObservation?.invalidate()
+        player.replaceCurrentItem(with: nil)
+        mediaPreparation = nil
+        preparingMedia = true
+        preparationError = nil
+        let source = previewURL ?? item.fileURL
+        preparation = Task { [weak self] in
+            do {
+                let url = try await CompatibleMedia.shared.resolve(source) { progress in
+                    if !Task.isCancelled { self?.mediaPreparation = progress }
+                }
+                guard let self, !Task.isCancelled else { return }
+                self.player.replaceCurrentItem(with: AVPlayerItem(url: url))
+                self.preparingMedia = false
+                self.refreshAirPlayRoute()
+                self.armPlayback(autoplay: autoplay)
+                if autoplay { await self.reloadDuration() }
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.preparingMedia = false
+                self?.preparationError = error.localizedDescription
+                self?.isPlaying = false
+            }
+        }
+    }
+
     private func load(_ newItem: VideoItem, autoplay: Bool) {
         // V6.46：换片前先把当前视频的进度落盘（列表播放 / 上一个下一个）
         savePlaybackPosition()
@@ -430,19 +465,9 @@ final class PlayerViewModel: ObservableObject {
         resumeAfterScrub = false
         endHandled = false
         didFinishPlayback = false
-        player.replaceCurrentItem(with: AVPlayerItem(url: previewURL ?? newItem.fileURL))
-        // V6.16：换片后 external playback 状态可能变化（本地文件 vs 已连接的设备）
-        refreshAirPlayRoute()
         lastNowPlayingSecond = -1
         lastSavedPositionBucket = -1
-        // V6.48：换片同样等新 item ready 后再恢复位置 + 起播，
-        // 不再 replaceCurrentItem 后立刻 seek（会被 playImmediately 冲掉）。
-        if autoplay {
-            armPlayback(autoplay: true)
-            Task { await reloadDuration() }
-        } else {
-            armPlayback(autoplay: false)
-        }
+        preparePlayback(autoplay: autoplay)
         pushNowPlaying()
     }
 
