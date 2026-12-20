@@ -11,7 +11,7 @@ struct RootTabView: View {
 
     // V4.0：List / Cut 的显隐由 Mine → 设置页控制，两个 key 存本地
     /// V5.0：语言切换后整页重建，保证三个 Tab 同时换语言
-    @ObservedObject private var language = IOSLanguageStore.shared
+    @ObservedObject private var language = IOSLanguageStore.cool
 
     // V6.9：订阅状态只剩「启动加载 + 回前台刷新」，Tab 上不再挂红点，
     // 未订阅的引导改成 Cut 首页「高级工具」卡片右上角的订阅入口。
@@ -62,7 +62,7 @@ struct RootTabView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .id(language.current)
+            .id(language.currentCode)
 
             tabBar
         }

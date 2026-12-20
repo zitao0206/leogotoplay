@@ -45,7 +45,7 @@ enum MacTabPrefs {
 struct MacRootView: View {
     @EnvironmentObject private var library: LibraryStore
     // V4.3：语言一变，侧栏与详情一起换文案（详情靠 .id 重建，侧栏随 body 重算）
-    @ObservedObject private var language = MacLanguageStore.shared
+    @ObservedObject private var language = MacLanguageStore.cool
     // V6.9：订阅状态仍用于启动加载，侧栏不再挂红点
     @ObservedObject private var subscription = LeoCoolSubscription.shared
 
@@ -148,7 +148,7 @@ struct MacRootView: View {
             // V6.3.8：左下角「N 个视频 · X GB」统计已隐藏
         } detail: {
             detail
-                .id(language.current)
+                .id(language.currentCode)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         // V4.3.7：窗口标题跟着当前分区走（Library / Cut / Settings），不再固定 LeogotoPlay

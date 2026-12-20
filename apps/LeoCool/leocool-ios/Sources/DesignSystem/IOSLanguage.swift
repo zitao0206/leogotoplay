@@ -1,10 +1,19 @@
 import Foundation
 import LeogotoCoolKit
 
-// MARK: - 语言（iOS，V5.0：默认英文，可在 Me 里切换中文）
+// MARK: - 界面语言（iOS）
 
-/// 语言模型与两端共用，iOS 侧只保留别名和本地化名称。
+/// 老接口：五语枚举仍在，语言列表、取词和偏好读写都交给 LeoCore，
+/// 与 LeoDrop 共用同一套语言目录（59 门 + 跟随系统）。
 typealias IOSLanguage = AppLanguage
+
+extension InterfaceLanguageStore {
+    /// LeoCool 的偏好键沿用 `app.language`，老版本存的 `en` / `zh` / `de` / `fr` / `es`
+    /// 由 `AppLanguage.resolve` 直接认出来，不需要迁移。
+    static let cool = InterfaceLanguageStore(
+        preference: InterfaceLanguagePreference(defaultsKey: "app.language", fallback: .en)
+    )
+}
 
 extension AppLanguage {
     /// 语言名称也跟随当前界面语言（中文界面显示「德语」，德语界面显示 „Deutsch“）
@@ -19,50 +28,34 @@ extension AppLanguage {
     }
 }
 
-/// Thread-safe current language, readable from any thread / background task.
+/// 当前语言的便捷读取口（后台任务也可以直接用）。
 enum IOSLang {
-    private static let lock = NSLock()
-    private static var raw: String = UserDefaults.standard.string(forKey: IOSLangKey) ?? IOSLanguage.en.rawValue
+    static var current: AppLanguage { InterfaceLanguageStore.cool.current }
+    static var currentCode: String { InterfaceLanguageStore.cool.currentCode }
 
-    static var current: IOSLanguage {
-        get {
-            lock.lock(); defer { lock.unlock() }
-            return IOSLanguage(rawValue: raw) ?? .en
-        }
-        set {
-            lock.lock(); raw = newValue.rawValue; lock.unlock()
-            UserDefaults.standard.set(newValue.rawValue, forKey: IOSLangKey)
-        }
+    static func toggle(to lang: AppLanguage) {
+        InterfaceLanguageStore.cool.set(lang)
     }
-
-    static func toggle(to lang: IOSLanguage) { current = lang }
 }
 
-let IOSLangKey = "app.language"
+/// 兼容旧名字：视图里 `@ObservedObject private var language = IOSLanguageStore.shared`
+/// 走的就是 LeoCore 的共享语言 Store。
+typealias IOSLanguageStore = InterfaceLanguageStore
 
-/// Observable wrapper for views (drives live refresh).
-final class IOSLanguageStore: ObservableObject {
-    static let shared = IOSLanguageStore()
-    @Published var current: IOSLanguage = IOSLang.current
+/// 取词入口
+enum IOSL10n {
+    static var store: InterfaceLanguageStore { .cool }
 
-    func set(_ lang: IOSLanguage) {
-        guard lang != current else { return }
-        IOSLang.current = lang
-        current = lang
-    }
+    /// 实际生效的语言码（`system` 已换成系统语言）
+    static var currentCode: String { InterfaceLanguageStore.cool.currentCode }
+
+    static func text(_ key: String) -> String { InterfaceLanguageStore.cool.text(key) }
 }
 
 // MARK: - 取词
 
-/// 取本地化文案。key 是中文原文，用 `{1}` `{2}` 占位。
+/// 取本地化文案。key 是中文原文，用 `{1}` `{2}` 占位；译文来自打包的 String Catalog。
 func L(_ key: String, _ args: Any...) -> String {
-    let localized: String? = switch IOSLang.current {
-    case .en: IOSStrings.en[key]
-    case .zh: nil   // 中文是源语言，直接用 key
-    case .de: IOSStrings.de[key] ?? IOSStrings.en[key]
-    case .fr: IOSStrings.fr[key] ?? IOSStrings.en[key]
-    case .es: IOSStrings.es[key] ?? IOSStrings.en[key]
-    }
-    let text = TextTemplate.fill(localized ?? key, args)
-    return IOSLang.current == .en ? TextTemplate.singularizeEnglish(text) : text
+    let text = TextTemplate.fill(IOSL10n.text(key), args)
+    return IOSL10n.currentCode.hasPrefix("en") ? TextTemplate.singularizeEnglish(text) : text
 }

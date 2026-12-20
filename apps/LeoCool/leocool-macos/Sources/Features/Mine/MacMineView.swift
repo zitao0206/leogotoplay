@@ -20,10 +20,11 @@ struct MacMineView: View {
     @State private var cacheBytes: Int64 = 0
 
     // V4.3：语言选择（默认 English，切换后整站文案即时换成对应语言）
-    @ObservedObject private var language = MacLanguageStore.shared
+    @ObservedObject private var language = MacLanguageStore.cool
 
     // V4.2：隐私政策 / 用户协议 内置文本页；V6.2：联系作者走 mailto，评分走 StoreKit
     @State private var showLanguage = false
+    @State private var showContact = false
     @State private var showPrivacy = false
     @State private var showTerms = false
     @State private var infoPage: CoolInfoPage?
@@ -52,7 +53,23 @@ struct MacMineView: View {
         }
         .background(MacTheme.canvas)
         .sheet(isPresented: $showLanguage) {
-            MacLanguageSheet(language: language)
+            InterfaceLanguageListSheet(
+                store: MacLanguageStore.cool,
+                style: .init(
+                    background: MacTheme.canvas,
+                    rowBackground: MacTheme.surface,
+                    primaryText: .primary,
+                    secondaryText: .secondary,
+                    accent: MacTheme.accent,
+                    hairline: Color.secondary.opacity(0.15),
+                    title: T("界面语言"),
+                    doneTitle: T("完成"),
+                    note: T("切换后整个 App 立即生效，语言会记在本机。"),
+                    currentTitle: T("当前")
+                ),
+                searchPlaceholder: T("搜索语言"),
+                systemTitle: T("跟随系统")
+            )
         }
         .sheet(isPresented: $showPrivacy) {
             MacLegalSheet(title: T("隐私政策"), bodyText: MacLegal.privacyPolicy)
@@ -66,6 +83,16 @@ struct MacMineView: View {
         }
         .alert(T("暂时无法打开评分"), isPresented: $reviewUnavailable) {
             Button(T("关闭"), role: .cancel) {}
+        }
+        .alert(T("联系作者"), isPresented: $showContact) {
+            Button(T("取消"), role: .cancel) {}
+            Button(T("复制")) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(MacLegal.contactEmail, forType: .string)
+                showToast(T("邮箱已复制"))
+            }
+        } message: {
+            Text(MacLegal.contactEmail)
         }
         .overlay(alignment: .bottom) {
             if let toast {
@@ -117,7 +144,7 @@ struct MacMineView: View {
                     showLanguage = true
                 } label: {
                     HStack(spacing: 8) {
-                        Text(language.current.label)
+                        Text(language.currentOption?.displayName ?? language.current.label)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                         Image(systemName: "chevron.right")
@@ -170,7 +197,7 @@ struct MacMineView: View {
             Divider()
 
             settingRow(T("联系作者")) {
-                linkButton(T("发邮件")) { openMail() }
+                linkButton(T("查看")) { showContact = true }
             }
 
             Divider()
@@ -305,17 +332,6 @@ struct MacMineView: View {
     }
 
     /// 邮件反馈：一个 mailto 就够，带上主题方便筛反馈
-    private func openMail() {
-        var comps = URLComponents()
-        comps.scheme = "mailto"
-        comps.path = MacLegal.contactEmail
-        comps.queryItems = [URLQueryItem(name: "subject", value: T("LeoCool 反馈（{1}）", appVersionText))]
-        guard let url = comps.url, NSWorkspace.shared.open(url) else {
-            showToast(T("没有可用的邮件客户端，请直接发到 {1}", MacLegal.contactEmail))
-            return
-        }
-    }
-
     /// 评分：与 LeoDrop 一致，走 App Store 的「写评价」页；拿不到 App ID 时给提示。
     private func openReviewPage() {
         Task { @MainActor in

@@ -4,8 +4,17 @@ import LeogotoCoolKit
 
 // MARK: - Language
 
-/// 语言模型与两端共用，macOS 侧只保留别名和本地化名称。
+/// 老接口：五语枚举仍在，语言列表、取词和偏好读写都交给 LeoCore，
+/// 与 LeoDrop 共用同一套语言目录（59 门 + 跟随系统）。
 typealias MacLanguage = AppLanguage
+
+extension InterfaceLanguageStore {
+    /// LeoCool 的偏好键沿用 `app.language`，老版本存的 `en` / `zh` / `de` / `fr` / `es`
+    /// 由 `AppLanguage.resolve` 直接认出来，不需要迁移。
+    static let cool = InterfaceLanguageStore(
+        preference: InterfaceLanguagePreference(defaultsKey: "app.language", fallback: .en)
+    )
+}
 
 extension AppLanguage {
     /// 语言名称也跟随当前界面语言（中文界面显示「德语」，德语界面显示 „Deutsch“）
@@ -20,54 +29,27 @@ extension AppLanguage {
     }
 }
 
-/// Thread-safe current language, readable from any thread / background task.
+/// 当前语言的便捷读取口（后台任务也可以直接用）。
 enum MacLang {
-    private static let lock = NSLock()
-    private static var raw: String = UserDefaults.standard.string(forKey: MacLangKey) ?? MacLanguage.en.rawValue
+    static var current: MacLanguage { InterfaceLanguageStore.cool.current }
+    static var currentCode: String { InterfaceLanguageStore.cool.currentCode }
 
-    static var current: MacLanguage {
-        get {
-            lock.lock(); defer { lock.unlock() }
-            return MacLanguage(rawValue: raw) ?? .en
-        }
-        set {
-            lock.lock(); raw = newValue.rawValue; lock.unlock()
-            UserDefaults.standard.set(newValue.rawValue, forKey: MacLangKey)
-        }
-    }
-
-    static func toggle(to lang: MacLanguage) { current = lang }
-}
-
-let MacLangKey = "app.language"
-
-/// Observable wrapper for views (drives live refresh).
-final class MacLanguageStore: ObservableObject {
-    static let shared = MacLanguageStore()
-    @Published var current: MacLanguage = MacLang.current
-
-    func set(_ lang: MacLanguage) {
-        guard lang != current else { return }
-        MacLang.current = lang
-        current = lang
-        // 已打开的独立窗口标题不会跟着重算，交给 MacWindowTitles 统一刷新
-        NotificationCenter.default.post(name: .macLanguageChanged, object: nil)
+    static func toggle(to lang: MacLanguage) {
+        InterfaceLanguageStore.cool.set(lang)
     }
 }
+
+/// 兼容旧名字：视图里 `@ObservedObject var language = MacLanguageStore.shared`
+/// 走的就是 LeoCore 的 LeoCool 语言 Store。
+typealias MacLanguageStore = InterfaceLanguageStore
 
 // MARK: - Translation lookup
 
-/// Localized string. `key` is the Chinese source text with `{1}`, `{2}`… placeholders.
+/// Localized string. `key` is the Chinese source text with `{1}`, `{2}`… placeholders；
+/// 译文来自打包的 String Catalog，没有译文的语言回退英文。
 func T(_ key: String, _ args: Any...) -> String {
-    let localized: String? = switch MacLang.current {
-    case .en: MacStrings.en[key]
-    case .zh: nil   // 中文是源语言，直接用 key
-    case .de: MacStrings.de[key] ?? MacStrings.en[key]
-    case .fr: MacStrings.fr[key] ?? MacStrings.en[key]
-    case .es: MacStrings.es[key] ?? MacStrings.en[key]
-    }
-    let text = TextTemplate.fill(localized ?? key, args)
-    return MacLang.current == .en ? TextTemplate.singularizeEnglish(text) : text
+    let text = TextTemplate.fill(InterfaceLanguageStore.cool.text(key), args)
+    return MacLang.currentCode.hasPrefix("en") ? TextTemplate.singularizeEnglish(text) : text
 }
 
 
@@ -109,7 +91,7 @@ enum MacWindowTitles {
     private static func installObserverIfNeeded() {
         guard observer == nil else { return }
         observer = NotificationCenter.default.addObserver(
-            forName: .macLanguageChanged,
+            forName: InterfaceLanguageController.didChangeNotification,
             object: nil,
             queue: .main
         ) { _ in
@@ -121,6 +103,6 @@ enum MacWindowTitles {
 }
 
 extension Notification.Name {
-    /// 界面语言发生变化（由 `MacLanguageStore.set` 发出）
+    /// 界面语言发生变化（由 `MacLanguageStore.set` 转发 LeoCore 的通知）
     static let macLanguageChanged = Notification.Name("mac.language.changed")
 }

@@ -8,7 +8,7 @@ import LeogotoCoolKit
 struct SettingsView: View {
     @EnvironmentObject private var library: LibraryStore
 
-    @ObservedObject private var language = IOSLanguageStore.shared
+    @ObservedObject private var language = IOSLanguageStore.cool
 
     // 订阅功能已关闭（LeoCoolSubscription.isEnabled = false）：Me 页不再渲染订阅卡片，也不再启动 StoreKit。
 
@@ -32,6 +32,8 @@ struct SettingsView: View {
     @State private var infoPage: CoolInfoPage?
     @State private var reviewUnavailable = false
     @State private var toastMessage: String?
+    @State private var showLanguage = false
+    @State private var showContact = false
 
     /// V6.8：只显示语义版本（v1.0 / v1.0.1），不再把内部构建号拼在后面
     private var appVersionText: String {
@@ -65,6 +67,37 @@ struct SettingsView: View {
         .alert(L("暂时无法打开评分"), isPresented: $reviewUnavailable) {
             Button(L("关闭"), role: .cancel) {}
         }
+        .sheet(isPresented: $showLanguage) {
+            InterfaceLanguageListChoiceSheet(
+                store: IOSLanguageStore.cool,
+                style: .init(
+                    background: Theme.canvas,
+                    rowBackground: Theme.surface,
+                    primaryText: .primary,
+                    secondaryText: .secondary,
+                    accent: Theme.accent,
+                    title: L("界面语言"),
+                    subtitle: L("切换后整个 App 立即生效，语言会记在本机。"),
+                    currentTitle: L("当前"),
+                    cancelTitle: L("关闭")
+                ),
+                searchPlaceholder: L("搜索语言"),
+                systemTitle: L("跟随系统")
+            ) { code in
+                IOSLanguageStore.cool.set(code: code)
+                showLanguage = false
+            }
+            .presentationDetents([.large])
+        }
+        .alert(L("联系作者"), isPresented: $showContact) {
+            Button(L("取消"), role: .cancel) {}
+            Button(L("复制")) {
+                UIPasteboard.general.string = IOSLegal.contactEmail
+                toastMessage = L("邮箱已复制")
+            }
+        } message: {
+            Text(IOSLegal.contactEmail)
+        }
         .task {
             // 本地缓存实时显示：浏览视频会不断生成缩略图，2 秒刷一次
             while !Task.isCancelled {
@@ -78,17 +111,20 @@ struct SettingsView: View {
 
     private var globalSection: some View {
         Section {
-            // V6.0：改成单独的语言页 + 列表选择（英文在最上、中文在最下）
-            NavigationLink {
-                LanguageSettingsView()
+            // 与 LeoDrop 一致：完整语言目录（59 门 + 跟随系统）+ 搜索
+            Button {
+                showLanguage = true
             } label: {
                 HStack {
                     Text(L("界面语言"))
+                        .foregroundStyle(.primary)
                     Spacer()
-                    Text(language.current.label)
+                    Text(language.currentOption?.displayName ?? language.current.label)
                         .foregroundStyle(.secondary)
                 }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             // V6.43：本地缓存（含清理按钮）紧跟在界面语言下面，同一 Section
             HStack {
                 Text(L("本地缓存"))
@@ -197,7 +233,18 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Button(L("联系作者")) { openMail() }
+            Button {
+                showContact = true
+            } label: {
+                HStack {
+                    Text(L("联系作者"))
+                    Spacer()
+                    Text(L("查看"))
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             Button(L("给 App 打分")) { openReviewPage() }
             Button(L("隐私政策")) { showPrivacy = true }
             Button(L("用户协议")) { showTerms = true }
@@ -230,19 +277,6 @@ struct SettingsView: View {
             }
         }
         return total
-    }
-
-    /// 邮件反馈：一个 mailto 就够，带上主题方便筛反馈
-    private func openMail() {
-        var comps = URLComponents()
-        comps.scheme = "mailto"
-        comps.path = IOSLegal.contactEmail
-        comps.queryItems = [URLQueryItem(name: "subject", value: "LeoCool \(appVersionText)")]
-        guard let url = comps.url, UIApplication.shared.canOpenURL(url) else {
-            toastMessage = L("没有可用的邮件客户端，请直接发到 {1}", IOSLegal.contactEmail)
-            return
-        }
-        UIApplication.shared.open(url, options: [:], completionHandler: nil)
     }
 
     /// 评分：与 LeoDrop 一致，打开 App Store 的「写评价」页；拿不到 App ID 时给提示
@@ -286,42 +320,6 @@ struct LegalTextView: View {
     }
 }
 
-
-/// V6.0：界面语言选择页。英文排最上、中文排最下，点一行即时生效。
-struct LanguageSettingsView: View {
-    @ObservedObject private var language = IOSLanguageStore.shared
-
-    var body: some View {
-        List {
-            Section {
-                ForEach(IOSLanguage.selectionOrder) { option in
-                    Button {
-                        language.set(option)
-                    } label: {
-                        HStack {
-                            Text(option.label)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            if language.current == option {
-                                Image(systemName: "checkmark")
-                                    .font(.body.weight(.semibold))
-                                    .foregroundStyle(Theme.accent)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            } footer: {
-                Text(L("切换后整个 App 立即生效，语言会记在本机。"))
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(Theme.canvas)
-        .navigationTitle(L("界面语言"))
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
 
 /// V6.49：长按快进倍速选择页。8 档固定倍速，点一行即时落盘（@AppStorage），
 /// 播放器长按时现读，改完不必重启播放页。

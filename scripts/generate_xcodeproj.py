@@ -624,6 +624,16 @@ def generate_workspace(projects):
         fh.write(content)
 
 
+# 与 LeoDrop 一致的语言清单（LeoCore InterfaceLanguageCatalog 的 59 门 + Base）
+KNOWN_REGIONS = [
+    "Base", "en", "ar", "hy", "az", "eu", "be", "bn", "bg", "ca", "zh-HK", "zh-Hans",
+    "zh-TW", "cs", "da", "nl", "en-IN", "et", "fil", "fi", "fr", "gl", "de", "el",
+    "gu", "he", "hi", "hu", "id", "ga", "it", "ja", "ko", "ky", "lo", "lo-LA", "ms",
+    "ml", "mn", "ne", "fa", "pl", "pt-BR", "pt-PT", "ro", "ru", "sr-Cyrl", "sr-Latn",
+    "si", "sk", "sl", "es", "sv", "ta", "th", "tr", "uk", "ur", "uz", "vi",
+]
+
+
 def main():
     ios = generate_project(
         project_dir=os.path.join(REPO_DIR, "apps", "LeoCool", "leocool-ios"),
@@ -633,7 +643,12 @@ def main():
         platform="ios",
         plist_rel="Resources/Info.plist",
         infoplist_project_path="Sources/Resources/Info.plist",
-        resource_files=["Resources/Assets.xcassets", "Resources/PrivacyInfo.xcprivacy"],
+        resource_files=[
+            "Resources/Assets.xcassets",
+            "Resources/PrivacyInfo.xcprivacy",
+            "Resources/Localizable.xcstrings",
+        ],
+        known_regions=KNOWN_REGIONS,
         extra_target_settings={"TARGETED_DEVICE_FAMILY": "1,2"},
         app_name="LeoCool",
         project_name="LeoCool-iOS",
@@ -649,7 +664,13 @@ def main():
         platform="macos",
         plist_rel="Resources/Info.plist",
         infoplist_project_path="Sources/Resources/Info.plist",
-        resource_files=["Resources/Assets.xcassets", "Resources/PrivacyInfo.xcprivacy", "Resources/zh-Hans.lproj/InfoPlist.strings"],
+        resource_files=[
+            "Resources/Assets.xcassets",
+            "Resources/PrivacyInfo.xcprivacy",
+            "Resources/zh-Hans.lproj/InfoPlist.strings",
+            "Resources/Localizable.xcstrings",
+        ],
+        known_regions=KNOWN_REGIONS,
         extra_target_settings={
             "CODE_SIGN_STYLE": "Automatic",
             "CODE_SIGN_ENTITLEMENTS": "LeogotoPlay.entitlements",
