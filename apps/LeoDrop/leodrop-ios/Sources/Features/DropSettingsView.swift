@@ -132,7 +132,7 @@ struct DropSettingsView: View {
             DropSettingRow(title: DropL("界面语言"), action: { sheet = .language }) {
                 HStack(spacing: 6) {
                     Text(DropLocalization.displayName)
-                        .font(.system(size: 13.5))
+                        .font(.system(size: 17))
                         .foregroundStyle(Color.dropInk3)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .semibold))
@@ -143,16 +143,16 @@ struct DropSettingsView: View {
             DropSettingRow(showsDivider: false) {
                 HStack(spacing: 10) {
                     Text(DropL("本地缓存"))
-                        .font(.system(size: 14.5))
+                        .font(.system(size: 17))
                         .foregroundStyle(Color.dropInk)
                     Spacer(minLength: 0)
                     Text(cacheText)
-                        .font(.system(size: 13.5).monospacedDigit())
+                        .font(.system(size: 17).monospacedDigit())
                         .foregroundStyle(Color.dropInk3)
                     Button(DropL("清除")) {
                         clearCache()
                     }
-                    .font(.system(size: 14))
+                    .font(.system(size: 17))
                     .foregroundStyle(Color.dropAccent)
                     .buttonStyle(.plain)
                 }
@@ -173,10 +173,10 @@ struct DropSettingsView: View {
             supportLink(DropL("用户协议")) { sheet = .legal(.terms) }
             DropSettingRow(title: DropL("版本号"), showsDivider: false) {
                 HStack(spacing: 10) {
-                    Text(versionText).font(.subheadline.monospacedDigit()).foregroundStyle(Color.dropAccent)
+                    Text(versionText).font(.body.monospacedDigit()).foregroundStyle(Color.dropAccent)
                         .fixedSize()
                     DropUpdateButton(localize: DropL)
-                        .font(.subheadline)
+                        .font(.body)
                         .buttonStyle(.plain)
                         .foregroundStyle(Color.dropAccent)
                         .fixedSize(horizontal: false, vertical: true)
@@ -193,7 +193,7 @@ struct DropSettingsView: View {
     ) -> some View {
         DropSettingRow(title: title, titleColor: .dropInk, action: action) {
             Text(detail ?? DropL("查看"))
-                .font(.system(size: 13.5))
+                .font(.system(size: 17))
                 .foregroundStyle(Color.dropAccent)
         }
     }
@@ -329,7 +329,7 @@ private struct DropSettingRow<Content: View>: View {
         self.content = AnyView(
             HStack(spacing: 0) {
                 Text(DropL(title))
-                    .font(.system(size: 14.5))
+                    .font(.system(size: 17))
                     .foregroundStyle(titleColor)
                 Spacer(minLength: 12)
                 trailing()
