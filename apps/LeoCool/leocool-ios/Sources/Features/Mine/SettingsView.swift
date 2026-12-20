@@ -227,7 +227,7 @@ struct SettingsView: View {
             Button {
                 infoPage = .about
             } label: {
-                aboutRow(L("关于 LeoCool"))
+                aboutRow(L("关于 LeoCool"), trailing: L("查看"))
             }
             .buttonStyle(.plain)
 
