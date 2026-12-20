@@ -105,7 +105,7 @@ struct DropSettingsView: View {
                     .padding(.vertical, 5)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(DropTheme.surfaceElevated)
+                            .fill(Color(nsColor: .textBackgroundColor))
                     )
                 }
                 .buttonStyle(.plain)
@@ -221,18 +221,23 @@ struct DropSettingsView: View {
             settingRow(DropL("版本号")) {
                 HStack(spacing: 10) {
                     Text(Self.versionText)
-                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    DropUpdateButton(localize: DropL).buttonStyle(.link).font(.system(size: 12))
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.primary)
+                    DropUpdateButton(localize: DropL)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(DropTheme.accent)
                 }
             }
         }
     }
 
+    /// 右侧动作统一橘红：系统 .link 会跟随外观变成蓝色，与 LeoCool 不一致。
     private func linkButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action)
-            .buttonStyle(.link)
-            .font(.system(size: 12))
+        Button(action: action) {
+            Text(title).foregroundStyle(DropTheme.accent)
+        }
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
     }
 
     private func openMail() {
@@ -271,13 +276,10 @@ struct DropSettingsView: View {
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // 与 LeoCool macOS 设置页同款：系统 controlBackgroundColor 卡片、16pt 圆角、不描边
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(DropTheme.surface)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(DropTheme.hairline, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(nsColor: .controlBackgroundColor))
             )
             .padding(.top, 2)
         }
@@ -292,7 +294,8 @@ struct DropSettingsView: View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 14))
+                    .font(.system(size: 15))
+                    .foregroundStyle(.primary)
                 if let detail {
                     Text(detail)
                         .font(.system(size: 11.5))

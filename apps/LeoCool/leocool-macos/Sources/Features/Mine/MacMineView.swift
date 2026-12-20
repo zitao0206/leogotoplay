@@ -169,12 +169,11 @@ struct MacMineView: View {
                     Text(cacheBytes.fileSizeText)
                         .font(.caption.weight(.semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
-                    Button(T("清理")) {
+                    linkButton(T("清理")) {
                         library.clearThumbnailCache()
                         MacImageCache.clear()
                         cacheBytes = Self.thumbnailCacheSize()
                     }
-                    .buttonStyle(.link)
                 }
             }
         }
@@ -224,7 +223,7 @@ struct MacMineView: View {
                 HStack(spacing: 10) {
                     Text(appVersionText)
                         .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(MacTheme.accent)
+                        .foregroundStyle(.primary)
                     linkButton(T("检查更新")) { checkUpdate() }
                 }
             }
