@@ -410,7 +410,7 @@ struct DropOutboxPane: View {
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(DropTheme.surface.opacity(0.48), in: RoundedRectangle(cornerRadius: 20))
+                .background(DropTheme.surface, in: RoundedRectangle(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.secondary.opacity(0.38), style: StrokeStyle(lineWidth: 1.3, dash: [7, 6])))
                 .contentShape(Rectangle())
             }.buttonStyle(.plain)

@@ -50,17 +50,14 @@ enum DropTheme {
         dark: NSColor(srgbRed: 0.051, green: 0.051, blue: 0.055, alpha: 1)
     )
 
-    /// #141518，卡片 / 列表容器。
-    static let surface = Color(
-        light: NSColor(srgbRed: 0.078, green: 0.082, blue: 0.094, alpha: 1),
-        dark: NSColor(srgbRed: 0.078, green: 0.082, blue: 0.094, alpha: 1)
-    )
+    /// 卡片 / 列表容器。跟 LeoCool 一样用系统 controlBackgroundColor，
+    /// 而不是自带的一套近黑值——两端的卡片灰要能对上。
+    static let surface = Color(nsColor: .controlBackgroundColor)
 
-    /// #212228，需要再抬一层的卡（配对码、选中块）。
-    static let surfaceElevated = Color(
-        light: NSColor(srgbRed: 0.129, green: 0.133, blue: 0.157, alpha: 1),
-        dark: NSColor(srgbRed: 0.129, green: 0.133, blue: 0.157, alpha: 1)
-    )
+    /// 需要再抬一层的卡（配对码、选中块）：同一系统灰上再叠一点白。
+    static let surfaceElevated = Color(nsColor: NSColor(name: nil) { _ in
+        NSColor.controlBackgroundColor.blended(withFraction: 0.06, of: .white) ?? .controlBackgroundColor
+    })
 
     static let sidebarBackground = canvas
     /// 侧栏外的窗口底色：与 LeoCool 一致，和画布同色。
