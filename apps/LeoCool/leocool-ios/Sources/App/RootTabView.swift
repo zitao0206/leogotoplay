@@ -189,10 +189,8 @@ struct RootTabView: View {
 
 /// 与系统 LaunchScreen 同款的黑底 + logo，用于遮住启动图切到首页的那一帧。
 private struct LaunchCoverView: View {
-    /// V6.51：系统启动图（UILaunchScreen）是把 LaunchImage 按原始 440×956 pt
-    /// 居中后裁切，不做缩放；SwiftUI 里用 scaledToFill 会按安全区宽度重新缩放，
-    /// 系统图和封面交接时 Logo 会突然变小、下移，看起来就是启动图“闪一下”。
-    /// 这里改成和系统完全一致：固定 440×956、按屏幕中心居中、超出屏幕部分裁掉。
+    // 与 LaunchScreen.storyboard 的固定尺寸、中心偏移一致，3x 屏上移 50 px。
+    private let logoOffset: CGFloat = -50.0 / 3.0
     private let designSize = CGSize(width: 440, height: 956)
 
     var body: some View {
@@ -201,6 +199,7 @@ private struct LaunchCoverView: View {
             Image("LaunchImage")
                 .resizable()
                 .frame(width: designSize.width, height: designSize.height)
+                .offset(y: logoOffset)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()

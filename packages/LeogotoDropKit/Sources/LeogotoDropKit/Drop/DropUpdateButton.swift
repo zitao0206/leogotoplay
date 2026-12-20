@@ -63,10 +63,26 @@ public struct DropUpdateButton: View {
     @State private var showing = false
     private let localize: (String) -> String
 
+    /// 兜底英文：万一某个语言包还没带上这几条词，也不要露出中文原文。
+    private static let englishFallback: [String: String] = [
+        "检查更新": "Check for Updates",
+        "正在检查…": "Checking…",
+        "当前已是最新版本": "You're up to date.",
+        "在当前地区的 App Store 中未找到此应用的版本信息。": "Version information is unavailable in your region's App Store.",
+        "发现新版本": "Update available",
+        "检查更新失败，请稍后再试。": "Couldn't check for updates. Please try again later.",
+        "关闭": "Close"
+    ]
+
+    private func text(_ key: String) -> String {
+        let value = localize(key)
+        return value == key ? Self.englishFallback[key] ?? value : value
+    }
+
     public init(localize: @escaping (String) -> String) { self.localize = localize }
 
     public var body: some View {
-        Button(localize(checking ? "正在检查…" : "检查更新")) {
+        Button(text(checking ? "正在检查…" : "检查更新")) {
             guard !checking else { return }
             checking = true
             Task { @MainActor in
@@ -74,14 +90,14 @@ public struct DropUpdateButton: View {
                 link = nil
                 do {
                     switch try await DropStoreLookup.check() {
-                    case .current: message = localize("当前已是最新版本")
-                    case .unavailable: message = localize("在当前地区的 App Store 中未找到此应用的版本信息。")
+                    case .current: message = text("当前已是最新版本")
+                    case .unavailable: message = text("在当前地区的 App Store 中未找到此应用的版本信息。")
                     case let .newer(version, url):
-                        message = localize("发现新版本") + " " + version
+                        message = text("发现新版本") + " " + version
                         link = url
                     }
                 } catch {
-                    message = localize("检查更新失败，请稍后再试。")
+                    message = text("检查更新失败，请稍后再试。")
                 }
                 showing = true
             }
@@ -89,7 +105,7 @@ public struct DropUpdateButton: View {
         .disabled(checking)
         .alert(message, isPresented: $showing) {
             if let link { Button("App Store") { openURL(link) } }
-            Button(localize("关闭"), role: .cancel) {}
+            Button(text("关闭"), role: .cancel) {}
         }
     }
 }

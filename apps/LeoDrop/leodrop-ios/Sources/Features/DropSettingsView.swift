@@ -292,12 +292,9 @@ private struct DropSettingsGroup<Content: View>: View {
                 .padding(.horizontal, 6)
 
             VStack(spacing: 0) { content }
-                .background(Color.dropCard2)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(Color.dropLine, lineWidth: 0.5)
-                )
+                // 与 LeoCool 的 Form 卡片一致：系统 grouped cell 底色 + 10pt 圆角，不再叠描边
+                .background(Color(uiColor: .secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
     }
 }
@@ -356,7 +353,7 @@ private struct DropSettingRow<Content: View>: View {
             .overlay(alignment: .bottom) {
                 if showsDivider {
                     Rectangle()
-                        .fill(Color.dropLine)
+                        .fill(Color(uiColor: .separator))
                         .frame(height: 0.5)
                 }
             }

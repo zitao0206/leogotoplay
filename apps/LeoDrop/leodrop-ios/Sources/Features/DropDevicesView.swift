@@ -438,6 +438,10 @@ struct DropNearbyPeerList: View {
                 }
                 Text(DropL(model.isScanning ? "正在搜索附近设备…" : "附近没有新的可配对设备。"))
                 Text(DropL("让另一台设备打开 LeoDrop 后再试。"))
+                if let nearbyError = model.nearbyError {
+                    Text(DropL(nearbyError))
+                        .foregroundStyle(Color.dropInk3)
+                }
             }
             .font(.system(size: 11.5))
             .foregroundStyle(Color.dropInk3)

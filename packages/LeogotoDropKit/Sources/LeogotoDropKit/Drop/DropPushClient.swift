@@ -68,6 +68,8 @@ public final class DropPushClient: ObservableObject {
     private let proximity = DropNearbyDiscovery()
     private var nearbyPeers: [String: DropPeerInfo] = [:]
     private var browser: NWBrowser?
+    private var browserRestartTask: Task<Void, Never>?
+    private var browseFailureCount = 0
     private var endpoints: [String: [NWEndpoint]] = [:]
     /// 手输地址或扫码得到的端点。mDNS 被路由器挡住时靠它兜底。
     private var manualPeers: [String: DropPeerInfo] = [:]
@@ -131,11 +133,18 @@ public final class DropPushClient: ObservableObject {
                 switch state {
                 case .ready:
                     self.isBrowsing = true
+                    self.browseFailureCount = 0
+                    self.browserRestartTask?.cancel()
+                    self.browserRestartTask = nil
+                    self.lastError = nil
                     self.log.notice("browser ready local=\(self.localDeviceID, privacy: .public)")
                 case .failed(let error):
+                    // 常见的两件事：从后台回来时 DNS-SD 守护进程把浏览句柄收掉了，
+                    // 或者换了网络（Wi-Fi ↔ 蜂窝）。这类失败几十毫秒后重建就好，
+                    // 以前直接写成 toast，用户会莫名其妙看到「搜索设备失败…」。
                     self.isBrowsing = false
-                    self.lastError = "搜索设备失败：\(error.localizedDescription)"
                     self.log.error("browser failed: \(error.localizedDescription, privacy: .public)")
+                    self.handleBrowserFailure(error)
                 case .cancelled:
                     self.isBrowsing = false
                 default:
@@ -157,7 +166,47 @@ public final class DropPushClient: ObservableObject {
         self.browser = browser
     }
 
+    /// 浏览句柄挂了就自己重建，指数退避 1s → 2s → 4s，最多 4 次。
+    /// 连续失败才留一条诊断信息（设备页里以灰字提示），不再用 toast 打断用户。
+    private func handleBrowserFailure(_ error: Error) {
+        browseFailureCount += 1
+        guard browseFailureCount <= 4 else {
+            lastError = "搜索设备失败：\(error.localizedDescription)"
+            return
+        }
+        browserRestartTask?.cancel()
+        let delay = UInt64(1 << (browseFailureCount - 1)) * 1_000_000_000
+        browserRestartTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: delay)
+            guard !Task.isCancelled, let self else { return }
+            self.log.notice("restarting browser attempt=\(self.browseFailureCount, privacy: .public)")
+            self.teardownBrowser()
+            self.start()
+        }
+    }
+
+    /// 前后台切换用：iOS 挂起期间浏览句柄可能已经失效，回前台直接重建一次最稳。
+    public func restartBrowsing() {
+        browseFailureCount = 0
+        browserRestartTask?.cancel()
+        browserRestartTask = nil
+        teardownBrowser()
+        start()
+    }
+
+    private func teardownBrowser() {
+        browser?.cancel()
+        browser = nil
+        isBrowsing = false
+        discovered = []
+        endpoints.removeAll()
+        rebuildPeers()
+    }
+
     public func stop() {
+        browseFailureCount = 0
+        browserRestartTask?.cancel()
+        browserRestartTask = nil
         pauseNearby()
         browser?.cancel()
         browser = nil

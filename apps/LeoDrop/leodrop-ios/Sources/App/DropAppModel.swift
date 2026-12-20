@@ -190,6 +190,8 @@ final class DropAppModel: ObservableObject {
 
     @Published var rootsError: String?
     @Published var toast: String?
+    /// 发现层诊断（浏览器句柄失效等）。只在设备页以灰字显示，不弹 toast。
+    @Published var nearbyError: String?
     /// 界面语言偏好：语言码或 `system`。目录与持久化都在 LeoCore，
     /// 改这里只负责同步给 Store 并刷新界面。
     @Published var appLanguageCode: String {
@@ -487,7 +489,8 @@ final class DropAppModel: ObservableObject {
     func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .active:
-            if started { pusher.refreshNearby() }
+            // 挂起期间浏览句柄可能已经失效，回前台重建一次，避免出现「搜不到设备」的假死。
+            if started { pusher.restartBrowsing() }
             startHeartbeat()
         case .background:
             pusher.pauseNearby()
@@ -1060,11 +1063,12 @@ final class DropAppModel: ObservableObject {
                 self?.isBrowsing = browsing
             }
             .store(in: &cancellables)
+        // 发现层偶尔的失败（回前台、切网络）只记一条诊断，不弹 toast 打断用户；
+        // 设备页里以灰字展示，方便排查又不会误打扰。
         pusher.$lastError
-            .compactMap { $0 }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] message in
-                self?.toast = message
+                self?.nearbyError = message
             }
             .store(in: &cancellables)
         // 订阅之前加进来的设备（手输地址）不会收到发布事件，主动同步一次。

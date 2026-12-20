@@ -55,6 +55,7 @@
 		13BF9D5C86B98EC73F737708 /* TextExtractView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 667063AD6C149D4EDA8D7278 /* TextExtractView.swift */; };
 		5F413C777A378839A7417704 /* TextExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E456CA667BF535D927BC3C3 /* TextExtractor.swift */; };
 		0F56184317D102A8AE63E075 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 94C41BB8685E37A07CA871EC /* Assets.xcassets */; };
+		00011AAB5E294A36BADC1002 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 00011AAB5E294A36BADC1001 /* LaunchScreen.storyboard */; };
 		E536EFDFA4E861BD609040A1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */; };
 		299DE427A22E1F1F459DDA7C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2C4F562BA1015C668674D31D /* Localizable.xcstrings */; };
 		BD4571F05F8C159D53D849B0 /* LeogotoCoolKit in Frameworks */ = {isa = PBXBuildFile; productRef = C6C0588329975A6774370CB8 /* LeogotoCoolKit */; };
@@ -109,6 +110,7 @@
 		667063AD6C149D4EDA8D7278 /* TextExtractView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextExtractView.swift; sourceTree = "<group>"; };
 		9E456CA667BF535D927BC3C3 /* TextExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextExtractor.swift; sourceTree = "<group>"; };
 		94C41BB8685E37A07CA871EC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		00011AAB5E294A36BADC1001 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = file; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		2C4F562BA1015C668674D31D /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		456C6728C1730902596DECE8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
@@ -312,6 +314,7 @@
 			isa = PBXGroup;
 			children = (
 				94C41BB8685E37A07CA871EC /* child */,
+				00011AAB5E294A36BADC1001 /* child */,
 				456C6728C1730902596DECE8 /* child */,
 				2C4F562BA1015C668674D31D /* child */,
 				0AF68D7309F3EEF4F9DC19CE /* child */,
@@ -453,6 +456,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0F56184317D102A8AE63E075 /* Assets.xcassets in Resources */,
+				00011AAB5E294A36BADC1002 /* LaunchScreen.storyboard in Resources */,
 				E536EFDFA4E861BD609040A1 /* PrivacyInfo.xcprivacy in Resources */,
 				299DE427A22E1F1F459DDA7C /* Localizable.xcstrings in Resources */,
 			);
