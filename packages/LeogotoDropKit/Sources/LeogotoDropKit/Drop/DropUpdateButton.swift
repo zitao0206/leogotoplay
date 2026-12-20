@@ -62,6 +62,8 @@ public struct DropUpdateButton: View {
     @State private var link: URL?
     @State private var showing = false
     private let localize: (String) -> String
+    /// 当前界面语言码。中文界面本来就以中文文案为 key，不能当成「缺译」处理。
+    private let languageCode: (() -> String)?
 
     /// 兜底英文：万一某个语言包还没带上这几条词，也不要露出中文原文。
     private static let englishFallback: [String: String] = [
@@ -76,10 +78,19 @@ public struct DropUpdateButton: View {
 
     private func text(_ key: String) -> String {
         let value = localize(key)
-        return value == key ? Self.englishFallback[key] ?? value : value
+        guard value == key else { return value }
+        // 取词原样返回 key：中文界面属正常（key 就是中文），其他语言才是缺译，兜底英文。
+        guard let code = languageCode?(), !code.hasPrefix("zh") else { return value }
+        return Self.englishFallback[key] ?? value
     }
 
-    public init(localize: @escaping (String) -> String) { self.localize = localize }
+    public init(
+        localize: @escaping (String) -> String,
+        languageCode: (() -> String)? = nil
+    ) {
+        self.localize = localize
+        self.languageCode = languageCode
+    }
 
     public var body: some View {
         Button(text(checking ? "正在检查…" : "检查更新")) {

@@ -88,7 +88,7 @@ struct DropSettingsView: View {
     // MARK: - General（对齐 LeoCool：语言 + 本地缓存）
 
     private var generalCard: some View {
-        settingsCard("General") {
+        settingsCard(DropL("通用")) {
             settingRow(DropL("界面语言")) {
                 Button {
                     showLanguage = true
@@ -223,7 +223,7 @@ struct DropSettingsView: View {
                     Text(Self.versionText)
                         .font(.caption.weight(.semibold).monospacedDigit())
                         .foregroundStyle(.primary)
-                    DropUpdateButton(localize: DropL)
+                    DropUpdateButton(localize: DropL, languageCode: { DropLanguageStore.drop.currentCode })
                         .buttonStyle(.plain)
                         .foregroundStyle(DropTheme.accent)
                 }

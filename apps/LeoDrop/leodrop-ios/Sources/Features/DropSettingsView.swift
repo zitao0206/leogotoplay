@@ -169,7 +169,7 @@ struct DropSettingsView: View {
                 HStack(spacing: 10) {
                     Text(versionText).font(.body.monospacedDigit()).foregroundStyle(Color.dropInk)
                         .fixedSize()
-                    DropUpdateButton(localize: DropL)
+                    DropUpdateButton(localize: DropL, languageCode: { DropLocalization.currentCode })
                         .font(.body)
                         .buttonStyle(.plain)
                         .foregroundStyle(Color.dropAccent)
