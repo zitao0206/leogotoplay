@@ -227,7 +227,7 @@ struct SettingsView: View {
                 infoPage = .support
             } label: {
                 HStack {
-                    Text(L("支持 LeoCool"))
+                    Text(L("支持开发者"))
                     Spacer()
                     Text(L("赞赏"))
                         .foregroundStyle(.secondary)

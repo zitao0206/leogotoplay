@@ -190,7 +190,7 @@ struct MacMineView: View {
 
             Divider()
 
-            settingRow(T("支持 LeoCool")) {
+            settingRow(T("支持开发者")) {
                 linkButton(T("赞赏")) { infoPage = .support }
             }
 
