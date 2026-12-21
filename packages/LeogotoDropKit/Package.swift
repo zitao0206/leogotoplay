@@ -11,13 +11,13 @@ let package = Package(
         .library(name: "LeogotoDropKit", targets: ["LeogotoDropKit"])
     ],
     dependencies: [
-        .package(path: "../LeoCore")
+        .package(path: "../LeoCommon")
     ],
     targets: [
         .target(
             name: "LeogotoDropKit",
             dependencies: [
-                .product(name: "LeoCore", package: "LeoCore")
+                .product(name: "LeoCore", package: "LeoCommon")
             ],
             path: "Sources/LeogotoDropKit"
         ),

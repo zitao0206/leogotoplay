@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-生成 LeoCool 的 iOS、macOS Xcode 工程（LeoDrop 工程由 Xcode 手工维护） + 一个 workspace。
+生成 LeoCool 的 iOS、macOS Xcode 工程，以及各产品的独立 workspace 和总 workspace。
 
 不依赖 XcodeGen：按目录扫描源码，生成稳定的 project.pbxproj、共享 scheme 与 workspace。
 结构约定（与本仓库目录保持一致）：
@@ -10,12 +10,16 @@
     apps/LeoDrop/leodrop-ios/LeoDrop-iOS.xcodeproj      ← 源码 apps/LeoDrop/leodrop-ios/Sources
     apps/LeoDrop/leodrop-macos/LeoDrop-MacOS.xcodeproj  ← 源码 apps/LeoDrop/leodrop-macos/Sources（Xcode 手工维护）
     packages/LeogotoCoolKit                ← LeoCool 共享包
-    packages/LeoCore                       ← 全家族公共核心
+    packages/LeoCommon                     ← LeoCore 基础能力、LeoUI 通用界面
     packages/LeogotoDropKit                ← LeoDrop 业务包
-    LeogotoPlay.xcworkspace                ← 平时只打开这个
+    apps/LeoCool/LeoCool.xcworkspace       ← 只开发 LeoCool
+    apps/LeoDrop/LeoDrop.xcworkspace       ← 只开发 LeoDrop
+    apps/LeogotoPlay.xcworkspace           ← 同时查看所有产品
 
-新增 / 删除 Swift 文件后重新执行 `python3 scripts/generate_xcodeproj.py` 即可。
+LeoCool 新增 / 删除 Swift 文件后执行 `python3 scripts/generate_xcodeproj.py`。
+只更新 workspace 时加 --workspaces-only，不改动任何 .xcodeproj。
 """
+import argparse
 import hashlib
 import os
 
@@ -60,6 +64,16 @@ def current_build_number():
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKSPACE_NAME = "LeogotoPlay"
+# 路径相对于 apps/<产品名>/，两个层级的 workspace 共用同一份项目清单。
+PRODUCT_PROJECTS = {
+    "LeoCool": ("leocool-ios/LeoCool-iOS.xcodeproj", "leocool-macos/LeoCool-MacOS.xcodeproj"),
+    "LeoDrop": ("leodrop-ios/LeoDrop-iOS.xcodeproj", "leodrop-macos/LeoDrop-MacOS.xcodeproj"),
+}
+# packages 下的目录名和 App 直接链接的 library product。业务 Kit 自行依赖 LeoCore。
+COOL_PACKAGE_PRODUCTS = (
+    ("LeogotoCoolKit", "LeogotoCoolKit"),
+    ("LeoCommon", "LeoUI"),
+)
 
 
 def uid(kind, key):
@@ -167,13 +181,10 @@ COMMON_PROJECT_RELEASE.pop("SWIFT_ACTIVE_COMPILATION_CONDITIONS", None)
 
 def generate_project(project_dir, sources_dir, bundle_id, deployment_target, platform,
                      plist_rel, infoplist_project_path, resource_files, extra_target_settings,
-                     app_name, project_name, product_name, package_product,
-                     package_relative_path, known_regions=None):
+                     app_name, project_name, product_name, package_products, known_regions=None):
     """生成一个单 target 的 App 工程。"""
     APP_NAME = app_name
     PRODUCT_NAME = product_name
-    PACKAGE_PRODUCT = package_product
-    PACKAGE_RELATIVE_PATH = package_relative_path
     swift_files = collect_swift(sources_dir)
 
     project_debug = dict(COMMON_PROJECT_DEBUG)
@@ -237,11 +248,7 @@ def generate_project(project_dir, sources_dir, bundle_id, deployment_target, pla
     SOURCES_PHASE = uid(platform + "-phase", "sources")
     FRAMEWORKS_PHASE = uid(platform + "-phase", "frameworks")
     RESOURCES_PHASE = uid(platform + "-phase", "resources")
-    PKG_REF = uid(platform + "-pkgref", PACKAGE_RELATIVE_PATH)
-    PKG_PRODUCT = uid(platform + "-pkgproduct", PACKAGE_PRODUCT)
-    PKG_BUILD_FILE = uid(platform + "-build", "package")
     SOURCES_GROUP_ID = sources_group
-    PACKAGE_FILE_GROUP = uid(platform + "-group", "LeogotoCoolKit-files")
 
     # ---------- PBXBuildFile / PBXFileReference ----------
     build_files = []
@@ -285,10 +292,39 @@ def generate_project(project_dir, sources_dir, bundle_id, deployment_target, pla
             f"path = {q(name)}; sourceTree = \"<group>\"; }};\n"
         )
 
-    build_files.append(
-        f"\t\t{PKG_BUILD_FILE} /* {PACKAGE_PRODUCT} in Frameworks */ = "
-        f"{{isa = PBXBuildFile; productRef = {PKG_PRODUCT} /* {PACKAGE_PRODUCT} */; }};\n"
-    )
+    package_refs = {}
+    package_objects = []
+    product_refs = []
+    product_objects = []
+    framework_refs = []
+    for package, product in package_products:
+        if package not in package_refs:
+            rel = os.path.relpath(os.path.join(REPO_DIR, "packages", package), project_dir)
+            ref = uid(platform + "-pkgref", rel)
+            label = f'{ref} /* XCLocalSwiftPackageReference "{rel}" */'
+            package_refs[package] = label
+            package_objects.append(
+                f"\t\t{label} = {{\n"
+                "\t\t\tisa = XCLocalSwiftPackageReference;\n"
+                f"\t\t\trelativePath = {q(rel)};\n"
+                "\t\t};\n"
+            )
+
+        product_id = uid(platform + "-pkgproduct", product)
+        product_label = f"{product_id} /* {product} */"
+        product_refs.append(f"\t\t\t\t{product_label},\n")
+        product_objects.append(
+            f"\t\t{product_label} = {{\n"
+            "\t\t\tisa = XCSwiftPackageProductDependency;\n"
+            f"\t\t\tproductName = {q(product)};\n"
+            f"\t\t\tpackage = {package_refs[package]};\n"
+            "\t\t};\n"
+        )
+        # 保留原有业务 Kit 的 PBXBuildFile ID。
+        build_id = uid(platform + "-build", "package" if product == "LeogotoCoolKit" else f"package-{product}")
+        build_label = f"{build_id} /* {product} in Frameworks */"
+        build_files.append(f"\t\t{build_label} = {{isa = PBXBuildFile; productRef = {product_label}; }};\n")
+        framework_refs.append(f"\t\t\t\t{build_label},\n")
 
     plist_id = uid(platform + "-file", plist_rel)
     file_refs.append(
@@ -354,8 +390,8 @@ def generate_project(project_dir, sources_dir, bundle_id, deployment_target, pla
         "\t\t\tisa = PBXFrameworksBuildPhase;\n"
         "\t\t\tbuildActionMask = 2147483647;\n"
         "\t\t\tfiles = (\n"
-        f"\t\t\t\t{PKG_BUILD_FILE} /* {PACKAGE_PRODUCT} in Frameworks */,\n"
-        "\t\t\t);\n"
+        + "".join(framework_refs)
+        + "\t\t\t);\n"
         "\t\t\trunOnlyForDeploymentPostprocessing = 0;\n"
         "\t\t};\n"
         "/* End PBXFrameworksBuildPhase section */\n"
@@ -383,7 +419,7 @@ def generate_project(project_dir, sources_dir, bundle_id, deployment_target, pla
         f"\t\t{PACKAGE_GROUP} /* Packages */ = {{\n"
         "\t\t\tisa = PBXGroup;\n"
         "\t\t\tchildren = (\n"
-        f"\t\t\t\t// {PACKAGE_PRODUCT} 由 packageProductDependencies 提供\n"
+        "\t\t\t\t// 本地包由 packageProductDependencies 提供\n"
         "\t\t\t);\n"
         "\t\t\tname = Packages;\n"
         "\t\t\tsourceTree = \"<group>\";\n"
@@ -409,8 +445,8 @@ def generate_project(project_dir, sources_dir, bundle_id, deployment_target, pla
         "\t\t\t);\n"
         f"\t\t\tname = {q(APP_NAME)};\n"
         "\t\t\tpackageProductDependencies = (\n"
-        f"\t\t\t\t{PKG_PRODUCT} /* {PACKAGE_PRODUCT} */,\n"
-        "\t\t\t);\n"
+        + "".join(product_refs)
+        + "\t\t\t);\n"
         f"\t\t\tproductName = {q(PRODUCT_NAME)};\n"
         f"\t\t\tproductReference = {PRODUCT_REF} /* {PRODUCT_NAME}.app */;\n"
         "\t\t\tproductType = \"com.apple.product-type.application\";\n"
@@ -441,8 +477,8 @@ def generate_project(project_dir, sources_dir, bundle_id, deployment_target, pla
         + "\t\t\t);\n"
         f"\t\t\tmainGroup = {MAIN_GROUP};\n"
         "\t\t\tpackageReferences = (\n"
-        f"\t\t\t\t{PKG_REF} /* XCLocalSwiftPackageReference \"{PACKAGE_RELATIVE_PATH}\" */,\n"
-        "\t\t\t);\n"
+        + "".join(f"\t\t\t\t{label},\n" for label in package_refs.values())
+        + "\t\t\t);\n"
         f"\t\t\tproductRefGroup = {PRODUCTS_GROUP} /* Products */;\n"
         "\t\t\tprojectDirPath = \"\";\n"
         "\t\t\tprojectRoot = \"\";\n"
@@ -543,21 +579,14 @@ def generate_project(project_dir, sources_dir, bundle_id, deployment_target, pla
 
     sections.append(
         "/* Begin XCLocalSwiftPackageReference section */\n"
-        f"\t\t{PKG_REF} /* XCLocalSwiftPackageReference \"{PACKAGE_RELATIVE_PATH}\" */ = {{\n"
-        "\t\t\tisa = XCLocalSwiftPackageReference;\n"
-        f"\t\t\trelativePath = {q(PACKAGE_RELATIVE_PATH)};\n"
-        "\t\t};\n"
-        "/* End XCLocalSwiftPackageReference section */\n"
+        + "".join(package_objects)
+        + "/* End XCLocalSwiftPackageReference section */\n"
     )
 
     sections.append(
         "/* Begin XCSwiftPackageProductDependency section */\n"
-        f"\t\t{PKG_PRODUCT} /* {PACKAGE_PRODUCT} */ = {{\n"
-        "\t\t\tisa = XCSwiftPackageProductDependency;\n"
-        f"\t\t\tproductName = {q(PACKAGE_PRODUCT)};\n"
-        f"\t\t\tpackage = {PKG_REF} /* XCLocalSwiftPackageReference \"{PACKAGE_RELATIVE_PATH}\" */;\n"
-        "\t\t};\n"
-        "/* End XCSwiftPackageProductDependency section */\n"
+        + "".join(product_objects)
+        + "/* End XCSwiftPackageProductDependency section */\n"
     )
 
     content = (
@@ -607,8 +636,8 @@ def generate_project(project_dir, sources_dir, bundle_id, deployment_target, pla
     return proj_name, len(swift_files)
 
 
-def generate_workspace(projects):
-    path = os.path.join(REPO_DIR, f"{WORKSPACE_NAME}.xcworkspace")
+def generate_workspace(relative_path, projects):
+    path = os.path.join(REPO_DIR, relative_path)
     os.makedirs(path, exist_ok=True)
     refs = "".join(
         f'   <FileRef location = "group:{rel}"></FileRef>\n' for rel in projects
@@ -620,8 +649,22 @@ def generate_workspace(projects):
         + refs +
         '</Workspace>\n'
     )
-    with open(os.path.join(path, "contents.xcworkspacedata"), "w", encoding="utf-8") as fh:
+    data_path = os.path.join(path, "contents.xcworkspacedata")
+    if os.path.isfile(data_path):
+        with open(data_path, encoding="utf-8") as fh:
+            if fh.read() == content:
+                return
+    with open(data_path, "w", encoding="utf-8") as fh:
         fh.write(content)
+    print(f"generated: {relative_path}")
+
+
+def generate_workspaces():
+    all_projects = []
+    for product, projects in PRODUCT_PROJECTS.items():
+        generate_workspace(f"apps/{product}/{product}.xcworkspace", projects)
+        all_projects.extend(f"{product}/{project}" for project in projects)
+    generate_workspace(f"apps/{WORKSPACE_NAME}.xcworkspace", all_projects)
 
 
 # 与 LeoDrop 一致的语言清单（LeoCore InterfaceLanguageCatalog 的 59 门 + Base）
@@ -635,6 +678,12 @@ KNOWN_REGIONS = [
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workspaces-only", action="store_true", help="只生成工作区，保留现有 Xcode 工程")
+    if parser.parse_args().workspaces_only:
+        generate_workspaces()
+        return
+
     ios = generate_project(
         project_dir=os.path.join(REPO_DIR, "apps", "LeoCool", "leocool-ios"),
         sources_dir=os.path.join(REPO_DIR, "apps", "LeoCool", "leocool-ios", "Sources"),
@@ -653,8 +702,7 @@ def main():
         app_name="LeoCool",
         project_name="LeoCool-iOS",
         product_name="LeoCool",
-        package_product="LeogotoCoolKit",
-        package_relative_path="../../../packages/LeogotoCoolKit",
+        package_products=COOL_PACKAGE_PRODUCTS,
     )
     mac = generate_project(
         project_dir=os.path.join(REPO_DIR, "apps", "LeoCool", "leocool-macos"),
@@ -680,18 +728,11 @@ def main():
         app_name="LeoCool",
         project_name="LeoCool-MacOS",
         product_name="LeoCool",
-        package_product="LeogotoCoolKit",
-        package_relative_path="../../../packages/LeogotoCoolKit",
+        package_products=COOL_PACKAGE_PRODUCTS,
     )
-    generate_workspace([
-        "apps/LeoCool/leocool-ios/LeoCool-iOS.xcodeproj",
-        "apps/LeoCool/leocool-macos/LeoCool-MacOS.xcodeproj",
-        "apps/LeoDrop/leodrop-ios/LeoDrop-iOS.xcodeproj",
-        "apps/LeoDrop/leodrop-macos/LeoDrop-MacOS.xcodeproj",
-    ])
+    generate_workspaces()
     for name, count in (ios, mac):
         print(f"generated: {name} ({count} swift files)")
-    print(f"generated: {WORKSPACE_NAME}.xcworkspace")
 
 
 if __name__ == "__main__":

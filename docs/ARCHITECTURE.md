@@ -1,50 +1,27 @@
 # Leo 家族架构说明
 
-## 四个 App，三个 Swift Package
+## 两个产品、四个 App Target、三个 Swift Package
 
-```
-                LeogotoPlay.xcworkspace
-        ┌──────────────────┴──────────────────┐
- apps/leocool-ios/LeoCool-iOS                 apps/leodrop-ios/LeoDrop-iOS
- apps/leocool-macos/LeoCool-MacOS             apps/leodrop-macos/LeoDrop-MacOS
-        │                                      │
-        ▼                                      ▼
- packages/LeogotoCoolKit              packages/LeogotoDropKit
- (LeoCool 业务域)                      (LeoDrop 业务域)
-        │                                      │
-        └──────────────────┬──────────────────┘
-                           ▼
-                    packages/LeoCore
-        通用工具 / Keychain / 可配置订阅引擎
-```
+| 本地 Package | 可导入的模块 | 职责 | 依赖的公共模块 |
+| --- | --- | --- | --- |
+| `packages/LeoCommon` | `LeoCore` | 语言偏好与取词、日期和文本工具、Keychain、可配置的订阅逻辑 | 无 |
+| `packages/LeoCommon` | `LeoUI` | 可复用的 SwiftUI 视图，目前包含 iOS 和 macOS 的语言选择器 | `LeoCore` |
+| `packages/LeogotoCoolKit` | `LeogotoCoolKit` | 视频库、导入导出、缩略图、账号等 LeoCool 业务 | `LeoCore` |
+| `packages/LeogotoDropKit` | `LeogotoDropKit` | 素材索引、设备配对、局域网传输等 LeoDrop 业务 | `LeoCore` |
 
-- **LeoCore**：全家族公共核心。只放与具体 App 无关的能力：`AppLanguage`、`DateText`、`TextTemplate`、按 service 配置的 `KeychainStore`、以及由 `SubscriptionConfiguration` 注入商品与文案的 `SubscriptionStore`。这里不出现 LeoCool / LeoDrop 的商品 ID、Bundle ID 或业务文案。
-  - `Sources/LeoCore/Shared/`：iOS 与 macOS 都能编译的代码，不依赖 UIKit / AppKit。
-  - `Sources/LeoCore/iOS/`：所有 Leo iOS App 通用、macOS 不需要的代码；每个文件整体包在 `#if os(iOS)` 里。
-  - `Sources/LeoCore/macOS/`：所有 Leo macOS App 通用、iOS 不需要的代码；每个文件整体包在 `#if os(macOS)` 里。
-- **LeogotoCoolKit**：LeoCool 的共享实现。现有视频模型、LibraryStore、导入/导出/缩略图、账号等仍在这里；后续可按 `LeoMedia` 等边界继续下沉。它依赖 LeoCore，并把 LeoCore 的公共类型 re-export 给 App。
-- **LeogotoDropKit**：LeoDrop 的素材池域。`DropItem` + `DropStore` 负责本地索引与文件副本，不依赖 LeoCool。
-- **apps/leocool-ios、apps/leocool-macos**：LeoCool 的平台外壳。
-- **apps/leodrop-ios、apps/leodrop-macos**：LeoDrop 的平台外壳，只做文件选择、列表、删除与 Finder/分享等平台交互。
+`LeoCommon` 是包名。两个业务 Kit 都通过 `.product(name: "LeoCore", package: "LeoCommon")` 引入核心模块，并继续向 App 导出它。两个产品的 iOS 和 macOS 工程各自链接自己的业务 Kit 和 `LeoUI`。调用语言选择器的文件需要 `import LeoUI`。
 
-判断新代码放哪：**只服务一个 App 的进它的 Kit；所有 Leo App 都能用的才进 LeoCore。** 进 LeoCore 后再按平台落位：两端都能用的放 `Shared/`，只在 iOS 用的放 `iOS/`，只在 macOS 用的放 `macOS/`；平台目录里的 Swift 文件必须整体用 `#if os(...)` 包住。LeoCore 里出现某个 App 的商品 ID、目录名或业务中文文案，都算破线。
+`Sources/LeoCore` 和 `Sources/LeoUI` 都按 `Shared/`、`iOS/`、`macOS/` 组织。平台专属 Swift 文件整体使用 `#if os(iOS)` 或 `#if os(macOS)`。产品专属的商品 ID、Bundle ID、目录名和业务文案保留在各自产品中。
 
-### iOS 通用设置的下沉边界
+### 通用设置的边界
 
-Me 页的 General 与 Support 是第一批适合下沉的 iOS 通用能力，但要把「数据/行为」和「表现层」分开：
+| 功能 | `LeoCore` | `LeoUI` | App |
+| --- | --- | --- | --- |
+| 语言设置（已拆分） | `AppLanguage`、语言目录、`InterfaceLanguageStore` 与偏好存储 | 语言列表、搜索与选择面板 | 偏好键、翻译词表、文案和主题 |
+| 缓存设置（后续候选） | 缓存大小计算和清理 | 用量展示、清理按钮和反馈 | 缓存目录、额外清理逻辑 |
+| 支持与关于（后续候选） | 可配置的支持信息模型 | 通用设置行、文档阅读页 | 法务正文、评分和更新地址 |
 
-| 能力 | 落位 | 约束 |
-| --- | --- | --- |
-| `AppLanguage` 语言枚举与顺序 | `Shared/` | 已有，两端共用 |
-| `AppLanguageStore` 当前语言、持久化 key、默认值 | `iOS/` | `ObservableObject` + `UserDefaults`；key 由 App 传入 |
-| 语言选择页 | `iOS/` | 只负责列表与选择；标题、语言显示名、主题由 App 提供 |
-| 缓存目录枚举、大小计算、清理 | `Shared/` | `FileManager` 实现；缓存目录与额外清理闭包由 App 注入 |
-| 本地缓存设置行 | `iOS/` | 只做占用展示、清理按钮和 toast 回显 |
-| `SupportConfiguration` | `Shared/` | appName、版本、隐私/条款文档、评分/更新地址等纯模型 |
-| Support Section、法务阅读页、评分请求、版本/检查更新、关于页 | `iOS/` | 通过 `SupportConfiguration` 注入内容；不内置某个 App 的文案或 App Store ID |
-| 具体翻译词表、法务正文、主题 token | App 侧 | 留在 LeoCool / LeoDrop，不进 LeoCore |
-
-迁移顺序建议：先把 `LeoCool` 现有的 `IOSLang` / `IOSLanguageStore`、缓存计算与 About Section 抽成通用实现，再让 LeoDrop 按新 Me 设计直接复用；Step 1 只下沉纯逻辑与可配置模型，UI 容器等两端视觉真正统一后再下沉。
+当前各 App 保留自己的主窗口、导航和设置页布局。后续在多个产品有相同需求时，再把可复用的容器提取到 `LeoUI`。
 
 ## 分层
 
@@ -146,12 +123,13 @@ var tabs: [Tab] = [.cut, .list, .mine]
 
 macOS：`MacSection`（`cut / library / mine`）驱动 `NavigationSplitView` 侧栏，新增页面加 case + `destination` 即可；两者是各自平台的导航习惯，不强行共用一套。
 
-## 工程文件是生成的
+## 产品工作区与工程生成
 
-四个 `.xcodeproj` 和一个 `.xcworkspace` 都由 `scripts/generate_xcodeproj.py` 生成：它扫目录拿到源文件清单，按 App 写入各自的 `PBXBuildFile` / `XCLocalSwiftPackageReference` / 共享 scheme，再拼出把四个工程挂进同一 workspace 的 `contents.xcworkspacedata`。
+日常开发打开 `apps/LeoCool/LeoCool.xcworkspace` 或 `apps/LeoDrop/LeoDrop.xcworkspace`，各自包含该产品的 iOS 和 macOS 工程。跨产品联调时打开 `apps/LeogotoPlay.xcworkspace`。各工作区共用本地 Swift Package。修改 `LeoCommon` 中的模块后，需要验证依赖该模块的产品。
 
-- 好处：不用手点 Xcode 加文件，也没有 pbxproj 合并冲突。
-- 代价：**新增 / 重命名 / 删除源文件后必须重跑脚本**，否则新文件不进编译。
+- 只更新工作区时运行 `python3 scripts/generate_xcodeproj.py --workspaces-only`。新增产品时在脚本的 `PRODUCT_PROJECTS` 中登记相对于产品目录的工程路径。
+- LeoCool 的 App 源码文件增删或改名后，运行 `python3 scripts/generate_xcodeproj.py` 重新生成两个工程、共享 Scheme 和所有工作区。
+- LeoDrop 的两个工程由 Xcode 手工维护。脚本只在工作区中引用它们。
 - 本地包的引用有三个字段必须成组出现：`PBXProject.packageReferences` 里的 `XCLocalSwiftPackageReference`、target 的 `packageProductDependencies`、以及 `XCSwiftPackageProductDependency` 里的 `package = <本地包引用 id>`。少最后一个字段时命令行 `xcodebuild` 仍能构建，但 Xcode 会报 `Missing package product`。
 - `.xcstrings` 的文件类型必须写成 `text.json.xcstrings`，否则 Xcode 只会把原始 JSON 拷进 App，不会编译成各语言的 `Localizable.strings`。
 - 以后若要换成 XcodeGen / Tuist，把脚本里的 `project.yml` / `Project.swift` 描述迁移过去即可。

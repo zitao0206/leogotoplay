@@ -286,7 +286,8 @@ extension MacEditorModel {
         let skipFastPath = !sourceKeys.isDisjoint(with: unreliableFastPathSources)
 
         // 每一轮都从 0 渲染，但进度条不再往回跳：阶段说明负责讲清「为什么百分比停住了」
-        func attempt(includeAudio: Bool, optimize: Bool, status: String?) async throws -> URL {
+        func attempt(includeAudio: Bool, optimize: Bool, status: String?,
+                     mix: VideoExporter.ExportAudioMix? = nil) async throws -> URL {
             // 用户已经点了取消：别再起下一轮渲染（否则取消后界面又从头开始跑，像没取消）
             if exportCancelToken.isCancelled { throw ExportError.cancelled }
             exportStatusText = status
@@ -294,6 +295,7 @@ extension MacEditorModel {
                 composition: composition,
                 plan: plan,
                 fileType: fileType,
+                audioMix: mix,
                 useTrackTransform: true,
                 includeAudio: includeAudio,
                 optimizeForSpeed: optimize,
@@ -306,10 +308,24 @@ extension MacEditorModel {
             )
         }
 
+        // A compressed AAC read can fail even when the PCM mixer can decode the track.
+        func withAudio(optimize: Bool, status: String?) async throws -> URL {
+            do {
+                return try await attempt(includeAudio: true, optimize: optimize, status: status)
+            } catch let failure as ExportError {
+                guard case .audioDecodeFailed = failure,
+                      let track = composition.tracks(withMediaType: .audio).first else { throw failure }
+                let mix = AVMutableAudioMix()
+                mix.inputParameters = [AVMutableAudioMixInputParameters(track: track)]
+                return try await attempt(includeAudio: true, optimize: optimize, status: status,
+                                         mix: VideoExporter.ExportAudioMix(mix))
+            }
+        }
+
         let silentStatus = T("音轨无法解码，正在重新导出无声版本…")
         var url: URL?
         do {
-            url = try await attempt(includeAudio: true, optimize: !skipFastPath, status: nil)
+            url = try await withAudio(optimize: !skipFastPath, status: nil)
         } catch ExportError.audioDecodeFailed(let reason) {
             url = try await attempt(includeAudio: false, optimize: !skipFastPath, status: silentStatus)
             notices.append(T("源文件音轨无法解码（{1}），本片已跳过音频导出为无声版本", reason))
@@ -324,7 +340,7 @@ extension MacEditorModel {
             unreliableFastPathSources.formUnion(sourceKeys)
             UserDefaults.standard.set(Array(unreliableFastPathSources), forKey: MacEditorModel.fastPathBlacklistKey)
             do {
-                url = try await attempt(includeAudio: true, optimize: false,
+                url = try await withAudio(optimize: false,
                                         status: T("正在以兼容模式重新渲染…"))
                 // 换成能解出画面的读取方式重导成功，对用户来说就是「损坏画面被修复了」
                 repaired = true
@@ -838,7 +854,11 @@ extension MacEditorModel {
                     self.exportStatusText = T("准备中…") + " \(Int(progress * 100))%"
                 }
             }
-            adoptReadyProxies()
+            // Rebuild the player too. Once adopted, these proxies leave decoding
+            // and play() can no longer detect that its item references the source.
+            if decoding.values.contains(where: { $0.proxy != nil }) {
+                rebuildComposition(preserveTime: currentTime)
+            }
             exportStatusText = nil
         } catch {
             if !(error is CancellationError) { errorMessage = error.localizedDescription }

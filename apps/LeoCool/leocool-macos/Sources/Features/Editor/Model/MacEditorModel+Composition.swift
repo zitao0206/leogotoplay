@@ -249,6 +249,9 @@ extension MacEditorModel {
             guard let proxy = media.proxy, let video = media.proxyTrack else { continue }
             materialTracks[id]?.asset = proxy
             materialTracks[id]?.videoTrack = video
+            materialTracks[id]?.videoRange = media.proxyVideoRange
+            materialTracks[id]?.audioTrack = media.proxyAudio
+            materialTracks[id]?.audioRange = media.proxyAudioRange
             decoding[id] = nil
         }
     }

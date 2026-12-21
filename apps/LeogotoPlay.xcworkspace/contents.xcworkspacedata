@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Workspace
+   version = "1.0">
+   <FileRef location = "group:LeoCool/leocool-ios/LeoCool-iOS.xcodeproj"></FileRef>
+   <FileRef location = "group:LeoCool/leocool-macos/LeoCool-MacOS.xcodeproj"></FileRef>
+   <FileRef location = "group:LeoDrop/leodrop-ios/LeoDrop-iOS.xcodeproj"></FileRef>
+   <FileRef location = "group:LeoDrop/leodrop-macos/LeoDrop-MacOS.xcodeproj"></FileRef>
+</Workspace>

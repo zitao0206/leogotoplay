@@ -62,7 +62,7 @@ fi
 echo "== 3/4 iOS 冒烟：${IOS_COUNT} 个页面 =="
 if [ "${SMOKE_SKIP_BUILD:-0}" != "1" ]; then
   (cd "$ROOT" && python3 scripts/generate_xcodeproj.py) >"$OUT/generate.log" 2>&1 || fail "生成 Xcode 工程"
-  xcodebuild -workspace "$ROOT/LeogotoPlay.xcworkspace" -scheme LeoCool-iOS \
+  xcodebuild -workspace "$ROOT/apps/LeogotoPlay.xcworkspace" -scheme LeoCool-iOS \
     -destination 'platform=iOS Simulator,name=iPhone 15 Pro Max' -configuration Debug \
     build CODE_SIGNING_ALLOWED=NO -derivedDataPath "$IOS_DERIVED" >"$OUT/build-ios.log" 2>&1 \
     || fail "iOS 构建"
@@ -95,7 +95,7 @@ fi
 
 echo "== 4/4 macOS 冒烟：${MAC_COUNT} 个页面 =="
 if [ "${SMOKE_SKIP_BUILD:-0}" != "1" ]; then
-  xcodebuild -workspace "$ROOT/LeogotoPlay.xcworkspace" -scheme LeoCool-MacOS \
+  xcodebuild -workspace "$ROOT/apps/LeogotoPlay.xcworkspace" -scheme LeoCool-MacOS \
     -destination 'platform=macOS' -configuration Debug \
     build CODE_SIGNING_ALLOWED=NO -derivedDataPath "$MAC_DERIVED" >"$OUT/build-mac.log" 2>&1 \
     || fail "macOS 构建"

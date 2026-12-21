@@ -1,6 +1,7 @@
 import StoreKit
 import SwiftUI
 import LeogotoCoolKit
+import LeoUI
 
 /// iOS「Settings」页（V5.0）：与 macOS 端保持一致。
 /// 全局设置（界面语言 / 本地缓存）/ Library 设置 / Cut 设置 / 隐私政策 / 用户协议 / 评分 / 版本 / 关于。
@@ -13,6 +14,7 @@ struct SettingsView: View {
     // 订阅功能已关闭（LeoCoolSubscription.isEnabled = false）：Me 页不再渲染订阅卡片，也不再启动 StoreKit。
 
     // 功能选择：Library / Cut 至少留一个
+    @AppStorage("library.hideInfoCard") private var hideInfoCard = false
     @AppStorage(TabPrefs.showListKey) private var showLibrary = true
     @AppStorage(TabPrefs.showCutKey) private var showCut = true
 
@@ -160,6 +162,7 @@ struct SettingsView: View {
                     showLibrary = newValue
                 }
             ))
+            Toggle(L("隐藏信息卡片"), isOn: $hideInfoCard)
             // Library 专属：播放与后台
             Toggle(L("后台"), isOn: $backgroundPlay)
             Toggle(L("小窗口播放"), isOn: $pictureInPicture)

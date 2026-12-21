@@ -24,6 +24,7 @@ struct MacLibraryView: View {
     @State var toastToken = 0
 
     /// 视频区布局：宫格 / 列表（V3.1.15）
+    @AppStorage("library.hideInfoCard") private var hideInfoCard = false
     @AppStorage("libraryVideoLayout") var videoLayout = "grid"
     /// 标题后是否显示真实文件扩展名（默认开）
     @AppStorage(MacLibraryDisplayPrefs.hidesExtensionsKey) var hidesFileExtensions = false
@@ -209,7 +210,7 @@ struct MacLibraryView: View {
                 if openFolderID == nil {
                     // V6.7.29：根目录统一成一个「文件夹与视频」section；完全为空时只留统一提示。
                     // V6.7.30：空目录也保留视频数量 / 占用空间 / 总时长统计卡。
-                    statsBar
+                    if !hideInfoCard { statsBar }
                     if hasRootContent {
                         rootSection
                     } else {

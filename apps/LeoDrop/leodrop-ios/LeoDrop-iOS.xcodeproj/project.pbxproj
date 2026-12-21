@@ -17,6 +17,7 @@
 		A1B2C3D4E5F60718293A4B5C /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* LaunchScreen.storyboard */; };
 		A72F7E42E2181B329FAA3227 /* DropDevicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F5AFD3D3B9162477F7145D /* DropDevicesView.swift */; };
 		BD4571F05F8C159D53D849B0 /* LeogotoDropKit in Frameworks */ = {isa = PBXBuildFile; productRef = 3751306B83791336079107CB /* LeogotoDropKit */; };
+		F6364110478C138E03D2FEE2 /* LeoUI in Frameworks */ = {isa = PBXBuildFile; productRef = 5151E8C42E533119A3C6E733 /* LeoUI */; };
 		C606DC3D864BA0538498EAA4 /* LeoDropApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BC8E5864E459F554AE35790 /* LeoDropApp.swift */; };
 		C96FC77C8131598303F12D11 /* DropUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07C1F32E9A4F3C7679833BCC /* DropUI.swift */; };
 		2BB35A0ACB898B8318BDDEE6 /* DropLegal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06FB389ADD3CB2A9FA6CDD7C /* DropLegal.swift */; };
@@ -53,6 +54,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BD4571F05F8C159D53D849B0 /* LeogotoDropKit in Frameworks */,
+				F6364110478C138E03D2FEE2 /* LeoUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -157,6 +159,7 @@
 			name = LeoDrop;
 			packageProductDependencies = (
 				3751306B83791336079107CB /* LeogotoDropKit */,
+				5151E8C42E533119A3C6E733 /* LeoUI */,
 			);
 			productName = LeoDrop;
 			productReference = 281A836633285E5C491D227F /* LeoDrop.app */;
@@ -246,6 +249,7 @@
 			mainGroup = 8F801C834D9E675469D2B87E;
 			packageReferences = (
 				30A86DAB756C13C9583A995E /* XCLocalSwiftPackageReference "../../../packages/LeogotoDropKit" */,
+				7304075A198B4C0556234A00 /* XCLocalSwiftPackageReference "../../../packages/LeoCommon" */,
 			);
 			productRefGroup = 33A2D0C45F35892202A1C357 /* Products */;
 			projectDirPath = "";
@@ -492,6 +496,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../../../packages/LeogotoDropKit;
 		};
+		7304075A198B4C0556234A00 /* XCLocalSwiftPackageReference "../../../packages/LeoCommon" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../../packages/LeoCommon;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -499,6 +507,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 30A86DAB756C13C9583A995E /* XCLocalSwiftPackageReference "../../../packages/LeogotoDropKit" */;
 			productName = LeogotoDropKit;
+		};
+		5151E8C42E533119A3C6E733 /* LeoUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7304075A198B4C0556234A00 /* XCLocalSwiftPackageReference "../../../packages/LeoCommon" */;
+			productName = LeoUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

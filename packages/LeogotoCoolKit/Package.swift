@@ -11,7 +11,7 @@ let package = Package(
         .library(name: "LeogotoCoolKit", targets: ["LeogotoCoolKit"])
     ],
     dependencies: [
-        .package(path: "../LeoCore")
+        .package(path: "../LeoCommon")
     ],
     targets: [
         .binaryTarget(name: "CoolFFmpeg", path: "FFmpeg/CoolFFmpeg.xcframework"),
@@ -19,7 +19,7 @@ let package = Package(
             name: "LeogotoCoolKit",
             dependencies: [
                 "CoolFFmpeg",
-                .product(name: "LeoCore", package: "LeoCore")
+                .product(name: "LeoCore", package: "LeoCommon")
             ],
             path: "Sources/LeogotoCoolKit",
             resources: [.copy("Resources/FFmpeg-LGPL-2.1.txt")],

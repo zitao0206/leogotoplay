@@ -1,4 +1,5 @@
 import LeogotoDropKit
+import LeoUI
 import SwiftUI
 
 /// 界面语言。语言集合、偏好读写、旧值迁移、取词都在 LeoCore，
@@ -60,7 +61,7 @@ func DropPresenceText(_ device: DropDevice, now: Date = Date()) -> String {
 /// 文件状态：Kit 的 `label` 带数量，按当前语言重写。
 func DropStatusLabel(_ status: DropFileStatus) -> String { status.label }
 
-/// 语言选择页：面板本体在 LeoCore，这里只把本 App 的颜色与文案传进去。
+/// 语言选择页：面板本体在 LeoUI，这里只把本 App 的颜色与文案传进去。
 struct DropLanguageSheet: View {
     @ObservedObject var language: DropLanguageStore
 

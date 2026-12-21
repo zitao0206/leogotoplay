@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import LeogotoDropKit
+import LeoUI
 
 struct DropSettingsView: View {
     @EnvironmentObject private var model: DropAppModel

@@ -152,7 +152,6 @@ struct MacRootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         // V4.3.7：窗口标题跟着当前分区走（Library / Cut / Settings），不再固定 LeogotoPlay
-        .navigationTitle(selection.title)
         .task {
             guard LeoCoolSubscription.isEnabled else { return }
             await subscription.start()

@@ -119,6 +119,9 @@ public final class EditorMedia {
     public let thumbnails: StreamingVideo
     public let source: URL
     public private(set) var proxy: AVURLAsset?
+    public private(set) var proxyAudio: AVAssetTrack?
+    public private(set) var proxyAudioRange = CMTimeRange.zero
+    public private(set) var proxyVideoRange = CMTimeRange.zero
     public private(set) var proxyTrack: AVAssetTrack?
     public private(set) var failure: Error?
     public private(set) var progress: Progress?
@@ -137,6 +140,13 @@ public final class EditorMedia {
                 guard url != source, let track = try await asset.loadTracks(withMediaType: .video).first else {
                     throw AVError(.decodeFailed)
                 }
+                // Publish the proxy only after both tracks and their timing are ready.
+                let audio = try await asset.loadTracks(withMediaType: .audio).first
+                let audioRange = try await audio?.load(.timeRange)
+                let videoRange = try await track.load(.timeRange)
+                self?.proxyAudio = audio
+                self?.proxyAudioRange = audioRange ?? .zero
+                self?.proxyVideoRange = videoRange
                 self?.proxyTrack = track
                 self?.proxy = asset
             } catch { self?.failure = error }

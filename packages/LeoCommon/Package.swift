@@ -2,13 +2,14 @@
 import PackageDescription
 
 let package = Package(
-    name: "LeoCore",
+    name: "LeoCommon",
     platforms: [
         .iOS(.v16),
         .macOS(.v13)
     ],
     products: [
-        .library(name: "LeoCore", targets: ["LeoCore"])
+        .library(name: "LeoCore", targets: ["LeoCore"]),
+        .library(name: "LeoUI", targets: ["LeoUI"])
     ],
     targets: [
         .target(
@@ -18,6 +19,10 @@ let package = Package(
                 "iOS/README.md",
                 "macOS/README.md"
             ]
+        ),
+        .target(
+            name: "LeoUI",
+            dependencies: ["LeoCore"]
         ),
         .testTarget(
             name: "LeoCoreTests",

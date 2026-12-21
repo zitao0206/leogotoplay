@@ -31,6 +31,12 @@ struct LeoDropMacApp: App {
                     DropWindowConfigurator { window in
                         window.backgroundColor = NSColor(DropTheme.canvas)
                         window.titlebarAppearsTransparent = true
+                        window.titleVisibility = .hidden
+                        // 仅主窗口的红色按钮最小化，保留辅助窗口和退出命令的默认行为。
+                        if let close = window.standardWindowButton(.closeButton) {
+                            close.target = window
+                            close.action = #selector(NSWindow.performMiniaturize(_:))
+                        }
                         window.titlebarSeparatorStyle = .none
                         DropWindowCorners.apply(to: window)
                     }

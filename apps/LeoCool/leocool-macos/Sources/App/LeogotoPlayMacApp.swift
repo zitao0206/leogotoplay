@@ -72,7 +72,7 @@ struct LeogotoPlayMacApp: App {
                 .overlay(MacMainWindowRegistrar())
         }
         .windowStyle(.titleBar)
-        .windowToolbarStyle(.unified)
+        .windowToolbarStyle(.unified(showsTitle: false))
         .defaultSize(width: 1180, height: 760)
         .commands {
             CommandGroup(after: .newItem) {
@@ -102,7 +102,12 @@ private struct MacWindowChromeConfigurator: NSViewRepresentable {
         guard let window else { return }
         window.backgroundColor = NSColor(red: 0.059, green: 0.059, blue: 0.067, alpha: 1)
         window.titlebarAppearsTransparent = true
-        window.titleVisibility = .visible
+        window.titleVisibility = .hidden
+        // 仅主窗口的红色按钮最小化，保留辅助窗口和退出命令的默认行为。
+        if let close = window.standardWindowButton(.closeButton) {
+            close.target = window
+            close.action = #selector(NSWindow.performMiniaturize(_:))
+        }
     }
 }
 

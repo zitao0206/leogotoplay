@@ -10,6 +10,7 @@ struct LibraryView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Cut 被关掉就没有剪辑页，长按菜单不再给「剪辑」
+    @AppStorage("library.hideInfoCard") private var hideInfoCard = false
     @AppStorage(TabPrefs.showCutKey) private var showCut = true
     private let config = AppConfig.current
 
@@ -42,7 +43,7 @@ struct LibraryView: View {
         // 左滑删除用自定义 SwipeDeleteRow：点删除按钮时列表不能有任何收回动画。
         List {
             if searchText.isEmpty {
-                statsRow
+                if !hideInfoCard { statsRow }
                 if hasRootContent {
                     if !library.rootFolders.isEmpty { folderRows }
                     if !rootVideos.isEmpty { rootVideoRows }
@@ -229,10 +230,15 @@ struct LibraryView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: action)
     }
 
-    /// 右上角只保留一个“添加”入口，点击后再选择新建文件夹或导入相册视频。
+    /// 隐藏统计卡片时，保留进入全部视频的入口。
     @ToolbarContentBuilder
     private var libraryToolbarItems: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            if hideInfoCard {
+                Button { push = .allVideos } label: {
+                    Label(L("查看全部视频"), systemImage: "film.stack")
+                }
+            }
             Button {
                 showAddMenu = true
             } label: {

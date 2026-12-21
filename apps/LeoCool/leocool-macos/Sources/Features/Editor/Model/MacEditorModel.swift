@@ -63,8 +63,8 @@ final class MacEditorModel: ObservableObject {
     struct MaterialTracks {
         var asset: AVURLAsset
         var videoTrack: AVAssetTrack?
-        let audioTrack: AVAssetTrack?
-        let audioRange: CMTimeRange
+        var audioTrack: AVAssetTrack?
+        var audioRange: CMTimeRange
         /// 视频轨真实覆盖的范围（容器时长可能比它长，见 loadTracks 里的截断防护）
         var videoRange: CMTimeRange = .zero
         let transform: CGAffineTransform

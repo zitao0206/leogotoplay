@@ -58,6 +58,7 @@
 		E536EFDFA4E861BD609040A1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */; };
 		299DE427A22E1F1F459DDA7C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2C4F562BA1015C668674D31D /* Localizable.xcstrings */; };
 		BD4571F05F8C159D53D849B0 /* LeogotoCoolKit in Frameworks */ = {isa = PBXBuildFile; productRef = C6C0588329975A6774370CB8 /* LeogotoCoolKit */; };
+		7ACBC755496BD0B485778C7A /* LeoUI in Frameworks */ = {isa = PBXBuildFile; productRef = E649635F08570AC926FDC7B4 /* LeoUI */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -121,6 +122,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BD4571F05F8C159D53D849B0 /* LeogotoCoolKit in Frameworks */,
+				7ACBC755496BD0B485778C7A /* LeoUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -147,7 +149,7 @@
 		651CF3A69A0863C5E8577B03 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				// LeogotoCoolKit 由 packageProductDependencies 提供
+				// 本地包由 packageProductDependencies 提供
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -348,6 +350,7 @@
 			name = LeoCool;
 			packageProductDependencies = (
 				C6C0588329975A6774370CB8 /* LeogotoCoolKit */,
+				E649635F08570AC926FDC7B4 /* LeoUI */,
 			);
 			productName = LeoCool;
 			productReference = 281A836633285E5C491D227F /* LeoCool.app */;
@@ -437,6 +440,7 @@
 			mainGroup = 8F801C834D9E675469D2B87E;
 			packageReferences = (
 				F1714D1318BA6BA3D06131CD /* XCLocalSwiftPackageReference "../../../packages/LeogotoCoolKit" */,
+				ED552D63DE74FDAFB1471D07 /* XCLocalSwiftPackageReference "../../../packages/LeoCommon" */,
 			);
 			productRefGroup = 33A2D0C45F35892202A1C357 /* Products */;
 			projectDirPath = "";
@@ -706,6 +710,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../../../packages/LeogotoCoolKit;
 		};
+		ED552D63DE74FDAFB1471D07 /* XCLocalSwiftPackageReference "../../../packages/LeoCommon" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../../packages/LeoCommon;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -713,6 +721,11 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = LeogotoCoolKit;
 			package = F1714D1318BA6BA3D06131CD /* XCLocalSwiftPackageReference "../../../packages/LeogotoCoolKit" */;
+		};
+		E649635F08570AC926FDC7B4 /* LeoUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LeoUI;
+			package = ED552D63DE74FDAFB1471D07 /* XCLocalSwiftPackageReference "../../../packages/LeoCommon" */;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

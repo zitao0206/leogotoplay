@@ -1,4 +1,5 @@
 import Foundation
+import LeoCore
 
 #if os(macOS)
 import SwiftUI

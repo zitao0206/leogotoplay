@@ -2,11 +2,13 @@ import AppKit
 import StoreKit
 import SwiftUI
 import LeogotoCoolKit
+import LeoUI
 
 /// macOS 设置页（V4.3.4 起：功能选择 + 语言 + 设置项；登录/注册已移除）。
 struct MacMineView: View {
     @EnvironmentObject private var library: LibraryStore
     // V4.0：功能选择（Library / Cut 至少留一个），侧栏按这里实时过滤
+    @AppStorage("library.hideInfoCard") private var hideInfoCard = false
     @AppStorage(MacTabPrefs.showListKey) private var showLibrary = true
     @AppStorage(MacTabPrefs.showCutKey) private var showCut = true
     // V6.52：Library 专属 —— 记住每个视频上次看到的位置
@@ -245,6 +247,14 @@ struct MacMineView: View {
 
             settingRow(T("记住播放位置")) {
                 Toggle("", isOn: $rememberPosition)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+            }
+
+            Divider()
+
+            settingRow(T("隐藏信息卡片")) {
+                Toggle("", isOn: $hideInfoCard)
                     .labelsHidden()
                     .toggleStyle(.switch)
             }
