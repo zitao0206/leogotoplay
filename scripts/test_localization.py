@@ -25,6 +25,8 @@ PLACEHOLDER_RE = re.compile(r"\{\d+\}")
 HAN_RE = re.compile(r"[\u3400-\u9fff]")
 
 TARGETS = [
+    ("LeoMemo macOS", "apps/LeoMemo/leomemo-macos/Sources",
+     "apps/LeoMemo/leomemo-macos/Sources/Resources/Localizable.xcstrings"),
     ("iOS", "apps/LeoCool/leocool-ios/Sources",
      "apps/LeoCool/leocool-ios/Sources/Resources/Localizable.xcstrings"),
     ("macOS", "apps/LeoCool/leocool-macos/Sources",
@@ -53,6 +55,12 @@ def main() -> int:
         catalog = load_catalog(catalog_path)
         strings = catalog.get("strings", {})
         keys = used_keys(root)
+        if name.endswith("macOS"):
+            shared = "packages/LeoCommon/Sources/LeoUI/macOS/MacSettingsSections.swift"
+            with open(os.path.join(ROOT, shared), encoding="utf-8") as source:
+                keys.update(re.findall(r'\btext\("([^"]+)"', source.read()))
+        if name == "LeoMemo macOS":
+            keys.update(strings)
         checked += len(keys)
 
         languages: set[str] = set()
@@ -76,7 +84,7 @@ def main() -> int:
                     failures.append(f"{name}/{language}: 译文为空「{key}」")
                     continue
                 actual = set(PLACEHOLDER_RE.findall(value))
-                if expected != actual:
+                if expected != actual or value.count("%d") != key.count("%d"):
                     failures.append(
                         f"{name}/{language}: 占位符不一致「{key}」{sorted(expected)} != {sorted(actual)}"
                     )

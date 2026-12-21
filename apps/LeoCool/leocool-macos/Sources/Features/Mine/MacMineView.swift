@@ -134,95 +134,28 @@ struct MacMineView: View {
     // MARK: - 全局设置（V6.52：界面语言 + 本地缓存合并为一张卡，与 iOS 设置页对齐）
 
     private var globalCard: some View {
-        settingCard(T("全局设置")) {
-            // V6.1：改成点开独立列表页选择（英文最上、中文最下）
-            settingRow(T("界面语言")) {
-                Button {
-                    showLanguage = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Text(language.currentOption?.displayName ?? language.current.label)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color(nsColor: .textBackgroundColor))
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-
-            Divider()
-
-            // V6.52：本地缓存紧跟在界面语言下面，同一个「全局设置」section
-            settingRow(T("本地缓存")) {
-                HStack(spacing: 10) {
-                    Text(cacheBytes.fileSizeText)
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    linkButton(T("清理")) {
-                        library.clearThumbnailCache()
-                        MacImageCache.clear()
-                        cacheBytes = Self.thumbnailCacheSize()
-                    }
-                }
-            }
+        MacGeneralSettings(T("全局设置"), surface: MacTheme.surface, accent: MacTheme.accent,
+                           language: language.currentOption?.displayName ?? language.current.label,
+                           cache: cacheBytes.fileSizeText, text: { T($0) },
+                           select: { showLanguage = true }) {
+            library.clearThumbnailCache()
+            MacImageCache.clear()
+            cacheBytes = Self.thumbnailCacheSize()
         }
     }
 
-    // MARK: - 其他（对齐 LeoDrop：关于 / 支持 / 联系 / 打分 / 法务 / 版本）
-
     private var settingsCard: some View {
-        settingCard(T("其他")) {
-            settingRow(T("关于 LeoCool")) {
-                linkButton(T("查看")) { infoPage = .about }
-            }
-
-            Divider()
-
-            settingRow(T("支持开发者")) {
-                linkButton(T("赞赏")) { infoPage = .support }
-            }
-
-            Divider()
-
-            settingRow(T("联系作者")) {
-                linkButton(T("查看")) { showContact = true }
-            }
-
-            Divider()
-
-            settingRow(T("给 App 打分")) {
-                linkButton("App Store") { openReviewPage() }
-            }
-
-            Divider()
-
-            settingRow(T("隐私政策")) {
-                linkButton(T("查看")) { showPrivacy = true }
-            }
-
-            Divider()
-
-            settingRow(T("用户协议")) {
-                linkButton(T("查看")) { showTerms = true }
-            }
-
-            Divider()
-
-            settingRow(T("版本号")) {
-                HStack(spacing: 10) {
-                    Text(appVersionText)
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.primary)
-                    linkButton(T("检查更新")) { checkUpdate() }
-                }
+        MacOtherSettings(surface: MacTheme.surface, accent: MacTheme.accent,
+                         about: T("关于 LeoCool"), support: T("支持开发者"), contact: T("查看"),
+                         version: appVersionText, text: { T($0) }) { action in
+            switch action {
+            case .about: infoPage = .about
+            case .support: infoPage = .support
+            case .contact: showContact = true
+            case .review: openReviewPage()
+            case .privacy: showPrivacy = true
+            case .terms: showTerms = true
+            case .update: checkUpdate()
             }
         }
     }
@@ -292,27 +225,8 @@ struct MacMineView: View {
 
     /// 统一的卡片外壳：标题画在卡片外面、卡片正上方，卡里只放行内容
     /// —— 和 iOS 的 Section header 一个意思，macOS 上卡内标题会让人以为标题也是一行设置。
-    private func settingCard<Content: View>(
-        _ title: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 4)
-            VStack(alignment: .leading, spacing: 0) {
-                content()
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(MacTheme.surface)
-            )
-            .padding(.top, 2)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    private func settingCard<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        MacSettingsCard(title, surface: MacTheme.surface, content: content)
     }
 
     /// 缩略图目录的磁盘占用（缓存「有多大」就是它 + 少量内存缓存）
@@ -329,15 +243,6 @@ struct MacMineView: View {
             }
         }
         return total
-    }
-
-    private func linkButton(_ title: String, action: @escaping () -> Void) -> some View {
-        // 右侧动作统一橘红（系统 .link 会跟着 Appearance 变成蓝/灰），与 iOS 一致。
-        Button(action: action) {
-            Text(title).foregroundStyle(MacTheme.accent)
-        }
-        .buttonStyle(.plain)
-        .contentShape(Rectangle())
     }
 
     /// 邮件反馈：一个 mailto 就够，带上主题方便筛反馈
@@ -398,13 +303,7 @@ struct MacMineView: View {
     }
 
     private func settingRow<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        HStack {
-            // V6.52：行文字比系统 .callout（13pt）大 2 号
-            Text(title).font(.system(size: 15)).foregroundStyle(.primary)
-            Spacer()
-            content()
-        }
-        .padding(.vertical, 10)
+        MacSettingRow(title, content: content)
     }
 
 private struct AppStoreLookupResponse: Decodable {

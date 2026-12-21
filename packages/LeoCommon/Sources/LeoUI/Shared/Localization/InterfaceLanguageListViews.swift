@@ -13,6 +13,7 @@ public struct InterfaceLanguageListSheet: View {
     private let style: InterfaceLanguageSheet.Style
     private let searchPlaceholder: String
     private let systemTitle: String
+    private let supportedCodes: Set<String>?
 
     @State private var query = ""
     @Environment(\.dismiss) private var dismiss
@@ -20,11 +21,13 @@ public struct InterfaceLanguageListSheet: View {
     public init(store: InterfaceLanguageStore,
                 style: InterfaceLanguageSheet.Style,
                 searchPlaceholder: String = "Search",
-                systemTitle: String = "System") {
+                systemTitle: String = "System",
+                supportedCodes: Set<String>? = nil) {
         self.store = store
         self.style = style
         self.searchPlaceholder = searchPlaceholder
         self.systemTitle = systemTitle
+        self.supportedCodes = supportedCodes
     }
 
     private func title(of option: InterfaceLanguageOption) -> String {
@@ -32,7 +35,9 @@ public struct InterfaceLanguageListSheet: View {
     }
 
     private var options: [InterfaceLanguageOption] {
-        InterfaceLanguageCatalog.all.filter { $0.matches(query) }
+        InterfaceLanguageCatalog.all.filter {
+            ($0.isSystem || supportedCodes?.contains($0.code) != false) && $0.matches(query)
+        }
     }
 
     private var currentLanguageName: String {

@@ -1,15 +1,17 @@
 # Leo 家族架构说明
 
-## 两个产品、四个 App Target、三个 Swift Package
+## 三个产品、五个 App Target、五个 Swift Package
 
 | 本地 Package | 可导入的模块 | 职责 | 依赖的公共模块 |
 | --- | --- | --- | --- |
-| `packages/LeoCommon` | `LeoCore` | 语言偏好与取词、日期和文本工具、Keychain、可配置的订阅逻辑 | 无 |
+| `packages/LeoCommon` | `LeoCore` | 语言偏好与取词、日期和文本工具、Keychain、订阅和可配置的打赏逻辑 | 无 |
 | `packages/LeoCommon` | `LeoUI` | 可复用的 SwiftUI 视图，包含跨平台语言选择器及 macOS 主窗口样式、侧栏按钮和设置页容器 | `LeoCore` |
 | `packages/LeogotoCoolKit` | `LeogotoCoolKit` | 视频库、导入导出、缩略图、账号等 LeoCool 业务 | `LeoCore` |
 | `packages/LeogotoDropKit` | `LeogotoDropKit` | 素材索引、设备配对、局域网传输等 LeoDrop 业务 | `LeoCore` |
+| `packages/LeogotoMemoKit` | `LeogotoMemoKit` | 素材本、排期、持久化、提示词 | `LeoCore`、`LeoAgent` |
+| `packages/LeoAgent` | `LeoAgent` | 可注入的文本模型接口和兼容 Chat Completions 的 HTTPS 客户端 | 无 |
 
-`LeoCommon` 是包名。两个业务 Kit 都通过 `.product(name: "LeoCore", package: "LeoCommon")` 引入核心模块，并继续向 App 导出它。两个产品的 iOS 和 macOS 工程各自链接自己的业务 Kit 和 `LeoUI`。调用语言选择器的文件需要 `import LeoUI`。
+`LeoCommon` 提供 `LeoCore` 和 `LeoUI`。三个业务 Kit 只从公共包引入 `LeoCore`。LeoCool 和 LeoDrop 沿用原有的类型导出方式。LeoMemo 的 macOS Target 显式依赖自己的业务 Kit、`LeoCore`、`LeoUI` 和 `LeoAgent`。
 
 `Sources/LeoCore` 和 `Sources/LeoUI` 都按 `Shared/`、`iOS/`、`macOS/` 组织。平台专属 Swift 文件整体使用 `#if os(iOS)` 或 `#if os(macOS)`。产品专属的商品 ID、Bundle ID、目录名和业务文案保留在各自产品中。
 
@@ -18,13 +20,13 @@
 | 功能 | `LeoCore` | `LeoUI` | App |
 | --- | --- | --- | --- |
 | 语言设置（已拆分） | `AppLanguage`、语言目录、`InterfaceLanguageStore` 与偏好存储 | 语言列表、搜索与选择面板 | 偏好键、翻译词表、文案和主题 |
-| 缓存设置（后续候选） | 缓存大小计算和清理 | 用量展示、清理按钮和反馈 | 缓存目录、额外清理逻辑 |
-| 支持与关于（后续候选） | 可配置的支持信息模型 | 通用设置行、文档阅读页 | 法务正文、评分和更新地址 |
+| 本地缓存 | — | 显示用量、清理按钮 | LeoMemo 管理内存中的 AI 提示，LeoCool 管理缩略图 |
+| 支持与关于 | 可配置的 StoreKit 打赏逻辑 | 通用设置行与动作回调 | 商品 ID、法务正文、评分和更新地址 |
 
 ### macOS 窗口与导航
 
-- `MacMainWindowChrome` 统一透明标题栏，保留系统关闭行为。两款应用使用 `MacPalette` 的窗口和卡片底色。App 定义场景、尺寸和工具栏，辅助窗口独立配置。
-- `MacSidebarButton` 负责图标、标题和选中样式。App 持有路由和选择状态，两个产品共用 `MacMainSplitView` 的系统分栏、标题、折叠按钮和宽度范围。LeoDrop 在侧栏中嵌入设备树。
+- `MacMainWindowChrome` 统一透明标题栏，保留系统关闭行为。LeoCool 与 LeoDrop 使用 `MacPalette` 的窗口和卡片底色。App 定义场景、尺寸和工具栏，辅助窗口独立配置。
+- `MacSidebarButton` 负责图标、标题和选中样式。App 持有路由和选择状态，三个产品共用 `MacMainSplitView` 的系统分栏、标题、折叠按钮和宽度范围。LeoDrop 在侧栏中嵌入设备树。
 - `MacSettingsPage` 提供滚动、间距和背景。App 通过 `ViewBuilder` 组合业务卡片，管理数据、弹窗与生命周期。
 
 ## 分层
@@ -127,12 +129,23 @@ var tabs: [Tab] = [.cut, .list, .mine]
 
 macOS：`MacSection`（`cut / library / mine`）驱动 `NavigationSplitView` 侧栏，新增页面加 case + `destination` 即可；两者是各自平台的导航习惯，不强行共用一套。
 
+## LeoMemo 的数据和依赖
+
+- `MemoRepository` 将资料库原子写入应用沙盒内的 `Application Support/LeoMemo/library.json`。首次启动生成示例，解码失败时停止写入，保护原文件。素材源通过只读书签关联，仅在选择文件后读取正文。
+- 标准方案按首次学习后的第 1、2、4、7、15、30 天安排。到期和新学分别计数。学习时先呈现到期条目，再补当日剩余新条目。毕业后保留原素材本 ID，以便切换归档或重新学习。
+- `MemoCoach` 通过 `TextAgent` 请求记忆提示，仅传当前卡片原文的前 4,000 个字符。连接测试发送固定的短请求。Keychain 按服务保存密钥和模型配置，编辑 Base URL 时不会沿用其他地址的密钥。
+- 语言选择器仅提供有完整翻译的简体中文、英语、德语、法语、西班牙语和跟随系统。学习素材保留原始内容。
+- 发布前核对 Bundle ID `com.leogotomemo.app`、五个消耗型商品 `com.leogotomemo.tip.1` 至 `com.leogotomemo.tip.5`、联系邮箱和法务文案。开发版无可用商品时禁用购买。
+
 ## 产品工作区与工程生成
+
+LeoMemo 独立工作区为 `apps/LeoMemo/LeoMemo.xcworkspace`，只包含 macOS 工程。运行 `python3 scripts/generate_xcodeproj.py --memo-only` 更新此工程及工作区引用。
+
 
 日常开发打开 `apps/LeoCool/LeoCool.xcworkspace` 或 `apps/LeoDrop/LeoDrop.xcworkspace`，各自包含该产品的 iOS 和 macOS 工程。跨产品联调时打开 `apps/LeogotoPlay.xcworkspace`。各工作区共用本地 Swift Package。修改 `LeoCommon` 中的模块后，需要验证依赖该模块的产品。
 
 - 只更新工作区时运行 `python3 scripts/generate_xcodeproj.py --workspaces-only`。新增产品时在脚本的 `PRODUCT_PROJECTS` 中登记相对于产品目录的工程路径。
-- LeoCool 的 App 源码文件增删或改名后，运行 `python3 scripts/generate_xcodeproj.py` 重新生成两个工程、共享 Scheme 和所有工作区。
+- LeoCool 的 App 源码文件增删或改名后，运行 `python3 scripts/generate_xcodeproj.py` 重新生成 LeoCool 和 LeoMemo 工程、共享 Scheme 和所有工作区。
 - LeoDrop 的两个工程由 Xcode 手工维护。脚本只在工作区中引用它们。
 - 本地包的引用有三个字段必须成组出现：`PBXProject.packageReferences` 里的 `XCLocalSwiftPackageReference`、target 的 `packageProductDependencies`、以及 `XCSwiftPackageProductDependency` 里的 `package = <本地包引用 id>`。少最后一个字段时命令行 `xcodebuild` 仍能构建，但 Xcode 会报 `Missing package product`。
 - `.xcstrings` 的文件类型必须写成 `text.json.xcstrings`，否则 Xcode 只会把原始 JSON 拷进 App，不会编译成各语言的 `Localizable.strings`。

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-生成 LeoCool 的 iOS、macOS Xcode 工程，以及各产品的独立 workspace 和总 workspace。
+生成 LeoCool 双端、LeoMemo macOS 的 Xcode 工程，以及各产品的独立 workspace 和总 workspace。
 
 不依赖 XcodeGen：按目录扫描源码，生成稳定的 project.pbxproj、共享 scheme 与 workspace。
 结构约定（与本仓库目录保持一致）：
@@ -9,11 +9,15 @@
     apps/LeoCool/leocool-macos/LeoCool-MacOS.xcodeproj  ← 源码 apps/LeoCool/leocool-macos/Sources
     apps/LeoDrop/leodrop-ios/LeoDrop-iOS.xcodeproj      ← 源码 apps/LeoDrop/leodrop-ios/Sources
     apps/LeoDrop/leodrop-macos/LeoDrop-MacOS.xcodeproj  ← 源码 apps/LeoDrop/leodrop-macos/Sources（Xcode 手工维护）
+    apps/LeoMemo/leomemo-macos/LeoMemo-MacOS.xcodeproj  ← 源码 apps/LeoMemo/leomemo-macos/Sources
+    packages/LeogotoMemoKit                ← 记忆调度、资料库和学习助手
+    packages/LeoAgent                      ← 模型调用
     packages/LeogotoCoolKit                ← LeoCool 共享包
     packages/LeoCommon                     ← LeoCore 基础能力、LeoUI 通用界面
     packages/LeogotoDropKit                ← LeoDrop 业务包
     apps/LeoCool/LeoCool.xcworkspace       ← 只开发 LeoCool
     apps/LeoDrop/LeoDrop.xcworkspace       ← 只开发 LeoDrop
+    apps/LeoMemo/LeoMemo.xcworkspace       ← 只开发 LeoMemo
     apps/LeogotoPlay.xcworkspace           ← 同时查看所有产品
 
 LeoCool 新增 / 删除 Swift 文件后执行 `python3 scripts/generate_xcodeproj.py`。
@@ -67,6 +71,7 @@ WORKSPACE_NAME = "LeogotoPlay"
 # 路径相对于 apps/<产品名>/，两个层级的 workspace 共用同一份项目清单。
 PRODUCT_PROJECTS = {
     "LeoCool": ("leocool-ios/LeoCool-iOS.xcodeproj", "leocool-macos/LeoCool-MacOS.xcodeproj"),
+    "LeoMemo": ("leomemo-macos/LeoMemo-MacOS.xcodeproj",),
     "LeoDrop": ("leodrop-ios/LeoDrop-iOS.xcodeproj", "leodrop-macos/LeoDrop-MacOS.xcodeproj"),
 }
 # packages 下的目录名和 App 直接链接的 library product。业务 Kit 自行依赖 LeoCore。
@@ -677,10 +682,36 @@ KNOWN_REGIONS = [
 ]
 
 
+def generate_memo():
+    root = os.path.join(REPO_DIR, "apps", "LeoMemo", "leomemo-macos")
+    return generate_project(
+        project_dir=root, sources_dir=os.path.join(root, "Sources"),
+        bundle_id="com.leogotomemo.app", deployment_target="13.0", platform="macos",
+        plist_rel="Resources/Info.plist", infoplist_project_path="Sources/Resources/Info.plist",
+        resource_files=["Resources/Assets.xcassets", "Resources/PrivacyInfo.xcprivacy",
+                        "Resources/Localizable.xcstrings"],
+        known_regions=["Base", "en", "de", "fr", "es", "zh-Hans"],
+        extra_target_settings={
+            "CODE_SIGN_ENTITLEMENTS": "LeoMemo.entitlements", "ENABLE_HARDENED_RUNTIME": "YES",
+            "COMBINE_HIDPI_IMAGES": "YES", "MARKETING_VERSION": "1.0", "CURRENT_PROJECT_VERSION": "1",
+        },
+        app_name="LeoMemo", project_name="LeoMemo-MacOS", product_name="LeoMemo",
+        package_products=(("LeogotoMemoKit", "LeogotoMemoKit"), ("LeoCommon", "LeoCore"),
+                          ("LeoCommon", "LeoUI"), ("LeoAgent", "LeoAgent")),
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspaces-only", action="store_true", help="只生成工作区，保留现有 Xcode 工程")
-    if parser.parse_args().workspaces_only:
+    parser.add_argument("--memo-only", action="store_true", help="只生成 LeoMemo 工程和工作区入口")
+    args = parser.parse_args()
+    if args.workspaces_only:
+        generate_workspaces()
+        return
+
+    memo = generate_memo()
+    if args.memo_only:
         generate_workspaces()
         return
 
@@ -731,7 +762,7 @@ def main():
         package_products=COOL_PACKAGE_PRODUCTS,
     )
     generate_workspaces()
-    for name, count in (ios, mac):
+    for name, count in (ios, mac, memo):
         print(f"generated: {name} ({count} swift files)")
 
 
