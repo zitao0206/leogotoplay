@@ -54,7 +54,6 @@ struct DropRootView: View {
         }
         .toolbarBackground(.hidden, for: .windowToolbar)
         .background(DropTheme.canvas.ignoresSafeArea(edges: .top))
-        .navigationTitle(state.route.title)
         .task {
             await state.start()
             state.selectInitialDropDeviceIfNeeded()
@@ -62,27 +61,27 @@ struct DropRootView: View {
         .onChange(of: state.dropDevices.map(\.id)) { _ in state.selectInitialDropDeviceIfNeeded() }
         .overlay(alignment: .bottom) { toastView }
         .alert(
-            "建立连接",
+            Text(DropL("建立连接")),
             isPresented: Binding(
                 get: { state.sync.pendingPairRequest != nil },
                 set: { if !$0 { state.sync.resolvePendingPairRequest(accept: false) } }
             ),
             presenting: state.sync.pendingPairRequest
         ) { _ in
-            Button("确认") { state.sync.resolvePendingPairRequest(accept: true) }
-            Button("拒绝", role: .cancel) { state.sync.resolvePendingPairRequest(accept: false) }
+            Button(DropL("确认")) { state.sync.resolvePendingPairRequest(accept: true) }
+            Button(DropL("拒绝"), role: .cancel) { state.sync.resolvePendingPairRequest(accept: false) }
         } message: { request in
-            Text("\(DropLibrary.alias(for: request.deviceID) ?? request.deviceName) 想要与你建立连接")
+            Text(DropL("%@ 想要与你建立连接", DropLibrary.alias(for: request.deviceID) ?? request.deviceName))
         }
-        .alert("给设备改名", isPresented: Binding(
+        .alert(Text(DropL("给设备改名")), isPresented: Binding(
             get: { state.renamingDeviceID != nil },
             set: { if !$0 { state.renamingDeviceID = nil } }
         )) {
-            TextField("设备名称", text: $state.renameDeviceDraft)
-            Button("取消", role: .cancel) { state.renamingDeviceID = nil }
-            Button("保存") { state.commitRenameDevice() }
+            TextField(DropL("设备名称"), text: $state.renameDeviceDraft)
+            Button(DropL("取消"), role: .cancel) { state.renamingDeviceID = nil }
+            Button(DropL("保存")) { state.commitRenameDevice() }
         } message: {
-            Text("只在本机生效：列表里显示新名字，它发来的文件会落在 Accept/<新名字>/，对端自己改名也盖不掉。")
+            Text(DropL("只在本机生效：列表里显示新名字，它发来的文件会落在 Accept/<新名字>/，对端自己改名也盖不掉。"))
         }
     }
 
@@ -350,10 +349,10 @@ struct DropOutboxPane: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             HStack(spacing: 2) {
-                modeButton("发送", selected: !receiving) {
+                modeButton(DropL("发送"), selected: !receiving) {
                     if mailbox { state.selectShareDevice(device.id) }
                 }
-                modeButton("接收", selected: receiving, count: unread) {
+                modeButton(DropL("接收"), selected: receiving, count: unread) {
                     if !receiving { state.selectBoardTab(.accept) }
                 }
             }
@@ -593,7 +592,7 @@ struct DropOutboxPane: View {
                     .scrollContentBackground(.hidden)
 
                 if draft.isEmpty {
-                    Text("在这里粘贴或输入文本…")
+                    Text(DropL("在这里粘贴或输入文本…"))
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, 5)
                         .allowsHitTesting(false)
@@ -610,17 +609,17 @@ struct DropOutboxPane: View {
             .padding(.horizontal, 16)
 
             HStack(spacing: 10) {
-                Text("离开即清空，不留记录")
+                Text(DropL("离开即清空，不留记录"))
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
                 Spacer(minLength: 8)
-                Button("取消") {
+                Button(DropL("取消")) {
                     composing = false
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
 
-                Button("发送", action: sendComposed)
+                Button(DropL("发送"), action: sendComposed)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -890,10 +889,10 @@ struct DropInboxPane: View {
             .frame(width: 520, height: 380)
         }
         .alert(DropL("删除选中的 %lld 项？", count: selection.count), isPresented: $confirmDeleteSelection) {
-            Button("删除", role: .destructive) { deleteSelection() }
-            Button("取消", role: .cancel) {}
+            Button(DropL("删除"), role: .destructive) { deleteSelection() }
+            Button(DropL("取消"), role: .cancel) {}
         } message: {
-            Text("文字记录会被删除；文件会从收件目录移除，无法恢复。")
+            Text(DropL("文字记录会被删除；文件会从收件目录移除，无法恢复。"))
         }
         .onChange(of: filter) { _ in
             if selecting { selection.removeAll() }
@@ -921,11 +920,11 @@ struct DropInboxPane: View {
 
     private var selectionBar: some View {
         HStack(spacing: 10) {
-            Text(selection.isEmpty ? "未选择" : "已选 \(selection.count) 项")
+            Text(selection.isEmpty ? DropL("未选择") : String(format: DropL("已选 %lld 项"), selection.count))
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(selection.isEmpty ? Color.secondary : Color.primary)
             Spacer(minLength: 8)
-            Button("删除") { confirmDeleteSelection = true }
+            Button(DropL("删除")) { confirmDeleteSelection = true }
                 .buttonStyle(.plain)
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(selection.isEmpty ? Color.secondary : DropTheme.danger)
@@ -940,10 +939,10 @@ struct DropInboxPane: View {
             Image(systemName: "tray")
                 .font(.system(size: 22, weight: .light))
                 .foregroundStyle(.tertiary)
-            Text("这台设备还没送来内容")
+            Text(DropL("这台设备还没送来内容"))
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(.secondary)
-            Text("它发来的文字和文件会按时间排在这里。")
+            Text(DropL("它发来的文字和文件会按时间排在这里。"))
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
         }
@@ -1097,7 +1096,7 @@ private struct DropCopyGlyphButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("复制")
+        .help(DropL("复制"))
     }
 }
 
@@ -1280,7 +1279,7 @@ private struct DropInboxTextCard: View {
                 .stroke(DropTheme.hairline, lineWidth: 1)
         )
         .contextMenu {
-            Button("删除", role: .destructive, action: onDelete)
+            Button(DropL("删除"), role: .destructive, action: onDelete)
         }
     }
 }
@@ -1335,10 +1334,10 @@ private struct DropInboxFileCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Menu {
-                Button("打开", action: onOpen)
-                Button("在 Finder 中显示", action: onReveal)
+                Button(DropL("打开"), action: onOpen)
+                Button(DropL("在 Finder 中显示"), action: onReveal)
                 Divider()
-                Button("删除", role: .destructive, action: onDelete)
+                Button(DropL("删除"), role: .destructive, action: onDelete)
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 15, weight: .semibold))
@@ -1349,7 +1348,7 @@ private struct DropInboxFileCard: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .frame(width: 32)
-            .help("更多操作")
+            .help(DropL("更多操作"))
         }
         .task(id: ThumbnailKey(url: url, modified: file.modifiedAt, scale: scale)) {
             thumbnail = nil

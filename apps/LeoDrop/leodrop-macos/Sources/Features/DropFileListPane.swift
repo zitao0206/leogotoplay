@@ -36,10 +36,10 @@ struct DropFileListPane: View {
             isPresented: $confirmDelete,
             titleVisibility: .visible
         ) {
-            Button("删除", role: .destructive) { deleteSelected() }
-            Button("取消", role: .cancel) { selection.removeAll() }
+            Button(DropL("删除"), role: .destructive) { deleteSelected() }
+            Button(DropL("取消"), role: .cancel) { selection.removeAll() }
         } message: {
-            Text("不可撤销：池子里的原件会直接消失，已送达的设备不受影响。")
+            Text(DropL("不可撤销：池子里的原件会直接消失，已送达的设备不受影响。"))
         }
         .onChange(of: state.scope) { _ in
             selecting = false
@@ -64,13 +64,13 @@ struct DropFileListPane: View {
 
             if !state.filesInScope.isEmpty {
                 if selecting {
-                    Button("完成") {
+                    Button(DropL("完成")) {
                         selecting = false
                         selection.removeAll()
                     }
                     .controlSize(.small)
                 } else {
-                    Button("选择") { selecting = true }
+                    Button(DropL("选择")) { selecting = true }
                         .controlSize(.small)
                 }
             }
@@ -80,7 +80,7 @@ struct DropFileListPane: View {
                     Button {
                         state.revealScopeFolder()
                     } label: {
-                        pillLabel("在 Finder 中显示", icon: "folder")
+                        pillLabel(DropL("在 Finder 中显示"), icon: "folder")
                     }
                     .buttonStyle(.plain)
                 }
@@ -92,18 +92,18 @@ struct DropFileListPane: View {
                         maxSelectionCount: 20,
                         matching: .images
                     ) {
-                        pillLabel("相册添加", icon: "photo.on.rectangle")
+                        pillLabel(DropL("相册添加"), icon: "photo.on.rectangle")
                     }
                     .buttonStyle(.plain)
-                    .help("从照片图库挑图片，投递给当前设备")
+                    .help(DropL("从照片图库挑图片，投递给当前设备"))
 
                     Button {
                         state.importViaPanel()
                     } label: {
-                        pillLabel("本地添加", icon: "plus")
+                        pillLabel(DropL("本地添加"), icon: "plus")
                     }
                     .buttonStyle(.plain)
-                    .help("从 Finder 选文件，投递给当前设备")
+                    .help(DropL("从 Finder 选文件，投递给当前设备"))
                 }
             }
         }
@@ -168,12 +168,12 @@ struct DropFileListPane: View {
             Text(DropL("已选 %lld 条", count: selection.count))
                 .font(.system(size: 11.5, weight: .medium))
             Spacer()
-            Button(allSelected ? "取消全选" : "全选") {
+            Button(DropL(allSelected ? "取消全选" : "全选")) {
                 let all = Set(state.filesInScope.map(\.id))
                 selection = allSelected ? [] : all
             }
             .controlSize(.small)
-            Button("删除", role: .destructive) {
+            Button(DropL("删除"), role: .destructive) {
                 guard !selection.isEmpty else { return }
                 confirmDelete = true
             }
@@ -289,10 +289,10 @@ struct DropFileListPane: View {
                         .foregroundStyle(.quaternary)
                     Text(emptyTitle)
                         .font(.system(size: 14, weight: .semibold))
-                    Text("把文件拖进来，或从 Finder 拷入。")
+                    Text(DropL("把文件拖进来，或从 Finder 拷入。"))
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
-                    Button("在 Finder 中打开") { state.revealRoot() }
+                    Button(DropL("在 Finder 中打开")) { state.revealRoot() }
                         .controlSize(.regular)
                         .padding(.top, 2)
                 }
@@ -359,9 +359,9 @@ struct DropFileListPane: View {
             Image(systemName: "paperplane")
                 .font(.system(size: 30, weight: .light))
                 .foregroundStyle(.quaternary)
-            Text("还没有投递文件")
+            Text(DropL("还没有投递文件"))
                 .font(.system(size: 14, weight: .semibold))
-            Text("把文件拖进这一栏，或点“添加”，会直接投递给当前设备。")
+            Text(DropL("把文件拖进这一栏，或点“添加”，会直接投递给当前设备。"))
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -386,9 +386,9 @@ struct DropFileListPane: View {
             Image(systemName: "paperplane")
                 .font(.system(size: 30, weight: .light))
                 .foregroundStyle(.quaternary)
-            Text("Share 在 App 内部")
+            Text(DropL("Share 在 App 内部"))
                 .font(.system(size: 14, weight: .semibold))
-            Text("在上方选择一台在线设备，再把文件拖到这一栏；文件会直接投递给它。")
+            Text(DropL("在上方选择一台在线设备，再把文件拖到这一栏；文件会直接投递给它。"))
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

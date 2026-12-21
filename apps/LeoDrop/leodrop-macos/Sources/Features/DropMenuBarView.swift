@@ -27,7 +27,7 @@ struct DropMenuBarView: View {
             Image(systemName: "wifi")
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
-            Text("所有设备").font(.system(size: 11))
+            Text(DropL("所有设备")).font(.system(size: 11))
             Spacer()
             Text(onlineText)
                 .font(.system(size: 10.5))
@@ -45,7 +45,7 @@ struct DropMenuBarView: View {
                 .frame(height: 62)
                 .overlay(alignment: .topLeading) {
                     if draft.isEmpty {
-                        Text("在这里粘贴或输入文本…")
+                        Text(DropL("在这里粘贴或输入文本…"))
                             .font(.system(size: 12))
                             .foregroundStyle(.tertiary)
                             .padding(.leading, 5)
@@ -60,14 +60,14 @@ struct DropMenuBarView: View {
 
             HStack(spacing: 8) {
                 Spacer()
-                Text("⌘↩ 发送")
+                Text(DropL("⌘↩ 发送"))
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
 
                 Button {
                     send()
                 } label: {
-                    Text("发送")
+                    Text(DropL("发送"))
                         .font(.system(size: 11.5))
                 }
                 .buttonStyle(.borderedProminent)
@@ -83,9 +83,9 @@ struct DropMenuBarView: View {
     private var recents: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("最近投递").font(.system(size: 10.5)).foregroundStyle(.tertiary)
+                Text(DropL("最近投递")).font(.system(size: 10.5)).foregroundStyle(.tertiary)
                 Spacer()
-                Button("全部") {
+                Button(DropL("全部")) {
                     state.showMessageTab()
                     openMainWindow()
                 }
@@ -99,7 +99,7 @@ struct DropMenuBarView: View {
 
             let recents = state.messages.messages.suffix(3).reversed()
             if recents.isEmpty {
-                Text("还没有投递过东西")
+                Text(DropL("还没有投递过东西"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 12)
@@ -125,7 +125,7 @@ struct DropMenuBarView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("复制这条")
+                    .help(DropL("复制这条"))
                 }
             }
         }
@@ -138,7 +138,7 @@ struct DropMenuBarView: View {
                 openMainWindow()
             } label: {
                 HStack {
-                    Label("打开主窗口", systemImage: "macwindow")
+                    Label(DropL("打开主窗口"), systemImage: "macwindow")
                         .font(.system(size: 11.5))
                     Spacer()
                     Text("⌘⇧L").font(.system(size: 10)).foregroundStyle(.tertiary)
@@ -208,7 +208,7 @@ struct DropComposeView: View {
             HStack(spacing: 6) {
                 Image(systemName: "paperplane.fill")
                     .foregroundStyle(DropTheme.accent)
-                Text("投递")
+                Text(DropL("投递"))
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Text(state.sync.onlinePeerCount > 0
@@ -229,7 +229,7 @@ struct DropComposeView: View {
                 )
                 .overlay(alignment: .topLeading) {
                     if text.isEmpty {
-                        Text("写一句，或粘贴一段…")
+                        Text(DropL("写一句，或粘贴一段…"))
                             .font(.system(size: 12.5))
                             .foregroundStyle(.tertiary)
                             .padding(.leading, 11)
@@ -251,7 +251,7 @@ struct DropComposeView: View {
                 .controlSize(.small)
 
                 Toggle(isOn: $schedulesReveal) {
-                    Text("定时揭示").font(.system(size: 11))
+                    Text(DropL("定时揭示")).font(.system(size: 11))
                 }
                 .toggleStyle(.checkbox)
                 .controlSize(.small)
@@ -268,7 +268,7 @@ struct DropComposeView: View {
                         .font(.system(size: 10))
                         .foregroundStyle(.tertiary)
                 }
-                Text("文件会先放进 .timed/，Finder 看不见；到点才 move 进池。关机错过则开机补做，不补发通知。")
+                Text(DropL("文件会先放进 .timed/，Finder 看不见；到点才 move 进池。关机错过则开机补做，不补发通知。"))
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -281,13 +281,13 @@ struct DropComposeView: View {
             }
 
             HStack {
-                Text("文字只进消息流，不生成文件。")
+                Text(DropL("文字只进消息流，不生成文件。"))
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
                 Spacer()
-                Button("取消") { dismiss() }
+                Button(DropL("取消")) { dismiss() }
                     .controlSize(.small)
-                Button("发送") { submit() }
+                Button(DropL("发送")) { submit() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pendingFile == nil)

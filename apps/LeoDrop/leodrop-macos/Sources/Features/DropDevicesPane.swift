@@ -94,12 +94,12 @@ struct DropDevicesPane: View {
                 pair(device, using: digits)
             }
         }
-        .alert("修改本机名称", isPresented: $showRename) {
-            TextField("设备名称", text: $nameDraft)
-            Button("取消", role: .cancel) {}
-            Button("保存") { state.renameLocalDevice(nameDraft) }
+        .alert(Text(DropL("修改本机名称")), isPresented: $showRename) {
+            TextField(DropL("设备名称"), text: $nameDraft)
+            Button(DropL("取消"), role: .cancel) {}
+            Button(DropL("保存")) { state.renameLocalDevice(nameDraft) }
         } message: {
-            Text("局域网里对外报的就是这个名字；iPhone 上按它给你建收件目录。")
+            Text(DropL("局域网里对外报的就是这个名字；iPhone 上按它给你建收件目录。"))
         }
     }
 
@@ -117,7 +117,7 @@ struct DropDevicesPane: View {
     private var pairedList: some View {
         let devices = state.library.prioritizedDevices
         if devices.isEmpty {
-            Text("还没有配对的设备。手机点「输入配对码」，填上面的数字。")
+            Text(DropL("还没有配对的设备。手机点「输入配对码」，填上面的数字。"))
                 .font(.system(size: 11.5))
                 .foregroundStyle(.tertiary)
                 .padding(.vertical, 8)
@@ -182,8 +182,8 @@ struct DropDevicesPane: View {
                     .help(DropL("在侧栏显示"))
                     .accessibilityLabel(DropL("在侧栏显示"))
                 }
-                Button("重命名") { state.beginRenameDevice(device) }
-                Button("解除配对") { state.sync.unpair(id: device.id) }
+                Button(DropL("重命名")) { state.beginRenameDevice(device) }
+                Button(DropL("解除配对")) { state.sync.unpair(id: device.id) }
             }
             .controlSize(.small)
             .fixedSize(horizontal: true, vertical: false)
@@ -258,7 +258,7 @@ struct DropDevicesPane: View {
 
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("配对码").font(.system(size: 10.5)).foregroundStyle(.tertiary)
+                    Text(DropL("配对码")).font(.system(size: 10.5)).foregroundStyle(.tertiary)
                     Text(state.sync.pairingCode.isEmpty ? "—" : state.sync.pairingCode)
                         .font(.system(size: 22, weight: .semibold, design: .monospaced))
                         .textSelection(.enabled)
@@ -270,12 +270,12 @@ struct DropDevicesPane: View {
                     Text(DropL("配对码每 24 小时更换，使用后立即失效。"))
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
-                    Text("没配对的人能看见这台机器，但推不进来。")
+                    Text(DropL("没配对的人能看见这台机器，但推不进来。"))
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                 }
                 Spacer()
-                Button("换一个") { state.sync.rotatePairingCode() }
+                Button(DropL("换一个")) { state.sync.rotatePairingCode() }
                     .controlSize(.small)
             }
         }
@@ -300,7 +300,7 @@ struct DropPairingSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("添加设备")
+            Text(DropL("添加设备"))
                 .font(.system(size: 16, weight: .semibold))
 
             Text(DropL("这台机器的配对码：%@。在 iPhone 上点「输入配对码」填进去，配对完就在设备列表里。", state.sync.pairingCode))
@@ -309,7 +309,7 @@ struct DropPairingSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("前提").font(.system(size: 11)).foregroundStyle(.tertiary)
+                Text(DropL("前提")).font(.system(size: 11)).foregroundStyle(.tertiary)
                 bullet("双端都开机，App 在运行")
                 bullet("请在两台设备上打开 LeoDrop，并同时开启蓝牙和 Wi-Fi，或将两台设备连接到同一局域网。")
                 bullet("iPhone 端保持前台：iOS 不能后台常驻，同步只在它在前台或你点的那一刻发生")
@@ -317,7 +317,7 @@ struct DropPairingSheet: View {
 
             Divider()
 
-            Text("现在看得到的设备").font(.system(size: 11)).foregroundStyle(.tertiary)
+            Text(DropL("现在看得到的设备")).font(.system(size: 11)).foregroundStyle(.tertiary)
 
             if state.library.prioritizedDevices.isEmpty {
                 HStack(spacing: 6) {
@@ -345,7 +345,7 @@ struct DropPairingSheet: View {
 
             HStack {
                 Spacer()
-                Button("完成") { state.showingPairing = false }
+                Button(DropL("完成")) { state.showingPairing = false }
                     .keyboardShortcut(.defaultAction)
             }
         }

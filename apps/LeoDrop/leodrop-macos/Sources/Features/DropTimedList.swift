@@ -13,7 +13,7 @@ struct DropTimedList: View {
                 Image(systemName: "clock.badge.checkmark")
                     .font(.system(size: 11))
                     .foregroundStyle(DropTheme.accent)
-                Text("提前传，到点才揭示。密封期放在 ~/LeoDrop/.timed/，Finder 里看不见。")
+                Text(DropL("提前传，到点才揭示。密封期放在 ~/LeoDrop/.timed/，Finder 里看不见。"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -26,9 +26,9 @@ struct DropTimedList: View {
                     Image(systemName: "clock")
                         .font(.system(size: 26, weight: .light))
                         .foregroundStyle(.quaternary)
-                    Text("没有密封中的投递")
+                    Text(DropL("没有密封中的投递"))
                         .font(.system(size: 13, weight: .semibold))
-                    Text("投递时选一个时间，文件会先放在池外，到点才出现在池子里。")
+                    Text(DropL("投递时选一个时间，文件会先放在池外，到点才出现在池子里。"))
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 }
@@ -52,7 +52,7 @@ struct DropTimedList: View {
                                         .lineLimit(1)
                                 }
                                 Spacer()
-                                Button("取消") {
+                                Button(DropL("取消")) {
                                     state.timed.cancel(item)
                                 }
                                 .controlSize(.small)
@@ -62,7 +62,7 @@ struct DropTimedList: View {
                         }
                     }
                 }
-                Text("锁屏或关机期间到点的，下次开机补做，但不再补发通知。")
+                Text(DropL("锁屏或关机期间到点的，下次开机补做，但不再补发通知。"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 16)

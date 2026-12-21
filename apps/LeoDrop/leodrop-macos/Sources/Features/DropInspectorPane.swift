@@ -16,7 +16,7 @@ struct DropInspectorPane: View {
                     Image(systemName: "sidebar.right")
                         .font(.system(size: 26, weight: .light))
                         .foregroundStyle(.quaternary)
-                    Text("未选择文件")
+                    Text(DropL("未选择文件"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
@@ -55,7 +55,7 @@ struct DropInspectorPane: View {
                 Divider().padding(.vertical, 12)
 
                 if let sender = incomingSender(for: file) {
-                    Text("谁发来的")
+                    Text(DropL("谁发来的"))
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                         .padding(.bottom, 6)
@@ -71,22 +71,22 @@ struct DropInspectorPane: View {
                     }
                     .padding(.vertical, 3)
                 } else if state.isIncomingScope {
-                    Text("谁发来的")
+                    Text(DropL("谁发来的"))
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                         .padding(.bottom, 6)
-                    Text("升级前收下的，没记发送方。")
+                    Text(DropL("升级前收下的，没记发送方。"))
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("谁手上有这一份")
+                    Text(DropL("谁手上有这一份"))
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                         .padding(.bottom, 6)
 
                     let holders = state.library.holders(of: file.relativePath)
                     if holders.isEmpty {
-                        Text("这台设备上没有，其他设备也没声明持有。")
+                        Text(DropL("这台设备上没有，其他设备也没声明持有。"))
                             .font(.system(size: 11.5))
                             .foregroundStyle(DropTheme.warning)
                     } else {
@@ -115,14 +115,14 @@ struct DropInspectorPane: View {
                     Button {
                         state.reveal(file)
                     } label: {
-                        Label("在 Finder 中显示", systemImage: "folder")
+                        Label(DropL("在 Finder 中显示"), systemImage: "folder")
                             .frame(maxWidth: .infinity)
                     }
 
                     Button(role: .destructive) {
                         state.deleteConfirming(file)
                     } label: {
-                        Label("删除", systemImage: "trash")
+                        Label(DropL("删除"), systemImage: "trash")
                             .frame(maxWidth: .infinity)
                     }
 
@@ -144,7 +144,7 @@ struct DropInspectorPane: View {
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
                 .padding(.top, 1)
-            Text("池内文件是只读快照：不能打开编辑，只能整文件删除或移出。这样同步永远不需要内容变更检测。")
+            Text(DropL("池内文件是只读快照：不能打开编辑，只能整文件删除或移出。这样同步永远不需要内容变更检测。"))
                 .font(.system(size: 10.5))
                 .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)

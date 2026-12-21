@@ -50,14 +50,14 @@ struct DropTreePane: View {
                 state.togglePin(device.id)
             }
             Divider()
-            Button("重命名…") { state.beginRenameDevice(device) }
-            Button("在 Finder 中显示") {
+            Button(DropL("重命名…")) { state.beginRenameDevice(device) }
+            Button(DropL("在 Finder 中显示")) {
                 let folder = state.library.paths.acceptRoot
                     .appendingPathComponent(state.library.incomingFolderName(for: device.id), isDirectory: true)
                 NSWorkspace.shared.activateFileViewerSelecting([folder])
             }
             Button(DropL("仅从列表移除")) { state.hideDevice(device) }
-            Button("删除接收目录…", role: .destructive) { state.deleteIncomingFolder(device) }
+            Button(DropL("删除接收目录…"), role: .destructive) { state.deleteIncomingFolder(device) }
         }
     }
 
@@ -65,7 +65,7 @@ struct DropTreePane: View {
     private var unassignedRow: some View {
         senderRow(
             icon: "questionmark.folder",
-            title: DropL("来源不明"),
+            title: "来源不明",
             subtitle: "没记发送方",
             count: state.library.unassignedIncoming.count,
             selected: state.scope == .drop && state.selectedFolder == DropAppState.unassignedIncomingKey,
@@ -123,7 +123,7 @@ struct DropTreePane: View {
                         if badgeID != nil {
                             DropKindMark(symbol: icon, size: 10.5)
                         }
-                        Text(title)
+                        Text(DropL(title))
                             .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
                             .lineLimit(1)
                             .layoutPriority(1)
@@ -182,7 +182,7 @@ struct TreeRow: View {
                     .font(.system(size: 12.5))
                     .foregroundStyle(selected ? DropTheme.accent : Color.secondary)
                     .frame(width: 16)
-                Text(title)
+                Text(DropL(title))
                     .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
                     .lineLimit(1)
                 Spacer(minLength: 2)
@@ -212,7 +212,7 @@ struct SectionLabel: View {
 
     var body: some View {
         HStack {
-            Text(title)
+            Text(DropL(title))
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
             Spacer()

@@ -71,9 +71,9 @@ struct DropMessageThreadPane: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("消息")
+                    Text(DropL("消息"))
                         .font(.system(size: 13.5, weight: .semibold))
-                    Text("先在左侧选择一台设备")
+                    Text(DropL("先在左侧选择一台设备"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
@@ -91,15 +91,15 @@ struct DropMessageThreadPane: View {
     private var selectionBar: some View {
         if selecting {
             HStack(spacing: 8) {
-                Text(selection.isEmpty ? "点消息来选中" : "已选 \(selection.count) 条")
+                Text(selection.isEmpty ? DropL("点消息来选中") : DropL("已选 %lld 条", count: selection.count))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("全选") {
+                Button(DropL("全选")) {
                     selection = Set(visibleMessages.map(\.id))
                 }
                 .controlSize(.small)
-                Button("删除", role: .destructive) {
+                Button(DropL("删除"), role: .destructive) {
                     for id in selection {
                         if let message = visibleMessages.first(where: { $0.id == id }) {
                             state.messages.delete(message)
@@ -110,7 +110,7 @@ struct DropMessageThreadPane: View {
                 }
                 .controlSize(.small)
                 .disabled(selection.isEmpty)
-                Button("复制") {
+                Button(DropL("复制")) {
                     let texts = visibleMessages
                         .filter { selection.contains($0.id) }
                         .map(\.text)
@@ -121,7 +121,7 @@ struct DropMessageThreadPane: View {
                 }
                 .controlSize(.small)
                 .disabled(selection.isEmpty)
-                Button("取消") {
+                Button(DropL("取消")) {
                     selection.removeAll()
                     selecting = false
                 }
@@ -186,9 +186,9 @@ struct DropMessageThreadPane: View {
             Image(systemName: icon)
                 .font(.system(size: 26, weight: .light))
                 .foregroundStyle(.quaternary)
-            Text(title)
+            Text(DropL(title))
                 .font(.system(size: 13, weight: .semibold))
-            Text(detail)
+            Text(DropL(detail))
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -261,7 +261,7 @@ struct DropMessageThreadPane: View {
             }
 
             HStack {
-                Text("⌘↩ 发送 · 只存本地，不生成文件")
+                Text(DropL("⌘↩ 发送 · 只存本地，不生成文件"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
@@ -285,7 +285,7 @@ struct DropMessageThreadPane: View {
                 Button {
                     send()
                 } label: {
-                    Text("发送")
+                    Text(DropL("发送"))
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
@@ -373,7 +373,7 @@ struct DropMessageBubble: View {
                             Image(systemName: "doc.on.doc").font(.system(size: 9))
                         }
                         .buttonStyle(.plain)
-                        .help("复制")
+                        .help(DropL("复制"))
                     }
 
                     if !message.pendingDeviceIDs.isEmpty {
@@ -395,7 +395,7 @@ struct DropMessageBubble: View {
         }
         .contextMenu {
             if !selecting {
-                Button("复制") {
+                Button(DropL("复制")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(
                         message.text.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -403,11 +403,11 @@ struct DropMessageBubble: View {
                     )
                     state.toast = DropL("已复制")
                 }
-                Button("多选") {
+                Button(DropL("多选")) {
                     onBeginSelection()
                 }
                 Divider()
-                Button("删除", role: .destructive) {
+                Button(DropL("删除"), role: .destructive) {
                     state.messages.delete(message)
                 }
             }
