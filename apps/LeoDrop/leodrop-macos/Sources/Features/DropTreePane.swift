@@ -18,7 +18,7 @@ struct DropTreePane: View {
                 }
                 if !state.library.unassignedIncoming.isEmpty { unassignedRow }
                 if state.timed.hasSealedItems { timedRow }
-            }.padding(.vertical, 4)
+            }.padding(.bottom, 4)
         }
     }
 

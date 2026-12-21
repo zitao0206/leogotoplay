@@ -69,7 +69,7 @@ struct MacMoveSheet: View {
             }
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor))
+                    .fill(MacTheme.surface)
             )
             HStack {
                 Spacer()

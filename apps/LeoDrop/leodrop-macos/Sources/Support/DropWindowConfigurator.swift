@@ -20,21 +20,3 @@ struct DropWindowConfigurator: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
-
-/// 收敛窗口圆角。
-///
-/// 窗口圆角由系统给，macOS 26 的默认半径偏大，
-/// 和侧栏自己的 22pt 圆角叠在一起显得过圆。这里把窗口圆角统一压到 12pt，
-/// 并跟随窗口尺寸变化重新套用，避免系统在 resize 后重置回默认值。
-enum DropWindowCorners {
-    static let radius: CGFloat = 12
-
-    static func apply(to window: NSWindow, radius: CGFloat = DropWindowCorners.radius) {
-        guard let frame = window.contentView?.superview else { return }
-        frame.wantsLayer = true
-        frame.layer?.cornerRadius = radius
-        frame.layer?.cornerCurve = .continuous
-        frame.layer?.masksToBounds = true
-        window.invalidateShadow()
-    }
-}

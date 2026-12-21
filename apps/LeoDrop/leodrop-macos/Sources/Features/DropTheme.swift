@@ -1,3 +1,4 @@
+import LeoUI
 import SwiftUI
 
 /// 视觉规范。侧栏对齐 LeoCool：200 / 196 / 280。
@@ -15,7 +16,6 @@ struct DropKindMark: View {
 }
 
 enum DropTheme {
-    static let railWidth: CGFloat = 200
     static let treeWidth: CGFloat = 196
     static let inspectorWidth: CGFloat = 240
     static let rowHeight: CGFloat = 29
@@ -44,29 +44,9 @@ enum DropTheme {
 
     // MARK: - 底色（对齐 LeoCool：近黑画布 + 一级/二级表面）
 
-    /// #0D0D0E，LeoCool 画布色。
-    static let canvas = Color(
-        light: NSColor(srgbRed: 0.051, green: 0.051, blue: 0.055, alpha: 1),
-        dark: NSColor(srgbRed: 0.051, green: 0.051, blue: 0.055, alpha: 1)
-    )
-
-    /// 卡片 / 列表容器。跟 LeoCool 一样用系统 controlBackgroundColor，
-    /// 而不是自带的一套近黑值——两端的卡片灰要能对上。
-    static let surface = Color(nsColor: .controlBackgroundColor)
-
-    /// 需要再抬一层的卡（配对码、选中块）：同一系统灰上再叠一点白。
-    static let surfaceElevated = Color(nsColor: NSColor(name: nil) { _ in
-        NSColor.controlBackgroundColor.blended(withFraction: 0.06, of: .white) ?? .controlBackgroundColor
-    })
-
-    static let sidebarBackground = canvas
-    /// 侧栏外的窗口底色：与 LeoCool 一致，和画布同色。
-    static let windowBackdrop = Color(
-        light: NSColor(srgbRed: 0.051, green: 0.051, blue: 0.055, alpha: 1),
-        dark: NSColor(srgbRed: 0.051, green: 0.051, blue: 0.055, alpha: 1)
-    )
-    /// LeoCool 的侧栏细边框，1pt。
-    static let sidebarBorder = Color.white.opacity(0.14)
+    static let canvas = MacPalette.canvas
+    static let surface = MacPalette.surface
+    static let surfaceElevated = MacPalette.surfaceElevated
     static let inspectorBackground = canvas
     static let hairline = Color.white.opacity(0.07)
     /// LeoCool 的选中是中性灰块，不用强调色铺满。

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import LeoUI
 import LeogotoDropKit
 
 @main
@@ -27,22 +28,10 @@ struct LeoDropMacApp: App {
                 .environment(\.locale, language.locale)
                 .id(language.currentCode)
                 .tint(DropTheme.accent)
-                .background(
-                    DropWindowConfigurator { window in
-                        window.backgroundColor = NSColor(DropTheme.canvas)
-                        window.titlebarAppearsTransparent = true
-                        window.titleVisibility = .hidden
-                        // 仅主窗口的红色按钮最小化，保留辅助窗口和退出命令的默认行为。
-                        if let close = window.standardWindowButton(.closeButton) {
-                            close.target = window
-                            close.action = #selector(NSWindow.performMiniaturize(_:))
-                        }
-                        window.titlebarSeparatorStyle = .none
-                        DropWindowCorners.apply(to: window)
-                    }
-                )
+                .background(MacMainWindowChrome(backgroundColor: NSColor(DropTheme.canvas)))
         }
-        .windowToolbarStyle(.unifiedCompact(showsTitle: false))
+        .windowStyle(.titleBar)
+        .windowToolbarStyle(.unified(showsTitle: false))
         .defaultSize(width: 1_180, height: 730)
 
         Window(DropL("投递"), id: "compose") {

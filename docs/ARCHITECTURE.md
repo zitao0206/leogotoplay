@@ -5,7 +5,7 @@
 | 本地 Package | 可导入的模块 | 职责 | 依赖的公共模块 |
 | --- | --- | --- | --- |
 | `packages/LeoCommon` | `LeoCore` | 语言偏好与取词、日期和文本工具、Keychain、可配置的订阅逻辑 | 无 |
-| `packages/LeoCommon` | `LeoUI` | 可复用的 SwiftUI 视图，目前包含 iOS 和 macOS 的语言选择器 | `LeoCore` |
+| `packages/LeoCommon` | `LeoUI` | 可复用的 SwiftUI 视图，包含跨平台语言选择器及 macOS 主窗口样式、侧栏按钮和设置页容器 | `LeoCore` |
 | `packages/LeogotoCoolKit` | `LeogotoCoolKit` | 视频库、导入导出、缩略图、账号等 LeoCool 业务 | `LeoCore` |
 | `packages/LeogotoDropKit` | `LeogotoDropKit` | 素材索引、设备配对、局域网传输等 LeoDrop 业务 | `LeoCore` |
 
@@ -21,7 +21,11 @@
 | 缓存设置（后续候选） | 缓存大小计算和清理 | 用量展示、清理按钮和反馈 | 缓存目录、额外清理逻辑 |
 | 支持与关于（后续候选） | 可配置的支持信息模型 | 通用设置行、文档阅读页 | 法务正文、评分和更新地址 |
 
-当前各 App 保留自己的主窗口、导航和设置页布局。后续在多个产品有相同需求时，再把可复用的容器提取到 `LeoUI`。
+### macOS 窗口与导航
+
+- `MacMainWindowChrome` 统一透明标题栏，保留系统关闭行为。两款应用使用 `MacPalette` 的窗口和卡片底色。App 定义场景、尺寸和工具栏，辅助窗口独立配置。
+- `MacSidebarButton` 负责图标、标题和选中样式。App 持有路由和选择状态，两个产品共用 `MacMainSplitView` 的系统分栏、标题、折叠按钮和宽度范围。LeoDrop 在侧栏中嵌入设备树。
+- `MacSettingsPage` 提供滚动、间距和背景。App 通过 `ViewBuilder` 组合业务卡片，管理数据、弹窗与生命周期。
 
 ## 分层
 

@@ -140,35 +140,37 @@ struct MacLibraryView: View {
         content
             .background(MacTheme.canvas)
             .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    // 右侧与内容区的 pagePadding 对齐，整组因此左移（V3.1.24）
+                if #available(macOS 26.0, *) {
+                    ToolbarSpacer(.flexible, placement: .primaryAction)
+                }
+                ToolbarItem(placement: .primaryAction) {
                     HStack(spacing: 8) {
-                    if isImporting {
-                        ProgressView().controlSize(.small)
-                    }
-                    Button {
-                        openSearch()
-                    } label: {
-                        Label(T("搜索"), systemImage: "magnifyingglass")
-                    }
-                    .help(T("搜索视频库视频"))
-                    PhotosPicker(selection: $photoPickerItems, matching: .videos) {
-                        Label(T("从相册导入"), systemImage: "photo.on.rectangle")
-                    }
-                    .buttonStyle(MacAccentToolbarButtonStyle())
-                    Button {
-                        let urls = MacAlerts.chooseLibraryMediaFiles()
-                        Task { await importFiles(urls) }
-                    } label: {
-                        Label(T("导入视频 / 音频"), systemImage: "plus")
-                    }
-                    .buttonStyle(MacAccentToolbarButtonStyle())
-                    Button {
-                        showNewFolder = true
-                    } label: {
-                        Label(T("新建文件夹"), systemImage: "folder.badge.plus")
-                    }
-                    .buttonStyle(MacAccentToolbarButtonStyle())
+                        if isImporting {
+                            ProgressView().controlSize(.small)
+                        }
+                        Button {
+                            openSearch()
+                        } label: {
+                            Label(T("搜索"), systemImage: "magnifyingglass")
+                        }
+                        .help(T("搜索视频库视频"))
+                        PhotosPicker(selection: $photoPickerItems, matching: .videos) {
+                            Label(T("从相册导入"), systemImage: "photo.on.rectangle")
+                        }
+                        .buttonStyle(MacAccentToolbarButtonStyle())
+                        Button {
+                            let urls = MacAlerts.chooseLibraryMediaFiles()
+                            Task { await importFiles(urls) }
+                        } label: {
+                            Label(T("导入视频 / 音频"), systemImage: "plus")
+                        }
+                        .buttonStyle(MacAccentToolbarButtonStyle())
+                        Button {
+                            showNewFolder = true
+                        } label: {
+                            Label(T("新建文件夹"), systemImage: "folder.badge.plus")
+                        }
+                        .buttonStyle(MacAccentToolbarButtonStyle())
                     }
                     .fixedSize(horizontal: true, vertical: false)
                     .padding(.trailing, 11.5)

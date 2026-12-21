@@ -1,6 +1,7 @@
 import AppKit
 import LeogotoDropKit
 import SwiftUI
+import LeoUI
 
 /// 设置。独立窗口走 ⌘,，主窗口里嵌入同一份内容。
 ///
@@ -24,17 +25,12 @@ struct DropSettingsView: View {
     @AppStorage(DropTransferMode.key) private var sendingMode: DropTransferMode = .smart
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                header
-                generalCard
-                foldersCard
-                settingsRowsCard
-            }
-            .padding(24)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        MacSettingsPage(canvas: DropTheme.canvas) {
+            header
+            generalCard
+            foldersCard
+            settingsRowsCard
         }
-        .background(DropTheme.canvas)
         .onAppear {
             if postAction.rawValue != retentionRaw {
                 retentionRaw = postAction.rawValue
@@ -276,10 +272,10 @@ struct DropSettingsView: View {
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            // 与 LeoCool macOS 设置页同款：系统 controlBackgroundColor 卡片、16pt 圆角、不描边
+            // 与 LeoCool macOS 设置页同款：共享底色卡片、16pt 圆角、不描边
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor))
+                    .fill(DropTheme.surface)
             )
             .padding(.top, 2)
         }

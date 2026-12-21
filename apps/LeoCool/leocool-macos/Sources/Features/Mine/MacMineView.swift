@@ -43,17 +43,12 @@ struct MacMineView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                // 订阅功能已关闭：这里不再渲染 MacSubscriptionCardView
-                globalCard
-                libraryCard
-                cutCard
-                settingsCard
-            }
-            .padding(MacTheme.pagePadding)
+        MacSettingsPage(canvas: MacTheme.canvas, padding: MacTheme.pagePadding) {
+            globalCard
+            libraryCard
+            cutCard
+            settingsCard
         }
-        .background(MacTheme.canvas)
         .sheet(isPresented: $showLanguage) {
             InterfaceLanguageListSheet(
                 store: MacLanguageStore.cool,
@@ -313,7 +308,7 @@ struct MacMineView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor))
+                    .fill(MacTheme.surface)
             )
             .padding(.top, 2)
         }

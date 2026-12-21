@@ -5,55 +5,25 @@ import QuickLookThumbnailing
 import UniformTypeIdentifiers
 import LeogotoDropKit
 import SwiftUI
+import LeoUI
 
-/// 主窗口：可调宽的模块栏 + 内容。
 struct DropRootView: View {
     @EnvironmentObject private var state: DropAppState
-    /// 侧栏折叠态与会话一起留下，和 LeoCool 的侧栏开关一致。
-    @AppStorage("drop.rail.collapsed") private var railCollapsed = false
-    /// 栏宽也持久化：下次打开仍是用户拖出来的布局。
-    @AppStorage("drop.devices.width") private var railWidth = 232.0
 
     var body: some View {
-        VStack(spacing: 0) {
+        Group {
             if state.folderAccess.needsAuthorization {
                 DropFolderGate()
             } else {
-                HStack(spacing: 0) {
-                    if !railCollapsed {
-                        // LeoCool 的侧栏是一块浮起来的圆角面板，不贴窗口边。
-                        DropRail(width: railWidth)
-                            .padding(.leading, 6)
-                            .padding(.trailing, 8)
-                            .padding(.top, 6)
-                            .padding(.bottom, 10)
-                            .transition(.move(edge: .leading).combined(with: .opacity))
-                        DropResizeHandle(width: $railWidth, range: 200...310)
-                            .padding(.vertical, 14)
-                    }
+                MacMainSplitView("LeoDrop", canvas: DropTheme.canvas) {
+                    DropRail()
+                } detail: {
                     content
-                        .background(DropTheme.canvas)
                 }
-                .background(DropTheme.windowBackdrop)
             }
         }
         .frame(minWidth: 860, minHeight: 560)
-        // 系统统一布局窗口按钮与侧栏开关，折叠时不替换工具栏项。
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                if !state.folderAccess.needsAuthorization {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.18)) { railCollapsed.toggle() }
-                    } label: {
-                        Label(DropL(railCollapsed ? "展开侧栏" : "收起侧栏"), systemImage: "sidebar.left")
-                    }
-                    .labelStyle(.iconOnly)
-                    .help(DropL(railCollapsed ? "展开侧栏" : "收起侧栏"))
-                }
-            }
-        }
-        .toolbarBackground(.hidden, for: .windowToolbar)
-        .background(DropTheme.canvas.ignoresSafeArea(edges: .top))
+        .background(DropTheme.canvas)
         .task {
             await state.start()
             state.selectInitialDropDeviceIfNeeded()
@@ -139,64 +109,34 @@ struct DropWorkspacePane: View {
     }
 }
 
-/// 可拖动的栏间分隔：7pt 透明命中区，悬停时换成左右拉伸光标。
-private struct DropResizeHandle: View {
-    @Binding var width: Double
-    let range: ClosedRange<Double>
-
-    @State private var dragStartWidth: Double?
-    @State private var hovering = false
-
-    var body: some View {
-        Color.clear
-            .frame(width: 7)
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .onHover { inside in
-                hovering = inside
-                if inside {
-                    NSCursor.resizeLeftRight.set()
-                } else {
-                    NSCursor.arrow.set()
-                }
-            }
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        if dragStartWidth == nil { dragStartWidth = width }
-                        let start = dragStartWidth ?? width
-                        width = min(max(start + value.translation.width, range.lowerBound), range.upperBound)
-                    }
-                    .onEnded { _ in
-                        dragStartWidth = nil
-                        if hovering { NSCursor.resizeLeftRight.set() } else { NSCursor.arrow.set() }
-                    }
-            )
-            .accessibilityLabel(DropL("拖动调整栏宽"))
-            .help(DropL("拖动调整栏宽"))
-    }
-}
-
-/// 最左的模块栏，结构对齐 LeoCool：顶部应用名，下面是带图标和文字的整行入口。
-struct DropRail: View {
+private struct DropRail: View {
     @EnvironmentObject private var state: DropAppState
-    var width: CGFloat = DropTheme.railWidth + 4
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("LeoDrop").font(.system(size: 21, weight: .bold))
-                .padding(.horizontal, 14).padding(.vertical, 12)
-            Button {
-                state.open(.drop)
-            } label: {
-                Text(DropL("设备列表"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 14)
-                    .contentShape(Rectangle())
+            HStack(spacing: 6) {
+                Button {
+                    state.open(.drop)
+                } label: {
+                    Text(DropL("设备列表"))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                Button {
+                    state.open(.devices)
+                } label: {
+                    Image(systemName: "plus")
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .help(DropL("添加设备"))
+                .accessibilityLabel(DropL("添加设备"))
             }
             .buttonStyle(.plain)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 6)
             DropTreePane()
                 .contentShape(Rectangle())
                 .onTapGesture {
@@ -206,48 +146,16 @@ struct DropRail: View {
             railButton(.devices)
             railButton(.settings).padding(.bottom, 12)
         }
-        .padding(.leading, 4)
-        .frame(width: width)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(DropTheme.sidebarBackground)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(DropTheme.sidebarBorder, lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private func railButton(_ route: DropRoute) -> some View {
-        let selected = state.route == route
-        return Button {
+        MacSidebarButton(
+            route == .devices ? DropL("设备管理") : route.title,
+            systemImage: route.systemImage, selected: state.route == route,
+            accent: DropTheme.accent
+        ) {
             state.open(route)
-        } label: {
-            HStack(spacing: 9) {
-                Image(systemName: route.systemImage)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(selected ? Color.primary : DropTheme.accent)
-                    .frame(width: 20)
-                Text(route == .devices ? DropL("设备管理") : route.title)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 0)
-            }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(selected
-                          ? Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
-                          : Color.clear)
-            )
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 6)
     }
 }
 
@@ -859,7 +767,6 @@ struct DropInboxPane: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if selecting {
-                Rectangle().fill(DropTheme.hairline).frame(height: 1)
                 selectionBar
             }
         }
@@ -907,6 +814,12 @@ struct DropInboxPane: View {
             MailboxFilters(filter: $filter)
             Spacer(minLength: 8)
             if selecting {
+                Button(DropL("删除")) { confirmDeleteSelection = true }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(selection.isEmpty ? Color.secondary : DropTheme.danger)
+                    .disabled(selection.isEmpty)
+                    .padding(.horizontal, 8)
                 pill(allSelected ? "全不选" : "全选") { toggleSelectAll() }
                 pill("取消", emphasized: true) { cancelSelection() }
             } else if !entries.isEmpty {
@@ -924,11 +837,7 @@ struct DropInboxPane: View {
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(selection.isEmpty ? Color.secondary : Color.primary)
             Spacer(minLength: 8)
-            Button(DropL("删除")) { confirmDeleteSelection = true }
-                .buttonStyle(.plain)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(selection.isEmpty ? Color.secondary : DropTheme.danger)
-                .disabled(selection.isEmpty)
+
         }
         .padding(.horizontal, 14)
         .frame(height: 38)

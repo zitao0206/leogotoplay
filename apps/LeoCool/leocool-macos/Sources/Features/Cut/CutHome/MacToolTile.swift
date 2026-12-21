@@ -19,9 +19,10 @@ struct MacToolTile: View {
                     .frame(width: 28, height: 28)
                     .background(MacTheme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 Text(title)
-                    .font(.callout.weight(.medium))
+                    .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(.white)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.9)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 11)

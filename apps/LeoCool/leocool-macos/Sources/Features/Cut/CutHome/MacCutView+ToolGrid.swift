@@ -10,7 +10,7 @@ extension MacCutView {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
                 Text(T("高级工具"))
-                    .font(.footnote.weight(.bold))
+                    .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(.white)
                 Spacer()
                 // 订阅功能已关闭：不再出现订阅入口，也不再出现皇冠图标
@@ -40,7 +40,7 @@ extension MacCutView {
             }
 
             LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: tools.count),
+                columns: [GridItem(.adaptive(minimum: 165), spacing: 10)],
                 spacing: 10
             ) {
                 ForEach(tools, id: \.title) { tool in
@@ -62,7 +62,7 @@ extension MacCutView {
             }
         }
         .padding(18)
-        // 高级工具卡片：底部再多留 10pt，让四颗按钮离卡片下沿松一点
+        // 高级工具卡片：底部再多留 10pt，让工具按钮离卡片下沿松一点
         .padding(.bottom, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(

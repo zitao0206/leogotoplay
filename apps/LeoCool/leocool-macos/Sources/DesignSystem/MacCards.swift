@@ -152,7 +152,7 @@ struct MacFolderCard: View {
         .padding(10)
         .background(
             RoundedRectangle(cornerRadius: MacTheme.cardRadius, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
+                .fill(MacTheme.surface)
         )
         .overlay(
             RoundedRectangle(cornerRadius: MacTheme.cardRadius, style: .continuous)

@@ -1,4 +1,5 @@
 import SwiftUI
+import LeoUI
 import LeogotoCoolKit
 
 /// 侧栏分区：对应 iOS 的三个 Tab（Cut / Library / Mine），桌面端以侧栏 + 主区域呈现。
@@ -96,60 +97,21 @@ struct MacRootView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
-            // V4.3.6：不再用 List 的 selection 高亮——用户点击时它会强制用窗口 accent（橙红），
-            // .tint 只对程序设置的选中生效。这里改成自绘行：选中 = 中性灰圆角块。
+        MacMainSplitView("LeoCool", canvas: MacTheme.canvas) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("LEOCOOL")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 12)
-                        .padding(.top, 10)
-                        .padding(.bottom, 4)
-
                     ForEach(visibleSections) { section in
-                        Button {
+                        MacSidebarButton(
+                            section.title, systemImage: section.systemImage,
+                            selected: selection == section, accent: MacTheme.accent
+                        ) {
                             selectedRaw = section.rawValue
-                        } label: {
-                            HStack(spacing: 9) {
-                                Image(systemName: section.systemImage)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(selection == section ? Color.primary : MacTheme.accent)
-                                    .frame(width: 20)
-                                Text(section.title)
-                                    .font(.system(size: 16, weight: .medium))
-                                    .foregroundStyle(.primary)
-                                // V6.9：去掉未订阅的红点，改由 Cut 页「高级工具」右上角的订阅入口引导
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.vertical, 7)
-                            .padding(.horizontal, 10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(selection == section
-                                          ? Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
-                                          : Color.clear)
-                            )
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 4)
                     }
                 }
-                .padding(.bottom, 8)
             }
-            .scrollContentBackground(.hidden)
-            .navigationSplitViewColumnWidth(min: 180, ideal: MacTheme.sidebarWidth, max: 260)
-            // 侧栏原来透的是系统 sidebar 材质（灰），这里换成与主区一致的纯黑画布
-            .scrollContentBackground(.hidden)
-            .background(MacTheme.canvas)
-            // V6.3.8：左下角「N 个视频 · X GB」统计已隐藏
         } detail: {
-            detail
-                .id(language.currentCode)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            detail.id(language.currentCode)
         }
         // V4.3.7：窗口标题跟着当前分区走（Library / Cut / Settings），不再固定 LeogotoPlay
         .task {

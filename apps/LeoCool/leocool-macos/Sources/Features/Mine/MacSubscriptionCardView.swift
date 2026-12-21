@@ -16,7 +16,7 @@ struct MacSubscriptionCardView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
+                .fill(MacTheme.surface)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
