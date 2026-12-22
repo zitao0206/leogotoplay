@@ -11,13 +11,11 @@ struct NotebookDetail: View {
     @State private var removal: Removal?
     @State private var renaming = false
     @State private var titleDraft = ""
-    @State private var searching = false
-    @State private var query = ""
     @State private var selecting = false
     @State private var selection = Set<UUID>()
     @FocusState private var focus: Field?
 
-    private enum Field { case title, search }
+    private enum Field { case title }
     private struct Editor: Identifiable {
         let id = UUID()
         let card: MemoCard?
@@ -39,21 +37,20 @@ struct NotebookDetail: View {
 
     var body: some View {
         let all = store.library.visibleCards(in: bookID)
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matches = term.isEmpty ? all : all.filter {
-            $0.front.localizedCaseInsensitiveContains(term) || $0.back.localizedCaseInsensitiveContains(term)
-        }
         VStack(spacing: 0) {
             header
-            if searching { searchBar }
             Divider().overlay(MemoTheme.line)
-            listSection(all: all, matches: matches)
+            listSection(all: all, matches: all)
             Divider().overlay(MemoTheme.line)
             footer
         }
-        .frame(minWidth: 620, idealWidth: 720, minHeight: 420, idealHeight: 560,
-               maxHeight: 720, alignment: .topLeading)
+        .frame(minWidth: 520, maxWidth: .infinity, minHeight: 360, maxHeight: .infinity,
+               alignment: .topLeading)
         .background(MemoTheme.canvas)
+        .onAppear {
+            applyResizable()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { applyResizable() }
+        }
         .onChange(of: focus) { if $0 != .title && renaming { finishRename() } }
         .sheet(item: $editor) { target in
             CardEditor(card: target.card, defaultBook: book)
@@ -75,7 +72,7 @@ struct NotebookDetail: View {
 
     private var emptyState: some View {
         VStack(spacing: 12) {
-            Image(systemName: query.isEmpty ? "rectangle.stack" : "magnifyingglass")
+            Image(systemName: "rectangle.stack")
                 .font(.system(size: 30, weight: .light))
             Text(T("暂无条目"))
         }
@@ -99,20 +96,9 @@ struct NotebookDetail: View {
             titleBlock
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            Button {
-                if searching { closeSearch() }
-                else if finishRename() { searching = true }
-            } label: {
-                Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(searching ? MemoTheme.accent : Color.secondary)
-                    .frame(width: 26, height: 32).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).help(T("搜索")).accessibilityLabel(T("搜索"))
-            .keyboardShortcut("f", modifiers: .command)
             if !isFixed {
                 Button {
                     guard finishRename() else { return }
-                    closeSearch()
                     editor = Editor(card: nil)
                 } label: {
                     Label(T("添加"), systemImage: "plus")
@@ -183,15 +169,19 @@ struct NotebookDetail: View {
     @ViewBuilder private var titleBlock: some View {
         if let book {
             if renaming {
-                TextField(T("本子名称"), text: $titleDraft)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 18, weight: .bold))
-                    .focused($focus, equals: .title)
-                    .onAppear { focus = .title }
-                    .onSubmit { finishRename() }
-                    .overlay(alignment: .bottom) {
-                        Rectangle().fill(MemoTheme.accent).frame(height: 1).offset(y: 2)
-                    }
+                HStack(spacing: 10) {
+                    TextField(T("本子名称"), text: $titleDraft)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 18, weight: .bold))
+                        .focused($focus, equals: .title)
+                        .onAppear { focus = .title }
+                        .onSubmit { finishRename() }
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(MemoTheme.accent).frame(height: 1).offset(y: 2)
+                        }
+                    Button(T("完成")) { finishRename() }
+                        .primaryAction()
+                }
             } else {
                 Button { beginRename(book) } label: {
                     HStack(spacing: 6) {
@@ -205,20 +195,6 @@ struct NotebookDetail: View {
         } else {
             Text(T("已掌握")).font(.system(size: 18, weight: .bold)).lineLimit(1)
         }
-    }
-
-    private var searchBar: some View {
-        HStack(spacing: 9) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(T("搜索"), text: $query)
-                .textFieldStyle(.plain).focused($focus, equals: .search)
-                .onAppear { focus = .search }
-            Button { closeSearch() } label: { Image(systemName: "xmark.circle.fill") }
-                .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(T("关闭"))
-        }
-        .disabled(selecting)
-        .padding(.horizontal, 12).frame(height: 34).memoPanel(9)
-        .padding(.horizontal, 20).padding(.bottom, 14)
     }
 
     @ViewBuilder private func selectionActions(_ cards: [MemoCard]) -> some View {
@@ -258,15 +234,19 @@ struct NotebookDetail: View {
         return true
     }
 
-    private func closeSearch() {
-        query = ""
-        searching = false
-        if focus == .search { focus = nil }
-    }
-
     private func endSelection() {
         selecting = false
         selection.removeAll()
+    }
+
+    private func applyResizable() {
+        guard let main = NSApp.mainWindow else { return }
+        let target = main.attachedSheet ?? NSApp.windows.first(where: { $0 !== main && $0.isVisible })
+        guard let target else { return }
+        target.styleMask.insert(.resizable)
+        target.contentMinSize = NSSize(width: 520, height: 360)
+        target.contentMaxSize = NSSize(width: 2400, height: 1600)
+        target.isMovableByWindowBackground = true
     }
 
     private func activate(_ card: MemoCard) {
