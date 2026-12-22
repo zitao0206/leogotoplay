@@ -44,23 +44,12 @@ struct NotebookDetail: View {
             $0.front.localizedCaseInsensitiveContains(term) || $0.back.localizedCaseInsensitiveContains(term)
         }
         VStack(spacing: 0) {
-            header(all: all, matches: matches)
+            header
             if searching { searchBar }
             Divider().overlay(MemoTheme.line)
-            if matches.isEmpty {
-                emptyState
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 10) {
-                        ForEach(matches) { card in
-                            NotebookEntryRow(card: card, selecting: selecting, selected: selection.contains(card.id),
-                                             open: { activate(card) })
-                        }
-                    }
-                    .padding(.horizontal, 20).padding(.vertical, 16)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            }
+            listSection(all: all, matches: matches)
+            Divider().overlay(MemoTheme.line)
+            footer
         }
         .frame(minWidth: 620, idealWidth: 720, minHeight: 420, idealHeight: 560,
                maxHeight: 720, alignment: .topLeading)
@@ -94,7 +83,7 @@ struct NotebookDetail: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func header(all: [MemoCard], matches: [MemoCard]) -> some View {
+    private var header: some View {
         HStack(spacing: 13) {
             Button {
                 if finishRename() { dismiss() }
@@ -107,43 +96,63 @@ struct NotebookDetail: View {
             }
             .buttonStyle(.plain).help(T("素材本")).accessibilityLabel(T("素材本"))
 
-            VStack(alignment: .leading, spacing: 3) {
-                titleBlock
-                Text(selecting ? String(format: T("已选 %d"), selection.count)
-                     : all.notebookSummary(showPending: !isFixed))
-                    .font(.system(size: 12)).monospacedDigit()
-                    .foregroundStyle(.secondary).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            titleBlock
+                .frame(maxWidth: .infinity, alignment: .leading)
 
+            Button {
+                if searching { closeSearch() }
+                else if finishRename() { searching = true }
+            } label: {
+                Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(searching ? MemoTheme.accent : Color.secondary)
+                    .frame(width: 26, height: 32).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help(T("搜索")).accessibilityLabel(T("搜索"))
+            .keyboardShortcut("f", modifiers: .command)
+            if !isFixed {
+                Button {
+                    guard finishRename() else { return }
+                    closeSearch()
+                    editor = Editor(card: nil)
+                } label: {
+                    Label(T("添加"), systemImage: "plus")
+                }
+                .primaryAction().keyboardShortcut("n", modifiers: .command)
+            }
+        }
+        .padding(.horizontal, 20).padding(.vertical, 16)
+    }
+
+    private func listSection(all: [MemoCard], matches: [MemoCard]) -> some View {
+        VStack(spacing: 0) {
+            sectionBar(all: all, matches: matches)
+            if matches.isEmpty {
+                emptyState
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(matches) { card in
+                            NotebookEntryRow(card: card, selecting: selecting, selected: selection.contains(card.id),
+                                             open: { activate(card) })
+                        }
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 16)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func sectionBar(all: [MemoCard], matches: [MemoCard]) -> some View {
+        HStack(spacing: 12) {
+            Text(all.notebookSummary(showPending: !isFixed))
+                .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                .foregroundStyle(.secondary).lineLimit(1)
+            Spacer()
             if selecting {
                 selectionActions(matches)
             } else {
-                Button {
-                    if searching { closeSearch() }
-                    else if finishRename() { searching = true }
-                } label: {
-                    Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(searching ? MemoTheme.accent : Color.secondary)
-                        .frame(width: 26, height: 32).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).help(T("搜索")).accessibilityLabel(T("搜索"))
-                .keyboardShortcut("f", modifiers: .command)
-                if !isFixed {
-                    Button(role: .destructive) {
-                        guard finishRename(), let book else { return }
-                        removal = .notebook(book)
-                    } label: { Label(T("删除本子"), systemImage: "trash") }
-                        .buttonStyle(NotebookOutlineButton(destructive: true))
-                    Button {
-                        guard finishRename() else { return }
-                        closeSearch()
-                        editor = Editor(card: nil)
-                    } label: {
-                        Label(T("添加"), systemImage: "plus")
-                    }
-                    .primaryAction().keyboardShortcut("n", modifiers: .command)
-                }
                 Button(T("多选")) {
                     guard finishRename() else { return }
                     focus = nil
@@ -152,7 +161,23 @@ struct NotebookDetail: View {
                 .buttonStyle(NotebookOutlineButton()).disabled(matches.isEmpty)
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 16)
+        .padding(.horizontal, 20).padding(.vertical, 12)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 12) {
+            Spacer()
+            Button(T("取消")) { dismiss() }
+                .buttonStyle(NotebookOutlineButton())
+            if !isFixed {
+                Button(role: .destructive) {
+                    guard finishRename(), let book else { return }
+                    removal = .notebook(book)
+                } label: { Label(T("删除本子"), systemImage: "trash") }
+                    .buttonStyle(NotebookOutlineButton(destructive: true))
+            }
+        }
+        .padding(.horizontal, 20).padding(.vertical, 14)
     }
 
     @ViewBuilder private var titleBlock: some View {
@@ -198,6 +223,8 @@ struct NotebookDetail: View {
 
     @ViewBuilder private func selectionActions(_ cards: [MemoCard]) -> some View {
         let allSelected = !cards.isEmpty && selection.count == cards.count
+        Text(String(format: T("已选 %d"), selection.count))
+            .font(.system(size: 13)).monospacedDigit().foregroundStyle(.secondary)
         Button(allSelected ? T("取消全选") : T("全选")) {
             selection = allSelected ? [] : Set(cards.map(\.id))
         }
