@@ -202,7 +202,7 @@ struct CardEditor: View {
                     }
                 }
             }
-            if existing { progressBlock }
+            if !batch { progressBlock }
             if !existing { Toggle(T("批量添加"), isOn: $batch) }
             Text(batch ? T("空行分隔片段，或每行使用 Tab 分隔原文和译文") : T("原文片段")).font(.headline)
             TextEditor(text: $draft.front).font(.body).padding(8).memoPanel(9)
@@ -241,47 +241,9 @@ struct CardEditor: View {
                 set: { draft.memo = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 })
     }
 
-    @ViewBuilder private var progressBlock: some View {
-        let days = store.library.plan.days
-        let total = max(1, days.count)
-        let level = draft.mastered ? total : (draft.started == nil ? 0 : min(total, draft.step + 1))
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(T("目前进度")).font(.headline)
-                Spacer()
-                Text(statusLabel(days: days, total: total, level: level))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            HStack(spacing: 8) {
-                ForEach(Array(days.enumerated()), id: \.offset) { index, day in
-                    progressNode("D\(day)", on: index < level,
-                                 current: !draft.mastered && draft.started != nil && index == draft.step)
-                    if index < days.count - 1 {
-                        Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.tertiary)
-                    }
-                }
-            }
-            if let due = draft.due, !draft.mastered {
-                Text(String(format: T("下次复习：%@"), due.formatted(date: .abbreviated, time: .omitted)))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .padding(14).memoPanel(12)
-    }
-
-    private func progressNode(_ title: String, on: Bool, current: Bool) -> some View {
-        Text(title).font(.caption.weight(.semibold)).monospacedDigit()
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .foregroundStyle(on ? .green : .secondary)
-            .background(on ? Color.green.opacity(0.14) : Color.white.opacity(0.06), in: Capsule())
-            .overlay(Capsule().strokeBorder(current ? MemoTheme.accent : MemoTheme.line))
-    }
-
-    private func statusLabel(days: [Int], total: Int, level: Int) -> String {
-        if draft.mastered { return T("已掌握") }
-        if draft.started == nil { return T("待学习") }
-        if level >= total { return T("走完本轮 · 待毕业") }
-        return String(format: T("第 %d / %d 轮 · 下次 D%d 复习"), level, total, days[draft.step])
+    private var progressBlock: some View {
+        CardStudyProgress(card: draft, plan: store.library.plan)
+            .padding(14).memoPanel(12)
     }
 
     private func save() {
@@ -297,5 +259,79 @@ struct CardEditor: View {
             else if let index = library.cards.firstIndex(where: { $0.id == card.id }) { library.cards[index] = card }
             else { library.cards.append(card) }
         }) { dismiss() }
+    }
+}
+
+extension MemoCard {
+    var definition: String { back.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var memoryNote: String { (memo ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    func roundLabel(in plan: StudyPlan, includeNextDay: Bool = false) -> String {
+        if mastered { return T("已掌握") }
+        if started == nil { return (includeNextDay ? "D0 · " : "") + T("待学习") }
+        guard plan.days.indices.contains(step) else { return T("走完本轮 · 待毕业") }
+        if includeNextDay {
+            return String(format: T("第 %d / %d 轮 · 下次 D%d 复习"), step + 1, plan.days.count, plan.days[step])
+        }
+        return String(format: T("第 %d / %d 轮"), step + 1, plan.days.count)
+    }
+}
+
+struct CardStudyProgress: View {
+    let card: MemoCard
+    let plan: StudyPlan
+    var inline = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: inline ? 6 : 10) {
+            if !inline {
+                HStack(spacing: 8) {
+                    Text(T("目前进度")).font(.headline)
+                    Spacer()
+                    Text(card.roundLabel(in: plan, includeNextDay: true)).font(.callout.weight(.medium))
+                }.lineLimit(1)
+            }
+            track
+            if !inline, let due = card.due, !card.mastered {
+                Text(dueLabel(due)).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func dueLabel(_ date: Date) -> String {
+        String(format: T("下次复习：%@"), date.formatted(date: .abbreviated, time: .omitted))
+    }
+
+    private var track: some View {
+        let days = plan.stageDays
+        let current = card.stageDay(in: plan)
+        return ScrollViewReader { reader in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(days, id: \.self) { day in
+                        if day != 0 {
+                            Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.tertiary)
+                        }
+                        progressNode("D\(day)", on: card.mastered || day < (current ?? 0),
+                                     current: day == current)
+                            .id(day)
+                    }
+                }
+            }
+            .onAppear {
+                if let target = current ?? days.last { reader.scrollTo(target, anchor: .center) }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func progressNode(_ title: String, on: Bool, current: Bool) -> some View {
+        let color = current ? MemoTheme.accent : (on ? Color.green : .secondary)
+        return Text(title).font(.caption.weight(.semibold)).monospacedDigit()
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .foregroundStyle(color)
+            .background(color.opacity(current || on ? 0.14 : 0.06), in: Capsule())
+            .overlay(Capsule().strokeBorder(current ? MemoTheme.accent : MemoTheme.line))
+            .accessibilityAddTraits(current ? .isSelected : [])
     }
 }

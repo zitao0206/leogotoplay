@@ -274,8 +274,6 @@ private struct ReviewSession: View {
                         .font(.callout.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
-                Text(card.recall?.label ?? T("新条目")).memoBadge(card.recall?.color ?? .blue)
-                Text(card.kind.label).memoBadge(card.kind.color)
             }
             CardStudyProgress(card: card, plan: store.library.plan, inline: true)
             ScrollView {
