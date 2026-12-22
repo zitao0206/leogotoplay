@@ -242,8 +242,10 @@ struct CardEditor: View {
     }
 
     private var progressBlock: some View {
-        CardStudyProgress(card: draft, plan: store.library.plan)
-            .padding(14).memoPanel(12)
+        CardStudyProgress(card: draft, plan: store.library.plan, onSelect: { index in
+            draft.applyStage(index, plan: store.library.plan)
+        })
+        .padding(14).memoPanel(12)
     }
 
     private func save() {
@@ -281,6 +283,9 @@ struct CardStudyProgress: View {
     let card: MemoCard
     let plan: StudyPlan
     var inline = false
+    var onSelect: ((Int) -> Void)? = nil
+
+    private var editable: Bool { onSelect != nil }
 
     var body: some View {
         if inline {
@@ -306,22 +311,28 @@ struct CardStudyProgress: View {
 
     private var track: some View {
         let days = plan.stageDays
-        let current = card.stageDay(in: plan)
+        let currentIndex = card.stageIndex(in: plan)
+        let currentDay = currentIndex.map { days[$0] }
         return ScrollViewReader { reader in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
-                    ForEach(days, id: \.self) { day in
+                    ForEach(Array(days.enumerated()), id: \.offset) { index, day in
                         if day != 0 {
                             Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.tertiary)
                         }
-                        progressNode("D\(day)", on: card.mastered || day < (current ?? 0),
-                                     current: day == current)
-                            .id(day)
+                        let node = progressNode("D\(day)", on: card.mastered || day < (currentDay ?? 0),
+                                                current: index == currentIndex)
+                        if let onSelect {
+                            Button { onSelect(index) } label: { node }
+                                .buttonStyle(.plain).id(day)
+                        } else {
+                            node.id(day)
+                        }
                     }
                 }
             }
             .onAppear {
-                if let target = current ?? days.last { reader.scrollTo(target, anchor: .center) }
+                if let target = currentDay ?? days.last { reader.scrollTo(target, anchor: .center) }
             }
         }
         .fixedSize(horizontal: false, vertical: true)

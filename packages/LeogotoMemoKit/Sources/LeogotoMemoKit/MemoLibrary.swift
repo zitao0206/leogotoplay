@@ -57,10 +57,48 @@ public struct MemoCard: Identifiable, Codable, Equatable, Sendable {
 
     /// D0 is unstudied. The first rating starts D1, even for a plan whose first review is later.
     public func stageDay(in plan: StudyPlan) -> Int? {
+        guard let index = stageIndex(in: plan) else { return nil }
+        return plan.stageDays[index]
+    }
+
+    /// Index into `plan.stageDays`; nil when mastered.
+    public func stageIndex(in plan: StudyPlan) -> Int? {
         guard !mastered else { return nil }
         guard started != nil else { return 0 }
+        return min(step + 1, plan.stageDays.count - 1)
+    }
+
+    /// Move the card to a stage index into `plan.stageDays` (0 = fresh D0).
+    public mutating func applyStage(_ stageIndex: Int, plan: StudyPlan,
+                                   at date: Date = Date(), calendar: Calendar = .current) {
         let stages = plan.stageDays
-        return stages[min(step + 1, stages.count - 1)]
+        let days = plan.days
+        let k = max(0, min(stageIndex, stages.count - 1))
+        let today = calendar.startOfDay(for: date)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
+        if k == 0 {
+            started = nil
+            cycleStart = nil
+            step = 0
+            due = nil
+            lastReview = nil
+            lastMode = nil
+            recall = nil
+            mastered = false
+        } else {
+            if started == nil { started = today }
+            if cycleStart == nil { cycleStart = today }
+            mastered = false
+            step = k - 1
+            if step >= days.count {
+                mastered = true
+                due = nil
+            } else {
+                let anchor = cycleStart ?? started ?? today
+                let target = calendar.date(byAdding: .day, value: days[step], to: anchor) ?? tomorrow
+                due = max(tomorrow, target)
+            }
+        }
     }
 }
 
@@ -355,6 +393,13 @@ public struct MemoLibrary: Codable, Equatable, Sendable {
             }
             cards[i] = card
         }
+    }
+
+    /// Move a card to the given stage index into `plan.stageDays`.
+    public mutating func setStage(_ id: UUID, stageIndex: Int, at date: Date = Date(),
+                                  calendar: Calendar = .current) {
+        guard let i = cards.firstIndex(where: { $0.id == id }) else { return }
+        cards[i].applyStage(stageIndex, plan: plan, at: date, calendar: calendar)
     }
 
     /// 直接把条目标记为已掌握（不经过复习评分），用于详情页手动归档。

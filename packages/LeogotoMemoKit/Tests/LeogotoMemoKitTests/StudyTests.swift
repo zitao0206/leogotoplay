@@ -72,6 +72,24 @@ final class StudyTests: XCTestCase {
         XCTAssertNil(lib.cards[1].lastMode)
     }
 
+    func testSetStageJumpsToMilestone() {
+        let book = Notebook(title: "test")
+        let card = MemoCard(bookID: book.id, front: "apple")
+        var lib = MemoLibrary(books: [book], cards: [card])
+        // D4 is stage index 3 in [0,1,2,4,7,15,30]
+        lib.setStage(card.id, stageIndex: 3, at: day(0), calendar: cal)
+        let learned = lib.cards[0]
+        XCTAssertEqual(learned.started, day(0))
+        XCTAssertEqual(learned.step, 2)
+        XCTAssertEqual(learned.stageDay(in: lib.plan), 4)
+        // Back to D0 resets to a fresh item.
+        lib.setStage(card.id, stageIndex: 0, at: day(0), calendar: cal)
+        let fresh = lib.cards[0]
+        XCTAssertNil(fresh.started)
+        XCTAssertNil(fresh.due)
+        XCTAssertEqual(fresh.step, 0)
+    }
+
     func testDailyWorkloadOver32Days() {
         let book = Notebook(title: "Daily")
         let cards = (1...320).map { MemoCard(bookID: book.id, front: String($0)) }

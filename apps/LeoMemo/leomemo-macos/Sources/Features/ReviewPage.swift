@@ -129,7 +129,7 @@ struct ReviewPage: View {
 }
 
 private struct Session {
-    let cards: [MemoCard]
+    var cards: [MemoCard]
     let assisted: Bool
     let freeReview: FreeReview?
 
@@ -274,7 +274,8 @@ private struct ReviewSession: View {
                         .font(.callout.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 12)
-                CardStudyProgress(card: card, plan: store.library.plan, inline: true)
+                CardStudyProgress(card: card, plan: store.library.plan, inline: true,
+                                  onSelect: { selectStage($0, for: card) })
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: compact ? 6 : 10) {
@@ -315,6 +316,15 @@ private struct ReviewSession: View {
     private func master(_ card: MemoCard) {
         guard store.edit({ $0.markMastered(card.id) }) else { close(); return }
         advance()
+    }
+
+    private func selectStage(_ index: Int, for card: MemoCard) {
+        guard store.edit({ $0.setStage(card.id, stageIndex: index) }) else { return }
+        if let i = session.cards.firstIndex(where: { $0.id == card.id }) {
+            var updated = session.cards[i]
+            updated.applyStage(index, plan: store.library.plan)
+            session.cards[i] = updated
+        }
     }
 
     private func proceed(_ card: MemoCard) {
