@@ -111,7 +111,8 @@ struct NotebookDetail: View {
                 ScrollView {
                     LazyVStack(spacing: 10) {
                         ForEach(matches) { card in
-                            NotebookEntryRow(card: card, selecting: selecting, selected: selection.contains(card.id),
+                            NotebookEntryRow(card: card, stage: card.stageDay(in: store.library.plan),
+                                             selecting: selecting, selected: selection.contains(card.id),
                                              open: { activate(card) })
                         }
                     }
@@ -132,7 +133,7 @@ struct NotebookDetail: View {
             if selecting {
                 selectionActions(matches)
             } else {
-                Button(T("多选")) {
+                Button(T("选择")) {
                     guard finishRename() else { return }
                     focus = nil
                     selecting = true
@@ -310,6 +311,7 @@ private struct NotebookOutlineButton: ButtonStyle {
 
 private struct NotebookEntryRow: View {
     let card: MemoCard
+    let stage: Int?
     let selecting: Bool
     let selected: Bool
     let open: () -> Void
@@ -343,7 +345,11 @@ private struct NotebookEntryRow: View {
                 }
                 Spacer(minLength: 12)
                 Text(card.kind.label).memoBadge(card.kind.color)
-                Text(state.label).font(.caption).foregroundStyle(state.color)
+                HStack(spacing: 5) {
+                    if let stage { Text(verbatim: "D\(stage)").bold().monospacedDigit() }
+                    Text(state.label)
+                }
+                .font(.caption).foregroundStyle(state.color).fixedSize()
                 if !selecting {
                     Image(systemName: "chevron.right").font(.caption)
                         .foregroundStyle(.secondary)

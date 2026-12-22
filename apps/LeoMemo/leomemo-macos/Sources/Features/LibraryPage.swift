@@ -283,17 +283,19 @@ struct CardStudyProgress: View {
     var inline = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: inline ? 6 : 10) {
-            if !inline {
+        if inline {
+            track
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Text(T("目前进度")).font(.headline)
                     Spacer()
                     Text(card.roundLabel(in: plan, includeNextDay: true)).font(.callout.weight(.medium))
                 }.lineLimit(1)
-            }
-            track
-            if !inline, let due = card.due, !card.mastered {
-                Text(dueLabel(due)).font(.caption).foregroundStyle(.secondary)
+                track
+                if let due = card.due, !card.mastered {
+                    Text(dueLabel(due)).font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }

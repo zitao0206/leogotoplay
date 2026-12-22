@@ -268,14 +268,14 @@ private struct ReviewSession: View {
         let size: CGFloat = card.kind == .word ? 26 : 16
         let book = store.library.books.first { $0.id == card.bookID }
         return VStack(alignment: .leading, spacing: compact ? 9 : 14) {
-            HStack(spacing: 8) {
+            HStack(spacing: 12) {
                 if let book {
                     Label(book.displayTitle, systemImage: "book.closed")
                         .font(.callout.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Spacer()
+                Spacer(minLength: 12)
+                CardStudyProgress(card: card, plan: store.library.plan, inline: true)
             }
-            CardStudyProgress(card: card, plan: store.library.plan, inline: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: compact ? 6 : 10) {
                     Text(card.front).font(.system(size: size, weight: .medium))
