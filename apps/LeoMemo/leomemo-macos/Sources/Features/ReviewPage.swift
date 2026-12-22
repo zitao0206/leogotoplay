@@ -232,11 +232,11 @@ private struct ReviewSession: View {
         VStack(spacing: compact ? 12 : 20) {
             if session.cards.indices.contains(index) {
                 let card = session.cards[index]
-                HStack {
-                    if session.freeReview != nil {
+                if session.freeReview != nil {
+                    HStack {
                         Text(T("自由复习")).font(.title2.bold())
+                        Spacer()
                     }
-                    Spacer()
                 }
                 face(card, compact: compact)
                 if session.assisted {
@@ -272,7 +272,9 @@ private struct ReviewSession: View {
                 finished
             }
         }
-        .padding(compact ? 20 : 28)
+        .padding(.top, compact ? 12 : 16)
+        .padding(.horizontal, compact ? 20 : 28)
+        .padding(.bottom, compact ? 20 : 28)
         .onAppear { memoDraft = session.cards.first?.memo ?? "" }
         .onChange(of: index) { _ in
             if session.cards.indices.contains(index) { memoDraft = session.cards[index].memo ?? "" }
