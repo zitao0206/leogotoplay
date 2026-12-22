@@ -203,9 +203,6 @@ private struct ReviewSession: View {
     var body: some View {
         GeometryReader { geometry in
             content(compact: geometry.size.height < 600)
-                .overlay(alignment: .topTrailing) {
-                    closeButton.padding(.top, 8).padding(.trailing, 12)
-                }
                 .overlay(alignment: .topLeading) {
                     ReviewResizeGrip(corner: .topLeft).frame(width: 26, height: 26)
                 }
@@ -226,16 +223,10 @@ private struct ReviewSession: View {
         .ignoresSafeArea()
     }
 
-    private var closeButton: some View {
-        Button {
-            if session.freeReview != nil {
-                if practiceCount == 0 { close() } else { index = session.cards.count }
-            } else { close() }
-        } label: {
-            Image(systemName: "xmark.circle.fill").font(.title2)
-        }
-        .buttonStyle(.plain).foregroundStyle(.secondary)
-        .keyboardShortcut(.cancelAction).help(T("关闭"))
+    private func closeAction() {
+        if session.freeReview != nil {
+            if practiceCount == 0 { close() } else { index = session.cards.count }
+        } else { close() }
     }
 
     private func content(compact: Bool) -> some View {
@@ -277,6 +268,13 @@ private struct ReviewSession: View {
                             .background(MemoTheme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
                             .contentShape(Rectangle())
                     }.buttonStyle(.plain).keyboardShortcut(.defaultAction)
+                    Button { closeAction() } label: {
+                        Label(T("关闭"), systemImage: "xmark")
+                            .font(.headline).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain).keyboardShortcut(.cancelAction)
                 }
             } else {
                 finished
