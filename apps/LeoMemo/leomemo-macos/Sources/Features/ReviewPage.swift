@@ -1,9 +1,11 @@
+import AppKit
 import SwiftUI
 import LeogotoMemoKit
 
 struct ReviewPage: View {
     @EnvironmentObject private var store: MemoStore
     @State private var session: Session?
+    @State private var addingItem = false
     @State private var needsKey = false
     @State private var confirmAI = false
 
@@ -11,57 +13,57 @@ struct ReviewPage: View {
         let queue = store.queue
         ScrollView {
             VStack(spacing: 16) {
-                VStack(spacing: 13) {
-                    HStack {
-                        statistic("\(queue.due.count)", T("待复习"))
-                        statistic("\(queue.reviewed)", T("已复习"))
-                        statistic("\(Int((queue.progress * 100).rounded()))%", T("今日进度"))
-                    }
-                    ProgressView(value: queue.progress).progressViewStyle(.linear)
-                }.padding(18).memoPanel(16)
-                HStack(spacing: 12) {
-                    Button(T("直接开始")) { session = Session(cards: queue.cards) }.primaryAction()
-                    Button {
-                        if store.profile == nil { needsKey = true } else { confirmAI = true }
-                    } label: {
-                        Label(T("AI协助"), systemImage: "sparkles")
-                    }.primaryAction()
-                }.disabled(queue.cards.isEmpty)
-                HStack {
-                    Text(T("今日到期"))
-                    Spacer()
-                    Text(String(format: T("%d 条"), queue.due.count))
-                }.foregroundStyle(.secondary).padding(.top, 10)
-                if queue.due.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "checkmark.circle").font(.largeTitle).foregroundStyle(.green)
-                        Text(T("今天的复习已完成")).font(.headline)
-                        if !queue.fresh.isEmpty {
-                            Text(String(format: T("还可以学习 %d 条新素材"), queue.fresh.count))
-                        } else {
-                            Button(T("前往资料库")) { store.section = .library }
+                if !store.library.cards.isEmpty {
+                    VStack(spacing: 13) {
+                        HStack {
+                            statistic("\(queue.due.count)", T("待复习"))
+                            statistic("\(queue.fresh.count)", T("待学习"))
+                            statistic("\(queue.reviewed + queue.learned)", T("今日完成"))
+                            statistic("\(Int((queue.progress * 100).rounded()))%", T("今日进度"))
                         }
-                    }.padding(40).frame(maxWidth: .infinity).memoPanel()
+                        ProgressView(value: queue.progress).progressViewStyle(.linear)
+                    }.padding(18).memoPanel(16)
+                }
+
+                if store.library.cards.isEmpty {
+                    VStack(spacing: 16) {
+                        Image(systemName: "rectangle.stack").font(.largeTitle).foregroundStyle(.secondary)
+                        Text(T("暂无条目")).font(.headline)
+                        freeReviewButton
+                        Button(T("前往资料库")) { store.section = .library }
+                    }.padding(32).frame(maxWidth: .infinity).memoPanel(16)
+                } else if queue.isComplete {
+                    VStack(spacing: 16) {
+                        Image(systemName: "checkmark.circle.fill").font(.system(size: 38)).foregroundStyle(.green)
+                        Text(T("今天的复习已完成")).font(.title2.bold())
+                        freeReviewButton
+                        if queue.practiced > 0 {
+                            Text(String(format: T("今日自由复习 %d 条"), queue.practiced))
+                                .font(.callout).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(32).frame(maxWidth: .infinity).memoPanel(16)
                 } else {
-                    LazyVStack(spacing: 8) {
-                        ForEach(queue.due) { card in
-                            Button { session = Session(cards: [card]) } label: {
-                                HStack(spacing: 12) {
-                                    Text(card.title).font(.system(size: 14, weight: .medium)).lineLimit(1)
-                                    Spacer()
-                                    Text(card.kind.label).memoBadge(card.kind.color)
-                                    Text(T("文本")).memoBadge(.gray)
-                                    Circle().fill(card.recall?.color ?? .orange).frame(width: 7, height: 7)
-                                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
-                                }
-                                .padding(.horizontal, 14).frame(height: 46).memoPanel(11).contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                        }
+                    HStack(spacing: 12) {
+                        Button(T("直接开始")) { session = Session(cards: queue.cards) }.primaryAction()
+                        Button {
+                            if store.profile == nil { needsKey = true } else { confirmAI = true }
+                        } label: {
+                            Label(T("AI协助"), systemImage: "sparkles")
+                        }.primaryAction()
+                        freeReviewButton
                     }
+                    dailyList(T("今日到期"), cards: queue.due)
+                    dailyList(T("待学习"), cards: queue.fresh)
                 }
             }.padding(24)
         }
-        .sheet(item: $session) { ReviewSession(session: $0) }
+        .background(ReviewSheetPresenter(session: $session, store: store))
+        .sheet(isPresented: $addingItem, onDismiss: {
+            if let round = store.library.freeReview() { session = Session(round) }
+        }) {
+            CardEditor(card: nil, defaultBook: store.library.books.first)
+        }
         .alert(T("请先配置云端 Key"), isPresented: $needsKey) {
             Button(T("模型配置")) { store.showModel = true }
             Button(T("取消"), role: .cancel) {}
@@ -74,6 +76,50 @@ struct ReviewPage: View {
         }
     }
 
+    private var freeReviewButton: some View {
+        FreeReviewButton { round in
+            if let round { session = Session(round) }
+            else { addingItem = true }
+        }
+    }
+
+    @ViewBuilder private func dailyList(_ title: String, cards: [MemoCard]) -> some View {
+        if !cards.isEmpty {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(String(format: T("%d 条"), cards.count))
+            }.foregroundStyle(.secondary).padding(.top, 10)
+            LazyVStack(spacing: 8) {
+                ForEach(cards) { card in
+                    Button { session = Session(cards: [card]) } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(card.title).font(.system(size: 14, weight: .medium)).lineLimit(1)
+                                let detail = card.definition.isEmpty ? card.memoryNote : card.definition
+                                if !detail.isEmpty {
+                                    Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                            Spacer(minLength: 4)
+                            Text(card.kind.label).memoBadge(card.kind.color)
+                            if let day = card.stageDay(in: store.library.plan) {
+                                if day > 0 {
+                                    Text(card.roundLabel(in: store.library.plan))
+                                        .font(.caption).foregroundStyle(.secondary).fixedSize()
+                                }
+                                Text(verbatim: "D\(day)").memoBadge(day == 0 ? .blue : MemoTheme.accent)
+                            }
+                            Circle().fill(card.recall?.color ?? .orange).frame(width: 7, height: 7)
+                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 14).frame(minHeight: 60).memoPanel(11).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
     private func statistic(_ number: String, _ label: String) -> some View {
         VStack(spacing: 5) {
             Text(number).font(.system(size: 25, weight: .bold, design: .rounded)).monospacedDigit()
@@ -82,18 +128,66 @@ struct ReviewPage: View {
     }
 }
 
-private struct Session: Identifiable {
-    let id = UUID()
+private struct Session {
     let cards: [MemoCard]
-    var assisted = false
+    let assisted: Bool
+    let freeReview: FreeReview?
+
+    init(cards: [MemoCard], assisted: Bool = false) {
+        self.cards = cards
+        self.assisted = assisted
+        freeReview = nil
+    }
+
+    init(_ round: FreeReview) {
+        cards = round.cards
+        assisted = false
+        freeReview = round
+    }
+
+    func gradingMode(for card: MemoCard) -> StudyMode? {
+        guard let freeReview else { return .daily }
+        return freeReview.gradingMode(for: card.id)
+    }
+}
+
+private struct FreeReviewButton: View {
+    @EnvironmentObject private var store: MemoStore
+    let start: (FreeReview?) -> Void
+
+    var body: some View {
+        Button { start(store.library.freeReview()) } label: {
+            Label(T("自由复习"), systemImage: "shuffle")
+        }
+        .primaryAction()
+        .help(T("全部条目"))
+        .contextMenu {
+            let cards = store.library.cards
+            let ids = Set(cards.map(\.bookID))
+            if cards.contains(where: { $0.started == nil && !$0.mastered }) {
+                Button(T("学习新条目")) { start(store.library.freeReview(.newItems)) }
+            }
+            if cards.contains(where: { $0.started != nil || $0.mastered }) {
+                Button(T("复习已学条目")) { start(store.library.freeReview(.learnedItems)) }
+            }
+            if ids.count > 1 {
+                Divider()
+                Menu(T("素材本")) {
+                    ForEach(store.library.books.filter { ids.contains($0.id) }) { book in
+                        Button(book.displayTitle) { start(store.library.freeReview(in: book.id)) }
+                    }
+                }
+            }
+        }
+    }
 }
 
 private struct ReviewSession: View {
     @EnvironmentObject private var store: MemoStore
-    @Environment(\.dismiss) private var dismiss
-    let session: Session
+    @State var session: Session
+    let close: () -> Void
     @State private var index = 0
-    @State private var back = false
+    @State private var showNotes = true
     @State private var hint = ""
     @State private var loading = false
     @State private var retry = 0
@@ -101,14 +195,35 @@ private struct ReviewSession: View {
     @State private var known = 0
     @State private var unsure = 0
     @State private var missed = 0
+    private var practiceCount: Int { known + unsure + missed }
 
     var body: some View {
-        VStack(spacing: 20) {
+        GeometryReader { geometry in
+            content(compact: geometry.size.height < 600)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(minWidth: ReviewSheetPresenter.minimum.width, maxWidth: .infinity,
+               minHeight: ReviewSheetPresenter.minimum.height, maxHeight: .infinity)
+        .background(MemoTheme.canvas)
+        .overlay(alignment: .bottomTrailing) {
+            ReviewResizeGrip().frame(width: 26, height: 26).help(T("调整窗口大小"))
+        }
+    }
+
+    private func content(compact: Bool) -> some View {
+        VStack(spacing: compact ? 12 : 20) {
             if session.cards.indices.contains(index) {
                 let card = session.cards[index]
-                SheetHeader(String(format: T("卡片 %d / %d"), index + 1, session.cards.count))
-                ProgressView(value: Double(index), total: Double(session.cards.count))
-                face(card)
+                if session.freeReview != nil {
+                    SheetHeader(T("自由复习")) {
+                        if practiceCount == 0 { close() }
+                        else { index = session.cards.count }
+                    }
+                } else {
+                    SheetHeader(String(format: T("卡片 %d / %d"), index + 1, session.cards.count), onClose: close)
+                    ProgressView(value: Double(index), total: Double(session.cards.count))
+                }
+                face(card, compact: compact)
                 if session.assisted {
                     HStack {
                         Image(systemName: "sparkles").foregroundStyle(MemoTheme.accent)
@@ -119,80 +234,149 @@ private struct ReviewSession: View {
                         } else {
                             ScrollView { Text(hint).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                         }
-                    }.frame(height: 65)
+                    }.frame(height: compact ? 48 : 65)
                     .task(id: "\(index)-\(retry)") { await loadHint(card) }
                 }
                 HStack(spacing: 12) {
-                    ForEach(Array(Recall.allCases.enumerated()), id: \.offset) { offset, result in
-                        Button { next(card, result) } label: {
-                            Text(result.label).font(.headline).foregroundStyle(result.color)
-                                .frame(maxWidth: .infinity, minHeight: 42)
-                                .background(result.color.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
-                                .contentShape(Rectangle())
-                        }.buttonStyle(.plain).keyboardShortcut(KeyEquivalent(Character(String(offset + 1))), modifiers: [])
-                    }
+                    Button { master(card) } label: {
+                        Label(T("移入已掌握"), systemImage: "checkmark.seal")
+                            .font(.headline).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    Button { proceed(card) } label: {
+                        Label(T("下一个"), systemImage: "arrow.right")
+                            .font(.headline).foregroundStyle(MemoTheme.accent)
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .background(MemoTheme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain).keyboardShortcut(.defaultAction)
                 }
             } else {
-                VStack(spacing: 18) {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 52)).foregroundStyle(.green)
-                    Text(T("本轮完成")).font(.title.bold())
-                    Text(String(format: T("共 %d 张卡片 · 按算法重新排期"), session.cards.count))
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 22) {
-                        finishStat(known, Recall.known.label, Recall.known.color)
-                        finishStat(unsure, Recall.unsure.label, Recall.unsure.color)
-                        finishStat(missed, Recall.missed.label, Recall.missed.color)
+                finished
+            }
+        }
+        .padding(compact ? 20 : 28)
+    }
+
+    private func face(_ card: MemoCard, compact: Bool) -> some View {
+        let definition = card.definition
+        let memo = card.memoryNote
+        let notes = memo.isEmpty ? definition : memo
+        let showDefinition = !definition.isEmpty && definition != notes
+        let size: CGFloat = card.kind == .word ? 26 : 16
+        let book = store.library.books.first { $0.id == card.bookID }
+        return VStack(alignment: .leading, spacing: compact ? 9 : 14) {
+            HStack(spacing: 8) {
+                if let book {
+                    Label(book.displayTitle, systemImage: "book.closed")
+                        .font(.callout.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                Text(card.recall?.label ?? T("新条目")).memoBadge(card.recall?.color ?? .blue)
+                Text(card.kind.label).memoBadge(card.kind.color)
+            }
+            CardStudyProgress(card: card, plan: store.library.plan, inline: true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: compact ? 6 : 10) {
+                    Text(card.front).font(.system(size: size, weight: .medium))
+                    if showDefinition {
+                        Text(definition).font(.system(size: 16)).foregroundStyle(.secondary)
                     }
-                    HStack(spacing: 12) {
-                        Button(T("返回首页")) { dismiss() }
-                        Button(T("再来一轮")) { restart() }.primaryAction()
+                }
+                .lineSpacing(4).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if !notes.isEmpty {
+                Divider()
+                HStack {
+                    Label(memo.isEmpty && card.kind == .word ? T("释义") : T("记忆要点"), systemImage: "lightbulb")
+                        .font(.headline).foregroundStyle(MemoTheme.accent)
+                    Spacer()
+                    Button { showNotes.toggle() } label: {
+                        Image(systemName: showNotes ? "eye.slash" : "eye")
+                            .frame(width: 30, height: 22).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).keyboardShortcut(.space, modifiers: [])
+                    .help(showNotes ? T("隐藏记忆要点") : T("显示记忆要点"))
+                    .accessibilityLabel(showNotes ? T("隐藏记忆要点") : T("显示记忆要点"))
+                }
+                if showNotes {
+                    ScrollView {
+                        Text(notes).font(.system(size: 16)).lineSpacing(5).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
-        }.padding(28).frame(width: 655, height: 510).background(MemoTheme.canvas)
+        }
+        .padding(compact ? 16 : 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .memoPanel(16).id(card.id)
     }
 
-    private func face(_ card: MemoCard) -> some View {
-        let memo = (card.memo ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let backText: String = {
-            guard back else { return card.front }
-            if !memo.isEmpty { return memo }
-            return card.back.isEmpty ? T("暂无记忆要点") : card.back
-        }()
-        return VStack(alignment: .leading, spacing: 10) {
-            Text(card.recall?.label ?? T("新条目")).memoBadge(card.recall?.color ?? .blue)
-            ScrollView {
-                Text(backText)
-                    .font(.system(size: card.kind == .word ? 27 : 17, weight: .medium))
-                    .multilineTextAlignment(.leading).lineSpacing(5)
-                    .frame(maxWidth: .infinity, minHeight: 138, alignment: .leading).padding(.horizontal)
-            }
-            Text(back ? T("轻点返回原文") : T("轻点翻面查看记忆要点")).foregroundStyle(.secondary)
-        }
-        .padding(18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .memoPanel(16).contentShape(Rectangle()).onTapGesture { back.toggle() }
-        .accessibilityAddTraits(.isButton).accessibilityAction { back.toggle() }
-        .background(Button("") { back.toggle() }.keyboardShortcut(.space, modifiers: []).opacity(0))
+    private func master(_ card: MemoCard) {
+        guard store.edit({ $0.markMastered(card.id) }) else { close(); return }
+        advance()
     }
 
-    private func next(_ card: MemoCard, _ result: Recall) {
-        var scored = false
-        guard store.edit({ scored = $0.grade(card.id, result) }), scored else { dismiss(); return }
-        switch result {
-        case .known: known += 1
-        case .unsure: unsure += 1
-        case .missed: missed += 1
+    private func proceed(_ card: MemoCard) {
+        if let mode = session.gradingMode(for: card) {
+            var scored = false
+            guard store.edit({ scored = $0.grade(card.id, .known, mode: mode) }), scored else { close(); return }
         }
-        back = false
+        known += 1
+        advance()
+    }
+
+    private func advance() {
+        showNotes = true
         hint = ""
         failed = false
-        index += 1
+        if index + 1 == session.cards.count,
+           let nextPass = session.freeReview?.nextPass(in: store.library) {
+            session = Session(nextPass)
+            index = 0
+        } else if index + 1 == session.cards.count {
+            close()
+        } else {
+            index += 1
+        }
     }
 
-    private func restart() {
+    private var finished: some View {
+        let queue = store.queue
+        return VStack(spacing: 18) {
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 52)).foregroundStyle(.green)
+            Text(T("本轮完成")).font(.title.bold())
+            Text(session.freeReview != nil
+                 ? String(format: T("本次共练习 %d 次"), practiceCount)
+                 : String(format: T("共 %d 张卡片 · 按算法重新排期"), session.cards.count))
+                .foregroundStyle(.secondary)
+            HStack(spacing: 22) {
+                finishStat(known, Recall.known.label, Recall.known.color)
+                finishStat(unsure, Recall.unsure.label, Recall.unsure.color)
+                finishStat(missed, Recall.missed.label, Recall.missed.color)
+            }
+            HStack(spacing: 12) {
+                if !queue.isComplete {
+                    Button(T("直接开始")) { start(Session(cards: queue.cards)) }.primaryAction()
+                }
+                if !store.library.cards.isEmpty {
+                    FreeReviewButton { round in
+                        if let round { start(Session(round)) }
+                    }
+                }
+            }
+            Button(T("返回首页")) { close() }.keyboardShortcut(.cancelAction)
+        }
+    }
+
+    private func start(_ nextSession: Session) {
+        session = nextSession
         index = 0
-        back = false
+        showNotes = true
         hint = ""
+        loading = false
         failed = false
         known = 0
         unsure = 0
@@ -218,5 +402,97 @@ private struct ReviewSession: View {
             failed = true
         }
         loading = false
+    }
+}
+
+/// The review sheet owns its size, so changing cards cannot reset the user's window frame.
+private struct ReviewSheetPresenter: NSViewRepresentable {
+    @Binding var session: Session?
+    let store: MemoStore
+
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+
+    func updateNSView(_ anchor: Anchor, context: Context) {
+        guard let session else { anchor.close(); return }
+        guard anchor.sheet == nil, let parent = anchor.window else { return }
+        let root = ReviewSession(session: session, close: { self.session = nil })
+            .environmentObject(store)
+            .environment(\.locale, context.environment.locale)
+            .environment(\.layoutDirection, context.environment.layoutDirection)
+            .environment(\.colorScheme, .dark)
+            .tint(MemoTheme.accent)
+        let content = NSHostingView(rootView: root)
+        content.sizingOptions = [.minSize]
+        let visible = parent.screen?.visibleFrame.size ?? NSScreen.main?.visibleFrame.size
+        let initial = NSSize(width: max(Self.minimum.width, min(852, (visible?.width ?? 920) - 64)),
+                             height: max(Self.minimum.height, min(663, (visible?.height ?? 750) - 80)))
+        let sheet = NSWindow(contentRect: NSRect(origin: .zero, size: initial),
+                             styleMask: [.titled, .fullSizeContentView, .resizable],
+                             backing: .buffered, defer: false)
+        sheet.isReleasedWhenClosed = false
+        sheet.titleVisibility = .hidden
+        sheet.titlebarAppearsTransparent = true
+        sheet.backgroundColor = NSColor(MemoTheme.canvas)
+        sheet.appearance = NSAppearance(named: .darkAqua)
+        sheet.contentView = content
+        anchor.sheet = sheet
+        parent.beginSheet(sheet)
+        sheet.contentMinSize = Self.minimum
+    }
+
+    static let minimum = NSSize(width: 640, height: 520)
+
+    static func dismantleNSView(_ anchor: Anchor, coordinator: ()) { anchor.close() }
+
+    final class Anchor: NSView {
+        var sheet: NSWindow?
+
+        func close() {
+            guard let sheet else { return }
+            (sheet.sheetParent ?? window)?.endSheet(sheet)
+            self.sheet = nil
+        }
+    }
+}
+
+private struct ReviewResizeGrip: NSViewRepresentable {
+    func makeNSView(context: Context) -> Grip { Grip() }
+    func updateNSView(_ nsView: Grip, context: Context) {}
+
+    final class Grip: NSView {
+        private var dragStart: (point: NSPoint, frame: NSRect)?
+
+        override func draw(_ dirtyRect: NSRect) {
+            NSColor.tertiaryLabelColor.setStroke()
+            let lines = NSBezierPath()
+            lines.lineWidth = 1.5
+            lines.lineCapStyle = .round
+            for offset in [5.0, 9.0, 13.0] {
+                lines.move(to: NSPoint(x: bounds.maxX - 7 - offset, y: 7))
+                lines.line(to: NSPoint(x: bounds.maxX - 7, y: 7 + offset))
+            }
+            lines.stroke()
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            guard let window else { return }
+            dragStart = (window.convertPoint(toScreen: event.locationInWindow), window.frame)
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let (point, frame) = dragStart, let window else { return }
+            let mouse = window.convertPoint(toScreen: event.locationInWindow)
+            let visible = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
+            let maxWidth = visible?.width ?? .greatestFiniteMagnitude
+            let maxHeight = visible.map { frame.maxY - $0.minY } ?? .greatestFiniteMagnitude
+            let minimum = ReviewSheetPresenter.minimum
+            // Attached sheets expand symmetrically about the parent window's center.
+            let width = max(minimum.width, min(maxWidth, frame.width + 2 * (mouse.x - point.x)))
+            let height = max(minimum.height, min(maxHeight, frame.height + point.y - mouse.y))
+            window.setFrame(NSRect(x: frame.midX - width / 2, y: frame.maxY - height,
+                                   width: width, height: height), display: true)
+        }
+
+        override func mouseUp(with event: NSEvent) { dragStart = nil }
     }
 }
