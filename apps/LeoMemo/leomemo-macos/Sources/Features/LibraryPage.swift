@@ -311,8 +311,11 @@ struct CardStudyProgress: View {
 
     private var track: some View {
         let days = plan.stageDays
-        let currentIndex = card.stageIndex(in: plan)
-        let currentDay = currentIndex.map { days[$0] }
+        let rawIndex = card.stageIndex(in: plan)
+        // A never-studied card has no active stage yet: D0 stays gray instead of
+        // being marked as the current stage.
+        let activeIndex: Int? = card.started == nil ? nil : rawIndex
+        let currentDay = activeIndex.map { days[$0] }
         return ScrollViewReader { reader in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
@@ -320,8 +323,9 @@ struct CardStudyProgress: View {
                         if day != 0 {
                             Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.tertiary)
                         }
-                        let node = progressNode("D\(day)", on: card.mastered || day < (currentDay ?? 0),
-                                                current: index == currentIndex)
+                        let lit = card.mastered || (activeIndex != nil && day < (currentDay ?? 0))
+                        let node = progressNode("D\(day)", on: lit,
+                                                current: index == activeIndex)
                         if let onSelect {
                             Button { onSelect(index) } label: { node }
                                 .buttonStyle(.plain).id(day)
@@ -332,7 +336,8 @@ struct CardStudyProgress: View {
                 }
             }
             .onAppear {
-                if let target = currentDay ?? days.last { reader.scrollTo(target, anchor: .center) }
+                let target = currentDay ?? (card.started == nil ? days.first : days.last)
+                if let target { reader.scrollTo(target, anchor: .center) }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
