@@ -18,9 +18,20 @@ private enum LibrarySheet: Identifiable {
     }
 }
 
+private enum DetailTarget: Identifiable {
+    case book(UUID), mastered
+    var id: String {
+        switch self {
+        case .book(let id): return "book-\(id.uuidString)"
+        case .mastered: return "mastered"
+        }
+    }
+}
+
 struct LibraryPage: View {
     @EnvironmentObject private var store: MemoStore
     @State private var sheet: LibrarySheet?
+    @State private var detail: DetailTarget?
     @State private var opened: Notebook?
     @State private var mastered = false
     @State private var deleteBook: Notebook?
@@ -33,13 +44,10 @@ struct LibraryPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                if opened != nil || mastered {
-                    contents
-                } else {
-                    overview
-                }
-            }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
+            overview.padding(24).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .sheet(item: $detail) { _ in
+            contents.frame(width: 1040, height: 660)
         }
         .sheet(item: $sheet) { item in
             switch item {
@@ -138,7 +146,9 @@ struct LibraryPage: View {
                 opened = book
                 mastered = book == nil
                 bookName = book?.title ?? ""
+                query = ""
                 exitSelMode()
+                detail = book == nil ? .mastered : .book(book!.id)
             } label: {
                 VStack(alignment: .leading, spacing: 9) {
                     Text(String(format: T("%d 条"), cards.count - fresh)
@@ -179,23 +189,27 @@ struct LibraryPage: View {
                 }
                 Spacer()
                 TextField(T("搜索"), text: $query).textFieldStyle(.roundedBorder).frame(width: 180)
-                if selMode {
-                    Text(String(format: T("已选 %d"), selected.count)).foregroundStyle(.secondary)
-                    Button(T("取消")) { exitSelMode() }
-                    Button(T("删除"), role: .destructive) { pendingBatchDelete = true }
-                        .disabled(selected.isEmpty)
-                } else {
-                    if !mastered {
-                        Button(T("删除本子"), role: .destructive) { deleteBook = opened }
-                        Button(T("添加")) { sheet = .edit(nil) }.primaryAction()
-                    }
-                    Button(T("多选")) { selMode = true }
+                if !mastered {
+                    Button(T("删除本子"), role: .destructive) { deleteBook = opened }
+                    Button(T("添加")) { sheet = .edit(nil) }.primaryAction()
                 }
             }
             HStack(spacing: 12) {
                 statTile(all.count, T("条目总数"))
                 statTile(reviewed, T("已复习"))
                 statTile(fresh, T("待学习"))
+            }
+            HStack {
+                Text(String(format: T("%d 条"), cards.count)).font(.headline)
+                Spacer()
+                if selMode {
+                    Text(String(format: T("已选 %d"), selected.count)).foregroundStyle(.secondary)
+                    Button(T("取消")) { exitSelMode() }
+                    Button(T("删除"), role: .destructive) { pendingBatchDelete = true }
+                        .disabled(selected.isEmpty)
+                } else {
+                    Button(T("多选")) { selMode = true }
+                }
             }
             if cards.isEmpty { Text(T("暂无条目")).foregroundStyle(.secondary).padding() }
             LazyVStack(spacing: 8) {
@@ -226,6 +240,7 @@ struct LibraryPage: View {
     }
 
     private func backToOverview() {
+        detail = nil
         opened = nil
         mastered = false
         query = ""
