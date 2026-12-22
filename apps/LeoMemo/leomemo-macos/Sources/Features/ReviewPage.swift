@@ -209,7 +209,7 @@ private struct ReviewSession: View {
                minHeight: ReviewSheetPresenter.minimum.height, maxHeight: .infinity)
         .background(MemoTheme.canvas)
         .overlay(alignment: .topTrailing) {
-            closeButton.padding(.top, 12).padding(.trailing, 16)
+            closeButton.padding(.top, 8).padding(.trailing, 12)
         }
         .overlay(alignment: .bottomTrailing) {
             ReviewResizeGrip().frame(width: 26, height: 26).help(T("调整窗口大小"))
