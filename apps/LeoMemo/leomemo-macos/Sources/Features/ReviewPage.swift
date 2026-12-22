@@ -211,8 +211,18 @@ private struct ReviewSession: View {
                minHeight: ReviewSheetPresenter.minimum.height, maxHeight: .infinity)
         .ignoresSafeArea()
         .background(MemoTheme.canvas)
+        .overlay(alignment: .topLeading) {
+            ReviewResizeGrip(corner: .topLeft).frame(width: 26, height: 26)
+        }
+        .overlay(alignment: .topTrailing) {
+            ReviewResizeGrip(corner: .topRight).frame(width: 26, height: 26)
+        }
+        .overlay(alignment: .bottomLeading) {
+            ReviewResizeGrip(corner: .bottomLeft).frame(width: 26, height: 26)
+        }
         .overlay(alignment: .bottomTrailing) {
-            ReviewResizeGrip().frame(width: 26, height: 26).help(T("调整窗口大小"))
+            ReviewResizeGrip(corner: .bottomRight, resizable: true)
+                .frame(width: 26, height: 26).help(T("调整窗口大小"))
         }
     }
 
@@ -524,10 +534,25 @@ private struct ReviewSheetPresenter: NSViewRepresentable {
 }
 
 private struct ReviewResizeGrip: NSViewRepresentable {
-    func makeNSView(context: Context) -> Grip { Grip() }
-    func updateNSView(_ nsView: Grip, context: Context) {}
+    enum Corner { case topLeft, topRight, bottomLeft, bottomRight }
+    let corner: Corner
+    var resizable: Bool = false
+
+    func makeNSView(context: Context) -> Grip {
+        let grip = Grip()
+        grip.corner = corner
+        grip.resizable = resizable
+        return grip
+    }
+
+    func updateNSView(_ nsView: Grip, context: Context) {
+        nsView.corner = corner
+        nsView.resizable = resizable
+    }
 
     final class Grip: NSView {
+        var corner: Corner = .bottomRight
+        var resizable = false
         private var dragStart: (point: NSPoint, frame: NSRect)?
 
         override func draw(_ dirtyRect: NSRect) {
@@ -535,20 +560,24 @@ private struct ReviewResizeGrip: NSViewRepresentable {
             let lines = NSBezierPath()
             lines.lineWidth = 1.5
             lines.lineCapStyle = .round
+            let isLeft = corner == .topLeft || corner == .bottomLeft
+            let isTop = corner == .topLeft || corner == .topRight
+            func fx(_ x: CGFloat) -> CGFloat { isLeft ? bounds.maxX - x : x }
+            func fy(_ y: CGFloat) -> CGFloat { isTop ? bounds.maxY - y : y }
             for offset in [5.0, 9.0, 13.0] {
-                lines.move(to: NSPoint(x: bounds.maxX - 7 - offset, y: 7))
-                lines.line(to: NSPoint(x: bounds.maxX - 7, y: 7 + offset))
+                lines.move(to: NSPoint(x: fx(bounds.maxX - 7 - offset), y: fy(7)))
+                lines.line(to: NSPoint(x: fx(bounds.maxX - 7), y: fy(7 + offset)))
             }
             lines.stroke()
         }
 
         override func mouseDown(with event: NSEvent) {
-            guard let window else { return }
+            guard resizable, let window else { return }
             dragStart = (window.convertPoint(toScreen: event.locationInWindow), window.frame)
         }
 
         override func mouseDragged(with event: NSEvent) {
-            guard let (point, frame) = dragStart, let window else { return }
+            guard resizable, let (point, frame) = dragStart, let window else { return }
             let mouse = window.convertPoint(toScreen: event.locationInWindow)
             let visible = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
             let maxWidth = visible?.width ?? .greatestFiniteMagnitude
