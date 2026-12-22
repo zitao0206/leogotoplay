@@ -85,17 +85,6 @@ struct NotebookDetail: View {
 
     private var header: some View {
         HStack(spacing: 13) {
-            Button {
-                if finishRename() { dismiss() }
-            } label: {
-                Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold))
-                    .frame(width: 38, height: 32)
-                    .background(.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 9))
-                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(MemoTheme.line))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).help(T("素材本")).accessibilityLabel(T("素材本"))
-
             titleBlock
                 .frame(maxWidth: .infinity, alignment: .leading)
 
