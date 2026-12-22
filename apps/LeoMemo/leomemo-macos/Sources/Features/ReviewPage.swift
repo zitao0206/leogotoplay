@@ -208,9 +208,24 @@ private struct ReviewSession: View {
         .frame(minWidth: ReviewSheetPresenter.minimum.width, maxWidth: .infinity,
                minHeight: ReviewSheetPresenter.minimum.height, maxHeight: .infinity)
         .background(MemoTheme.canvas)
+        .overlay(alignment: .topTrailing) {
+            closeButton.padding(.top, 12).padding(.trailing, 16)
+        }
         .overlay(alignment: .bottomTrailing) {
             ReviewResizeGrip().frame(width: 26, height: 26).help(T("调整窗口大小"))
         }
+    }
+
+    private var closeButton: some View {
+        Button {
+            if session.freeReview != nil {
+                if practiceCount == 0 { close() } else { index = session.cards.count }
+            } else { close() }
+        } label: {
+            Image(systemName: "xmark.circle.fill").font(.title2)
+        }
+        .buttonStyle(.plain).foregroundStyle(.secondary)
+        .keyboardShortcut(.cancelAction).help(T("关闭"))
     }
 
     private func content(compact: Bool) -> some View {
@@ -222,15 +237,6 @@ private struct ReviewSession: View {
                         Text(T("自由复习")).font(.title2.bold())
                     }
                     Spacer()
-                    Button {
-                        if session.freeReview != nil {
-                            if practiceCount == 0 { close() } else { index = session.cards.count }
-                        } else { close() }
-                    } label: {
-                        Image(systemName: "xmark.circle.fill").font(.title2)
-                    }
-                    .buttonStyle(.plain).foregroundStyle(.secondary)
-                    .keyboardShortcut(.cancelAction).help(T("关闭"))
                 }
                 face(card, compact: compact)
                 if session.assisted {
