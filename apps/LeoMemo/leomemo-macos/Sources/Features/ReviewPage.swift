@@ -206,24 +206,24 @@ private struct ReviewSession: View {
                 .overlay(alignment: .topTrailing) {
                     closeButton.padding(.top, 8).padding(.trailing, 12)
                 }
+                .overlay(alignment: .topLeading) {
+                    ReviewResizeGrip(corner: .topLeft).frame(width: 26, height: 26)
+                }
+                .overlay(alignment: .topTrailing) {
+                    ReviewResizeGrip(corner: .topRight).frame(width: 26, height: 26)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    ReviewResizeGrip(corner: .bottomLeft).frame(width: 26, height: 26)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    ReviewResizeGrip(corner: .bottomRight, resizable: true)
+                        .frame(width: 26, height: 26).help(T("调整窗口大小"))
+                }
         }
         .frame(minWidth: ReviewSheetPresenter.minimum.width, maxWidth: .infinity,
                minHeight: ReviewSheetPresenter.minimum.height, maxHeight: .infinity)
-        .ignoresSafeArea()
         .background(MemoTheme.canvas)
-        .overlay(alignment: .topLeading) {
-            ReviewResizeGrip(corner: .topLeft).frame(width: 26, height: 26)
-        }
-        .overlay(alignment: .topTrailing) {
-            ReviewResizeGrip(corner: .topRight).frame(width: 26, height: 26)
-        }
-        .overlay(alignment: .bottomLeading) {
-            ReviewResizeGrip(corner: .bottomLeft).frame(width: 26, height: 26)
-        }
-        .overlay(alignment: .bottomTrailing) {
-            ReviewResizeGrip(corner: .bottomRight, resizable: true)
-                .frame(width: 26, height: 26).help(T("调整窗口大小"))
-        }
+        .ignoresSafeArea()
     }
 
     private var closeButton: some View {
@@ -487,7 +487,7 @@ private struct ReviewSheetPresenter: NSViewRepresentable {
             .environment(\.colorScheme, .dark)
             .tint(MemoTheme.accent)
         let content = NSHostingView(rootView: root)
-        content.sizingOptions = [.minSize]
+        content.sizingOptions = []
         let visible = parent.screen?.visibleFrame.size ?? NSScreen.main?.visibleFrame.size
         let initial = NSSize(width: max(Self.minimum.width, min(852, (visible?.width ?? 920) - 64)),
                              height: max(Self.minimum.height, min(663, (visible?.height ?? 750) - 80)))
@@ -560,13 +560,23 @@ private struct ReviewResizeGrip: NSViewRepresentable {
             let lines = NSBezierPath()
             lines.lineWidth = 1.5
             lines.lineCapStyle = .round
-            let isLeft = corner == .topLeft || corner == .bottomLeft
-            let isTop = corner == .topLeft || corner == .topRight
-            func fx(_ x: CGFloat) -> CGFloat { isLeft ? bounds.maxX - x : x }
-            func fy(_ y: CGFloat) -> CGFloat { isTop ? bounds.maxY - y : y }
+            let mx = bounds.maxX
+            let my = bounds.maxY
             for offset in [5.0, 9.0, 13.0] {
-                lines.move(to: NSPoint(x: fx(bounds.maxX - 7 - offset), y: fy(7)))
-                lines.line(to: NSPoint(x: fx(bounds.maxX - 7), y: fy(7 + offset)))
+                switch corner {
+                case .bottomRight:
+                    lines.move(to: NSPoint(x: mx - 7 - offset, y: 7))
+                    lines.line(to: NSPoint(x: mx - 7, y: 7 + offset))
+                case .bottomLeft:
+                    lines.move(to: NSPoint(x: 7 + offset, y: 7))
+                    lines.line(to: NSPoint(x: 7, y: 7 + offset))
+                case .topRight:
+                    lines.move(to: NSPoint(x: mx - 7 - offset, y: my - 7))
+                    lines.line(to: NSPoint(x: mx - 7, y: my - 7 - offset))
+                case .topLeft:
+                    lines.move(to: NSPoint(x: 7 + offset, y: my - 7))
+                    lines.line(to: NSPoint(x: 7, y: my - 7 - offset))
+                }
             }
             lines.stroke()
         }
