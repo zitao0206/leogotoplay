@@ -210,6 +210,8 @@ struct CardEditor: View {
                 .frame(minHeight: 128)
                 .onChange(of: draft.front) { if autoKind { draft.kind = .infer($0) } }
             if !batch {
+                Text(T("译文")).font(.headline)
+                TextEditor(text: backBinding).font(.body).padding(8).memoPanel(9).frame(minHeight: 56)
                 Text(T("记忆要点（可选）")).font(.headline)
                 TextEditor(text: memoBinding).font(.body).padding(8).memoPanel(9).frame(minHeight: 72)
             }
@@ -238,6 +240,11 @@ struct CardEditor: View {
         .dialogAllowsAppTermination()
     }
 
+    private var backBinding: Binding<String> {
+        Binding(get: { draft.back },
+                set: { draft.back = $0.trimmingCharacters(in: .whitespacesAndNewlines) })
+    }
+
     private var memoBinding: Binding<String> {
         Binding(get: { draft.memo ?? "" },
                 set: { draft.memo = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 })
@@ -258,6 +265,7 @@ struct CardEditor: View {
     private func save() {
         var card = draft
         card.front = card.front.trimmingCharacters(in: .whitespacesAndNewlines)
+        card.back = card.back.trimmingCharacters(in: .whitespacesAndNewlines)
         if store.edit({ library in
             if library.books.isEmpty {
                 let first = Notebook(title: T("默认素材本"))
