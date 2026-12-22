@@ -55,20 +55,36 @@ public struct MemoCard: Identifiable, Codable, Equatable, Sendable {
         self.kind = kind ?? .infer(front)
     }
 
-    /// D0 is unstudied. The first rating starts D1, even for a plan whose first review is later.
+    /// D0 marks a card learned once but not yet scheduled into the review cycle.
     public func stageDay(in plan: StudyPlan) -> Int? {
         guard let index = stageIndex(in: plan) else { return nil }
         return plan.stageDays[index]
     }
 
-    /// Index into `plan.stageDays`; nil when mastered.
+    /// Index into `plan.stageDays`; nil when mastered or still a brand-new word.
     public func stageIndex(in plan: StudyPlan) -> Int? {
         guard !mastered else { return nil }
-        guard started != nil else { return 0 }
-        return min(step + 1, plan.stageDays.count - 1)
+        guard started != nil else { return nil }
+        return min(step, plan.stageDays.count - 1)
     }
 
-    /// Move the card to a stage index into `plan.stageDays` (0 = fresh D0).
+    /// True once the card has been studied at least once (D0 or later).
+    public var isLearned: Bool { started != nil && !mastered }
+
+    /// Move the card back to a brand-new word, clearing every study trace.
+    public mutating func resetToNew() {
+        started = nil
+        cycleStart = nil
+        lastReview = nil
+        lastMode = nil
+        recall = nil
+        step = 0
+        due = nil
+        mastered = false
+    }
+
+    /// Move the card to a stage index into `plan.stageDays`.
+    /// Index 0 = D0: learned once, pending the review cycle.
     public mutating func applyStage(_ stageIndex: Int, plan: StudyPlan,
                                    at date: Date = Date(), calendar: Calendar = .current) {
         let stages = plan.stageDays
@@ -77,19 +93,20 @@ public struct MemoCard: Identifiable, Codable, Equatable, Sendable {
         let today = calendar.startOfDay(for: date)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
         if k == 0 {
-            started = nil
-            cycleStart = nil
+            // D0: learned once, not yet in the review cycle.
+            if started == nil { started = today }
+            cycleStart = today
             step = 0
-            due = nil
+            mastered = false
+            due = tomorrow
             lastReview = nil
             lastMode = nil
             recall = nil
-            mastered = false
         } else {
             if started == nil { started = today }
             if cycleStart == nil { cycleStart = today }
             mastered = false
-            step = k - 1
+            step = k
             if step >= days.count {
                 mastered = true
                 due = nil
@@ -359,14 +376,7 @@ public struct MemoLibrary: Codable, Equatable, Sendable {
 
     public mutating func restart(_ id: UUID) {
         guard let i = cards.firstIndex(where: { $0.id == id }) else { return }
-        cards[i].started = nil
-        cards[i].cycleStart = nil
-        cards[i].lastReview = nil
-        cards[i].lastMode = nil
-        cards[i].due = nil
-        cards[i].step = 0
-        cards[i].recall = nil
-        cards[i].mastered = false
+        cards[i].resetToNew()
     }
 
     /// Undo today's review and new-study records so the home loop can start over.

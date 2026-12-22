@@ -80,14 +80,22 @@ final class StudyTests: XCTestCase {
         lib.setStage(card.id, stageIndex: 3, at: day(0), calendar: cal)
         let learned = lib.cards[0]
         XCTAssertEqual(learned.started, day(0))
-        XCTAssertEqual(learned.step, 2)
+        XCTAssertEqual(learned.step, 3)
         XCTAssertEqual(learned.stageDay(in: lib.plan), 4)
-        // Back to D0 resets to a fresh item.
+        // D0 keeps the card learned once, pending the review cycle.
         lib.setStage(card.id, stageIndex: 0, at: day(0), calendar: cal)
+        let pending = lib.cards[0]
+        XCTAssertEqual(pending.started, day(0))
+        XCTAssertEqual(pending.step, 0)
+        XCTAssertEqual(pending.stageDay(in: lib.plan), 0)
+        XCTAssertNotNil(pending.due)
+        // Restart clears every study trace back to a fresh word.
+        lib.restart(card.id)
         let fresh = lib.cards[0]
         XCTAssertNil(fresh.started)
         XCTAssertNil(fresh.due)
         XCTAssertEqual(fresh.step, 0)
+        XCTAssertNil(fresh.stageIndex(in: lib.plan))
     }
 
     func testDailyWorkloadOver32Days() {
@@ -166,9 +174,9 @@ final class StudyTests: XCTestCase {
         lib.plan.newLimit = 1
         lib.plan.reviewLimit = 1
         func queue() -> StudyQueue { lib.queue(at: day(1), calendar: cal) }
-        XCTAssertEqual(words[0].stageDay(in: lib.plan), 0)
+        XCTAssertNil(words[0].stageDay(in: lib.plan))
         XCTAssertTrue(lib.grade(words[0].id, .known, at: day(0), calendar: cal))
-        XCTAssertEqual(lib.cards[0].stageDay(in: lib.plan), 1)
+        XCTAssertEqual(lib.cards[0].stageDay(in: lib.plan), 0)
         XCTAssertEqual(queue().freeCards.count, 13)
         XCTAssertFalse(lib.grade(words[0].id, .known, mode: .free, at: day(1), calendar: cal))
         XCTAssertFalse(lib.grade(words[1].id, .known, mode: .free, at: day(1), calendar: cal))
@@ -189,7 +197,7 @@ final class StudyTests: XCTestCase {
         XCTAssertTrue(lib.grade(id, .known, mode: .free, at: day(1), calendar: cal))
         XCTAssertFalse(lib.grade(id, .known, mode: .free, at: day(1), calendar: cal))
         let first = try XCTUnwrap(lib.cards.first { $0.id == id })
-        XCTAssertEqual(first.stageDay(in: lib.plan), 1)
+        XCTAssertEqual(first.stageDay(in: lib.plan), 0)
         XCTAssertEqual(first.due, day(2))
         XCTAssertEqual(queue().freeCards.count, 12)
         XCTAssertEqual(queue().progress, 1)
@@ -225,7 +233,7 @@ final class StudyTests: XCTestCase {
         let replay = try round()
         XCTAssertTrue(replay.cards.allSatisfy { replay.gradingMode(for: $0.id) == nil })
         XCTAssertEqual(Set(replay.cards.map(\.id)), Set(words.map(\.id)))
-        XCTAssertTrue(lib.cards.allSatisfy { $0.stageDay(in: lib.plan) == 1 })
+        XCTAssertTrue(lib.cards.allSatisfy { $0.stageDay(in: lib.plan) == 0 })
     }
 
     func testFreeReviewMixesUnequalNotebooksAcrossPasses() throws {
@@ -307,7 +315,7 @@ final class StudyTests: XCTestCase {
             XCTAssertNotEqual(next.cards.first?.id, current.cards.last?.id)
             XCTAssertEqual(next.cards.count, 137)
             XCTAssertEqual(Set(next.cards.map(\.id)), Set(words.map(\.id)))
-            XCTAssertTrue(next.cards.allSatisfy { next.gradingMode(for: $0.id) == nil && $0.stageDay(in: lib.plan) == 1 })
+            XCTAssertTrue(next.cards.allSatisfy { next.gradingMode(for: $0.id) == nil && $0.stageDay(in: lib.plan) == 0 })
             current = next
         }
         lib.cards[0].bookID = other.id
@@ -324,7 +332,7 @@ final class StudyTests: XCTestCase {
         XCTAssertTrue(lib.grade(word.id, .known, at: day(0), calendar: cal))
         let next = try XCTUnwrap(pass.nextPass(in: lib, at: day(0), calendar: cal))
         XCTAssertNil(next.gradingMode(for: word.id))
-        XCTAssertEqual(next.cards.first?.stageDay(in: lib.plan), 1)
+        XCTAssertEqual(next.cards.first?.stageDay(in: lib.plan), 0)
         XCTAssertEqual(next.nextPass(in: lib, at: day(1), calendar: cal)?.gradingMode(for: word.id), .daily)
         lib.deleteBook(book.id)
         XCTAssertNil(next.nextPass(in: lib, at: day(1), calendar: cal))
@@ -354,7 +362,7 @@ final class StudyTests: XCTestCase {
         XCTAssertEqual(Set(extra.map(\.id)), Set(words.dropFirst().map(\.id)))
         for index in 1...3 {
             XCTAssertTrue(lib.grade(words[index].id, .known, mode: .free, at: day(1), calendar: cal))
-            XCTAssertEqual(lib.cards[index].stageDay(in: lib.plan), 2)
+            XCTAssertEqual(lib.cards[index].stageDay(in: lib.plan), 1)
             XCTAssertEqual(lib.cards[index].due, day(2))
         }
         lib.plan.reviewLimit = 4
@@ -363,16 +371,16 @@ final class StudyTests: XCTestCase {
         XCTAssertTrue(lib.queue(at: day(3), calendar: cal).isComplete)
         XCTAssertEqual(lib.queue(at: day(3), calendar: cal).progress, 1)
         XCTAssertTrue(lib.grade(words[0].id, .known, mode: .free, at: day(3), calendar: cal))
-        XCTAssertEqual(lib.cards[0].stageDay(in: lib.plan), 7)
+        XCTAssertEqual(lib.cards[0].stageDay(in: lib.plan), 4)
         XCTAssertEqual(lib.cards[0].due, day(7))
         XCTAssertTrue(lib.grade(words[1].id, .unsure, mode: .free, at: day(3), calendar: cal))
-        XCTAssertEqual(lib.cards[1].stageDay(in: lib.plan), 4)
+        XCTAssertEqual(lib.cards[1].stageDay(in: lib.plan), 2)
         XCTAssertEqual(lib.cards[1].due, day(4))
         XCTAssertTrue(lib.grade(words[2].id, .missed, mode: .free, at: day(3), calendar: cal))
-        XCTAssertEqual(lib.cards[2].stageDay(in: lib.plan), 1)
+        XCTAssertEqual(lib.cards[2].stageDay(in: lib.plan), 0)
         XCTAssertEqual(lib.cards[2].due, day(4))
         lib.restart(words[2].id)
-        XCTAssertEqual(lib.cards[2].stageDay(in: lib.plan), 0)
+        XCTAssertNil(lib.cards[2].stageDay(in: lib.plan))
         XCTAssertNil(lib.cards[2].lastMode)
     }
 
@@ -386,7 +394,7 @@ final class StudyTests: XCTestCase {
         lib.plan.setDays([3])
         lib.plan.newLimit = 1
         XCTAssertTrue(lib.grade(cards[0].id, .known, at: day(0), calendar: cal))
-        XCTAssertEqual(lib.cards[0].stageDay(in: lib.plan), 1)
+        XCTAssertEqual(lib.cards[0].stageDay(in: lib.plan), 0)
         XCTAssertEqual(lib.cards[0].due, day(3))
         lib.markMastered(cards[1].id)
         lib.plan.archiveMastered = false

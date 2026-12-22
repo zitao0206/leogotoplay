@@ -245,7 +245,12 @@ struct CardEditor: View {
 
     private var progressBlock: some View {
         CardStudyProgress(card: draft, plan: store.library.plan, onSelect: { index in
-            draft.applyStage(index, plan: store.library.plan)
+            // Tap D0 again on a learned card to reset it back to a new word.
+            if index == 0 && draft.started != nil {
+                draft.resetToNew()
+            } else {
+                draft.applyStage(index, plan: store.library.plan)
+            }
         })
         .padding(14).memoPanel(12)
     }
@@ -272,12 +277,13 @@ extension MemoCard {
 
     func roundLabel(in plan: StudyPlan, includeNextDay: Bool = false) -> String {
         if mastered { return T("已掌握") }
-        if started == nil { return (includeNextDay ? "D0 · " : "") + T("待学习") }
+        if started == nil { return T("待学习") }
+        if step == 0 { return T("已学 · 待进入循环") }
         guard plan.days.indices.contains(step) else { return T("走完本轮 · 待毕业") }
         if includeNextDay {
-            return String(format: T("第 %d / %d 轮 · 下次 D%d 复习"), step + 1, plan.days.count, plan.days[step])
+            return String(format: T("第 %d / %d 轮 · 下次 D%d 复习"), step, plan.days.count, plan.days[step])
         }
-        return String(format: T("第 %d / %d 轮"), step + 1, plan.days.count)
+        return String(format: T("第 %d / %d 轮"), step, plan.days.count)
     }
 }
 

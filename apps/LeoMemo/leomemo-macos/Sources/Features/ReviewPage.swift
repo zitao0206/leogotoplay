@@ -321,6 +321,16 @@ private struct ReviewSession: View {
     }
 
     private func selectStage(_ index: Int, for card: MemoCard) {
+        // Tap D0 again on a learned card to reset it back to a brand-new word.
+        if index == 0 && card.started != nil {
+            guard store.edit({ $0.restart(card.id) }) else { return }
+            if let i = session.cards.firstIndex(where: { $0.id == card.id }) {
+                var updated = session.cards[i]
+                updated.resetToNew()
+                session.cards[i] = updated
+            }
+            return
+        }
         guard store.edit({ $0.setStage(card.id, stageIndex: index) }) else { return }
         if let i = session.cards.firstIndex(where: { $0.id == card.id }) {
             var updated = session.cards[i]
