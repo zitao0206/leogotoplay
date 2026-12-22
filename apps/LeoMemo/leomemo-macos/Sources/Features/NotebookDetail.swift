@@ -180,7 +180,10 @@ struct NotebookDetail: View {
                             Rectangle().fill(MemoTheme.accent).frame(height: 1).offset(y: 2)
                         }
                     Button(T("完成")) { finishRename() }
-                        .primaryAction()
+                        .buttonStyle(.plain)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
                 }
             } else {
                 Button { beginRename(book) } label: {
