@@ -188,7 +188,6 @@ struct CardEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SheetHeader(existing ? T("编辑") : T("添加"))
             HStack {
                 Picker(T("素材本"), selection: $draft.bookID) {
                     ForEach(store.library.books) { Text($0.displayTitle).tag($0.id) }
@@ -209,10 +208,6 @@ struct CardEditor: View {
                 .frame(minHeight: 128)
                 .onChange(of: draft.front) { if autoKind { draft.kind = .infer($0) } }
             if !batch {
-                if existing {
-                    Text(T("译文 / 要点（可选）")).font(.headline)
-                    TextEditor(text: $draft.back).font(.body).padding(8).memoPanel(9)
-                }
                 Text(T("记忆要点（可选）")).font(.headline)
                 TextEditor(text: memoBinding).font(.body).padding(8).memoPanel(9).frame(minHeight: 72)
             }
