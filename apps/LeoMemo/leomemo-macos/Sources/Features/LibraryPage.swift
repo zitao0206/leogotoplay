@@ -206,12 +206,15 @@ struct CardEditor: View {
             if !existing { Toggle(T("批量添加"), isOn: $batch) }
             Text(batch ? T("空行分隔片段，或每行使用 Tab 分隔原文和译文") : T("原文片段")).font(.headline)
             TextEditor(text: $draft.front).font(.body).padding(8).memoPanel(9)
+                .frame(minHeight: 128)
                 .onChange(of: draft.front) { if autoKind { draft.kind = .infer($0) } }
             if !batch {
-                Text(T("译文 / 要点（可选）")).font(.headline)
-                TextEditor(text: $draft.back).font(.body).padding(8).memoPanel(9)
+                if existing {
+                    Text(T("译文 / 要点（可选）")).font(.headline)
+                    TextEditor(text: $draft.back).font(.body).padding(8).memoPanel(9)
+                }
                 Text(T("记忆要点（可选）")).font(.headline)
-                TextEditor(text: memoBinding).font(.body).padding(8).memoPanel(9).frame(minHeight: 56)
+                TextEditor(text: memoBinding).font(.body).padding(8).memoPanel(9).frame(minHeight: 72)
             }
             HStack {
                 if existing {
