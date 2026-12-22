@@ -98,6 +98,9 @@ private struct ReviewSession: View {
     @State private var loading = false
     @State private var retry = 0
     @State private var failed = false
+    @State private var known = 0
+    @State private var unsure = 0
+    @State private var missed = 0
 
     var body: some View {
         VStack(spacing: 20) {
@@ -130,10 +133,21 @@ private struct ReviewSession: View {
                     }
                 }
             } else {
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 52)).foregroundStyle(.green)
-                Text(T("本轮学习完成")).font(.title.bold())
-                Text(String(format: T("%d 条"), index)).foregroundStyle(.secondary)
-                Button(T("完成")) { dismiss() }.primaryAction().keyboardShortcut(.defaultAction)
+                VStack(spacing: 18) {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 52)).foregroundStyle(.green)
+                    Text(T("本轮完成")).font(.title.bold())
+                    Text(String(format: T("共 %d 张卡片 · 按算法重新排期"), session.cards.count))
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 22) {
+                        finishStat(known, Recall.known.label, Recall.known.color)
+                        finishStat(unsure, Recall.unsure.label, Recall.unsure.color)
+                        finishStat(missed, Recall.missed.label, Recall.missed.color)
+                    }
+                    HStack(spacing: 12) {
+                        Button(T("返回首页")) { dismiss() }
+                        Button(T("再来一轮")) { restart() }.primaryAction()
+                    }
+                }
             }
         }.padding(28).frame(width: 655, height: 510).background(MemoTheme.canvas)
     }
@@ -158,10 +172,32 @@ private struct ReviewSession: View {
     private func next(_ card: MemoCard, _ result: Recall) {
         var scored = false
         guard store.edit({ scored = $0.grade(card.id, result) }), scored else { dismiss(); return }
+        switch result {
+        case .known: known += 1
+        case .unsure: unsure += 1
+        case .missed: missed += 1
+        }
         back = false
         hint = ""
         failed = false
         index += 1
+    }
+
+    private func restart() {
+        index = 0
+        back = false
+        hint = ""
+        failed = false
+        known = 0
+        unsure = 0
+        missed = 0
+    }
+
+    private func finishStat(_ value: Int, _ label: String, _ color: Color) -> some View {
+        VStack(spacing: 5) {
+            Text("\(value)").font(.title2.bold().monospacedDigit())
+            Text(label).font(.caption).foregroundStyle(color)
+        }.frame(minWidth: 80).padding(12).memoPanel(12)
     }
 
     private func loadHint(_ card: MemoCard) async {

@@ -26,6 +26,9 @@ struct LibraryPage: View {
     @State private var deleteBook: Notebook?
     @State private var query = ""
     @State private var folder = FolderSource.restore()
+    @State private var selMode = false
+    @State private var selected = Set<UUID>()
+    @State private var pendingBatchDelete = false
 
     var body: some View {
         ScrollView {
@@ -51,6 +54,16 @@ struct LibraryPage: View {
             Button(T("删除"), role: .destructive) { store.edit { $0.deleteBook(book.id) } }
             Button(T("取消"), role: .cancel) {}
         } message: { book in Text(book.displayTitle + " · " + T("本内所有卡片和学习进度将被删除。")) }
+        .alert(T("删除所选条目？"), isPresented: $pendingBatchDelete) {
+            Button(T("删除"), role: .destructive) {
+                let ids = selected
+                store.edit { $0.cards.removeAll { ids.contains($0.id) } }
+                exitSelMode()
+            }
+            Button(T("取消"), role: .cancel) {}
+        } message: {
+            Text(String(format: T("%d 条条目将被删除，不可恢复。"), selected.count))
+        }
     }
 
     @ViewBuilder private var overview: some View {
@@ -126,6 +139,7 @@ struct LibraryPage: View {
             Button {
                 opened = book
                 mastered = book == nil
+                exitSelMode()
             } label: {
                 VStack(alignment: .leading, spacing: 9) {
                     Text(String(format: T("%d 条"), cards.count - fresh)
@@ -147,13 +161,21 @@ struct LibraryPage: View {
 
     @ViewBuilder private var contents: some View {
         HStack {
-            Button { opened = nil; mastered = false; query = "" } label: {
+            Button { opened = nil; mastered = false; query = ""; exitSelMode() } label: {
                 Label(T("素材本"), systemImage: "chevron.left")
             }
             Text(opened?.displayTitle ?? T("已掌握")).font(.title2.bold())
             Spacer()
             TextField(T("搜索"), text: $query).textFieldStyle(.roundedBorder).frame(width: 180)
-            if !mastered { Button(T("添加")) { sheet = .edit(nil) }.primaryAction() }
+            if selMode {
+                Text(String(format: T("已选 %d"), selected.count)).foregroundStyle(.secondary)
+                Button(T("取消")) { exitSelMode() }
+                Button(T("删除"), role: .destructive) { pendingBatchDelete = true }
+                    .disabled(selected.isEmpty)
+            } else {
+                if !mastered { Button(T("添加")) { sheet = .edit(nil) }.primaryAction() }
+                Button(T("多选")) { selMode = true }
+            }
         }
         let cards = store.library.visibleCards(in: opened?.id).filter {
             query.isEmpty || $0.front.localizedCaseInsensitiveContains(query) || $0.back.localizedCaseInsensitiveContains(query)
@@ -161,21 +183,34 @@ struct LibraryPage: View {
         if cards.isEmpty { Text(T("暂无条目")).foregroundStyle(.secondary).padding() }
         LazyVStack(spacing: 8) {
             ForEach(cards) { card in
-                Button { sheet = .edit(card) } label: {
-                    HStack {
+                Button {
+                    if selMode { toggle(card.id) } else { sheet = .edit(card) }
+                } label: {
+                    HStack(spacing: 12) {
+                        if selMode {
+                            Image(systemName: selected.contains(card.id) ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(selected.contains(card.id) ? MemoTheme.accent : .secondary)
+                        }
                         VStack(alignment: .leading, spacing: 5) {
                             Text(card.title).font(.headline).lineLimit(1)
                             Text(card.back).foregroundStyle(.secondary).lineLimit(2)
                         }
                         Spacer()
+                        Text(card.kind.label).memoBadge(card.kind.color)
                         if card.mastered { Text(T("已掌握")).memoBadge(.green) }
                         else if let due = card.due { Text(due, style: .date).foregroundStyle(.secondary) }
                         else { Text(T("待学")).memoBadge(.blue) }
-                        Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                        if !selMode { Image(systemName: "chevron.right").foregroundStyle(.secondary) }
                     }.padding(14).memoPanel().contentShape(Rectangle())
                 }.buttonStyle(.plain)
             }
         }
+    }
+
+    private func exitSelMode() { selMode = false; selected = [] }
+
+    private func toggle(_ id: UUID) {
+        if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
     }
 
     private func bindFolder() {
@@ -249,6 +284,7 @@ private struct CardEditor: View {
                     }
                 }
             }
+            if existing { progressBlock }
             if !existing { Toggle(T("批量添加"), isOn: $batch) }
             Text(batch ? T("空行分隔片段，或每行使用 Tab 分隔原文和译文") : T("原文片段")).font(.headline)
             TextEditor(text: $draft.front).font(.body).padding(8).memoPanel(9)
@@ -256,12 +292,16 @@ private struct CardEditor: View {
             if !batch {
                 Text(T("译文 / 要点（可选）")).font(.headline)
                 TextEditor(text: $draft.back).font(.body).padding(8).memoPanel(9)
+                Text(T("记忆要点（可选）")).font(.headline)
+                TextEditor(text: memoBinding).font(.body).padding(8).memoPanel(9).frame(minHeight: 56)
             }
             HStack {
                 if existing {
                     Button(T("删除"), role: .destructive) { deleting = true }
                     if draft.mastered {
                         Button(T("重新学习")) { if store.edit({ $0.restart(draft.id) }) { dismiss() } }
+                    } else {
+                        Button(T("标记已掌握")) { if store.edit({ $0.markMastered(draft.id) }) { dismiss() } }
                     }
                 }
                 Spacer()
@@ -270,7 +310,7 @@ private struct CardEditor: View {
                     .disabled(draft.front.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        .padding(24).frame(width: 555, height: 485)
+        .padding(24).frame(width: 555, height: 560)
         .onAppear {
             if !store.library.books.contains(where: { $0.id == draft.bookID }),
                let id = store.library.books.first?.id { draft.bookID = id }
@@ -281,6 +321,54 @@ private struct CardEditor: View {
             }
             Button(T("取消"), role: .cancel) {}
         }
+    }
+
+    private var memoBinding: Binding<String> {
+        Binding(get: { draft.memo ?? "" },
+                set: { draft.memo = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 })
+    }
+
+    @ViewBuilder private var progressBlock: some View {
+        let days = store.library.plan.days
+        let total = max(1, days.count)
+        let level = draft.mastered ? total : (draft.started == nil ? 0 : min(total, draft.step + 1))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(T("目前进度")).font(.headline)
+                Spacer()
+                Text(statusLabel(days: days, total: total, level: level))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 8) {
+                ForEach(Array(days.enumerated()), id: \.offset) { index, day in
+                    progressNode("D\(day)", on: index < level,
+                                 current: !draft.mastered && draft.started != nil && index == draft.step)
+                    if index < days.count - 1 {
+                        Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.tertiary)
+                    }
+                }
+            }
+            if let due = draft.due, !draft.mastered {
+                Text(String(format: T("下次复习：%@"), due.formatted(date: .abbreviated, time: .omitted)))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(14).memoPanel(12)
+    }
+
+    private func progressNode(_ title: String, on: Bool, current: Bool) -> some View {
+        Text(title).font(.caption.weight(.semibold)).monospacedDigit()
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .foregroundStyle(on ? .green : .secondary)
+            .background(on ? Color.green.opacity(0.14) : Color.white.opacity(0.06), in: Capsule())
+            .overlay(Capsule().strokeBorder(current ? MemoTheme.accent : MemoTheme.line))
+    }
+
+    private func statusLabel(days: [Int], total: Int, level: Int) -> String {
+        if draft.mastered { return T("已掌握") }
+        if draft.started == nil { return T("待学习") }
+        if level >= total { return T("走完本轮 · 待毕业") }
+        return String(format: T("第 %d / %d 轮 · 下次 D%d 复习"), level, total, days[draft.step])
     }
 
     private func save() {

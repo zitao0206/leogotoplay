@@ -23,7 +23,7 @@ private extension StudyPlan.Preset {
 
 struct StrategyPage: View {
     @EnvironmentObject private var store: MemoStore
-    @State private var more = false
+    @State private var showMethod = false
     @State private var add = false
     @State private var value = ""
     private var plan: StudyPlan { store.library.plan }
@@ -34,14 +34,10 @@ struct StrategyPage: View {
                 HStack {
                     Text(T("艾宾浩斯记忆法")).font(.headline)
                     Spacer()
-                    Button(more ? T("收起") : T("更多")) { more.toggle() }.buttonStyle(.link)
+                    Button(T("更多")) { showMethod = true }.buttonStyle(.link)
                 }.padding(.bottom, 8)
                 Text(T("遗忘先快后慢。及时复习，再逐步延长间隔，帮助记忆更持久。"))
                     .foregroundStyle(.secondary)
-                if more {
-                    Text(T("天数从首次学习计算。认识则前进一档，模糊则明天重试，不认识则回到首档。修改方案后，已排定的下次复习日不变。"))
-                        .foregroundStyle(.secondary).padding(.top, 10)
-                }
             }
             VStack(alignment: .leading, spacing: 10) {
                 Text(T("预设方案")).font(.headline).foregroundStyle(.secondary)
@@ -78,6 +74,7 @@ struct StrategyPage: View {
                 limit(T("每日复习上限"), T("当天最多复习到期旧条目数"), \.reviewLimit, 1...500)
             }
         }
+        .sheet(isPresented: $showMethod) { MethodExplainView(days: plan.days) }
     }
 
     private func presetButton(_ preset: StudyPlan.Preset) -> some View {
@@ -123,5 +120,91 @@ struct StrategyPage: View {
             Text("\(n)").monospacedDigit().frame(width: 36)
             Button("＋") { store.edit { $0.plan[keyPath: key] += 1 } }.disabled(n >= range.upperBound)
         }.padding(.vertical, 10)
+    }
+}
+
+private struct MethodTableRow: Identifiable {
+    let id = UUID()
+    let fresh: Int
+    let review: Int
+    var total: Int { fresh + review }
+    var yearly: Int { fresh * 365 }
+}
+
+private struct MethodExplainView: View {
+    @Environment(\.dismiss) private var dismiss
+    let days: [Int]
+    private let reviews = [0, 10, 20, 20, 30, 30, 30, 40, 40, 40, 40, 40, 40, 40, 40,
+                           50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 60, 60]
+    private let rows: [MethodTableRow] = [
+        MethodTableRow(fresh: 5, review: 30), MethodTableRow(fresh: 10, review: 60),
+        MethodTableRow(fresh: 15, review: 90), MethodTableRow(fresh: 20, review: 120),
+        MethodTableRow(fresh: 30, review: 180), MethodTableRow(fresh: 50, review: 300)
+    ]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(T("艾宾浩斯记忆法")).font(.title2.bold())
+                Text(T("艾宾浩斯记忆法是一种基于人类遗忘规律的科学复习方法。研究发现，人们对新知识的遗忘速度先快后慢，因此通过及时复习、逐渐延长复习间隔，可以有效巩固记忆，将短期记忆转化为长期记忆。"))
+                    .lineSpacing(5)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(T("复习周期和公式：")).font(.headline)
+                    Text(String(format: T("学习后的第 %@ 天。"), days.map(String.init).joined(separator: "、")))
+                    Text(T("假设每日新学数量为 N，复习轮数为 R。"))
+                    Text(T("稳定期每日复习量 = N × R"))
+                    Text(T("稳定期每日学习总量 = N × (R + 1)"))
+                }
+
+                Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 10) {
+                    GridRow {
+                        Text(T("每日新学")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(T("每日复习")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(T("每日总量")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(T("一年累计新学")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    ForEach(rows) { row in
+                        GridRow {
+                            Text("\(row.fresh)").monospacedDigit()
+                            Text("\(row.review)").monospacedDigit()
+                            Text("\(row.total)").monospacedDigit()
+                            Text(grouped(row.yearly)).monospacedDigit()
+                        }
+                    }
+                }
+                .padding(14).memoPanel(12)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(T("举个例子：")).font(.headline)
+                    Text(T("如果每天新学 10 个单词，并在学习后的第 1、2、4、7、15、30 天进行复习，共 6 轮。"))
+                        .lineSpacing(5)
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                        ForEach(Array(reviews.enumerated()), id: \.offset) { index, review in
+                            Text(String(format: T("第 %d 天：新学 10 个，复习 %d 个，共 %d 个"),
+                                        index + 1, review, 10 + review))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                Text(T("从第 31 天起，学习量进入稳定期，每天预计学习 70 个单词，其中新学 10 个，复习 60 个（以上为理论学习计划，实际复习量将根据单词掌握程度动态调整）。"))
+                    .lineSpacing(5).foregroundStyle(.secondary)
+            }
+            .padding(24).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(width: 620, height: 700)
+        .background(MemoTheme.canvas)
+        .safeAreaInset(edge: .bottom) {
+            HStack { Spacer(); Button(T("确认")) { dismiss() }.primaryAction(); Spacer() }
+                .padding(.bottom, 20)
+        }
+    }
+
+    private func grouped(_ number: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.groupingSeparator = ","
+        return formatter.string(from: NSNumber(value: number)) ?? "\(number)"
     }
 }

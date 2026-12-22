@@ -32,6 +32,7 @@ public struct MemoCard: Identifiable, Codable, Equatable, Sendable {
     public var front: String
     public var back: String
     public var kind: Kind
+    public var memo: String?
     public internal(set) var started: Date?
     var cycleStart: Date?
     public internal(set) var due: Date?
@@ -163,6 +164,18 @@ public struct MemoLibrary: Codable, Equatable, Sendable {
         cards[i].step = 0
         cards[i].recall = nil
         cards[i].mastered = false
+    }
+
+    /// 直接把条目标记为已掌握（不经过复习评分），用于详情页手动归档。
+    public mutating func markMastered(_ id: UUID) {
+        guard let i = cards.firstIndex(where: { $0.id == id }) else { return }
+        var card = cards[i]
+        card.mastered = true
+        card.due = nil
+        card.recall = .known
+        card.step = plan.days.count
+        if card.lastReview == nil { card.lastReview = Date() }
+        cards[i] = card
     }
 
     public func visibleCards(in bookID: UUID?) -> [MemoCard] {
