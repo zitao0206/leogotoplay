@@ -14,6 +14,8 @@ struct NotebookDetail: View {
     @State private var selecting = false
     @State private var selection = Set<UUID>()
     @FocusState private var focus: Field?
+    @State private var resizer: ResizeGuard?
+    private let minSheetSize = NSSize(width: 520, height: 360)
 
     private enum Field { case title }
     private struct Editor: Identifiable {
@@ -48,8 +50,8 @@ struct NotebookDetail: View {
                alignment: .topLeading)
         .background(MemoTheme.canvas)
         .onAppear {
-            applyResizable()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { applyResizable() }
+            if let target = applyResizable() { resizer = ResizeGuard(window: target, min: minSheetSize) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { _ = applyResizable() }
         }
         .onChange(of: focus) { if $0 != .title && renaming { finishRename() } }
         .sheet(item: $editor) { target in
@@ -242,14 +244,15 @@ struct NotebookDetail: View {
         selection.removeAll()
     }
 
-    private func applyResizable() {
-        guard let main = NSApp.mainWindow else { return }
+    private func applyResizable() -> NSWindow? {
+        guard let main = NSApp.mainWindow else { return nil }
         let target = main.attachedSheet ?? NSApp.windows.first(where: { $0 !== main && $0.isVisible })
-        guard let target else { return }
+        guard let target else { return nil }
         target.styleMask.insert(.resizable)
-        target.contentMinSize = NSSize(width: 520, height: 360)
+        target.contentMinSize = minSheetSize
         target.contentMaxSize = NSSize(width: 2400, height: 1600)
         target.isMovableByWindowBackground = true
+        return target
     }
 
     private func activate(_ card: MemoCard) {
@@ -268,6 +271,29 @@ struct NotebookDetail: View {
         case .cards(let ids):
             if store.edit({ $0.cards.removeAll { ids.contains($0.id) } }) { endSelection() }
         }
+    }
+}
+
+private final class ResizeGuard {
+    private weak var window: NSWindow?
+    private let min: NSSize
+
+    init(window: NSWindow, min: NSSize) {
+        self.window = window
+        self.min = min
+        NotificationCenter.default.addObserver(self, selector: #selector(clamp),
+                                             name: NSWindow.didEndLiveResizeNotification, object: window)
+    }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    @objc private func clamp() {
+        guard let window else { return }
+        window.contentMinSize = min
+        var frame = window.frame
+        frame.size.width = max(frame.size.width, min.width)
+        frame.size.height = max(frame.size.height, min.height)
+        window.setFrame(frame, display: true, animate: false)
     }
 }
 
