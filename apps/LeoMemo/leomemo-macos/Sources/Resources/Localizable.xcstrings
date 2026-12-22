@@ -10898,41 +10898,6 @@
         }
       }
     },
-    "卡片 %d / %d": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Karte %d / %d"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Card %d / %d"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tarjeta %d / %d"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Carte %d / %d"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "卡片 %d / %d"
-          }
-        }
-      }
-    },
     "卡片和学习进度保存在本机。绑定文件夹后，只读取所选文本文件。使用 AI 协助时，原文会发给你选择的服务商。密钥保存在钥匙串。购买和评分由 Apple 处理。": {
       "extractionState": "manual",
       "localizations": {

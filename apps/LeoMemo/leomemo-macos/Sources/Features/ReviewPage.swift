@@ -220,8 +220,6 @@ private struct ReviewSession: View {
                 HStack {
                     if session.freeReview != nil {
                         Text(T("自由复习")).font(.title2.bold())
-                    } else {
-                        Text(String(format: T("卡片 %d / %d"), index + 1, session.cards.count)).font(.title2.bold())
                     }
                     Spacer()
                     Button {
@@ -233,9 +231,6 @@ private struct ReviewSession: View {
                     }
                     .buttonStyle(.plain).foregroundStyle(.secondary)
                     .keyboardShortcut(.cancelAction).help(T("关闭"))
-                }
-                if session.freeReview == nil {
-                    ProgressView(value: Double(index), total: Double(session.cards.count))
                 }
                 face(card, compact: compact)
                 if session.assisted {
