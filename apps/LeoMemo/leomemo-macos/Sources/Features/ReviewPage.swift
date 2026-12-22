@@ -430,6 +430,7 @@ private struct ReviewSheetPresenter: NSViewRepresentable {
         sheet.isReleasedWhenClosed = false
         sheet.titleVisibility = .hidden
         sheet.titlebarAppearsTransparent = true
+        sheet.isMovableByWindowBackground = true
         sheet.backgroundColor = NSColor(MemoTheme.canvas)
         sheet.appearance = NSAppearance(named: .darkAqua)
         sheet.contentView = content
