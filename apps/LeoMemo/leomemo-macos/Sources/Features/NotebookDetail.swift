@@ -57,7 +57,7 @@ struct NotebookDetail: View {
         }
         .onChange(of: focus) { if $0 != .title && renaming { finishRename() } }
         .sheet(item: $editor) { target in
-            CardEditor(card: target.card, defaultBook: book)
+            CardEditor(card: target.card, defaultBook: book).allowsAppTermination()
         }
         .alert(removal?.title ?? "", isPresented: Binding(
             get: { removal != nil }, set: { if !$0 { removal = nil } }
@@ -72,6 +72,7 @@ struct NotebookDetail: View {
                 Text(String(format: T("%d 条条目将被删除，不可恢复。"), ids.count))
             }
         }
+        .dialogAllowsAppTermination()
     }
 
     private var emptyState: some View {

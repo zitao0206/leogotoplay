@@ -74,7 +74,7 @@ struct StrategyPage: View {
                 limit(T("每日复习上限"), T("当天最多复习到期旧条目数"), \.reviewLimit, 1...500)
             }
         }
-        .sheet(isPresented: $showMethod) { MethodExplainView(days: plan.days) }
+        .sheet(isPresented: $showMethod) { MethodExplainView(days: plan.days).allowsAppTermination() }
     }
 
     private func presetButton(_ preset: StudyPlan.Preset) -> some View {

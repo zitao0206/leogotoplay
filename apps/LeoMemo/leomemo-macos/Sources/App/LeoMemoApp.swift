@@ -3,10 +3,51 @@ import LeoUI
 import LeoCore
 import LeogotoMemoKit
 
+extension View {
+    /// Let the app quit even when this sheet or dialog presentation is open.
+    /// SwiftUI sheets otherwise block termination by default (macOS 15.4+
+    /// exposes the opt-out; older systems have no presentation to unblock).
+    @ViewBuilder
+    func allowsAppTermination() -> some View {
+        if #available(macOS 15.4, *) {
+            self.presentationPreventsAppTermination(false)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func dialogAllowsAppTermination() -> some View {
+        if #available(macOS 15.4, *) {
+            self.dialogPreventsAppTermination(false)
+        } else {
+            self
+        }
+    }
+}
+
+/// Ends attached modal sheets / panels before termination so the app can quit
+/// cleanly while a secondary page or sheet (e.g. the review session) is open.
+final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        for window in sender.windows {
+            if let sheet = window.attachedSheet {
+                window.endSheet(sheet)
+            }
+        }
+        if let modalWindow = sender.modalWindow {
+            sender.stopModal()
+            modalWindow.orderOut(nil)
+        }
+        return .terminateNow
+    }
+}
+
 @main
 struct LeoMemoApp: App {
     @StateObject private var store = MemoStore()
     @ObservedObject private var language = memoLanguage
+    @NSApplicationDelegateAdaptor(AppLifecycleDelegate.self) private var lifecycleDelegate
 
     var body: some Scene {
         Window("LeoMemo", id: "main") {
@@ -70,7 +111,7 @@ private struct MemoRoot: View {
             case .settings: SettingsPage()
             }
         }
-        .sheet(isPresented: $store.showModel) { ModelSettings() }
+        .sheet(isPresented: $store.showModel) { ModelSettings().allowsAppTermination() }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in store.today = Date() }
         .onChange(of: scenePhase) { if $0 == .active { store.today = Date() } }
         .alert(store.message ?? "", isPresented: Binding(get: { store.message != nil },

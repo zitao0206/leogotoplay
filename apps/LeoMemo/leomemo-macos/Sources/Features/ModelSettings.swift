@@ -69,6 +69,7 @@ struct ModelSettings: View {
             }
             Button(T("取消"), role: .cancel) {}
         }
+        .dialogAllowsAppTermination()
     }
 
     private func run(test: Bool) {

@@ -40,12 +40,13 @@ struct LibraryPage: View {
         }
         .sheet(item: $sheet) { item in
             switch item {
-            case .book: BookEditor(book: nil)
-            case .detail(let id): NotebookDetail(bookID: id)
-            case .add: CardEditor(card: nil, defaultBook: nil)
+            case .book: BookEditor(book: nil).allowsAppTermination()
+            case .detail(let id): NotebookDetail(bookID: id).allowsAppTermination()
+            case .add: CardEditor(card: nil, defaultBook: nil).allowsAppTermination()
             case .source(let url):
                 FolderBrowser(folder: url) { text in sheet = .importFile(text) }
-            case .importFile(let text): CardEditor(card: nil, defaultBook: nil, text: text)
+                    .allowsAppTermination()
+            case .importFile(let text): CardEditor(card: nil, defaultBook: nil, text: text).allowsAppTermination()
             }
         }
     }
@@ -234,6 +235,7 @@ struct CardEditor: View {
             }
             Button(T("取消"), role: .cancel) {}
         }
+        .dialogAllowsAppTermination()
     }
 
     private var memoBinding: Binding<String> {

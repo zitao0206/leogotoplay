@@ -62,18 +62,20 @@ struct ReviewPage: View {
         .sheet(isPresented: $addingItem, onDismiss: {
             if let round = store.library.freeReview() { session = Session(round) }
         }) {
-            CardEditor(card: nil, defaultBook: store.library.books.first)
+            CardEditor(card: nil, defaultBook: store.library.books.first).allowsAppTermination()
         }
         .alert(T("请先配置云端 Key"), isPresented: $needsKey) {
             Button(T("模型配置")) { store.showModel = true }
             Button(T("取消"), role: .cancel) {}
         }
+        .dialogAllowsAppTermination()
         .alert(T("AI协助"), isPresented: $confirmAI) {
             Button(T("开始")) { session = Session(cards: queue.cards, assisted: true) }
             Button(T("取消"), role: .cancel) {}
         } message: {
             Text(T("每张卡的原文会发送至你配置的模型生成提示，可能产生费用。"))
         }
+        .dialogAllowsAppTermination()
     }
 
     private var freeReviewButton: some View {
@@ -445,7 +447,15 @@ private struct ReviewSheetPresenter: NSViewRepresentable {
         sheet.appearance = NSAppearance(named: .darkAqua)
         sheet.contentView = content
         anchor.sheet = sheet
-        parent.beginSheet(sheet)
+        // Present as a non-modal child window: an attached modal sheet's session
+        // blocks the app from quitting while the review flow is open.
+        let parentFrame = parent.frame
+        var frame = sheet.frame
+        frame.origin.x = parentFrame.midX - frame.width / 2
+        frame.origin.y = parentFrame.midY - frame.height / 2
+        sheet.setFrame(frame, display: false)
+        parent.addChildWindow(sheet, ordered: .above)
+        sheet.makeKeyAndOrderFront(nil)
         sheet.contentMinSize = Self.minimum
     }
 
@@ -458,7 +468,8 @@ private struct ReviewSheetPresenter: NSViewRepresentable {
 
         func close() {
             guard let sheet else { return }
-            (sheet.sheetParent ?? window)?.endSheet(sheet)
+            sheet.parent?.removeChildWindow(sheet)
+            sheet.orderOut(nil)
             self.sheet = nil
         }
     }

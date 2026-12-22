@@ -88,12 +88,13 @@ struct SettingsPage: View {
                 Text(page.body).lineSpacing(5).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 if page == .support { TipsView() }
                 if page == .about { Text("LeoMemo · v" + version).foregroundStyle(.secondary) }
-            }.padding(24).frame(width: 490)
+            }.padding(24).frame(width: 490).allowsAppTermination()
         }
         .alert(T("有新版本"), isPresented: $offerUpdate) {
             Button("App Store") { if let update { NSWorkspace.shared.open(update) } }
             Button(T("取消"), role: .cancel) {}
         }
+        .dialogAllowsAppTermination()
         .alert(T("联系作者"), isPresented: $contact) {
             Button(T("复制")) {
                 NSPasteboard.general.clearContents()
@@ -101,12 +102,14 @@ struct SettingsPage: View {
             }
             Button(T("关闭"), role: .cancel) {}
         } message: { Text(email) }
+        .dialogAllowsAppTermination()
         .alert(T("重置今日学习"), isPresented: $confirmReset) {
             Button(T("重置"), role: .destructive) {
                 store.edit { $0.resetToday() }
             }
             Button(T("取消"), role: .cancel) {}
         } message: { Text(T("将清除今日的复习与新学记录，确定继续？")) }
+        .dialogAllowsAppTermination()
     }
 
     private func action(_ action: MacOtherSettings.Action) {
