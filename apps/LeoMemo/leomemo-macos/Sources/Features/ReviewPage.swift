@@ -153,15 +153,21 @@ private struct ReviewSession: View {
     }
 
     private func face(_ card: MemoCard) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let memo = (card.memo ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let backText: String = {
+            guard back else { return card.front }
+            if !memo.isEmpty { return memo }
+            return card.back.isEmpty ? T("暂无记忆要点") : card.back
+        }()
+        return VStack(alignment: .leading, spacing: 10) {
             Text(card.recall?.label ?? T("新条目")).memoBadge(card.recall?.color ?? .blue)
             ScrollView {
-                Text(back ? (card.back.isEmpty ? T("暂无译文，可在资料库补充") : card.back) : card.front)
-                    .font(.system(size: card.kind == .word ? 30 : 19, weight: .medium))
+                Text(backText)
+                    .font(.system(size: card.kind == .word ? 27 : 17, weight: .medium))
                     .multilineTextAlignment(.leading).lineSpacing(5)
                     .frame(maxWidth: .infinity, minHeight: 138, alignment: .leading).padding(.horizontal)
             }
-            Text(back ? T("轻点返回原文") : T("轻点翻面查看译文 / 要点")).foregroundStyle(.secondary)
+            Text(back ? T("轻点返回原文") : T("轻点翻面查看记忆要点")).foregroundStyle(.secondary)
         }
         .padding(18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .memoPanel(16).contentShape(Rectangle()).onTapGesture { back.toggle() }
