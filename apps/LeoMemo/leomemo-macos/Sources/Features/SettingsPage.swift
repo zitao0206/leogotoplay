@@ -33,6 +33,7 @@ struct SettingsPage: View {
     @State private var update: URL?
     @State private var offerUpdate = false
     @State private var contact = false
+    @State private var confirmReset = false
     private let email = "leogotocool@qq.com"
     private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0" }
 
@@ -64,6 +65,16 @@ struct SettingsPage: View {
                     })).labelsHidden().toggleStyle(.switch)
                 }
             }
+            MacSettingsCard(T("学习进度"), surface: MemoTheme.surface) {
+                Button { confirmReset = true } label: {
+                    MacSettingRow(T("重置今日学习")) {
+                        Image(systemName: "arrow.counterclockwise").foregroundStyle(.secondary)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                Text(T("清除今日的复习与新学记录，可重新开始当日学习循环；不影响历史素材。"))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .padding(.top, 4)
+            }
             ReminderSettings()
             MacOtherSettings(surface: MemoTheme.surface, accent: MemoTheme.accent,
                              about: T("关于 LeoMemo"), support: T("支持 LeoMemo"),
@@ -88,6 +99,12 @@ struct SettingsPage: View {
             }
             Button(T("关闭"), role: .cancel) {}
         } message: { Text(email) }
+        .alert(T("重置今日学习"), isPresented: $confirmReset) {
+            Button(T("重置"), role: .destructive) {
+                store.edit { $0.resetToday() }
+            }
+            Button(T("取消"), role: .cancel) {}
+        } message: { Text(T("将清除今日的复习与新学记录，确定继续？")) }
     }
 
     private func action(_ action: MacOtherSettings.Action) {

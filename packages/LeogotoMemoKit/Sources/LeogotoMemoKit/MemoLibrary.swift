@@ -17,6 +17,10 @@ public enum Recall: String, Codable, Sendable, CaseIterable {
     case missed, unsure, known
 }
 
+public enum StudyMode: String, Codable, Sendable {
+    case daily, free
+}
+
 public struct MemoCard: Identifiable, Codable, Equatable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
         case word, sentence, paragraph
@@ -37,6 +41,8 @@ public struct MemoCard: Identifiable, Codable, Equatable, Sendable {
     var cycleStart: Date?
     public internal(set) var due: Date?
     public internal(set) var lastReview: Date?
+    // Older libraries only had scheduled reviews.
+    public internal(set) var lastMode: StudyMode?
     public internal(set) var recall: Recall?
     public internal(set) var step: Int = 0
     public internal(set) var mastered: Bool = false
@@ -47,6 +53,14 @@ public struct MemoCard: Identifiable, Codable, Equatable, Sendable {
         self.front = front
         self.back = back
         self.kind = kind ?? .infer(front)
+    }
+
+    /// D0 is unstudied. The first rating starts D1, even for a plan whose first review is later.
+    public func stageDay(in plan: StudyPlan) -> Int? {
+        guard !mastered else { return nil }
+        guard started != nil else { return 0 }
+        let stages = plan.stageDays
+        return stages[min(step + 1, stages.count - 1)]
     }
 }
 
@@ -66,6 +80,7 @@ public struct StudyPlan: Codable, Equatable, Sendable {
     public var preset: Preset = .standard
     public var customDays = Preset.standard.days
     public var days: [Int] { preset == .custom ? customDays : preset.days }
+    public var stageDays: [Int] { [0, 1] + days.filter { $0 > 1 } }
     public var newLimit = 10
     public var reviewLimit = 50
     public var archiveMastered = true
@@ -81,14 +96,141 @@ public struct StudyPlan: Codable, Equatable, Sendable {
 }
 
 public struct StudyQueue: Sendable {
+    public enum PracticeFilter: Sendable {
+        case mixed, newItems, learnedItems
+    }
+
     public let due: [MemoCard]
     public let fresh: [MemoCard]
     public let reviewed: Int
     public let learned: Int
+    public let practiced: Int
+    public let freeCards: [MemoCard]
     public var cards: [MemoCard] { due + fresh }
+    public var isComplete: Bool { due.isEmpty && fresh.isEmpty }
     public var progress: Double {
-        let total = reviewed + due.count
-        return total == 0 ? 0 : Double(reviewed) / Double(total)
+        let done = reviewed + learned
+        let total = done + due.count + fresh.count
+        return total == 0 ? 1 : Double(done) / Double(total)
+    }
+
+    public func freeRound(_ filter: PracticeFilter = .mixed) -> [MemoCard] {
+        freeCards.filter { filter.includes($0) }.shuffled().interleavedByBook()
+    }
+}
+
+private extension StudyQueue.PracticeFilter {
+    func includes(_ card: MemoCard) -> Bool {
+        switch self {
+        case .mixed: return true
+        case .newItems: return card.started == nil && !card.mastered
+        case .learnedItems: return card.started != nil || card.mastered
+        }
+    }
+}
+
+/// Use the same notebook order when the home page refreshes and when a rating is saved.
+private struct DailyShuffle: RandomNumberGenerator {
+    var seed: UInt64
+
+    mutating func next() -> UInt64 {
+        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+        return seed
+    }
+}
+
+private extension Array where Element == MemoCard {
+    /// Input is already in due-date or import order. Count completed slots so a rating
+    /// in any order cannot displace a different card from today's capped selection.
+    func dailySelection(limit: Int, completed: [MemoCard], bookOrder: [UUID: Int]) -> [MemoCard] {
+        let remaining = limit - completed.count
+        guard remaining > 0 else { return [] }
+        guard bookOrder.count > 1 else { return Array<MemoCard>(prefix(remaining)) }
+
+        var positions = completed.reduce(into: [UUID: Int]()) { $0[$1.bookID, default: 0] += 1 }
+        let ranked = map { card in
+            let position = positions[card.bookID, default: 0]
+            positions[card.bookID] = position + 1
+            return (card: card, position: position, book: bookOrder[card.bookID] ?? Int.max)
+        }
+        return ranked.sorted { lhs, rhs in
+            if let a = lhs.card.due, let b = rhs.card.due, a != b { return a < b }
+            if lhs.position != rhs.position { return lhs.position < rhs.position }
+            return lhs.book < rhs.book
+        }.prefix(remaining).map(\.card)
+    }
+
+    /// Preserve the order within each notebook. Draw once per active notebook in a new random order.
+    func interleavedByBook(after previous: MemoCard? = nil) -> [MemoCard] {
+        var decks = [[MemoCard]](Dictionary(grouping: reversed(), by: \.bookID).values)
+        guard decks.count > 1 else {
+            guard count > 1, first?.id == previous?.id else { return self }
+            var cards = self
+            cards.swapAt(0, 1)
+            return cards
+        }
+
+        var result: [MemoCard] = []
+        result.reserveCapacity(count)
+        var lastBookID = previous?.bookID
+        while decks.count > 1 {
+            decks.shuffle()
+            if decks[0].last?.bookID == lastBookID {
+                decks.swapAt(0, Int.random(in: 1..<decks.count))
+            }
+            for index in decks.indices {
+                result.append(decks[index].removeLast())
+            }
+            lastBookID = result.last?.bookID
+            decks.removeAll(where: \.isEmpty)
+        }
+        if let remaining = decks.first { result.append(contentsOf: remaining.reversed()) }
+        return result
+    }
+}
+
+/// One pass through the selected items. Each card keeps its own scheduling rules.
+public struct FreeReview: Sendable {
+    public let cards: [MemoCard]
+    private let bookID: UUID?
+    private let modes: [UUID: StudyMode]
+
+    fileprivate init?(items: [MemoCard], in bookID: UUID?, queue: StudyQueue, after previous: MemoCard? = nil) {
+        guard !items.isEmpty else { return nil }
+        let extra = Set(queue.freeCards.map(\.id))
+        let daily = Set(queue.cards.map(\.id))
+        var modes: [UUID: StudyMode] = [:]
+        var extras: [MemoCard] = []
+        var pending: [MemoCard] = []
+        var replay: [MemoCard] = []
+        for card in items.shuffled() {
+            if extra.contains(card.id) {
+                modes[card.id] = .free
+                extras.append(card)
+            } else if daily.contains(card.id) {
+                modes[card.id] = .daily
+                pending.append(card)
+            } else {
+                replay.append(card)
+            }
+        }
+        self.cards = (extras + pending + replay).interleavedByBook(after: previous)
+        self.bookID = bookID
+        self.modes = modes
+    }
+
+    /// A repeat or an archived card is for practice only.
+    public func gradingMode(for id: UUID) -> StudyMode? { modes[id] }
+
+    /// Keep the chosen set even when items move from new to learned on the first pass.
+    public func nextPass(in library: MemoLibrary, at date: Date = Date(),
+                         calendar: Calendar = .current) -> FreeReview? {
+        let ids = Set(cards.map(\.id))
+        let items = library.cards.filter {
+            (bookID == nil || bookID == $0.bookID) && ids.contains($0.id)
+        }
+        return FreeReview(items: items, in: bookID,
+                          queue: library.queue(at: date, calendar: calendar), after: cards.last)
     }
 }
 
@@ -107,24 +249,45 @@ public struct MemoLibrary: Codable, Equatable, Sendable {
             value.map { calendar.isDate($0, inSameDayAs: now) } ?? false
         }
         let start = calendar.startOfDay(for: now)
-        let learned = cards.filter { today($0.started) }.count
-        let reviewed = cards.filter { today($0.lastReview) && !today($0.started) }.count
+        let completed = cards.filter { today($0.lastReview) }
+        let practiced = completed.lazy.filter { $0.lastMode == .free }.count
+        let learned = cards.filter { $0.lastMode != .free && today($0.started) }
+        let reviewed = completed.filter { $0.lastMode != .free && !today($0.started) }
         let pending = cards.filter {
             !$0.mastered && !today($0.lastReview) &&
             ($0.due.map { calendar.startOfDay(for: $0) <= start } ?? false)
         }.sorted { ($0.due ?? now) < ($1.due ?? now) }
-        let new = cards.lazy.filter { !$0.mastered && $0.started == nil }
-        return StudyQueue(due: Array(pending.prefix(max(0, plan.reviewLimit - reviewed))),
-                          fresh: Array(new.prefix(max(0, plan.newLimit - learned))),
-                          reviewed: reviewed, learned: learned)
+        let new = cards.filter { !$0.mastered && $0.started == nil }
+        var rng = DailyShuffle(seed: UInt64(calendar.ordinality(of: .day, in: .era, for: start) ?? 0))
+        let bookIDs = books.map(\.id).shuffled(using: &rng)
+        let order = Dictionary(uniqueKeysWithValues: zip(bookIDs, bookIDs.indices))
+        let due = pending.dailySelection(limit: plan.reviewLimit, completed: reviewed, bookOrder: order)
+        let fresh = new.dailySelection(limit: plan.newLimit, completed: learned, bookOrder: order)
+        let scheduled = Set((due + fresh).map(\.id))
+        let freeCards = cards.filter {
+            !$0.mastered && !scheduled.contains($0.id) &&
+            !today($0.started) && !today($0.lastReview)
+        }
+        return StudyQueue(due: due, fresh: fresh, reviewed: reviewed.count, learned: learned.count,
+                          practiced: practiced, freeCards: freeCards)
+    }
+
+    public func freeReview(_ filter: StudyQueue.PracticeFilter = .mixed, in bookID: UUID? = nil,
+                           at date: Date = Date(), calendar: Calendar = .current) -> FreeReview? {
+        let items = cards.filter {
+            (bookID == nil || bookID == $0.bookID) && filter.includes($0)
+        }
+        return FreeReview(items: items, in: bookID, queue: queue(at: date, calendar: calendar))
     }
 
     /// Days are milestones from the first study day. Late reviews never trigger catch-up on the same day.
     @discardableResult
-    public mutating func grade(_ id: UUID, _ result: Recall, at date: Date = Date(),
+    public mutating func grade(_ id: UUID, _ result: Recall, mode: StudyMode = .daily, at date: Date = Date(),
                                calendar: Calendar = .current) -> Bool {
-        guard let i = cards.firstIndex(where: { $0.id == id }),
-              queue(at: date, calendar: calendar).cards.contains(where: { $0.id == id }) else { return false }
+        let tasks = queue(at: date, calendar: calendar)
+        let eligible = mode == .free ? tasks.freeCards : tasks.cards
+        guard eligible.contains(where: { $0.id == id }),
+              let i = cards.firstIndex(where: { $0.id == id }) else { return false }
         var card = cards[i]
         let today = calendar.startOfDay(for: date)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
@@ -132,6 +295,7 @@ public struct MemoLibrary: Codable, Equatable, Sendable {
         if isNew { card.started = today }
         let anchor = card.cycleStart ?? card.started ?? today
         card.lastReview = date
+        card.lastMode = mode
         card.recall = result
         let days = plan.days
         switch result {
@@ -160,10 +324,37 @@ public struct MemoLibrary: Codable, Equatable, Sendable {
         cards[i].started = nil
         cards[i].cycleStart = nil
         cards[i].lastReview = nil
+        cards[i].lastMode = nil
         cards[i].due = nil
         cards[i].step = 0
         cards[i].recall = nil
         cards[i].mastered = false
+    }
+
+    /// Undo today's review and new-study records so the home loop can start over.
+    /// Items started earlier keep their learning stage and are due again today;
+    /// items first learned today revert to fresh.
+    public mutating func resetToday(at date: Date = Date(), calendar: Calendar = .current) {
+        let today = calendar.startOfDay(for: date)
+        for i in cards.indices {
+            var card = cards[i]
+            let reviewedToday = card.lastReview.map { calendar.isDate($0, inSameDayAs: date) } ?? false
+            let startedToday = card.started.map { calendar.isDate($0, inSameDayAs: date) } ?? false
+            guard reviewedToday || startedToday else { continue }
+            card.lastReview = nil
+            card.lastMode = nil
+            card.recall = nil
+            if startedToday {
+                card.started = nil
+                card.cycleStart = nil
+                card.due = nil
+                card.step = 0
+                card.mastered = false
+            } else {
+                card.due = today
+            }
+            cards[i] = card
+        }
     }
 
     /// 直接把条目标记为已掌握（不经过复习评分），用于详情页手动归档。
