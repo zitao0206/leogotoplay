@@ -197,6 +197,7 @@ private struct ReviewSession: View {
     @State private var known = 0
     @State private var unsure = 0
     @State private var missed = 0
+    @State private var memoDraft = ""
     private var practiceCount: Int { known + unsure + missed }
 
     var body: some View {
@@ -260,13 +261,14 @@ private struct ReviewSession: View {
             }
         }
         .padding(compact ? 20 : 28)
+        .onAppear { memoDraft = session.cards.first?.memo ?? "" }
+        .onChange(of: index) { _ in
+            if session.cards.indices.contains(index) { memoDraft = session.cards[index].memo ?? "" }
+        }
     }
 
     private func face(_ card: MemoCard, compact: Bool) -> some View {
         let definition = card.definition
-        let memo = card.memoryNote
-        let notes = memo.isEmpty ? definition : memo
-        let showDefinition = !definition.isEmpty && definition != notes
         let size: CGFloat = card.kind == .word ? 26 : 16
         let book = store.library.books.first { $0.id == card.bookID }
         return VStack(alignment: .leading, spacing: compact ? 9 : 14) {
@@ -282,37 +284,54 @@ private struct ReviewSession: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: compact ? 6 : 10) {
                     Text(card.front).font(.system(size: size, weight: .medium))
-                    if showDefinition {
+                    if !definition.isEmpty {
                         Text(definition).font(.system(size: 16)).foregroundStyle(.secondary)
                     }
                 }
                 .lineSpacing(4).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if !notes.isEmpty {
-                Divider()
-                HStack {
-                    Label(memo.isEmpty && card.kind == .word ? T("释义") : T("记忆要点"), systemImage: "lightbulb")
-                        .font(.headline).foregroundStyle(MemoTheme.accent)
-                    Spacer()
-                    Button { showNotes.toggle() } label: {
-                        Image(systemName: showNotes ? "eye.slash" : "eye")
-                            .frame(width: 30, height: 22).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).keyboardShortcut(.space, modifiers: [])
-                    .help(showNotes ? T("隐藏记忆要点") : T("显示记忆要点"))
-                    .accessibilityLabel(showNotes ? T("隐藏记忆要点") : T("显示记忆要点"))
+            Divider()
+            HStack {
+                Label(T("记忆要点"), systemImage: "lightbulb")
+                    .font(.headline).foregroundStyle(MemoTheme.accent)
+                Spacer()
+                Button { showNotes.toggle() } label: {
+                    Image(systemName: showNotes ? "eye.slash" : "eye")
+                        .frame(width: 30, height: 22).contentShape(Rectangle())
                 }
-                if showNotes {
-                    ScrollView {
-                        Text(notes).font(.system(size: 16)).lineSpacing(5).textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
+                .buttonStyle(.plain).keyboardShortcut(.space, modifiers: [])
+                .help(showNotes ? T("隐藏记忆要点") : T("显示记忆要点"))
+                .accessibilityLabel(showNotes ? T("隐藏记忆要点") : T("显示记忆要点"))
+            }
+            if showNotes {
+                TextEditor(text: memoBinding(for: card))
+                    .font(.system(size: 16)).lineSpacing(5)
+                    .padding(8).memoPanel(9)
+                    .frame(minHeight: 72)
             }
         }
         .padding(compact ? 16 : 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .memoPanel(16).id(card.id)
+    }
+
+    private func memoBinding(for card: MemoCard) -> Binding<String> {
+        Binding(get: { memoDraft }, set: { newValue in
+            memoDraft = newValue
+            persistMemo(card, newValue)
+        })
+    }
+
+    private func persistMemo(_ card: MemoCard, _ value: String) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let memo = trimmed.isEmpty ? nil : value
+        store.edit { lib in
+            guard let i = lib.cards.firstIndex(where: { $0.id == card.id }) else { return }
+            lib.cards[i].memo = memo
+        }
+        if let i = session.cards.firstIndex(where: { $0.id == card.id }) {
+            session.cards[i].memo = memo
+        }
     }
 
     private func master(_ card: MemoCard) {
