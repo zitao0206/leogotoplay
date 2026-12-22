@@ -53,7 +53,7 @@ struct ReviewPage: View {
                         }.primaryAction()
                         freeReviewButton
                     }
-                    dailyList(T("今日到期"), cards: queue.due)
+                    dailyList(T("待复习"), cards: queue.due)
                     dailyList(T("待学习"), cards: queue.fresh)
                 }
             }.padding(24)
@@ -198,6 +198,7 @@ private struct ReviewSession: View {
     @State private var unsure = 0
     @State private var missed = 0
     @State private var memoDraft = ""
+    @State private var confirmDelete = false
     private var practiceCount: Int { known + unsure + missed }
 
     var body: some View {
@@ -217,13 +218,29 @@ private struct ReviewSession: View {
         VStack(spacing: compact ? 12 : 20) {
             if session.cards.indices.contains(index) {
                 let card = session.cards[index]
-                if session.freeReview != nil {
-                    SheetHeader(T("自由复习")) {
-                        if practiceCount == 0 { close() }
-                        else { index = session.cards.count }
+                HStack {
+                    if session.freeReview != nil {
+                        Text(T("自由复习")).font(.title2.bold())
+                    } else {
+                        Text(String(format: T("卡片 %d / %d"), index + 1, session.cards.count)).font(.title2.bold())
                     }
-                } else {
-                    SheetHeader(String(format: T("卡片 %d / %d"), index + 1, session.cards.count), onClose: close)
+                    Spacer()
+                    Button { confirmDelete = true } label: {
+                        Image(systemName: "trash").font(.title2)
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .help(T("删除当前卡片"))
+                    Button {
+                        if session.freeReview != nil {
+                            if practiceCount == 0 { close() } else { index = session.cards.count }
+                        } else { close() }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").font(.title2)
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .keyboardShortcut(.cancelAction).help(T("关闭"))
+                }
+                if session.freeReview == nil {
                     ProgressView(value: Double(index), total: Double(session.cards.count))
                 }
                 face(card, compact: compact)
@@ -241,7 +258,7 @@ private struct ReviewSession: View {
                     .task(id: "\(index)-\(retry)") { await loadHint(card) }
                 }
                 HStack(spacing: 12) {
-                    Button { master(card) } label: {
+                    Button { proceed(card, archive: true) } label: {
                         Label(T("移入已掌握"), systemImage: "checkmark.seal")
                             .font(.headline).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, minHeight: 42)
@@ -264,6 +281,14 @@ private struct ReviewSession: View {
         .onAppear { memoDraft = session.cards.first?.memo ?? "" }
         .onChange(of: index) { _ in
             if session.cards.indices.contains(index) { memoDraft = session.cards[index].memo ?? "" }
+        }
+        .alert(T("删除这张卡片？"), isPresented: $confirmDelete) {
+            Button(T("删除"), role: .destructive) {
+                if session.cards.indices.contains(index) { deleteCurrent(session.cards[index]) }
+            }
+            Button(T("取消"), role: .cancel) {}
+        } message: {
+            Text(T("该卡片将从资料库中移除，此操作不可撤销。"))
         }
     }
 
@@ -334,11 +359,6 @@ private struct ReviewSession: View {
         }
     }
 
-    private func master(_ card: MemoCard) {
-        guard store.edit({ $0.markMastered(card.id) }) else { close(); return }
-        advance()
-    }
-
     private func selectStage(_ index: Int, for card: MemoCard) {
         // Tap D0 again on a learned card to reset it back to a brand-new word.
         if index == 0 && card.started != nil {
@@ -358,10 +378,17 @@ private struct ReviewSession: View {
         }
     }
 
-    private func proceed(_ card: MemoCard) {
-        if let mode = session.gradingMode(for: card) {
-            var scored = false
-            guard store.edit({ scored = $0.grade(card.id, .known, mode: mode) }), scored else { close(); return }
+    private func proceed(_ card: MemoCard, archive: Bool = false) {
+        let mode = session.gradingMode(for: card)
+        if mode != nil || archive {
+            // Record the actual task before archiving, so a new card consumes
+            // a new-item slot and an extra practice never uses either daily limit.
+            var recorded = false
+            let saved = store.edit { library in
+                if let mode { recorded = library.grade(card.id, .known, mode: mode) }
+                if archive { library.markMastered(card.id) }
+            }
+            guard saved, recorded || archive else { close(); return }
         }
         known += 1
         advance()
@@ -380,6 +407,21 @@ private struct ReviewSession: View {
         } else {
             index += 1
         }
+    }
+
+    private func deleteCurrent(_ card: MemoCard) {
+        guard store.edit({ lib in
+            lib.cards.removeAll { $0.id == card.id }
+        }) else { return }
+        if let i = session.cards.firstIndex(where: { $0.id == card.id }) {
+            session.cards.remove(at: i)
+        }
+        if session.cards.isEmpty { close(); return }
+        if index >= session.cards.count { index = session.cards.count - 1 }
+        memoDraft = session.cards[index].memo ?? ""
+        showNotes = true
+        hint = ""
+        failed = false
     }
 
     private var finished: some View {
