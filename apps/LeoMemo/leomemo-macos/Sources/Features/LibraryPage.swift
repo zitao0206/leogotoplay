@@ -216,8 +216,9 @@ struct CardEditor: View {
                     .onChange(of: draft.front) { if autoKind { draft.kind = .infer($0) } }
             } else {
                 Text(T("英文原文")).font(.headline)
-                TextEditor(text: $draft.front).font(.body).padding(8).memoPanel(9)
-                    .frame(minHeight: 108)
+                TextEditor(text: $draft.front).font(.body).padding(12)
+                    .editorField(border: MemoTheme.accent)
+                    .frame(minHeight: 80)
                     .onChange(of: draft.front) { if autoKind { draft.kind = .infer($0) } }
 
                 HStack {
@@ -233,8 +234,9 @@ struct CardEditor: View {
                     .buttonStyle(.plain).foregroundStyle(MemoTheme.accent)
                     .disabled(draft.front.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || translating)
                 }
-                TextEditor(text: backBinding).font(.body).padding(8).memoPanel(9)
-                    .frame(minHeight: 64)
+                TextEditor(text: backBinding).font(.body).padding(12)
+                    .editorField(border: EditorField.line)
+                    .frame(minHeight: 60)
                 if translationFailed {
                     Text(T("翻译失败，请检查云端 Key")).font(.caption).foregroundStyle(.red)
                 }
@@ -258,9 +260,10 @@ struct CardEditor: View {
                             Text(T("添加关键词、搭配或用法…"))
                                 .foregroundStyle(.secondary).padding(12)
                         }
-                        TextEditor(text: memoBinding).font(.body).padding(8)
+                        TextEditor(text: memoBinding).font(.body).padding(12)
                     }
-                    .memoPanel(9)
+                    .editorField(border: EditorField.line)
+                    .frame(minHeight: 96)
                 }
             }
 
@@ -351,6 +354,19 @@ struct CardEditor: View {
             else if let index = library.cards.firstIndex(where: { $0.id == card.id }) { library.cards[index] = card }
             else { library.cards.append(card) }
         }) { dismiss() }
+    }
+}
+
+private enum EditorField {
+    static let fill = Color(red: 0.10, green: 0.098, blue: 0.106)
+    static let line = Color.white.opacity(0.16)
+    static let radius: CGFloat = 12
+}
+
+private extension View {
+    func editorField(border: Color) -> some View {
+        background(EditorField.fill, in: RoundedRectangle(cornerRadius: EditorField.radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: EditorField.radius, style: .continuous).strokeBorder(border))
     }
 }
 
