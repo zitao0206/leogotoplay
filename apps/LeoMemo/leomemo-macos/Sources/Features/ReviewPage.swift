@@ -272,7 +272,7 @@ private struct ReviewSession: View {
                 finished
             }
         }
-        .padding(.top, compact ? 12 : 16)
+        .padding(.top, compact ? 17 : 21)
         .padding(.horizontal, compact ? 20 : 28)
         .padding(.bottom, compact ? 20 : 28)
         .onAppear { memoDraft = session.cards.first?.memo ?? "" }
