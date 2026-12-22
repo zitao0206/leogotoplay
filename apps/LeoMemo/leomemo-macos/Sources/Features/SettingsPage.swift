@@ -65,6 +65,7 @@ struct SettingsPage: View {
                     })).labelsHidden().toggleStyle(.switch)
                 }
             }
+            #if DEBUG
             MacSettingsCard(T("学习进度"), surface: MemoTheme.surface) {
                 Button { confirmReset = true } label: {
                     MacSettingRow(T("重置今日学习")) {
@@ -75,6 +76,7 @@ struct SettingsPage: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .padding(.top, 4)
             }
+            #endif
             ReminderSettings()
             MacOtherSettings(surface: MemoTheme.surface, accent: MemoTheme.accent,
                              about: T("关于 LeoMemo"), support: T("支持 LeoMemo"),
