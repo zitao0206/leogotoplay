@@ -50,8 +50,9 @@ struct NotebookDetail: View {
                alignment: .topLeading)
         .background(MemoTheme.canvas)
         .onAppear {
-            if let target = applyResizable() { resizer = ResizeGuard(window: target, min: minSheetSize) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { _ = applyResizable() }
+            applyResizable()
+            resizer = ResizeGuard(min: minSheetSize)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { applyResizable() }
         }
         .onChange(of: focus) { if $0 != .title && renaming { finishRename() } }
         .sheet(item: $editor) { target in
@@ -244,15 +245,15 @@ struct NotebookDetail: View {
         selection.removeAll()
     }
 
-    private func applyResizable() -> NSWindow? {
-        guard let main = NSApp.mainWindow else { return nil }
-        let target = main.attachedSheet ?? NSApp.windows.first(where: { $0 !== main && $0.isVisible })
-        guard let target else { return nil }
-        target.styleMask.insert(.resizable)
-        target.contentMinSize = minSheetSize
-        target.contentMaxSize = NSSize(width: 2400, height: 1600)
-        target.isMovableByWindowBackground = true
-        return target
+    private func applyResizable() {
+        guard let main = NSApp.mainWindow else { return }
+        let all = NSApp.windows.filter { $0 !== main && $0.isVisible }
+        for window in all {
+            window.styleMask.insert(.resizable)
+            window.contentMinSize = minSheetSize
+            window.contentMaxSize = NSSize(width: 2400, height: 1600)
+            window.isMovableByWindowBackground = true
+        }
     }
 
     private func activate(_ card: MemoCard) {
@@ -275,25 +276,28 @@ struct NotebookDetail: View {
 }
 
 private final class ResizeGuard {
-    private weak var window: NSWindow?
     private let min: NSSize
 
-    init(window: NSWindow, min: NSSize) {
-        self.window = window
+    init(min: NSSize) {
         self.min = min
-        NotificationCenter.default.addObserver(self, selector: #selector(clamp),
-                                             name: NSWindow.didEndLiveResizeNotification, object: window)
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(clamp),
+                           name: NSWindow.didEndLiveResizeNotification, object: nil)
+        center.addObserver(self, selector: #selector(clamp),
+                           name: NSWindow.didResizeNotification, object: nil)
     }
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
     @objc private func clamp() {
-        guard let window else { return }
-        window.contentMinSize = min
-        var frame = window.frame
+        guard let main = NSApp.mainWindow else { return }
+        let targets = NSApp.windows.filter { $0 !== main && $0.isVisible }
+        guard let primary = targets.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { return }
+        primary.contentMinSize = min
+        var frame = primary.frame
         frame.size.width = max(frame.size.width, min.width)
         frame.size.height = max(frame.size.height, min.height)
-        window.setFrame(frame, display: true, animate: false)
+        primary.setFrame(frame, display: true, animate: false)
     }
 }
 
