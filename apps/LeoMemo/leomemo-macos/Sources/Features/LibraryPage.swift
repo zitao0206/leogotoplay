@@ -1,29 +1,30 @@
 import SwiftUI
 import LeogotoMemoKit
 
-private extension Notebook {
+extension Notebook {
     var displayTitle: String { sampleTitle == true ? T(title) : title }
     var displayNote: String { sampleTitle == true ? T(note) : note }
 }
 
-private enum LibrarySheet: Identifiable {
-    case book(Notebook?), edit(MemoCard?), source(URL), importFile(String)
-    var id: String {
-        switch self {
-        case .book: return "book"
-        case .edit: return "edit"
-        case .source: return "source"
-        case .importFile: return "import"
-        }
+extension Array where Element == MemoCard {
+    func notebookSummary(showPending: Bool) -> String {
+        let total = String(format: T("%d 条"), count)
+        guard showPending else { return total }
+        let pending = lazy.filter { !$0.mastered && $0.started == nil }.count
+        return total + String(format: T(" · %d 待学"), pending)
     }
 }
 
-private enum DetailTarget: Identifiable {
-    case book(UUID), mastered
+private enum LibrarySheet: Identifiable {
+    case book, detail(UUID?), add, source(URL), importFile(String)
+
     var id: String {
         switch self {
-        case .book(let id): return "book-\(id.uuidString)"
-        case .mastered: return "mastered"
+        case .book: return "book"
+        case .detail(let id): return id?.uuidString ?? "mastered"
+        case .add: return "add"
+        case .source: return "source"
+        case .importFile: return "import"
         }
     }
 }
@@ -31,50 +32,21 @@ private enum DetailTarget: Identifiable {
 struct LibraryPage: View {
     @EnvironmentObject private var store: MemoStore
     @State private var sheet: LibrarySheet?
-    @State private var detail: DetailTarget?
-    @State private var opened: Notebook?
-    @State private var mastered = false
-    @State private var deleteBook: Notebook?
-    @State private var query = ""
     @State private var folder = FolderSource.restore()
-    @State private var selMode = false
-    @State private var selected = Set<UUID>()
-    @State private var pendingBatchDelete = false
-    @State private var bookName = ""
 
     var body: some View {
         ScrollView {
             overview.padding(24).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .sheet(item: $detail) { _ in
-            contents.frame(width: 1040, height: 660)
-        }
         .sheet(item: $sheet) { item in
             switch item {
-            case .book(let book): BookEditor(book: book)
-            case .edit(let card): CardEditor(card: card, defaultBook: opened)
+            case .book: BookEditor(book: nil)
+            case .detail(let id): NotebookDetail(bookID: id)
+            case .add: CardEditor(card: nil, defaultBook: nil)
             case .source(let url):
                 FolderBrowser(folder: url) { text in sheet = .importFile(text) }
-            case .importFile(let text): CardEditor(card: nil, defaultBook: opened, text: text)
+            case .importFile(let text): CardEditor(card: nil, defaultBook: nil, text: text)
             }
-        }
-        .alert(T("删除素材本？"), isPresented: Binding(get: { deleteBook != nil }, set: { if !$0 { deleteBook = nil } }),
-               presenting: deleteBook) { book in
-            Button(T("删除"), role: .destructive) {
-                store.edit { $0.deleteBook(book.id) }
-                backToOverview()
-            }
-            Button(T("取消"), role: .cancel) {}
-        } message: { book in Text(book.displayTitle + " · " + T("本内所有卡片和学习进度将被删除。")) }
-        .alert(T("删除所选条目？"), isPresented: $pendingBatchDelete) {
-            Button(T("删除"), role: .destructive) {
-                let ids = selected
-                store.edit { $0.cards.removeAll { ids.contains($0.id) } }
-                exitSelMode()
-            }
-            Button(T("取消"), role: .cancel) {}
-        } message: {
-            Text(String(format: T("%d 条条目将被删除，不可恢复。"), selected.count))
         }
     }
 
@@ -83,7 +55,7 @@ struct LibraryPage: View {
             .font(.callout).foregroundStyle(.secondary)
         Text(T("导入素材")).font(.headline)
         HStack(spacing: 14) {
-            importOption("doc.on.clipboard", T("文本导入"), T("粘贴或逐个添加片段与对照")) { sheet = .edit(nil) }
+            importOption("doc.on.clipboard", T("文本导入"), T("粘贴或逐个添加片段与对照")) { sheet = .add }
             importOption("folder", T("本地导入"), T("指定本地文本素材文件夹，随用随取")) {
                 if let folder { sheet = .source(folder) } else { bindFolder() }
             }
@@ -104,7 +76,7 @@ struct LibraryPage: View {
         HStack {
             Text(T("素材本")).font(.headline)
             Spacer()
-            Button { sheet = .book(nil) } label: {
+            Button { sheet = .book } label: {
                 Label(T("新建本子"), systemImage: "plus")
             }.primaryAction()
         }
@@ -132,146 +104,31 @@ struct LibraryPage: View {
 
     private func bookPanel(_ book: Notebook?) -> some View {
         let cards = store.library.visibleCards(in: book?.id)
-        let fresh = cards.filter { $0.started == nil }.count
-        return VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Image(systemName: book == nil ? "checkmark.seal.fill" : "book.closed.fill")
-                    .foregroundStyle(book == nil ? .green : MemoTheme.accent)
-                Text(book?.displayTitle ?? T("已掌握")).font(.headline).lineLimit(1)
-                Spacer()
-                if book == nil { Text(T("固定")).memoBadge(.green) }
-            }
-            Text(book?.displayNote ?? T("毕业条目 · 不再复习")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            Button {
-                opened = book
-                mastered = book == nil
-                bookName = book?.title ?? ""
-                query = ""
-                exitSelMode()
-                detail = book == nil ? .mastered : .book(book!.id)
-            } label: {
-                VStack(alignment: .leading, spacing: 9) {
-                    Text(String(format: T("%d 条"), cards.count - fresh)
-                         + (book == nil ? "" : String(format: T(" · %d 待学"), fresh)))
-                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                    Divider()
-                    ForEach(cards.prefix(3)) { card in
-                        HStack {
-                            Text(card.title).lineLimit(1).foregroundStyle(card.mastered ? Color.green : .primary)
-                            Spacer()
-                            Text(card.back).lineLimit(1).font(.caption).foregroundStyle(.secondary)
-                        }
+        return Button { sheet = .detail(book?.id) } label: {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Image(systemName: book == nil ? "checkmark.seal.fill" : "book.closed.fill")
+                        .foregroundStyle(book == nil ? .green : MemoTheme.accent)
+                    Text(book?.displayTitle ?? T("已掌握")).font(.headline).lineLimit(1)
+                    Spacer()
+                    if book == nil { Text(T("固定")).memoBadge(.green) }
+                }
+                Text(book?.displayNote ?? T("毕业条目 · 不再复习")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(cards.notebookSummary(showPending: book != nil))
+                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                Divider()
+                ForEach(cards.prefix(3)) { card in
+                    HStack {
+                        Text(card.title).lineLimit(1).foregroundStyle(card.mastered ? Color.green : .primary)
+                        Spacer()
+                        Text(card.back).lineLimit(1).font(.caption).foregroundStyle(.secondary)
                     }
-                    Spacer(minLength: 0)
-                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-            }.buttonStyle(.plain)
-        }.padding(16).frame(height: 198, alignment: .top).memoPanel()
-    }
-
-    @ViewBuilder private var contents: some View {
-        let all = store.library.visibleCards(in: opened?.id)
-        let fresh = all.filter { $0.started == nil }.count
-        let reviewed = all.count - fresh
-        let cards = all.filter {
-            query.isEmpty || $0.front.localizedCaseInsensitiveContains(query) || $0.back.localizedCaseInsensitiveContains(query)
-        }
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Button { backToOverview() } label: {
-                    Label(T("素材本"), systemImage: "chevron.left")
                 }
-                if mastered {
-                    Text(T("已掌握")).font(.title2.bold())
-                } else {
-                    TextField("", text: $bookName)
-                        .font(.title2.bold()).textFieldStyle(.plain).frame(maxWidth: 260)
-                        .onChange(of: bookName) { _ in persistRename() }
-                }
-                Spacer()
-                TextField(T("搜索"), text: $query).textFieldStyle(.roundedBorder).frame(width: 180)
-                if !mastered {
-                    Button(T("删除本子"), role: .destructive) { deleteBook = opened }
-                    Button(T("添加")) { sheet = .edit(nil) }.primaryAction()
-                }
+                Spacer(minLength: 0)
             }
-            HStack(spacing: 12) {
-                statTile(all.count, T("条目总数"))
-                statTile(reviewed, T("已复习"))
-                statTile(fresh, T("待学习"))
-            }
-            HStack {
-                Text(String(format: T("%d 条"), cards.count)).font(.headline)
-                Spacer()
-                if selMode {
-                    Text(String(format: T("已选 %d"), selected.count)).foregroundStyle(.secondary)
-                    Button(T("取消")) { exitSelMode() }
-                    Button(T("删除"), role: .destructive) { pendingBatchDelete = true }
-                        .disabled(selected.isEmpty)
-                } else {
-                    Button(T("多选")) { selMode = true }
-                }
-            }
-            if cards.isEmpty { Text(T("暂无条目")).foregroundStyle(.secondary).padding() }
-            LazyVStack(spacing: 8) {
-                ForEach(cards) { card in
-                    Button {
-                        if selMode { toggle(card.id) } else { sheet = .edit(card) }
-                    } label: {
-                        HStack(spacing: 12) {
-                            if selMode {
-                                Image(systemName: selected.contains(card.id) ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(selected.contains(card.id) ? MemoTheme.accent : .secondary)
-                            }
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(card.title).font(.headline).lineLimit(1)
-                                Text(card.back).foregroundStyle(.secondary).lineLimit(2)
-                            }
-                            Spacer()
-                            Text(card.kind.label).memoBadge(card.kind.color)
-                            if card.mastered { Text(T("已掌握")).memoBadge(.green) }
-                            else if let due = card.due { Text(due, style: .date).foregroundStyle(.secondary) }
-                            else { Text(T("待学")).memoBadge(.blue) }
-                            if !selMode { Image(systemName: "chevron.right").foregroundStyle(.secondary) }
-                        }.padding(14).memoPanel().contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                }
-            }
-        }
-    }
-
-    private func backToOverview() {
-        detail = nil
-        opened = nil
-        mastered = false
-        query = ""
-        bookName = ""
-        exitSelMode()
-    }
-
-    private func persistRename() {
-        guard let book = opened else { return }
-        let name = bookName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        store.edit { lib in
-            if let i = lib.books.firstIndex(where: { $0.id == book.id }) {
-                lib.books[i].title = name
-                lib.books[i].sampleTitle = nil
-            }
-        }
-        opened = store.library.books.first(where: { $0.id == book.id })
-    }
-
-    private func statTile(_ value: Int, _ label: String) -> some View {
-        VStack(spacing: 4) {
-            Text("\(value)").font(.headline).monospacedDigit()
-            Text(label).font(.caption).foregroundStyle(.secondary)
-        }.frame(minWidth: 84).padding(10).memoPanel(12)
-    }
-
-    private func exitSelMode() { selMode = false; selected = [] }
-
-    private func toggle(_ id: UUID) {
-        if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
+            .padding(16).frame(maxWidth: .infinity, minHeight: 198, maxHeight: 198, alignment: .topLeading)
+            .memoPanel().contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 
     private func bindFolder() {
@@ -313,7 +170,7 @@ private struct BookEditor: View {
     }
 }
 
-private struct CardEditor: View {
+struct CardEditor: View {
     @EnvironmentObject private var store: MemoStore
     @Environment(\.dismiss) private var dismiss
     @State private var draft: MemoCard
