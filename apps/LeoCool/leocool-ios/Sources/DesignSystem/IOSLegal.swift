@@ -11,7 +11,7 @@ enum IOSLegal {
 
     private static let privacyPolicyZH = """
     LeoCool 隐私政策
-    更新日期：2026 年 11 月 28 日
+    更新日期：2026 年 12 月 21 日
 
     一、我们不收集什么
     LeoCool 的视频导入、播放、剪辑、分割、人脸打码、文字提取全部在你的 iPhone / iPad 本地完成。我们不上传你的视频、图片或识别文字，App 内也没有接入任何第三方统计、广告或行为追踪 SDK。
@@ -22,20 +22,27 @@ enum IOSLegal {
     · 分割、打码的中间成片：App 临时目录，关闭页面即自动删除
     · 相册访问：仅在你主动「保存到相册」时写入
 
-    三、系统权限
+    三、人脸数据（Face Data）
+    · 我们采集什么：人脸打码与人脸提取只在你的设备上用系统 Vision 框架的「人脸矩形检测」（VNDetectFaceRectanglesRequest）找出画面中脸的位置。我们只得到「脸在画面中的矩形坐标」，不提取、不生成、也不保存任何人脸特征模板（faceprint）、特征值或身份识别数据。
+    · 用途：仅用于按你选中的脸做打码（模糊 / 马赛克）或把人脸区域裁剪导出。检测结果只在处理过程中留在内存，处理结束即释放。
+    · 共享与第三方：人脸数据不会上传、不会发送给任何第三方，App 内没有任何第三方 SDK、统计或广告组件。
+    · 存储位置：只在你的设备上。人脸提取的结果图片仅在你点击「保存」时写入你指定的相册或 App 沙盒目录。
+    · 保留期限：我们不保留任何人脸数据。App 临时目录中的中间文件在页面关闭时即删除；你保存到相册或库中的成品由你自行删除，删除 App 会一并清除 App 内的全部数据。
+
+    四、系统权限
     · 相册：读取你在选片时挑中的视频；保存时只写入你确认导出的成片
     · 语音识别：仅在「一键提取文字」做声音转写时使用，识别在本机完成，音频不会离开设备
 
-    四、你的控制权
+    五、你的控制权
     你可以在 Settings 里一键清理本地缓存；删除 App 即删除全部本地数据。
 
-    五、联系我们
+    六、联系我们
     对本政策有任何疑问，请发邮件至 \(contactEmail)。
     """
 
     private static let privacyPolicyEN = """
     LeoCool Privacy Policy
-    Last updated: November 28, 2026
+    Last updated: December 21, 2026
 
     1. What we don't collect
     Importing, playback, editing, splitting, face blurring and text extraction all run locally on your iPhone / iPad. We never upload your videos, images or recognized text, and the app bundles no third-party analytics, advertising or tracking SDKs.
@@ -46,20 +53,27 @@ enum IOSLegal {
     · Intermediate split / blurred outputs: the app temp folder, deleted automatically when the page closes
     · Photo library: written only when you tap "Save to Photos"
 
-    3. System permissions
+    3. Face data
+    · What we use: face masking and face extraction locate faces on your device with the system Vision framework's face rectangle detection (VNDetectFaceRectanglesRequest). We only obtain face bounding boxes within a frame. We never extract, derive or store any faceprint, face template, facial feature vector or identity data, and we do not use face data to identify anyone.
+    · How it is used: only to blur or pixelate the faces you selected, or to crop and export the face areas you asked for. Detection results stay in memory for the duration of the processing run and are released when it ends.
+    · Sharing and third parties: face data is never uploaded and never shared with any third party. The app contains no third-party SDK, analytics, advertising or tracking component.
+    · Where it is stored: on your device only. Face extraction results are written to the album or app folder you choose, and only when you tap Save.
+    · Retention: we retain no face data. Intermediate files in the app temp folder are deleted when the operation page closes; exports you save are removed by you, and deleting the app removes all data inside the app.
+
+    4. System permissions
     · Photos: reads the video you pick; writes only the clips you confirm saving
     · Speech recognition: used only by "Extract Text" for audio transcription; recognition runs on this device and audio never leaves it
 
-    4. Your control
+    5. Your control
     Clear the local cache from Settings in one click; deleting the app removes all local data.
 
-    5. Contact us
+    6. Contact us
     Questions about this policy? Email \(contactEmail).
     """
 
     private static let termsZH = """
     LeoCool 用户协议
-    更新日期：2026 年 11 月 28 日
+    更新日期：2026 年 12 月 21 日
 
     一、服务内容
     LeoCool 提供本地视频管理、播放、剪辑、一键分割、人脸打码、文字提取、人脸提取等功能，全部在本机离线运行。
@@ -85,7 +99,7 @@ enum IOSLegal {
 
     private static let termsEN = """
     LeoCool Terms of Use
-    Last updated: November 28, 2026
+    Last updated: December 21, 2026
 
     1. What the app does
     Local video management, playback, editing, one-tap splitting, face blurring, text extraction and face extraction — all offline on this device.

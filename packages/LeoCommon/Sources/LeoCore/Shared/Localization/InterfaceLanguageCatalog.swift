@@ -97,7 +97,7 @@ public enum InterfaceLanguageCatalog {
         .init(code: "pt-PT", englishName: "Portuguese (Portugal)", nativeName: "Português (Portugal)"),
         .init(code: "ro", englishName: "Romanian", nativeName: "Română"),
         .init(code: "ru", englishName: "Russian", nativeName: "Русский"),
-        .init(code: "sr-Cyrl", englishName: "Serbian (Cyrillic)", nativeName: "Српскi (ћирилица)"),
+        .init(code: "sr-Cyrl", englishName: "Serbian (Cyrillic)", nativeName: "Српски (ћирилица)"),
         .init(code: "sr-Latn", englishName: "Serbian (Latin)", nativeName: "Srpski (latinica)"),
         .init(code: "si", englishName: "Sinhala", nativeName: "සිංහල"),
         .init(code: "sk", englishName: "Slovak", nativeName: "Slovenčina"),
@@ -125,8 +125,20 @@ public enum InterfaceLanguageCatalog {
         return [systemOption] + head + middle + tail
     }
 
-    /// 已有随包译文（`.lproj`）的语言。其余语言可选，取词回退英文。
-    public static let shippedCodes: Set<String> = ["en", "de", "fr", "es", "zh-Hans"]
+    /// 完整目录使用的选择码。地区或书写变体可以共用基础语言的译文。
+    public static let shippedCodes = Set(languages.map(\.code))
+
+    /// 面板统一搜索语言名、语言码和本地化的「跟随系统」。
+    public static func options(matching query: String, systemTitle: String,
+                               supportedCodes: Set<String>? = nil) -> [InterfaceLanguageOption] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return all.filter { option in
+            if option.isSystem {
+                return option.matches(term) || systemTitle.localizedStandardContains(term)
+            }
+            return supportedCodes?.contains(option.code) != false && option.matches(term)
+        }
+    }
 
     public static func option(for code: String) -> InterfaceLanguageOption? {
         all.first { $0.code == code || $0.code == normalize(code) }
@@ -134,9 +146,11 @@ public enum InterfaceLanguageCatalog {
 
     /// 老枚举的 `zh` 对应 `zh-Hans`；其余保持原样。
     public static func normalize(_ code: String) -> String {
+        let code = code.replacingOccurrences(of: "_", with: "-")
         switch code {
         case "zh", "zh-CN", "zh-Hans-CN": return "zh-Hans"
-        case "zh-TW-Hant", "zh-Hant": return "zh-TW"
+        case "zh-Hant-HK", "zh-Hant-MO", "zh-MO": return "zh-HK"
+        case "zh-TW-Hant", "zh-Hant", "zh-Hant-TW": return "zh-TW"
         case "sr": return "sr-Latn"
         case "pt": return "pt-PT"
         default: return code
@@ -160,6 +174,10 @@ public enum InterfaceLanguageCatalog {
         for identifier in preferred {
             let normalized = normalize(identifier)
             if let exact = languages.first(where: { $0.code == normalized }) { return exact.code }
+            // 系统可能附带地区，优先保留书写系统（例如 sr-Cyrl-RS）。
+            if let variant = languages.first(where: { $0.code.contains("-") && normalized.hasPrefix($0.code + "-") }) {
+                return variant.code
+            }
             let base = baseCode(of: normalized)
             if let sameBase = languages.first(where: { $0.code == base }) { return sameBase.code }
             // 只剩地区或书写系统不同：走约定，避免 pt-AO 落到巴西、sr-RS 落到西里尔

@@ -14,7 +14,6 @@ struct DropSettingsView: View {
     @AppStorage(DropShareRetention.defaultsKey) private var retentionRaw = DropShareRetention.never.rawValue
     @ObservedObject private var language = DropLanguageStore.drop
 
-    @State private var showLanguage = false
     @State private var infoPage: DropInfoPage?
     @State private var reviewUnavailable = false
     @State private var showPrivacy = false
@@ -31,6 +30,7 @@ struct DropSettingsView: View {
             foldersCard
             settingsRowsCard
         }
+        .interfaceLanguage(language.locale)
         .onAppear {
             if postAction.rawValue != retentionRaw {
                 retentionRaw = postAction.rawValue
@@ -47,9 +47,6 @@ struct DropSettingsView: View {
             }
         }
         .frame(minWidth: embedded ? 560 : 640, minHeight: embedded ? 460 : 560)
-        .sheet(isPresented: $showLanguage) {
-            DropLanguageSheet(language: language)
-        }
         .sheet(item: $infoPage) { page in
             DropInfoView(page, localize: DropL)
                 .tint(DropTheme.accent)
@@ -84,42 +81,12 @@ struct DropSettingsView: View {
     // MARK: - General（对齐 LeoCool：语言 + 本地缓存）
 
     private var generalCard: some View {
-        settingsCard(DropL("通用")) {
-            settingRow(DropL("界面语言")) {
-                Button {
-                    showLanguage = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Text(language.currentOption?.displayName ?? language.current.displayName)
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color(nsColor: .textBackgroundColor))
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-
-            Divider()
-
-            settingRow(DropL("本地缓存")) {
-                HStack(spacing: 10) {
-                    Text(DropFormat.bytes(cacheBytes))
-                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    linkButton(DropL("清理")) {
-                        DropSettingsCache.clear()
-                        cacheBytes = 0
-                    }
-                }
-            }
+        MacLocalizedGeneralSettings(DropL("通用"), store: language, background: DropTheme.canvas,
+                                    surface: DropTheme.surface, rowBackground: DropTheme.surfaceElevated,
+                                    accent: DropTheme.accent, hairline: DropTheme.hairline,
+                                    cache: DropFormat.bytes(cacheBytes)) {
+            DropSettingsCache.clear()
+            cacheBytes = 0
         }
     }
 

@@ -690,7 +690,7 @@ def generate_memo():
         plist_rel="Resources/Info.plist", infoplist_project_path="Sources/Resources/Info.plist",
         resource_files=["Resources/Assets.xcassets", "Resources/PrivacyInfo.xcprivacy",
                         "Resources/Localizable.xcstrings"],
-        known_regions=["Base", "en", "de", "fr", "es", "zh-Hans"],
+        known_regions=KNOWN_REGIONS,
         extra_target_settings={
             "CODE_SIGN_ENTITLEMENTS": "LeoMemo.entitlements", "ENABLE_HARDENED_RUNTIME": "YES",
             "COMBINE_HIDPI_IMAGES": "YES", "MARKETING_VERSION": "1.0", "CURRENT_PROJECT_VERSION": "1",
@@ -727,6 +727,9 @@ def main():
             "Resources/Assets.xcassets",
             "Resources/PrivacyInfo.xcprivacy",
             "Resources/Localizable.xcstrings",
+            # Info.plist 里 UILaunchStoryboardName = LaunchScreen，必须真的打进包里，
+            # 否则 iPad 多任务 + 缺启动图，上传时会被 App Store Connect 直接拒收。
+            "Resources/LaunchScreen.storyboard",
         ],
         known_regions=KNOWN_REGIONS,
         extra_target_settings={"TARGETED_DEVICE_FAMILY": "1,2"},

@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import LeoCore
 
 public struct MacSettingsCard<Content: View>: View {
     private let title: String
@@ -71,7 +72,7 @@ public struct MacGeneralSettings: View {
                 Button(action: select) {
                     HStack(spacing: 8) {
                         Text(language).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                        Image(systemName: "chevron.forward").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
                     }
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
@@ -85,6 +86,56 @@ public struct MacGeneralSettings: View {
                 }
             }
         }
+    }
+}
+
+/// 通用设置和语言选择面板。语言偏好、主题与清理操作仍由各 App 提供。
+public struct MacLocalizedGeneralSettings: View {
+    @ObservedObject private var store: InterfaceLanguageStore
+    @State private var isSelecting = false
+    private let presentation: Binding<Bool>?
+    private let title: String
+    private let background: Color
+    private let surface: Color
+    private let rowBackground: Color
+    private let accent: Color
+    private let hairline: Color
+    private let cache: String
+    private let clear: () -> Void
+
+    public init(_ title: String, store: InterfaceLanguageStore, background: Color, surface: Color,
+                rowBackground: Color? = nil, accent: Color, hairline: Color, cache: String,
+                isSelecting: Binding<Bool>? = nil, clear: @escaping () -> Void) {
+        self.title = title
+        self.store = store
+        self.background = background
+        self.surface = surface
+        self.rowBackground = rowBackground ?? surface
+        self.accent = accent
+        self.hairline = hairline
+        self.cache = cache
+        self.presentation = isSelecting
+        self.clear = clear
+    }
+
+    public var body: some View {
+        let presented = presentation ?? $isSelecting
+        let systemTitle = store.text("跟随系统")
+        MacGeneralSettings(title, surface: surface, accent: accent,
+                           language: store.selectionTitle(systemTitle: systemTitle),
+                           cache: cache, text: { store.text($0) },
+                           select: { presented.wrappedValue = true }, clear: clear)
+            .sheet(isPresented: presented) {
+                InterfaceLanguageListSheet(
+                    store: store,
+                    style: .init(background: background, rowBackground: rowBackground,
+                                 primaryText: .primary, secondaryText: .secondary, accent: accent,
+                                 hairline: hairline, title: store.text("界面语言"), doneTitle: store.text("完成"),
+                                 note: store.text("切换后整个 App 立即生效，语言会记在本机。"),
+                                 currentTitle: store.text("当前")),
+                    searchPlaceholder: store.text("搜索语言"), systemTitle: systemTitle
+                )
+            }
     }
 }
 

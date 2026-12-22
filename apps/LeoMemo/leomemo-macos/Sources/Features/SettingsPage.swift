@@ -28,8 +28,6 @@ private enum InfoPage: String, Identifiable {
 
 struct SettingsPage: View {
     @EnvironmentObject private var store: MemoStore
-    @ObservedObject private var language = memoLanguage
-    @State private var showLanguage = false
     @State private var info: InfoPage?
     @State private var checking = false
     @State private var update: URL?
@@ -40,15 +38,16 @@ struct SettingsPage: View {
 
     var body: some View {
         MacSettingsPage(canvas: MemoTheme.canvas) {
-            MacGeneralSettings(T("通用"), surface: MemoTheme.surface, accent: MemoTheme.accent,
-                               language: language.currentOption?.displayName ?? language.current.displayName,
-                               cache: ByteCountFormatter.string(fromByteCount: store.cacheBytes, countStyle: .file),
-                               text: T, select: { showLanguage = true }) { store.clearHints() }
+            MacLocalizedGeneralSettings(T("通用"), store: memoLanguage, background: MemoTheme.canvas,
+                                        surface: MemoTheme.surface, accent: MemoTheme.accent, hairline: MemoTheme.line,
+                                        cache: ByteCountFormatter.string(fromByteCount: store.cacheBytes, countStyle: .file)) {
+                store.clearHints()
+            }
             MacSettingsCard(T("模型配置"), surface: MemoTheme.surface) {
                 Button { store.showModel = true } label: {
                     MacSettingRow(T("自备云端 Key")) {
                         Text(store.profile?.model ?? T("未配置，点击接入云端模型")).foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                        Image(systemName: "chevron.forward").foregroundStyle(.secondary)
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
             }
@@ -69,15 +68,6 @@ struct SettingsPage: View {
             MacOtherSettings(surface: MemoTheme.surface, accent: MemoTheme.accent,
                              about: T("关于 LeoMemo"), support: T("支持 LeoMemo"),
                              contact: T("发邮件"), version: "v" + version, text: T, handle: action)
-        }
-        .sheet(isPresented: $showLanguage) {
-            InterfaceLanguageListSheet(store: language,
-                style: .init(background: MemoTheme.canvas, rowBackground: MemoTheme.surface,
-                             primaryText: .primary, secondaryText: .secondary, accent: MemoTheme.accent,
-                             hairline: MemoTheme.line, title: T("界面语言"), doneTitle: T("完成"),
-                             note: T("切换后整个 App 立即生效，语言会记在本机。"), currentTitle: T("当前")),
-                searchPlaceholder: T("搜索语言"), systemTitle: T("跟随系统"),
-                supportedCodes: InterfaceLanguageCatalog.shippedCodes)
         }
         .sheet(item: $info) { page in
             VStack(alignment: .leading, spacing: 20) {

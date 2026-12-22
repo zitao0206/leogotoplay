@@ -31,6 +31,9 @@ final class InterfaceLanguageCatalogTests: XCTestCase {
     }
 
     func testSystemLanguageMatching() {
+        XCTAssertEqual(InterfaceLanguageCatalog.matchSystem(preferred: ["zh-Hant-HK"]), "zh-HK")
+        XCTAssertEqual(InterfaceLanguageCatalog.matchSystem(preferred: ["zh_Hant_TW"]), "zh-TW")
+        XCTAssertEqual(InterfaceLanguageCatalog.matchSystem(preferred: ["sr-Cyrl-RS"]), "sr-Cyrl")
         XCTAssertEqual(InterfaceLanguageCatalog.matchSystem(preferred: ["pt-BR"]), "pt-BR")
         XCTAssertEqual(InterfaceLanguageCatalog.matchSystem(preferred: ["pt-AO"]), "pt-PT")
         XCTAssertEqual(InterfaceLanguageCatalog.matchSystem(preferred: ["zh-Hant"]), "zh-TW")
@@ -38,6 +41,54 @@ final class InterfaceLanguageCatalogTests: XCTestCase {
         XCTAssertEqual(InterfaceLanguageCatalog.matchSystem(preferred: ["sv-SE"]), "sv")
         XCTAssertEqual(InterfaceLanguageCatalog.matchSystem(preferred: ["xx-YY"]), "en")
     }
+
+    func testLanguagePickerShowsAllVariantsAndSearchesLocalizedSystemTitle() {
+        let all = InterfaceLanguageCatalog.options(matching: "", systemTitle: "Följ systemet")
+        XCTAssertEqual(all, InterfaceLanguageCatalog.all)
+        XCTAssertEqual(Set(all.dropFirst().map(\.code)), InterfaceLanguageCatalog.shippedCodes)
+        let result = InterfaceLanguageCatalog.options(matching: "följ", systemTitle: "Följ systemet")
+        XCTAssertEqual(result, [InterfaceLanguageCatalog.systemOption])
+        let subset = InterfaceLanguageCatalog.options(matching: "", systemTitle: "System", supportedCodes: ["sv"])
+        XCTAssertEqual(subset.map(\.code), ["system", "sv"])
+    }
+
+    func testTranslationMatchingSourceAndSeparateResourceBundles() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func bundle(_ name: String, _ translation: String) throws -> Bundle {
+            let url = root.appendingPathComponent(name + ".bundle")
+            for (language, value) in ["zh-TW": translation, "en": "Done"] {
+                let folder = url.appendingPathComponent(language + ".lproj")
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try "\"完成\" = \"\(value)\";".write(to: folder.appendingPathComponent("Localizable.strings"),
+                                                  atomically: true, encoding: .utf8)
+            }
+            return try XCTUnwrap(Bundle(url: url))
+        }
+        let controller = InterfaceLanguageController(
+            preference: .init(defaultsKey: UUID().uuidString, fallbackCode: "zh-TW")
+        )
+        XCTAssertEqual(controller.text("完成", bundle: try bundle("First", "完成")), "完成")
+        XCTAssertEqual(controller.text("完成", bundle: try bundle("Second", "已完成")), "已完成")
+    }
+
+    #if os(macOS)
+    func testStorePreservesSystemChoiceAndProductIsolation() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preference = InterfaceLanguagePreference(defaultsKey: "memo", fallbackCode: "system")
+        let memo = InterfaceLanguageStore(preference: preference, defaults: defaults)
+        let other = InterfaceLanguageStore(preference: .init(defaultsKey: "other"), defaults: defaults)
+        XCTAssertTrue(memo.selectionTitle(systemTitle: "System").hasPrefix("System · "))
+        memo.set(code: "sv")
+        XCTAssertEqual(memo.selectionTitle(systemTitle: "System"), "Svenska")
+        XCTAssertEqual(InterfaceLanguageStore(preference: preference, defaults: defaults).currentCode, "sv")
+        XCTAssertEqual(other.currentCode, "en")
+        memo.set(code: "system")
+        XCTAssertEqual(defaults.string(forKey: "memo"), "system")
+    }
+    #endif
 
     func testUnknownSelectionFallsBackToEnglish() {
         XCTAssertEqual(InterfaceLanguageCatalog.resolve("klingon"), "en")

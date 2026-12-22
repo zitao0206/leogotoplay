@@ -57,6 +57,7 @@
 		0F56184317D102A8AE63E075 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 94C41BB8685E37A07CA871EC /* Assets.xcassets */; };
 		E536EFDFA4E861BD609040A1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */; };
 		299DE427A22E1F1F459DDA7C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2C4F562BA1015C668674D31D /* Localizable.xcstrings */; };
+		17ED12F7B501D47B97155D7A /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = B3991AD1F23720411AD4A65F /* LaunchScreen.storyboard */; };
 		BD4571F05F8C159D53D849B0 /* LeogotoCoolKit in Frameworks */ = {isa = PBXBuildFile; productRef = C6C0588329975A6774370CB8 /* LeogotoCoolKit */; };
 		7ACBC755496BD0B485778C7A /* LeoUI in Frameworks */ = {isa = PBXBuildFile; productRef = E649635F08570AC926FDC7B4 /* LeoUI */; };
 /* End PBXBuildFile section */
@@ -112,6 +113,7 @@
 		94C41BB8685E37A07CA871EC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		0AF68D7309F3EEF4F9DC19CE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = file; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		2C4F562BA1015C668674D31D /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		B3991AD1F23720411AD4A65F /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		456C6728C1730902596DECE8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		281A836633285E5C491D227F /* LeoCool.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LeoCool.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -315,6 +317,7 @@
 			children = (
 				94C41BB8685E37A07CA871EC /* child */,
 				456C6728C1730902596DECE8 /* child */,
+				B3991AD1F23720411AD4A65F /* child */,
 				2C4F562BA1015C668674D31D /* child */,
 				0AF68D7309F3EEF4F9DC19CE /* child */,
 			);
@@ -459,6 +462,7 @@
 				0F56184317D102A8AE63E075 /* Assets.xcassets in Resources */,
 				E536EFDFA4E861BD609040A1 /* PrivacyInfo.xcprivacy in Resources */,
 				299DE427A22E1F1F459DDA7C /* Localizable.xcstrings in Resources */,
+				17ED12F7B501D47B97155D7A /* LaunchScreen.storyboard in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

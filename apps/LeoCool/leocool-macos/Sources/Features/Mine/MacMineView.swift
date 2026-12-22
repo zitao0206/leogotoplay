@@ -49,25 +49,7 @@ struct MacMineView: View {
             cutCard
             settingsCard
         }
-        .sheet(isPresented: $showLanguage) {
-            InterfaceLanguageListSheet(
-                store: MacLanguageStore.cool,
-                style: .init(
-                    background: MacTheme.canvas,
-                    rowBackground: MacTheme.surface,
-                    primaryText: .primary,
-                    secondaryText: .secondary,
-                    accent: MacTheme.accent,
-                    hairline: Color.secondary.opacity(0.15),
-                    title: T("界面语言"),
-                    doneTitle: T("完成"),
-                    note: T("切换后整个 App 立即生效，语言会记在本机。"),
-                    currentTitle: T("当前")
-                ),
-                searchPlaceholder: T("搜索语言"),
-                systemTitle: T("跟随系统")
-            )
-        }
+        .interfaceLanguage(language.locale)
         .sheet(isPresented: $showPrivacy) {
             MacLegalSheet(title: T("隐私政策"), bodyText: MacLegal.privacyPolicy)
         }
@@ -134,10 +116,10 @@ struct MacMineView: View {
     // MARK: - 全局设置（V6.52：界面语言 + 本地缓存合并为一张卡，与 iOS 设置页对齐）
 
     private var globalCard: some View {
-        MacGeneralSettings(T("全局设置"), surface: MacTheme.surface, accent: MacTheme.accent,
-                           language: language.currentOption?.displayName ?? language.current.label,
-                           cache: cacheBytes.fileSizeText, text: { T($0) },
-                           select: { showLanguage = true }) {
+        MacLocalizedGeneralSettings(T("全局设置"), store: language, background: MacTheme.canvas,
+                                    surface: MacTheme.surface, accent: MacTheme.accent,
+                                    hairline: Color.secondary.opacity(0.15), cache: cacheBytes.fileSizeText,
+                                    isSelecting: $showLanguage) {
             library.clearThumbnailCache()
             MacImageCache.clear()
             cacheBytes = Self.thumbnailCacheSize()

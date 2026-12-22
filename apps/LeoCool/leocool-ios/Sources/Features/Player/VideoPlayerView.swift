@@ -15,7 +15,7 @@ struct VideoPlayerView: View {
     /// V6.31：「更多 → 其他」配置面板（V6.33 菜单项改名，sheet 标题不变）
     @State private var showPlaybackConfigSheet = false
     /// V6.31：后台播放 / 画中画开关，与 Me 设置共用同一组 key，改一处两处同步
-    @AppStorage(PlaybackPrefs.backgroundPlayKey) private var backgroundPlay = false
+    @AppStorage(PlaybackPrefs.backgroundPlayKey) private var backgroundPlay = true
     @AppStorage(PlaybackPrefs.pictureInPictureKey) private var pictureInPicture = false
 
     // V1.1.0：左右侧亮度 / 音量手势

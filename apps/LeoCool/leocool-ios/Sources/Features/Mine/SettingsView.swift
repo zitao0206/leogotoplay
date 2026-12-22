@@ -19,7 +19,7 @@ struct SettingsView: View {
     @AppStorage(TabPrefs.showCutKey) private var showCut = true
 
     // V6.31：Library 专属设置（播放与后台），与播放器共用同一组 key
-    @AppStorage(PlaybackPrefs.backgroundPlayKey) private var backgroundPlay = false
+    @AppStorage(PlaybackPrefs.backgroundPlayKey) private var backgroundPlay = true
     @AppStorage(PlaybackPrefs.pictureInPictureKey) private var pictureInPicture = false
     // V6.46：记住播放位置（装机默认关）
     @AppStorage(PlaybackPrefs.rememberPositionKey) private var rememberPosition = false

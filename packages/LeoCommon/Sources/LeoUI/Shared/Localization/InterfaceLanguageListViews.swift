@@ -4,6 +4,15 @@ import LeoCore
 #if os(macOS)
 import SwiftUI
 
+public extension View {
+    /// 手动选语时，控件格式和阅读方向也要随之切换，不能沿用系统语言。
+    func interfaceLanguage(_ locale: Locale) -> some View {
+        environment(\.locale, locale)
+            .environment(\.layoutDirection, locale.language.characterDirection == .rightToLeft
+                         ? .rightToLeft : .leftToRight)
+    }
+}
+
 /// 完整语言目录的选择面板（macOS）。
 ///
 /// 和五语版的 `InterfaceLanguageSheet` 并存：老产品继续用五语版，
@@ -35,17 +44,7 @@ public struct InterfaceLanguageListSheet: View {
     }
 
     private var options: [InterfaceLanguageOption] {
-        InterfaceLanguageCatalog.all.filter {
-            ($0.isSystem || supportedCodes?.contains($0.code) != false) && $0.matches(query)
-        }
-    }
-
-    private var currentLanguageName: String {
-        let resolved = InterfaceLanguageCatalog.option(for: store.currentCode)?.displayName ?? ""
-        if store.selectionCode == InterfaceLanguageOption.systemCode {
-            return systemTitle + " · " + resolved
-        }
-        return resolved
+        InterfaceLanguageCatalog.options(matching: query, systemTitle: systemTitle, supportedCodes: supportedCodes)
     }
 
     public var body: some View {
@@ -60,7 +59,7 @@ public struct InterfaceLanguageListSheet: View {
                         .buttonStyle(.bordered)
                         .keyboardShortcut(.defaultAction)
                 }
-                Text(style.currentTitle + " · " + currentLanguageName)
+                Text(style.currentTitle + " · " + store.selectionTitle(systemTitle: systemTitle))
                     .font(.system(size: 11))
                     .foregroundStyle(style.secondaryText)
             }
@@ -104,6 +103,7 @@ public struct InterfaceLanguageListSheet: View {
         .padding(.bottom, 18)
         .frame(width: 360, height: 480)
         .background(style.background)
+        .interfaceLanguage(store.locale)
     }
 
     private var searchField: some View {
@@ -138,8 +138,7 @@ public struct InterfaceLanguageListSheet: View {
                         .font(.system(size: 13))
                         .foregroundStyle(style.primaryText)
                     if option.isSystem {
-                        Text(InterfaceLanguageCatalog.languages
-                            .first { $0.code == store.currentCode }?.displayName ?? "")
+                        Text(InterfaceLanguageCatalog.option(for: InterfaceLanguageCatalog.matchSystem())?.displayName ?? "")
                             .font(.system(size: 10))
                             .foregroundStyle(style.secondaryText)
                     }
@@ -193,7 +192,7 @@ public struct InterfaceLanguageListChoiceSheet: View {
     }
 
     private var options: [InterfaceLanguageOption] {
-        InterfaceLanguageCatalog.all.filter { $0.matches(query) }
+        InterfaceLanguageCatalog.options(matching: query, systemTitle: systemTitle)
     }
 
     public var body: some View {

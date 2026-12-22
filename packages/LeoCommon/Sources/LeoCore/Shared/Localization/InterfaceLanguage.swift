@@ -65,7 +65,11 @@ public final class InterfaceLanguageController: @unchecked Sendable {
     private var selection: String
     private var code: String
     private let defaults: UserDefaults
-    private var bundleCache: [String: Bundle?] = [:]
+    private struct Resource: Hashable {
+        let root: URL
+        let code: String
+    }
+    private var bundleCache: [Resource: Bundle?] = [:]
 
     public let preference: InterfaceLanguagePreference
 
@@ -131,18 +135,25 @@ public final class InterfaceLanguageController: @unchecked Sendable {
     public func text(_ key: String, bundle: Bundle = .main, table: String? = nil) -> String {
         let code = currentCode
         if code.hasPrefix("zh-Hans") { return key }
-        for candidate in [code, InterfaceLanguageCatalog.baseCode(of: code), "en"] {
+        let base = InterfaceLanguageCatalog.baseCode(of: code)
+        var candidates = [code]
+        if base != code { candidates.append(base) }
+        if base != "en" { candidates.append("en") }
+        // 繁简中文或日文译文可以和原文恰好相同，例如「完成」。
+        let missing = "__LeoCore_missing_translation__"
+        for candidate in candidates {
             guard let localized = localizedBundle(for: candidate, in: bundle) else { continue }
-            let value = localized.localizedString(forKey: key, value: key, table: table)
-            if value != key { return value }
+            let value = localized.localizedString(forKey: key, value: missing, table: table)
+            if value != missing && !value.isEmpty { return value }
         }
         return key
     }
 
     /// `.lproj` 查找结果按语言码缓存，列表滚动时不必反复开 Bundle。
     private func localizedBundle(for code: String, in root: Bundle) -> Bundle? {
+        let resource = Resource(root: root.bundleURL, code: code)
         lock.lock()
-        let cached = bundleCache[code]
+        let cached = bundleCache[resource]
         lock.unlock()
         if let cached { return cached }
         let found: Bundle?
@@ -152,7 +163,7 @@ public final class InterfaceLanguageController: @unchecked Sendable {
             found = nil
         }
         lock.lock()
-        bundleCache[code] = found
+        bundleCache[resource] = found
         lock.unlock()
         return found
     }

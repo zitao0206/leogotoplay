@@ -13,7 +13,7 @@ struct LeoMemoApp: App {
             MemoRoot()
                 .id(language.currentCode)
                 .environmentObject(store)
-                .environment(\.locale, language.locale)
+                .interfaceLanguage(language.locale)
                 .frame(minWidth: 890, minHeight: 610)
                 .preferredColorScheme(.dark)
                 .tint(MemoTheme.accent)

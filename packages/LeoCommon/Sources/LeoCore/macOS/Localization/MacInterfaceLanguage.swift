@@ -36,6 +36,12 @@ public final class InterfaceLanguageStore: ObservableObject {
         InterfaceLanguageCatalog.option(for: currentCode)
     }
 
+    /// 设置行与语言面板显示同一选择，区分跟随系统和手动选择同一种语言。
+    public func selectionTitle(systemTitle: String) -> String {
+        let title = currentOption?.displayName ?? current.displayName
+        return selectionCode == InterfaceLanguageOption.systemCode ? systemTitle + " · " + title : title
+    }
+
     public func set(_ language: AppLanguage) {
         guard controller.set(language) else { return }
         current = controller.current

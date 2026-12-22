@@ -18,6 +18,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 USE_RE = re.compile(r'\b[LT]\("((?:\\.|[^"\\])*)"')
@@ -35,6 +36,39 @@ TARGETS = [
 REQUIRED = ("en", "de", "fr", "es")
 
 
+def check_mac_settings(failures: list[str]) -> None:
+    """校验三款产品共用的设置词条，以及 Memo 的产品设置和弹窗。"""
+    common = Path(ROOT) / "packages/LeoCommon/Sources"
+    catalog = (common / "LeoCore/Shared/Localization/InterfaceLanguageCatalog.swift").read_text()
+    codes = set(re.findall(r'\.init\(code: "([^"]+)"', catalog))
+    # 英语（印度）复用英语，Xcode 把西里尔塞尔维亚语存为 sr。
+    resources = {"en-IN": "en", "sr-Cyrl": "sr"}
+    shared = (common / "LeoUI/macOS/MacSettingsSections.swift").read_text()
+    general, other = shared.split("public struct MacOtherSettings:", 1)
+    for product in ("Cool", "Drop", "Memo"):
+        app = Path(ROOT) / f"apps/Leo{product}/leo{product.lower()}-macos"
+        strings = json.loads((app / "Sources/Resources/Localizable.xcstrings").read_text())["strings"]
+        keys = set(re.findall(r'\btext\("([^"]+)"', general))
+        if product != "Drop":
+            keys.update(re.findall(r'\btext\("([^"]+)"', other))
+        if product == "Memo":
+            for source in (app / "Sources/Features").glob("*Settings*.swift"):
+                keys.update(USE_RE.findall(source.read_text()))
+            project = next(app.glob("*.xcodeproj/project.pbxproj")).read_text()
+            regions = project.split("knownRegions = (", 1)[1].split(");", 1)[0]
+            missing = codes - set(re.findall(r"[\w-]+", regions))
+            if missing:
+                failures.append(f"LeoMemo 工程缺少地区 {sorted(missing)}")
+        for key in sorted(keys):
+            translations = strings.get(key, {}).get("localizations", {})
+            for code in sorted(codes):
+                entry = translations.get(resources.get(code, code), {})
+                value = entry.get("stringUnit", {}).get("value", "")
+                if not value.strip() or re.findall(r"%[d@]", key) != re.findall(r"%[d@]", value):
+                    failures.append(f"Leo{product}/{code} 设置缺译或占位符不匹配「{key}」")
+        print(f"Leo{product} macOS 设置：{len(keys)} 个词条 × {len(codes)} 个语言及地区选项")
+
+
 def used_keys(root: str) -> set[str]:
     keys: set[str] = set()
     for path in glob.glob(os.path.join(ROOT, root, "**", "*.swift"), recursive=True):
@@ -50,6 +84,7 @@ def load_catalog(relative: str) -> dict:
 
 def main() -> int:
     failures: list[str] = []
+    check_mac_settings(failures)
     checked = 0
     for name, root, catalog_path in TARGETS:
         catalog = load_catalog(catalog_path)
@@ -60,7 +95,8 @@ def main() -> int:
             with open(os.path.join(ROOT, shared), encoding="utf-8") as source:
                 keys.update(re.findall(r'\btext\("([^"]+)"', source.read()))
         if name == "LeoMemo macOS":
-            keys.update(strings)
+            # Xcode 还会自动提取空标签和裸数字插值，不需要为它们创建译文。
+            keys.update(strings.keys() - {"", "%lld"})
         checked += len(keys)
 
         languages: set[str] = set()

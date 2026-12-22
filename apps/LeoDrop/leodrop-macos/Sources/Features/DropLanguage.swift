@@ -60,28 +60,3 @@ func DropPresenceText(_ device: DropDevice, now: Date = Date()) -> String {
 
 /// 文件状态：Kit 的 `label` 带数量，按当前语言重写。
 func DropStatusLabel(_ status: DropFileStatus) -> String { status.label }
-
-/// 语言选择页：面板本体在 LeoUI，这里只把本 App 的颜色与文案传进去。
-struct DropLanguageSheet: View {
-    @ObservedObject var language: DropLanguageStore
-
-    var body: some View {
-        InterfaceLanguageListSheet(
-            store: language,
-            style: .init(
-                background: DropTheme.canvas,
-                rowBackground: DropTheme.surfaceElevated,
-                primaryText: .primary,
-                secondaryText: .secondary,
-                accent: DropTheme.accent,
-                hairline: DropTheme.hairline,
-                title: DropL("界面语言"),
-                doneTitle: DropL("完成"),
-                note: DropL("切换后整个 App 立即生效。"),
-                currentTitle: DropL("当前")
-            ),
-            searchPlaceholder: DropL("搜索语言"),
-            systemTitle: DropL("跟随系统")
-        )
-    }
-}
