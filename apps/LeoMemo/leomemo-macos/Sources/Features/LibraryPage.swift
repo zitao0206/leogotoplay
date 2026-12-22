@@ -167,6 +167,7 @@ private struct BookEditor: View {
                     .disabled(draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }.textFieldStyle(.roundedBorder).padding(24).frame(width: 420)
+        .dismissOnOutsideClick()
     }
 }
 
@@ -222,6 +223,7 @@ struct CardEditor: View {
             }
         }
         .padding(24).frame(width: 555, height: 560)
+        .dismissOnOutsideClick()
         .onAppear {
             if !store.library.books.contains(where: { $0.id == draft.bookID }),
                let id = store.library.books.first?.id { draft.bookID = id }

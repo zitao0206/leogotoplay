@@ -95,6 +95,7 @@ struct FolderBrowser: View {
                 }.buttonStyle(.plain).disabled(busy)
             }
         }.padding(24).frame(width: 520, height: 415)
+        .dismissOnOutsideClick()
         .task {
             defer { busy = false }
             do {

@@ -56,6 +56,7 @@ struct ModelSettings: View {
             }.disabled(checking)
         }
         .padding(24).frame(width: 530)
+        .dismissOnOutsideClick()
         .onAppear { draft = store.profile ?? ModelProfile() }
         .onDisappear { testTask?.cancel() }
         .onChange(of: draft) { _ in status = "" }

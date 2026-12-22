@@ -14,6 +14,7 @@
 		D593B5400EF76D8A98E8B685 /* MemoTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66A44C41A16FA9426D740BFA /* MemoTheme.swift */; };
 		82491AB1EED2980AAA5711FB /* ModelSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDDB72B5B367EBB37EB29C8E /* ModelSettings.swift */; };
 		B65836A43E49AE561D6054FB /* NotebookDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79CA077D49D5AF25B8B5125C /* NotebookDetail.swift */; };
+		620BA20E4B80CB6998364B50 /* OutsideClickDismiss.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78B36F51DA41262DCE810017 /* OutsideClickDismiss.swift */; };
 		AB24FAA2391D3F65114D136B /* ReminderSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF173F95E36AE6E080265968 /* ReminderSettings.swift */; };
 		EB763CF6050BFD1436615732 /* ReviewPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96B4564C124C27016673F989 /* ReviewPage.swift */; };
 		10F683BDC224DB9A41B50A3E /* SettingsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56D4E29C5A8C67F53BFB7AE5 /* SettingsPage.swift */; };
@@ -35,6 +36,7 @@
 		66A44C41A16FA9426D740BFA /* MemoTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoTheme.swift; sourceTree = "<group>"; };
 		CDDB72B5B367EBB37EB29C8E /* ModelSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelSettings.swift; sourceTree = "<group>"; };
 		79CA077D49D5AF25B8B5125C /* NotebookDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookDetail.swift; sourceTree = "<group>"; };
+		78B36F51DA41262DCE810017 /* OutsideClickDismiss.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutsideClickDismiss.swift; sourceTree = "<group>"; };
 		CF173F95E36AE6E080265968 /* ReminderSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderSettings.swift; sourceTree = "<group>"; };
 		96B4564C124C27016673F989 /* ReviewPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewPage.swift; sourceTree = "<group>"; };
 		56D4E29C5A8C67F53BFB7AE5 /* SettingsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPage.swift; sourceTree = "<group>"; };
@@ -103,6 +105,7 @@
 				66A44C41A16FA9426D740BFA /* child */,
 				CDDB72B5B367EBB37EB29C8E /* child */,
 				79CA077D49D5AF25B8B5125C /* child */,
+				78B36F51DA41262DCE810017 /* child */,
 				CF173F95E36AE6E080265968 /* child */,
 				96B4564C124C27016673F989 /* child */,
 				56D4E29C5A8C67F53BFB7AE5 /* child */,
@@ -279,6 +282,7 @@
 				D593B5400EF76D8A98E8B685 /* MemoTheme.swift in Sources */,
 				82491AB1EED2980AAA5711FB /* ModelSettings.swift in Sources */,
 				B65836A43E49AE561D6054FB /* NotebookDetail.swift in Sources */,
+				620BA20E4B80CB6998364B50 /* OutsideClickDismiss.swift in Sources */,
 				AB24FAA2391D3F65114D136B /* ReminderSettings.swift in Sources */,
 				EB763CF6050BFD1436615732 /* ReviewPage.swift in Sources */,
 				10F683BDC224DB9A41B50A3E /* SettingsPage.swift in Sources */,

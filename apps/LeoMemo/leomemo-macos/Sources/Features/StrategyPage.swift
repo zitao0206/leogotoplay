@@ -195,6 +195,7 @@ private struct MethodExplainView: View {
         }
         .frame(width: 620, height: 700)
         .background(MemoTheme.canvas)
+        .dismissOnOutsideClick()
         .safeAreaInset(edge: .bottom) {
             HStack { Spacer(); Button(T("确认")) { dismiss() }.primaryAction(); Spacer() }
                 .padding(.bottom, 20)

@@ -49,6 +49,7 @@ struct NotebookDetail: View {
         .frame(minWidth: 520, maxWidth: .infinity, minHeight: 360, maxHeight: .infinity,
                alignment: .topLeading)
         .background(MemoTheme.canvas)
+        .dismissOnOutsideClick()
         .onAppear {
             applyResizable()
             resizer = ResizeGuard(min: minSheetSize)
