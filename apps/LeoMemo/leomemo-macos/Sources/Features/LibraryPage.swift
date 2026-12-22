@@ -214,11 +214,6 @@ struct CardEditor: View {
             HStack {
                 if existing {
                     Button(T("删除"), role: .destructive) { deleting = true }
-                    if draft.mastered {
-                        Button(T("重新学习")) { if store.edit({ $0.restart(draft.id) }) { dismiss() } }
-                    } else {
-                        Button(T("标记已掌握")) { if store.edit({ $0.markMastered(draft.id) }) { dismiss() } }
-                    }
                 }
                 Spacer()
                 Button(T("取消")) { dismiss() }
