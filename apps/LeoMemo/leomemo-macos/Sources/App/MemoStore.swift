@@ -126,6 +126,11 @@ final class MemoStore: ObservableObject {
         return text
     }
 
+    func translate(text: String) async throws -> String {
+        let language = memoLanguage.currentCode
+        return try await coach().translate(text, to: language)
+    }
+
     private func coach() throws -> MemoCoach {
         guard let config = profile, let key = storedKey(for: config) else {
             throw CocoaError(.fileReadNoPermission)

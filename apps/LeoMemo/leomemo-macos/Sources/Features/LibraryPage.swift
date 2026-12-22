@@ -180,6 +180,8 @@ struct CardEditor: View {
     @State private var deleting = false
     @State private var autoKind: Bool
     @State private var showNotes = true
+    @State private var translating = false
+    @State private var translationFailed = false
     let existing: Bool
 
     init(card: MemoCard?, defaultBook: Notebook?, text: String = "") {
@@ -191,38 +193,56 @@ struct CardEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
+            HStack(spacing: 12) {
                 Picker(T("素材本"), selection: $draft.bookID) {
                     ForEach(store.library.books) { Text($0.displayTitle).tag($0.id) }
                     if store.library.books.isEmpty { Text(T("默认素材本")).tag(draft.bookID) }
-                }
+                }.labelsHidden()
                 if !batch {
+                    CardStudyProgress(card: draft, plan: store.library.plan, inline: true, onSelect: progressSelect)
+                    Spacer()
                     Picker("", selection: $draft.kind) {
                         ForEach(MemoCard.Kind.allCases, id: \.self) { Text($0.label).tag($0) }
-                    }.labelsHidden().frame(width: 115).onChange(of: draft.kind) { kind in
+                    }.labelsHidden().onChange(of: draft.kind) { kind in
                         if kind != .infer(draft.front) { autoKind = false }
                     }
                 }
             }
-            if !batch { progressBlock }
-            if !existing { Toggle(T("批量添加"), isOn: $batch) }
+
             if batch {
                 Text(T("空行分隔片段，或每行使用 Tab 分隔原文和译文")).font(.headline)
                 TextEditor(text: $draft.front).font(.body).padding(8).memoPanel(9)
                     .frame(minHeight: 128)
                     .onChange(of: draft.front) { if autoKind { draft.kind = .infer($0) } }
             } else {
-                VStack(spacing: 10) {
-                    TextEditor(text: $draft.front).font(.body).padding(8).frame(minHeight: 108)
-                        .onChange(of: draft.front) { if autoKind { draft.kind = .infer($0) } }
-                    Divider()
-                    TextEditor(text: backBinding).font(.body).padding(8).frame(minHeight: 52)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(8).memoPanel(9)
+                Text(T("英文原文")).font(.headline)
+                TextEditor(text: $draft.front).font(.body).padding(8).memoPanel(9)
+                    .frame(minHeight: 108)
+                    .onChange(of: draft.front) { if autoKind { draft.kind = .infer($0) } }
 
                 HStack {
-                    Label(T("记忆要点（可选）"), systemImage: "lightbulb")
+                    Text(T("中文译文（可选）")).font(.headline)
+                    Spacer()
+                    Button { Task { await runTranslation() } } label: {
+                        if translating {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Label(T("AI 翻译"), systemImage: "sparkles")
+                        }
+                    }
+                    .buttonStyle(.plain).foregroundStyle(MemoTheme.accent)
+                    .disabled(draft.front.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || translating)
+                }
+                TextEditor(text: backBinding).font(.body).padding(8).memoPanel(9)
+                    .frame(minHeight: 64)
+                if translationFailed {
+                    Text(T("翻译失败，请检查云端 Key")).font(.caption).foregroundStyle(.red)
+                }
+
+                Divider()
+
+                HStack {
+                    Label(T("记忆要点"), systemImage: "lightbulb")
                         .font(.headline).foregroundStyle(MemoTheme.accent)
                     Spacer()
                     Button { showNotes.toggle() } label: {
@@ -233,17 +253,40 @@ struct CardEditor: View {
                     .help(showNotes ? T("隐藏记忆要点") : T("显示记忆要点"))
                 }
                 if showNotes {
-                    TextEditor(text: memoBinding).font(.body).padding(8).memoPanel(9).frame(minHeight: 72)
+                    ZStack(alignment: .topLeading) {
+                        if (draft.memo ?? "").isEmpty {
+                            Text(T("添加关键词、搭配或用法…"))
+                                .foregroundStyle(.secondary).padding(12)
+                        }
+                        TextEditor(text: memoBinding).font(.body).padding(8)
+                    }
+                    .memoPanel(9)
                 }
             }
-            HStack {
+
+            HStack(spacing: 12) {
                 if existing {
                     Button(T("删除"), role: .destructive) { deleting = true }
+                } else {
+                    Button { batch.toggle() } label: {
+                        Label(T("批量添加"), systemImage: "square.stack")
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                    }.buttonStyle(EditorSecondaryButton())
                 }
-                Spacer()
-                Button(T("取消")) { dismiss() }
-                Button(existing ? T("保存") : T("添加")) { save() }.primaryAction()
-                    .disabled(draft.front.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button { save() } label: {
+                    if existing {
+                        Text(T("保存"))
+                    } else {
+                        Label(T("添加条目"), systemImage: "plus")
+                    }
+                }
+                .primaryAction()
+                .frame(maxWidth: .infinity, minHeight: 42)
+                .disabled(draft.front.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button { dismiss() } label: {
+                    Label(T("取消"), systemImage: "xmark")
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                }.buttonStyle(EditorSecondaryButton())
             }
         }
         .padding(24).frame(width: 555, height: 560)
@@ -271,16 +314,27 @@ struct CardEditor: View {
                 set: { draft.memo = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 })
     }
 
-    private var progressBlock: some View {
-        CardStudyProgress(card: draft, plan: store.library.plan, onSelect: { index in
-            // Tap D0 again on a learned card to reset it back to a new word.
-            if index == 0 && draft.started != nil {
-                draft.resetToNew()
-            } else {
-                draft.applyStage(index, plan: store.library.plan)
-            }
-        })
-        .padding(14).memoPanel(12)
+    private func progressSelect(_ index: Int) {
+        // Tap D0 again on a learned card to reset it back to a new word.
+        if index == 0 && draft.started != nil {
+            draft.resetToNew()
+        } else {
+            draft.applyStage(index, plan: store.library.plan)
+        }
+    }
+
+    private func runTranslation() async {
+        let source = draft.front.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty, !translating else { return }
+        translating = true
+        translationFailed = false
+        do {
+            let value = try await store.translate(text: source)
+            draft.back = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        } catch {
+            translationFailed = true
+        }
+        translating = false
     }
 
     private func save() {
@@ -297,6 +351,16 @@ struct CardEditor: View {
             else if let index = library.cards.firstIndex(where: { $0.id == card.id }) { library.cards[index] = card }
             else { library.cards.append(card) }
         }) { dismiss() }
+    }
+}
+
+private struct EditorSecondaryButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+        configuration.label.font(.headline).foregroundStyle(.secondary)
+            .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
+            .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
     }
 }
 
@@ -355,7 +419,7 @@ struct CardStudyProgress: View {
         let currentDay = activeIndex.map { days[$0] }
         return ScrollViewReader { reader in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
+                HStack(spacing: 5) {
                     ForEach(Array(days.enumerated()), id: \.offset) { index, day in
                         if day != 0 {
                             Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.tertiary)
@@ -383,7 +447,7 @@ struct CardStudyProgress: View {
     private func progressNode(_ title: String, on: Bool, current: Bool) -> some View {
         let color = current ? MemoTheme.accent : (on ? Color.green : .secondary)
         return Text(title).font(.caption.weight(.semibold)).monospacedDigit()
-            .padding(.horizontal, 10).padding(.vertical, 6)
+            .padding(.horizontal, 8).padding(.vertical, 6)
             .foregroundStyle(color)
             .background(color.opacity(current || on ? 0.14 : 0.06), in: Capsule())
             .overlay(Capsule().strokeBorder(current ? MemoTheme.accent : MemoTheme.line))

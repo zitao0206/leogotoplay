@@ -16,6 +16,16 @@ public struct MemoCoach: Sendable {
             input: String(card.front.prefix(4000))
         )
     }
+
+    public func translate(_ text: String, to language: String) async throws -> String {
+        try await agent.reply(
+            instruction: """
+            Translate the following study material naturally and concisely into \(language).
+            Return only the translation, with no explanation or extra commentary.
+            """,
+            input: String(text.prefix(4000))
+        )
+    }
 }
 
 public struct ModelProfile: Codable, Equatable, Sendable {
