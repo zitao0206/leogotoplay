@@ -203,14 +203,14 @@ private struct ReviewSession: View {
     var body: some View {
         GeometryReader { geometry in
             content(compact: geometry.size.height < 600)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .topTrailing) {
+                    closeButton.padding(.top, 8).padding(.trailing, 12)
+                }
         }
         .frame(minWidth: ReviewSheetPresenter.minimum.width, maxWidth: .infinity,
                minHeight: ReviewSheetPresenter.minimum.height, maxHeight: .infinity)
+        .ignoresSafeArea()
         .background(MemoTheme.canvas)
-        .overlay(alignment: .topTrailing) {
-            closeButton.padding(.top, 8).padding(.trailing, 12)
-        }
         .overlay(alignment: .bottomTrailing) {
             ReviewResizeGrip().frame(width: 26, height: 26).help(T("调整窗口大小"))
         }
