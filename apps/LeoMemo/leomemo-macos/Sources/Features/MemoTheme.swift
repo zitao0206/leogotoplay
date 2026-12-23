@@ -30,6 +30,7 @@ struct MemoActionStyle: ButtonStyle {
         configuration.label.font(.system(size: 13, weight: .semibold))
             .foregroundStyle(Color.white).padding(.horizontal, 16).frame(minHeight: 35)
             .background(MemoTheme.accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
             .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
     }
 }
@@ -71,12 +72,18 @@ extension Recall {
 struct SheetHeader: View {
     let title: String
     @Environment(\.dismiss) private var dismiss
-    init(_ title: String) { self.title = title }
+    let onClose: (() -> Void)?
+    init(_ title: String, onClose: (() -> Void)? = nil) {
+        self.title = title
+        self.onClose = onClose
+    }
     var body: some View {
         HStack {
             Text(title).font(.title2.bold())
             Spacer()
-            Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title2) }
+            Button {
+                if let onClose { onClose() } else { dismiss() }
+            } label: { Image(systemName: "xmark.circle.fill").font(.title2) }
                 .buttonStyle(.plain).foregroundStyle(.secondary)
                 .keyboardShortcut(.cancelAction).help(T("关闭"))
         }

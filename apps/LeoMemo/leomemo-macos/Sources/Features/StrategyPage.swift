@@ -71,7 +71,7 @@ struct StrategyPage: View {
             MacSettingsCard(T("每日上限"), surface: MemoTheme.surface) {
                 limit(T("每日新条目"), T("当天新学条目数量（5–50）"), \.newLimit, 5...50)
                 Divider()
-                limit(T("每日复习上限"), T("当天最多复习到期旧条目数"), \.reviewLimit, 1...500)
+                limit(T("每日复习上限"), T("优先复习逾期最久的条目。自由复习不限量。"), \.reviewLimit, 1...500)
             }
         }
         .sheet(isPresented: $showMethod) { MethodExplainView(days: plan.days).allowsAppTermination() }

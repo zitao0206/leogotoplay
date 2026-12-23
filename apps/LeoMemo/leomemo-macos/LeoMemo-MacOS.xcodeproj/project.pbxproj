@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		4FCFAB2C7A12E8C3F92F0FAE /* LeoMemoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24A346F10279586140EDC87E /* LeoMemoApp.swift */; };
 		6D7DC71CD1AEE3E04BED4276 /* MemoStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ECB17BBEDE6101A034B3796 /* MemoStore.swift */; };
+		1AD2BDBF3B9FDB34A3876007 /* CardEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAA213CA6F5BFD24D343AC54 /* CardEditor.swift */; };
+		273CA1A517D3369B2F51D916 /* CardPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DC8BA1F9E86D6CFA84FD31A /* CardPanel.swift */; };
 		E0D84659FA1806CAF9F3B15B /* FolderSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23237380C436E9B5D970929 /* FolderSource.swift */; };
 		57DB41ED593A806A8DCDDA09 /* LibraryPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C8B4BF174E30261106DEC78 /* LibraryPage.swift */; };
 		D593B5400EF76D8A98E8B685 /* MemoTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66A44C41A16FA9426D740BFA /* MemoTheme.swift */; };
@@ -31,6 +33,8 @@
 /* Begin PBXFileReference section */
 		24A346F10279586140EDC87E /* LeoMemoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoMemoApp.swift; sourceTree = "<group>"; };
 		9ECB17BBEDE6101A034B3796 /* MemoStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoStore.swift; sourceTree = "<group>"; };
+		CAA213CA6F5BFD24D343AC54 /* CardEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardEditor.swift; sourceTree = "<group>"; };
+		1DC8BA1F9E86D6CFA84FD31A /* CardPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardPanel.swift; sourceTree = "<group>"; };
 		C23237380C436E9B5D970929 /* FolderSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderSource.swift; sourceTree = "<group>"; };
 		1C8B4BF174E30261106DEC78 /* LibraryPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryPage.swift; sourceTree = "<group>"; };
 		66A44C41A16FA9426D740BFA /* MemoTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoTheme.swift; sourceTree = "<group>"; };
@@ -100,6 +104,8 @@
 		A10A5F08072090AA1B5B24E4 /* Features */ = {
 			isa = PBXGroup;
 			children = (
+				CAA213CA6F5BFD24D343AC54 /* child */,
+				1DC8BA1F9E86D6CFA84FD31A /* child */,
 				C23237380C436E9B5D970929 /* child */,
 				1C8B4BF174E30261106DEC78 /* child */,
 				66A44C41A16FA9426D740BFA /* child */,
@@ -277,6 +283,8 @@
 			files = (
 				4FCFAB2C7A12E8C3F92F0FAE /* LeoMemoApp.swift in Sources */,
 				6D7DC71CD1AEE3E04BED4276 /* MemoStore.swift in Sources */,
+				1AD2BDBF3B9FDB34A3876007 /* CardEditor.swift in Sources */,
+				273CA1A517D3369B2F51D916 /* CardPanel.swift in Sources */,
 				E0D84659FA1806CAF9F3B15B /* FolderSource.swift in Sources */,
 				57DB41ED593A806A8DCDDA09 /* LibraryPage.swift in Sources */,
 				D593B5400EF76D8A98E8B685 /* MemoTheme.swift in Sources */,

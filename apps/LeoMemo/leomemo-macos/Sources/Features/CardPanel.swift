@@ -1,0 +1,159 @@
+import AppKit
+import SwiftUI
+
+/// The review and editor share the same three full-width actions.
+struct CardActionStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    var tint: Color = .secondary
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+            .foregroundStyle(tint)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 42)
+            .background(tint.opacity(configuration.isPressed ? 0.22 : 0.12),
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
+            .opacity(enabled ? 1 : 0.45)
+    }
+}
+
+extension View {
+    func memoResizableSheet(minimum: NSSize) -> some View {
+        background(SheetWindowSettings(minimum: minimum))
+    }
+
+    func memoResizeGrips(minimum: NSSize) -> some View {
+        overlay {
+            VStack(spacing: 0) {
+                HStack {
+                    ResizeGrip(corner: .topLeft, minimum: minimum)
+                    Spacer()
+                    ResizeGrip(corner: .topRight, minimum: minimum)
+                }
+                Spacer()
+                HStack {
+                    ResizeGrip(corner: .bottomLeft, minimum: minimum)
+                    Spacer()
+                    ResizeGrip(corner: .bottomRight, minimum: minimum)
+                }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+        }
+    }
+}
+
+/// A notebook can present an editor of its own. Configure only this view's sheet.
+private struct SheetWindowSettings: NSViewRepresentable {
+    let minimum: NSSize
+
+    func makeNSView(context: Context) -> SettingsView {
+        let view = SettingsView()
+        view.minimum = minimum
+        return view
+    }
+
+    func updateNSView(_ view: SettingsView, context: Context) {}
+
+    final class SettingsView: NSView {
+        var minimum: NSSize = .zero
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window, self.window === window, window.isSheet else { return }
+                window.styleMask.insert(.resizable)
+                window.contentMinSize = self.minimum
+                window.isMovableByWindowBackground = true
+            }
+        }
+    }
+}
+
+private struct ResizeGrip: View {
+    enum Corner { case topLeft, topRight, bottomLeft, bottomRight }
+
+    let corner: Corner
+    let minimum: NSSize
+
+    var body: some View {
+        Handle(corner: corner, minimum: minimum)
+            .frame(width: 26, height: 26)
+            .help(T("调整窗口大小"))
+    }
+
+    private struct Handle: NSViewRepresentable {
+        let corner: Corner
+        let minimum: NSSize
+
+        func makeNSView(context: Context) -> Grip { Grip() }
+
+        func updateNSView(_ view: Grip, context: Context) {
+            view.corner = corner
+            view.minimum = minimum
+        }
+    }
+
+    private final class Grip: NSView {
+        var corner: Corner = .bottomRight
+        var minimum: NSSize = .zero
+        private var dragStart: (point: NSPoint, frame: NSRect)?
+
+        override func draw(_ dirtyRect: NSRect) {
+            NSColor.tertiaryLabelColor.setStroke()
+            let lines = NSBezierPath()
+            lines.lineWidth = 1.5
+            lines.lineCapStyle = .round
+            let mx = bounds.maxX
+            let my = bounds.maxY
+            for offset in [5.0, 9.0, 13.0] {
+                switch corner {
+                case .bottomRight:
+                    lines.move(to: NSPoint(x: mx - 7 - offset, y: 7))
+                    lines.line(to: NSPoint(x: mx - 7, y: 7 + offset))
+                case .bottomLeft:
+                    lines.move(to: NSPoint(x: 7 + offset, y: 7))
+                    lines.line(to: NSPoint(x: 7, y: 7 + offset))
+                case .topRight:
+                    lines.move(to: NSPoint(x: mx - 7 - offset, y: my - 7))
+                    lines.line(to: NSPoint(x: mx - 7, y: my - 7 - offset))
+                case .topLeft:
+                    lines.move(to: NSPoint(x: 7 + offset, y: my - 7))
+                    lines.line(to: NSPoint(x: 7, y: my - 7 - offset))
+                }
+            }
+            lines.stroke()
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            guard let window else { return }
+            dragStart = (window.convertPoint(toScreen: event.locationInWindow), window.frame)
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let (point, frame) = dragStart, let window else { return }
+            let mouse = window.convertPoint(toScreen: event.locationInWindow)
+            let left = corner == .topLeft || corner == .bottomLeft
+            let top = corner == .topLeft || corner == .topRight
+            let dx = left ? point.x - mouse.x : mouse.x - point.x
+            let dy = top ? mouse.y - point.y : point.y - mouse.y
+            let screen = window.screen?.visibleFrame ?? frame
+            let minFrame = window.frameRect(forContentRect: NSRect(origin: .zero, size: minimum)).size
+
+            // AppKit keeps an attached sheet centered and pins its top edge.
+            let attached = window.isSheet
+            let maxWidth = attached ? 2 * min(frame.midX - screen.minX, screen.maxX - frame.midX)
+                : (left ? frame.maxX - screen.minX : screen.maxX - frame.minX)
+            let maxHeight = top && !attached ? screen.maxY - frame.minY : frame.maxY - screen.minY
+            let width = max(minFrame.width, min(maxWidth, frame.width + dx * (attached ? 2 : 1)))
+            let height = max(minFrame.height, min(maxHeight, frame.height + dy))
+            let x = attached ? frame.midX - width / 2 : (left ? frame.maxX - width : frame.minX)
+            let y = top && !attached ? frame.minY : frame.maxY - height
+            window.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
+        }
+
+        override func mouseUp(with event: NSEvent) { dragStart = nil }
+    }
+}

@@ -244,23 +244,29 @@ final class StudyTests: XCTestCase {
         var lib = MemoLibrary(books: books, cards: words + [
             MemoCard(bookID: books[3].id, front: "A sentence.")
         ])
-        // The short book has only a daily word, the medium one only replays.
-        lib.plan.newLimit = 1
-        for card in words where card.bookID == books[1].id { lib.markMastered(card.id) }
+        // One daily slot per active notebook. The medium book has only replays.
+        lib.plan.newLimit = 3
+        for i in lib.cards.indices where lib.cards[i].bookID == books[1].id {
+            lib.cards[i].started = day(0)
+            lib.cards[i].lastMode = .free
+            lib.cards[i].lastReview = day(0)
+            lib.cards[i].due = day(1)
+        }
         var pass = try XCTUnwrap(lib.freeReview(at: day(0), calendar: cal))
         XCTAssertEqual(pass.gradingMode(for: words[0].id), .daily)
         XCTAssertNil(pass.gradingMode(for: words[1].id))
-        XCTAssertEqual(pass.gradingMode(for: words[4].id), .free)
+        XCTAssertEqual(pass.gradingMode(for: words[4].id), .daily)
+        XCTAssertEqual(pass.gradingMode(for: words[5].id), .free)
         for _ in 0..<8 {
             let ids = pass.cards.map(\.bookID)
-            XCTAssertEqual(pass.cards.count, words.count)
-            XCTAssertEqual(Set(pass.cards.map(\.id)), Set(words.map(\.id)))
-            XCTAssertEqual(Set(ids.prefix(3)), Set(books.prefix(3).map(\.id)))
-            for start in [3, 5] {
+            XCTAssertEqual(pass.cards.count, lib.cards.count)
+            XCTAssertEqual(Set(pass.cards.map(\.id)), Set(lib.cards.map(\.id)))
+            XCTAssertEqual(Set(ids.prefix(4)), Set(books.map(\.id)))
+            for start in [4, 6] {
                 XCTAssertNotEqual(ids[start - 1], ids[start])
                 XCTAssertEqual(Set(ids[start...start + 1]), [books[1].id, books[2].id])
             }
-            XCTAssertTrue(ids.dropFirst(7).allSatisfy { $0 == books[2].id })
+            XCTAssertTrue(ids.dropFirst(8).allSatisfy { $0 == books[2].id })
             pass = try XCTUnwrap(pass.nextPass(in: lib, at: day(0), calendar: cal))
             XCTAssertNotEqual(pass.cards.first?.bookID, ids.last)
         }
@@ -289,38 +295,38 @@ final class StudyTests: XCTestCase {
         let book = Notebook(title: "Core")
         let other = Notebook(title: "Other")
         let words = (0..<137).map { MemoCard(bookID: book.id, front: "word\($0)") }
-        var lib = MemoLibrary(books: [book, other], cards: words + [
-            MemoCard(bookID: other.id, front: "outside"),
-            MemoCard(bookID: book.id, front: "A sample sentence.")
-        ])
+        let items = words + [MemoCard(bookID: book.id, front: "A sample sentence.")]
+        let outside = MemoCard(bookID: other.id, front: "outside")
+        var lib = MemoLibrary(books: [book, other], cards: items + [outside])
         lib.plan.newLimit = 5
         func review(_ filter: StudyQueue.PracticeFilter) throws -> FreeReview {
             try XCTUnwrap(lib.freeReview(filter, in: book.id, at: day(0), calendar: cal))
         }
-        XCTAssertEqual(lib.freeReview(at: day(0), calendar: cal)?.cards.count, 138)
+        XCTAssertEqual(lib.freeReview(at: day(0), calendar: cal)?.cards.count, 139)
         XCTAssertNil(lib.freeReview(in: UUID(), at: day(0), calendar: cal))
         let pass = try review(.newItems)
-        XCTAssertEqual(pass.cards.count, 137)
-        XCTAssertEqual(Set(pass.cards.map(\.id)), Set(words.map(\.id)))
+        XCTAssertEqual(pass.cards.count, 138)
+        XCTAssertEqual(Set(pass.cards.map(\.id)), Set(items.map(\.id)))
         for word in pass.cards {
             let mode = try XCTUnwrap(pass.gradingMode(for: word.id))
             XCTAssertTrue(lib.grade(word.id, .known, mode: mode, at: day(0), calendar: cal))
         }
-        XCTAssertEqual(lib.queue(at: day(0), calendar: cal).learned, 5)
-        XCTAssertEqual(lib.queue(at: day(0), calendar: cal).practiced, 132)
-        XCTAssertEqual(try review(.learnedItems).cards.count, 137)
+        XCTAssertEqual(lib.queue(at: day(0), calendar: cal).learned, 4)
+        XCTAssertEqual(lib.queue(at: day(0), calendar: cal).fresh, [outside])
+        XCTAssertEqual(lib.queue(at: day(0), calendar: cal).practiced, 134)
+        XCTAssertEqual(try review(.learnedItems).cards.count, 138)
         var current = pass
         for _ in 0..<4 {
             let next = try XCTUnwrap(current.nextPass(in: lib, at: day(0), calendar: cal))
             XCTAssertNotEqual(next.cards.first?.id, current.cards.last?.id)
-            XCTAssertEqual(next.cards.count, 137)
-            XCTAssertEqual(Set(next.cards.map(\.id)), Set(words.map(\.id)))
+            XCTAssertEqual(next.cards.count, 138)
+            XCTAssertEqual(Set(next.cards.map(\.id)), Set(items.map(\.id)))
             XCTAssertTrue(next.cards.allSatisfy { next.gradingMode(for: $0.id) == nil && $0.stageDay(in: lib.plan) == 0 })
             current = next
         }
         lib.cards[0].bookID = other.id
         let afterMove = try XCTUnwrap(current.nextPass(in: lib, at: day(0), calendar: cal))
-        XCTAssertEqual(afterMove.cards.count, 136)
+        XCTAssertEqual(afterMove.cards.count, 137)
         XCTAssertTrue(afterMove.cards.allSatisfy { $0.bookID == book.id })
     }
 
@@ -338,15 +344,19 @@ final class StudyTests: XCTestCase {
         XCTAssertNil(next.nextPass(in: lib, at: day(1), calendar: cal))
     }
 
-    func testDirectFreeReviewWithOnlyArchivedOrNoWords() throws {
+    func testDirectFreeReviewWithNoItemsThenOnlyASentenceAndArchivedItems() throws {
         let book = Notebook(title: "Mixed")
-        var lib = MemoLibrary(books: [book], cards: [MemoCard(bookID: book.id, front: "How are you?")])
+        var lib = MemoLibrary(books: [book])
         XCTAssertNil(lib.freeReview(at: day(0), calendar: cal))
+        let sentence = MemoCard(bookID: book.id, front: "How are you?")
+        lib.cards.append(sentence)
+        XCTAssertEqual(lib.freeReview(at: day(0), calendar: cal)?.cards, [sentence])
         let word = MemoCard(bookID: book.id, front: "example")
         lib.cards.append(word)
         lib.markMastered(word.id)
         let replay = try XCTUnwrap(lib.freeReview(at: day(0), calendar: cal))
-        XCTAssertEqual(replay.cards.map(\.id), [word.id])
+        XCTAssertEqual(replay.cards.map(\.id), [sentence.id])
+        XCTAssertEqual(replay.gradingMode(for: sentence.id), .daily)
         XCTAssertNil(replay.gradingMode(for: word.id))
         XCTAssertTrue(lib.cards[1].mastered)
     }
@@ -384,7 +394,7 @@ final class StudyTests: XCTestCase {
         XCTAssertNil(lib.cards[2].lastMode)
     }
 
-    func testFreePoolExcludesMasteredAndNonWordsAndSupportsCustomPlan() throws {
+    func testFreePoolIncludesSentencesAndParagraphsAndSupportsCustomPlan() throws {
         let book = Notebook(title: "Mixed")
         let cards = [MemoCard(bookID: book.id, front: "apple"),
                      MemoCard(bookID: book.id, front: "fox"),
@@ -400,11 +410,11 @@ final class StudyTests: XCTestCase {
         lib.plan.archiveMastered = false
         lib.plan.newLimit = 0
         let pool = lib.queue(at: day(1), calendar: cal).freeCards
-        XCTAssertEqual(pool.map(\.id), [cards[0].id])
+        XCTAssertEqual(pool.map(\.id), [cards[0].id, cards[2].id, cards[3].id])
         XCTAssertTrue(lib.grade(cards[0].id, .known, mode: .free, at: day(1), calendar: cal))
-        XCTAssertNil(lib.cards[0].stageDay(in: lib.plan))
+        XCTAssertEqual(lib.cards[0].stageDay(in: lib.plan), 30)
         XCTAssertTrue(lib.cards[0].mastered)
-        XCTAssertTrue(lib.queue(at: day(2), calendar: cal).freeCards.isEmpty)
+        XCTAssertEqual(lib.queue(at: day(2), calendar: cal).freeCards, Array(cards.suffix(2)))
         let legacy = try JSONEncoder().encode(cards)
         XCTAssertFalse(String(decoding: legacy, as: UTF8.self).contains("lastMode"))
         XCTAssertEqual(try JSONDecoder().decode([MemoCard].self, from: legacy), cards)

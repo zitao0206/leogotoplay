@@ -1,0 +1,324 @@
+import SwiftUI
+import LeogotoMemoKit
+
+/// A checkmark denotes the current collection, including for cards that
+/// still retain the ID of their original notebook while in Mastered.
+struct CardDestinations: View {
+    let books: [Notebook]
+    var current: MemoCard?
+    var includeMastered = true
+    let choose: (UUID?) -> Void
+
+    var body: some View {
+        ForEach(books) { book in
+            Button { choose(book.id) } label: {
+                if let current, !current.mastered, current.bookID == book.id {
+                    Label(book.displayTitle, systemImage: "checkmark")
+                } else {
+                    Text(book.displayTitle)
+                }
+            }
+        }
+        if books.isEmpty, let current {
+            Button(T("默认素材本")) { choose(current.bookID) }
+        }
+        if includeMastered {
+            Divider()
+            Button { choose(nil) } label: {
+                Label(T("已掌握"), systemImage: current?.mastered == true ? "checkmark" : "checkmark.seal")
+            }
+        }
+    }
+}
+
+struct CardEditor: View {
+    @EnvironmentObject private var store: MemoStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: MemoCard
+    @State private var batch: Bool
+    @State private var deleting = false
+    @State private var autoKind: Bool
+    @State private var showNotes = true
+    @FocusState private var focus: Field?
+    @State private var translation: Task<Void, Never>?
+    @State private var confirmTranslation = false
+    @State private var translationFailed = false
+    private let existing: Bool
+    private enum Field { case original, translation, notes }
+    private static let minimum = NSSize(width: 640, height: 520)
+
+    private var hasOriginal: Bool {
+        !draft.front.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    init(card: MemoCard?, defaultBook: Notebook?, text: String = "") {
+        _draft = State(initialValue: card ?? MemoCard(bookID: defaultBook?.id ?? UUID(), front: text))
+        existing = card != nil
+        _batch = State(initialValue: text.contains("\t") || text.contains("\n\n"))
+        _autoKind = State(initialValue: card == nil)
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let compact = geometry.size.height < 610
+            VStack(spacing: compact ? 12 : 20) {
+                VStack(alignment: .leading, spacing: compact ? 10 : 16) {
+                    header(narrow: geometry.size.width < 720)
+                    if batch {
+                        Text(T("空行分隔片段，或每行使用 Tab 分隔原文和译文"))
+                            .font(.headline).foregroundStyle(.secondary)
+                        editor(.original, text: $draft.front, label: T("批量添加"))
+                    } else {
+                        fields(compact: compact, height: geometry.size.height)
+                    }
+                }
+                .padding(compact ? 16 : 22)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .memoPanel(16)
+                actions
+            }
+            .padding(.horizontal, compact ? 20 : 28)
+            .padding(.top, compact ? 17 : 21)
+            .padding(.bottom, compact ? 20 : 28)
+        }
+        .frame(minWidth: Self.minimum.width, idealWidth: 852, maxWidth: .infinity,
+               minHeight: Self.minimum.height, idealHeight: 663, maxHeight: .infinity)
+        .background(MemoTheme.canvas)
+        .memoResizableSheet(minimum: Self.minimum)
+        .memoResizeGrips(minimum: Self.minimum)
+        .dismissOnOutsideClick()
+        .defaultFocus($focus, .original)
+        .onAppear {
+            if !draft.mastered, !store.library.books.contains(where: { $0.id == draft.bookID }),
+               let id = store.library.books.first?.id { draft.bookID = id }
+        }
+        .task(id: batch) {
+            // Wait until the single or batch editor is in the window's responder chain.
+            await Task.yield()
+            if !Task.isCancelled { focus = .original }
+        }
+        .onChange(of: draft.front) { text in
+            if autoKind { draft.kind = .infer(text) }
+            cancelTranslation()
+        }
+        .onChange(of: draft.back) { _ in cancelTranslation() }
+        .onDisappear { cancelTranslation() }
+        .alert(T("删除这张卡片？"), isPresented: $deleting) {
+            Button(T("删除"), role: .destructive) {
+                if store.edit({ $0.cards.removeAll { $0.id == draft.id } }) { dismiss() }
+            }
+            Button(T("取消"), role: .cancel) {}
+        }
+        .dialogAllowsAppTermination()
+        .alert(T("用 AI 翻译替换已有译文？"), isPresented: $confirmTranslation) {
+            Button(T("AI 翻译")) { runTranslation() }
+            Button(T("取消"), role: .cancel) {}
+        }
+        .dialogAllowsAppTermination()
+    }
+
+    private func header(narrow: Bool) -> some View {
+        let book = store.library.books.first { $0.id == draft.bookID } ?? store.library.books.first
+        let title = draft.mastered ? T("已掌握") : (book?.displayTitle ?? T("默认素材本"))
+        return HStack(spacing: narrow ? 8 : 16) {
+            Menu {
+                CardDestinations(books: store.library.books, current: draft, includeMastered: !batch) { target in
+                    draft.move(to: target, plan: store.library.plan)
+                }
+            } label: {
+                Label(title, systemImage: draft.mastered ? "checkmark.seal.fill" : "book")
+                    .lineLimit(1).truncationMode(.tail)
+            }
+            .tint(draft.mastered ? Color.green : .secondary)
+            .frame(maxWidth: batch ? .infinity : (narrow ? 114 : 126), alignment: .leading)
+            .disabled(batch && store.library.books.isEmpty)
+            .help(title)
+
+            if !batch {
+                CardStudyProgress(card: draft, plan: store.library.plan, inline: true, onSelect: progressSelect)
+                    .controlSize(narrow ? .small : .regular)
+                Menu {
+                    ForEach(MemoCard.Kind.allCases, id: \.self) { kind in
+                        Button {
+                            autoKind = false
+                            draft.kind = kind
+                        } label: {
+                            if kind == draft.kind {
+                                Label(kind.label, systemImage: "checkmark")
+                            } else {
+                                Text(kind.label)
+                            }
+                        }
+                    }
+                } label: {
+                    Text(draft.kind.label)
+                }
+                .fixedSize()
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .font(.system(size: 13, weight: .semibold))
+        .tint(.secondary)
+        .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private func fields(compact: Bool, height: CGFloat) -> some View {
+        let gap: CGFloat = compact ? 6 : 9
+        let heading = Font.system(size: 14, weight: .semibold)
+        VStack(alignment: .leading, spacing: gap) {
+            Text(T("英文原文")).font(heading)
+            editor(.original, text: $draft.front, label: T("英文原文"))
+        }
+        VStack(alignment: .leading, spacing: gap) {
+            HStack {
+                Text(T("中文译文（可选）")).font(heading)
+                Spacer()
+                Button {
+                    if draft.definition.isEmpty { runTranslation() }
+                    else { confirmTranslation = true }
+                } label: {
+                    HStack(spacing: 6) {
+                        if translation != nil { ProgressView().controlSize(.small) }
+                        else { Image(systemName: "sparkles") }
+                        Text(T("AI 翻译"))
+                    }
+                    .font(heading).foregroundStyle(MemoTheme.accent)
+                    .frame(minHeight: 22).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!hasOriginal || translation != nil)
+            }
+            editor(.translation, text: $draft.back, label: T("中文译文（可选）"))
+                .frame(maxHeight: height * (showNotes ? 0.14 : 0.28))
+            if translationFailed {
+                Text(T("翻译失败，请检查云端 Key")).font(.caption).foregroundStyle(.red)
+            }
+        }
+        Divider()
+        VStack(alignment: .leading, spacing: gap) {
+            HStack {
+                Label(T("记忆要点"), systemImage: "lightbulb")
+                    .font(.headline).foregroundStyle(MemoTheme.accent)
+                Spacer()
+                Button {
+                    if focus == .notes { focus = .original }
+                    showNotes.toggle()
+                } label: {
+                    Image(systemName: showNotes ? "eye.slash" : "eye")
+                        .frame(width: 30, height: 22).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(showNotes ? T("隐藏记忆要点") : T("显示记忆要点"))
+                .accessibilityLabel(showNotes ? T("隐藏记忆要点") : T("显示记忆要点"))
+            }
+            if showNotes {
+                editor(.notes, text: Binding(get: { draft.memo ?? "" }, set: { draft.memo = $0 }),
+                       label: T("记忆要点"), placeholder: T("添加关键词、搭配或用法…"))
+            }
+        }
+    }
+
+    private func editor(_ field: Field, text: Binding<String>, label: String,
+                        placeholder: String = "") -> some View {
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let focused = focus == field
+        return TextEditor(text: text)
+            .scrollContentBackground(.hidden)
+            .focused($focus, equals: field)
+            .accessibilityLabel(label)
+            .frame(maxWidth: .infinity, minHeight: 42, maxHeight: .infinity)
+            .overlay(alignment: .topLeading) {
+                if text.wrappedValue.isEmpty && !placeholder.isEmpty {
+                    Text(placeholder).foregroundStyle(.secondary).padding(.horizontal, 5)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .font(.system(size: 16)).lineSpacing(4)
+            .padding(.horizontal, 8).padding(.vertical, 10)
+            .background {
+                shape.fill(Color(red: 0.108, green: 0.108, blue: 0.116))
+                    .onTapGesture { focus = field }
+            }
+            .overlay(shape.strokeBorder(focused ? MemoTheme.accent : Color.white.opacity(0.14),
+                                        lineWidth: focused ? 1.5 : 1).allowsHitTesting(false))
+    }
+
+    private var actions: some View {
+        HStack(spacing: 12) {
+            if existing {
+                Button(role: .destructive) { deleting = true } label: {
+                    Label(T("删除"), systemImage: "trash")
+                }.buttonStyle(CardActionStyle(tint: .red))
+            } else {
+                Button {
+                    cancelTranslation()
+                    if draft.mastered { draft.move(to: draft.bookID, plan: store.library.plan) }
+                    batch.toggle()
+                } label: {
+                    Label(batch ? T("单条添加") : T("批量添加"), systemImage: batch ? "square" : "square.stack")
+                }.buttonStyle(CardActionStyle())
+            }
+            Button { dismiss() } label: {
+                Label(T("取消"), systemImage: "xmark")
+            }.buttonStyle(CardActionStyle()).keyboardShortcut(.cancelAction)
+            Button { save() } label: {
+                Label(existing ? T("保存") : T("添加条目"), systemImage: existing ? "checkmark" : "plus")
+            }
+            .buttonStyle(CardActionStyle(tint: MemoTheme.accent))
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(!hasOriginal || translation != nil)
+        }
+    }
+
+    private func cancelTranslation() {
+        translation?.cancel()
+        translation = nil
+        translationFailed = false
+    }
+
+    private func runTranslation() {
+        let source = draft.front.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty, translation == nil else { return }
+        translationFailed = false
+        translation = Task {
+            do {
+                let value = try await store.translate(text: source)
+                guard !Task.isCancelled else { return }
+                let translated = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                if translated.isEmpty { translationFailed = true }
+                else { draft.back = translated }
+            } catch {
+                guard !Task.isCancelled else { return }
+                translationFailed = true
+            }
+            translation = nil
+        }
+    }
+
+    private func progressSelect(_ index: Int) {
+        // Tap D0 again on a learned card to reset it back to a new word.
+        if index == 0 && draft.started != nil {
+            draft.resetToNew()
+        } else {
+            draft.applyStage(index, plan: store.library.plan)
+        }
+    }
+
+    private func save() {
+        var card = draft
+        card.front = card.front.trimmingCharacters(in: .whitespacesAndNewlines)
+        card.back = card.back.trimmingCharacters(in: .whitespacesAndNewlines)
+        if card.memoryNote.isEmpty { card.memo = nil }
+        if store.edit({ library in
+            if library.books.isEmpty && !card.mastered {
+                let first = Notebook(title: T("默认素材本"))
+                library.books.append(first)
+                card.bookID = first.id
+            }
+            if batch { library.addText(card.front, to: card.bookID) }
+            else if let index = library.cards.firstIndex(where: { $0.id == card.id }) { library.cards[index] = card }
+            else { library.cards.append(card) }
+        }) { dismiss() }
+    }
+}

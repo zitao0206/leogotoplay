@@ -14,7 +14,6 @@ struct NotebookDetail: View {
     @State private var selecting = false
     @State private var selection = Set<UUID>()
     @FocusState private var focus: Field?
-    @State private var resizer: ResizeGuard?
     private let minSheetSize = NSSize(width: 520, height: 360)
 
     private enum Field { case title }
@@ -50,11 +49,7 @@ struct NotebookDetail: View {
                alignment: .topLeading)
         .background(MemoTheme.canvas)
         .dismissOnOutsideClick()
-        .onAppear {
-            applyResizable()
-            resizer = ResizeGuard(min: minSheetSize)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { applyResizable() }
-        }
+        .memoResizableSheet(minimum: minSheetSize)
         .onChange(of: focus) { if $0 != .title && renaming { finishRename() } }
         .sheet(item: $editor) { target in
             CardEditor(card: target.card, defaultBook: book).allowsAppTermination()
@@ -115,6 +110,9 @@ struct NotebookDetail: View {
                             NotebookEntryRow(card: card, stage: card.stageDay(in: store.library.plan),
                                              selecting: selecting, selected: selection.contains(card.id),
                                              open: { activate(card) })
+                                .contextMenu {
+                                    if !selecting { moveMenu([card.id], current: card) }
+                                }
                         }
                     }
                     .padding(.horizontal, 20).padding(.vertical, 16)
@@ -148,8 +146,6 @@ struct NotebookDetail: View {
     private var footer: some View {
         HStack(spacing: 12) {
             Spacer()
-            Button(T("取消")) { dismiss() }
-                .buttonStyle(NotebookOutlineButton())
             if !isFixed {
                 Button(role: .destructive) {
                     guard finishRename(), let book else { return }
@@ -157,6 +153,8 @@ struct NotebookDetail: View {
                 } label: { Label(T("删除本子"), systemImage: "trash") }
                     .buttonStyle(NotebookOutlineButton(destructive: true))
             }
+            Button(T("取消")) { dismiss() }
+                .buttonStyle(NotebookOutlineButton())
         }
         .padding(.horizontal, 20).padding(.vertical, 14)
     }
@@ -204,10 +202,22 @@ struct NotebookDetail: View {
         }
         .buttonStyle(.plain).foregroundStyle(MemoTheme.accent)
         .keyboardShortcut("a", modifiers: .command)
+        moveMenu(selection).disabled(selection.isEmpty)
         Button(T("删除"), role: .destructive) { removal = .cards(selection) }
             .buttonStyle(NotebookOutlineButton(destructive: true))
             .disabled(selection.isEmpty)
         Button(T("取消")) { endSelection() }.buttonStyle(NotebookOutlineButton())
+    }
+
+    private func moveMenu(_ ids: Set<UUID>, current: MemoCard? = nil) -> some View {
+        Menu(T("移动到")) {
+            CardDestinations(books: store.library.books, current: current, includeMastered: !isFixed) { target in
+                guard finishRename() else { return }
+                if store.edit({ $0.move(ids, to: target) }) { endSelection() }
+            }
+        }
+        .fixedSize()
+        .disabled(isFixed && store.library.books.isEmpty)
     }
 
     private func beginRename(_ book: Notebook) {
@@ -237,17 +247,6 @@ struct NotebookDetail: View {
         selection.removeAll()
     }
 
-    private func applyResizable() {
-        guard let main = NSApp.mainWindow else { return }
-        let all = NSApp.windows.filter { $0 !== main && $0.isVisible }
-        for window in all {
-            window.styleMask.insert(.resizable)
-            window.contentMinSize = minSheetSize
-            window.contentMaxSize = NSSize(width: 2400, height: 1600)
-            window.isMovableByWindowBackground = true
-        }
-    }
-
     private func activate(_ card: MemoCard) {
         guard finishRename() else { return }
         if selecting {
@@ -264,32 +263,6 @@ struct NotebookDetail: View {
         case .cards(let ids):
             if store.edit({ $0.cards.removeAll { ids.contains($0.id) } }) { endSelection() }
         }
-    }
-}
-
-private final class ResizeGuard {
-    private let min: NSSize
-
-    init(min: NSSize) {
-        self.min = min
-        let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(clamp),
-                           name: NSWindow.didEndLiveResizeNotification, object: nil)
-        center.addObserver(self, selector: #selector(clamp),
-                           name: NSWindow.didResizeNotification, object: nil)
-    }
-
-    deinit { NotificationCenter.default.removeObserver(self) }
-
-    @objc private func clamp() {
-        guard let main = NSApp.mainWindow else { return }
-        let targets = NSApp.windows.filter { $0 !== main && $0.isVisible }
-        guard let primary = targets.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { return }
-        primary.contentMinSize = min
-        var frame = primary.frame
-        frame.size.width = max(frame.size.width, min.width)
-        frame.size.height = max(frame.size.height, min.height)
-        primary.setFrame(frame, display: true, animate: false)
     }
 }
 
