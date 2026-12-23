@@ -49,7 +49,7 @@ struct NotebookDetail: View {
                alignment: .topLeading)
         .background(MemoTheme.canvas)
         .dismissOnOutsideClick()
-        .memoResizableSheet(minimum: minSheetSize)
+        .memoResizableSheet(minimum: minSheetSize, defaultSize: NSSize(width: 720, height: 560))
         .onChange(of: focus) { if $0 != .title && renaming { finishRename() } }
         .sheet(item: $editor) { target in
             CardEditor(card: target.card, defaultBook: book).allowsAppTermination()
@@ -153,7 +153,7 @@ struct NotebookDetail: View {
                 } label: { Label(T("删除本子"), systemImage: "trash") }
                     .buttonStyle(NotebookOutlineButton(destructive: true))
             }
-            Button(T("取消")) { dismiss() }
+            Button(T("确认")) { dismiss() }
                 .buttonStyle(NotebookOutlineButton())
         }
         .padding(.horizontal, 20).padding(.vertical, 14)

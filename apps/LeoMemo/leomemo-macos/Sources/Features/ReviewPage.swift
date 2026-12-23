@@ -682,7 +682,9 @@ private struct TranslationSession: View {
     @State private var index = 0
     @State private var answer = ""
     @State private var submitted = false
+    @State private var showToday = true
     @State private var showHint = false
+    @State private var editing: MemoCard?
     @State private var known = 0
     @State private var unsure = 0
     @State private var missed = 0
@@ -697,6 +699,10 @@ private struct TranslationSession: View {
                minHeight: ReviewSheetPresenter.minimum.height, maxHeight: .infinity)
         .background(MemoTheme.canvas)
         .ignoresSafeArea()
+        .sheet(item: $editing, onDismiss: syncAfterEditing) { card in
+            CardEditor(card: card, defaultBook: store.library.books.first { $0.id == card.bookID })
+                .allowsAppTermination()
+        }
     }
 
     private func content(compact: Bool) -> some View {
@@ -745,20 +751,23 @@ private struct TranslationSession: View {
                 Spacer(minLength: 12)
                 CardStudyProgress(card: card, plan: store.library.plan, inline: true)
             }
-            ScrollView {
-                Text(prompt).font(.system(size: 20, weight: .medium))
-                    .lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Text(T("你的翻译")).font(.headline).foregroundStyle(.secondary)
             if !submitted {
-                answerEditor
-                Button { showHint.toggle() } label: {
-                    Label(T("学习记录"), systemImage: "lightbulb").foregroundStyle(MemoTheme.accent)
-                }.buttonStyle(.plain)
+                ScrollView {
+                    Text(prompt).font(.system(size: 18, weight: .medium))
+                        .lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                collapsibleHeader(title: T("今日学习"), systemImage: "square.and.pencil",
+                                 expanded: showToday, action: { showToday.toggle() })
+                if showToday {
+                    answerEditor
+                }
+                collapsibleHeader(title: T("历史学习"), systemImage: "lightbulb",
+                                 expanded: showHint, action: { showHint.toggle() })
                 if showHint {
                     ScrollView {
                         if let memo = card.memo, !memo.isEmpty {
-                            Text(memo).font(.callout).foregroundStyle(.secondary)
+                            Text(memo.replacingOccurrences(of: "\(T("你的翻译"))\n", with: ""))
+                                .font(.callout).foregroundStyle(.secondary)
                                 .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             Text(T("暂无学习记录")).font(.callout).foregroundStyle(.secondary)
@@ -767,22 +776,51 @@ private struct TranslationSession: View {
                     }.frame(maxHeight: compact ? 120 : 180)
                 }
             } else {
-                Text(answer.isEmpty ? "—" : answer)
-                    .font(.system(size: 16)).textSelection(.enabled)
-                Divider()
-                Text(T("参考译文")).font(.headline).foregroundStyle(MemoTheme.accent)
-                referenceText(reference, memo: card.memo)
-                if let memo = card.memo, !memo.isEmpty {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Image(systemName: "lightbulb").foregroundStyle(MemoTheme.accent)
-                        Text(T("学习笔记")).font(.headline).foregroundStyle(MemoTheme.accent)
-                        Text(memo).font(.callout).foregroundStyle(.secondary)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: compact ? 12 : 18) {
+                        Text(reference).font(.system(size: 19, weight: .medium))
+                            .lineSpacing(5).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(prompt).font(.system(size: 16)).foregroundStyle(.secondary)
+                            .lineSpacing(4).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Divider()
+                        Label(T("学习笔记"), systemImage: "lightbulb")
+                            .font(.headline).foregroundStyle(MemoTheme.accent)
+                        if let memo = card.memo, !memo.isEmpty {
+                            Text(memo.replacingOccurrences(of: "\(T("你的翻译"))\n", with: ""))
+                                .font(.callout).foregroundStyle(.secondary)
+                                .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            Text(T("暂无学习记录")).font(.callout).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
             }
         }
         .padding(compact ? 16 : 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .memoPanel(16).id(card.id)
+    }
+
+    @ViewBuilder
+    private func collapsibleHeader(title: String, systemImage: String, expanded: Bool,
+                                   action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(alignment: .center, spacing: 7) {
+                Image(systemName: systemImage)
+                    .imageScale(.small)
+                Text(title)
+                Spacer(minLength: 8)
+                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    .imageScale(.small)
+            }
+            .font(.callout.weight(.medium))
+            .foregroundStyle(MemoTheme.accent)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var answerEditor: some View {
@@ -793,47 +831,85 @@ private struct TranslationSession: View {
             .padding(.horizontal, 8).padding(.vertical, 10)
             .frame(minHeight: 100)
             .background { shape.fill(Color(red: 0.108, green: 0.108, blue: 0.116)) }
+            .overlay(alignment: .topLeading) {
+                if answer.isEmpty {
+                    Text(T("请在这里尝试把中文翻译成英文..."))
+                        .font(.system(size: 16)).lineSpacing(4)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8).padding(.vertical, 10)
+                        .allowsHitTesting(false)
+                }
+            }
             .overlay(shape.strokeBorder(MemoTheme.accent, lineWidth: 1.5))
     }
 
     private func actions(_ card: MemoCard) -> some View {
         HStack(spacing: 12) {
-            if !submitted {
-                Button { grade(card, .known) } label: {
-                    let completed = session.freeReview == nil && index == session.cards.count - 1
-                    Label(completed ? T("今日已经完成") : T("保存并继续"),
-                          systemImage: completed ? "checkmark.circle.fill" : "arrow.right")
-                }.buttonStyle(CardActionStyle(tint: MemoTheme.accent)).keyboardShortcut(.defaultAction)
+            Button {
+                if submitted {
+                    editing = card
+                } else {
+                    revealOriginal(card)
+                }
+            } label: {
+                Label(submitted ? T("编辑") : T("查看原文"),
+                      systemImage: submitted ? "pencil" : "doc.text")
+            }.buttonStyle(CardActionStyle())
+            Button { grade(card, .known) } label: {
+                let completed = session.freeReview == nil && index == session.cards.count - 1
+                Label(completed ? T("今日已经完成") : T("保存并继续"),
+                      systemImage: completed ? "checkmark.circle.fill" : "arrow.right")
+            }.buttonStyle(CardActionStyle(tint: MemoTheme.accent)).keyboardShortcut(.defaultAction)
+        }
+    }
+
+    private func syncAfterEditing() {
+        guard session.cards.indices.contains(index) else { return }
+        let cardID = session.cards[index].id
+        if let updated = store.library.cards.first(where: { $0.id == cardID }) {
+            session.cards[index] = updated
+        } else {
+            session.cards.remove(at: index)
+            if session.cards.isEmpty {
+                close()
             } else {
-                Button { grade(card, .unsure) } label: {
-                    Label(T("稍后再练"), systemImage: "clock.arrow.circlepath")
-                }.buttonStyle(CardActionStyle())
-                Button { grade(card, .known) } label: {
-                    let completed = session.freeReview == nil && index == session.cards.count - 1
-                    Label(completed ? T("今日已经完成") : T("通过并继续"),
-                          systemImage: completed ? "checkmark.circle.fill" : "checkmark")
-                }.buttonStyle(CardActionStyle(tint: MemoTheme.accent)).keyboardShortcut(.defaultAction)
+                index = min(index, session.cards.count - 1)
+                resetCard()
             }
         }
     }
 
-    private func grade(_ card: MemoCard, _ result: Recall) {
-        let mode = session.gradingMode(for: card) ?? .daily
+    private func revealOriginal(_ card: MemoCard) {
+        saveTranslation(card)
+        submitted = true
+    }
+
+    private func saveTranslation(_ card: MemoCard) {
         let translation = answer.trimmingCharacters(in: .whitespacesAndNewlines)
-        let translationTitle = T("你的翻译")
+        guard !translation.isEmpty else { return }
+        let dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: "zh-Hans")
+        dateFormatter.dateFormat = "yyyy年 M月d日 EEE"
+        let recordTitle = "\(dateFormatter.string(from: store.today)) \(T("学习记录"))："
         var savedMemo: String?
         _ = store.edit { lib in
-            if !translation.isEmpty, let cardIndex = lib.cards.firstIndex(where: { $0.id == card.id }) {
-                let entry = "\(translationTitle)\n\(translation)"
-                let notes = lib.cards[cardIndex].memo?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let combined = notes.isEmpty ? entry : notes + "\n\n" + entry
-                lib.cards[cardIndex].memo = combined
-                savedMemo = combined
-            }
-            _ = lib.grade(card.id, result, mode: mode)
+            guard let cardIndex = lib.cards.firstIndex(where: { $0.id == card.id }) else { return }
+            let entry = "\(recordTitle)\n\(translation)"
+            let notes = lib.cards[cardIndex].memo?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let combined = notes.isEmpty ? entry : notes + "\n\n" + entry
+            lib.cards[cardIndex].memo = combined
+            savedMemo = combined
         }
         if let savedMemo, session.cards.indices.contains(index) {
             session.cards[index].memo = savedMemo
+        }
+    }
+
+    private func grade(_ card: MemoCard, _ result: Recall) {
+        if !submitted { saveTranslation(card) }
+        let mode = session.gradingMode(for: card) ?? .daily
+        _ = store.edit { lib in
+            _ = lib.grade(card.id, result, mode: mode)
         }
         switch result {
         case .known: known += 1
@@ -846,6 +922,7 @@ private struct TranslationSession: View {
     private func resetCard() {
         answer = ""
         submitted = false
+        showToday = true
         showHint = false
     }
 
@@ -894,12 +971,20 @@ private struct ReviewSheetPresenter: NSViewRepresentable {
     @Binding var session: Session?
     let store: MemoStore
 
-    func makeNSView(context: Context) -> Anchor { Anchor() }
+    func makeNSView(context: Context) -> Anchor {
+        let anchor = Anchor()
+        let session = $session
+        anchor.closeSession = { session.wrappedValue = nil }
+        return anchor
+    }
 
     func updateNSView(_ anchor: Anchor, context: Context) {
         guard let session else { anchor.close(); return }
         guard anchor.sheet == nil, let parent = anchor.window else { return }
-        let root = sessionRoot(session: session, close: { self.session = nil })
+        // Do not capture the homepage Binding in the child window's SwiftUI graph.
+        // That graph can be dismantled by a Tab switch before this window is closed.
+        let close = anchor.closeSession
+        let root = sessionRoot(session: session, close: close)
             .environmentObject(store)
             .environment(\.locale, context.environment.locale)
             .environment(\.layoutDirection, context.environment.layoutDirection)
@@ -907,9 +992,7 @@ private struct ReviewSheetPresenter: NSViewRepresentable {
             .tint(MemoTheme.accent)
         let content = NSHostingView(rootView: root)
         content.sizingOptions = []
-        let visible = parent.screen?.visibleFrame.size ?? NSScreen.main?.visibleFrame.size
-        let initial = NSSize(width: max(Self.minimum.width, min(852, (visible?.width ?? 920) - 64)),
-                             height: max(Self.minimum.height, min(663, (visible?.height ?? 750) - 80)))
+        let initial = Self.defaultSize
         let sheet = NSWindow(contentRect: NSRect(origin: .zero, size: initial),
                              styleMask: [.titled, .fullSizeContentView, .resizable],
                              backing: .buffered, defer: false)
@@ -937,21 +1020,33 @@ private struct ReviewSheetPresenter: NSViewRepresentable {
     }
 
     static let minimum = NSSize(width: 640, height: 520)
+    static let defaultSize = NSSize(width: 1180, height: 700)
 
     static func dismantleNSView(_ anchor: Anchor, coordinator: ()) { anchor.close() }
 
     final class Anchor: NSView {
         var sheet: NSWindow?
+        var closeSession: () -> Void = {}
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            NotificationCenter.default.addObserver(self, selector: #selector(parentWillClose),
+                                                   name: NSWindow.willCloseNotification, object: window)
+        }
+
+        @objc private func parentWillClose() { close() }
 
         func close() {
             guard let sheet else { return }
             self.sheet = nil
+            sheet.contentView = nil
             // Tab switching dismantles this representable during a SwiftUI graph update.
-            // Defer AppKit window teardown so its structural-region display pass cannot
-            // read attributes from the graph that is currently being destroyed.
-            DispatchQueue.main.async {
+            // Detach its hosting view before the deferred AppKit window teardown.
+            DispatchQueue.main.async { [weak self] in
                 sheet.parent?.removeChildWindow(sheet)
                 sheet.close()
+                self?.closeSession()
             }
         }
     }

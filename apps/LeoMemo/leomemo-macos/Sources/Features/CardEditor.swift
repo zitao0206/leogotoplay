@@ -45,7 +45,7 @@ struct CardEditor: View {
     @State private var translationError: String?
     private let existing: Bool
     private enum Field { case original, translation, notes }
-    private static let minimum = NSSize(width: 640, height: 520)
+    private static let minimum = NSSize(width: 700, height: 550)
 
     private var hasOriginal: Bool {
         !draft.front.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -81,10 +81,10 @@ struct CardEditor: View {
             .padding(.top, compact ? 17 : 21)
             .padding(.bottom, compact ? 20 : 28)
         }
-        .frame(minWidth: Self.minimum.width, idealWidth: 852, maxWidth: .infinity,
-               minHeight: Self.minimum.height, idealHeight: 663, maxHeight: .infinity)
+        .frame(minWidth: Self.minimum.width, idealWidth: 912, maxWidth: .infinity,
+               minHeight: Self.minimum.height, idealHeight: 693, maxHeight: .infinity)
         .background(MemoTheme.canvas)
-        .memoResizableSheet(minimum: Self.minimum)
+        .memoResizableSheet(minimum: Self.minimum, defaultSize: NSSize(width: 912, height: 693))
         .memoResizeGrips(minimum: Self.minimum)
         .dismissOnOutsideClick()
         .defaultFocus($focus, .original)

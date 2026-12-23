@@ -52,9 +52,6 @@ struct LibraryPage: View {
     }
 
     @ViewBuilder private var overview: some View {
-        Text(String(format: T("%d 个素材本 · 1 个固定分组"), store.library.books.count))
-            .font(.callout).foregroundStyle(.secondary)
-        Text(T("导入素材")).font(.headline)
         HStack(spacing: 14) {
             importOption("doc.on.clipboard", T("文本导入"), T("粘贴或逐个添加片段与对照")) { sheet = .add }
             importOption("folder", T("本地导入"), T("指定本地文本素材文件夹，随用随取")) {

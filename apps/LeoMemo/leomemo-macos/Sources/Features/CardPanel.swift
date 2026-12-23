@@ -20,8 +20,8 @@ struct CardActionStyle: ButtonStyle {
 }
 
 extension View {
-    func memoResizableSheet(minimum: NSSize) -> some View {
-        background(SheetWindowSettings(minimum: minimum))
+    func memoResizableSheet(minimum: NSSize, defaultSize: NSSize? = nil) -> some View {
+        background(SheetWindowSettings(minimum: minimum, defaultSize: defaultSize))
     }
 
     func memoResizeGrips(minimum: NSSize) -> some View {
@@ -47,10 +47,12 @@ extension View {
 /// A notebook can present an editor of its own. Configure only this view's sheet.
 private struct SheetWindowSettings: NSViewRepresentable {
     let minimum: NSSize
+    let defaultSize: NSSize?
 
     func makeNSView(context: Context) -> SettingsView {
         let view = SettingsView()
         view.minimum = minimum
+        view.defaultSize = defaultSize
         return view
     }
 
@@ -58,16 +60,19 @@ private struct SheetWindowSettings: NSViewRepresentable {
 
     final class SettingsView: NSView {
         var minimum: NSSize = .zero
+        var defaultSize: NSSize?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard let window else { return }
-            DispatchQueue.main.async { [weak self, weak window] in
-                guard let self, let window, self.window === window, window.isSheet else { return }
-                window.styleMask.insert(.resizable)
-                window.contentMinSize = self.minimum
-                window.isMovableByWindowBackground = true
+            guard let window, window.isSheet else { return }
+            // Set the initial frame before the sheet's first visible layout pass.
+            // Deferring this to the next runloop briefly shows a smaller content-sized sheet.
+            window.styleMask.insert(.resizable)
+            window.contentMinSize = minimum
+            if let defaultSize {
+                window.setContentSize(defaultSize)
             }
+            window.isMovableByWindowBackground = true
         }
     }
 }
