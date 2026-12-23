@@ -39,12 +39,12 @@ struct SettingsPage: View {
 
     private var modelSummary: String {
         guard let profile = store.profile else { return T("未配置") }
-        if profile.builtIn == true {
+        if profile.isFileModel {
             let name = profile.localFilePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? profile.model
             return T("本地") + " " + (name.isEmpty ? T("未配置") : name)
         }
         let name = profile.model.isEmpty ? T("未配置") : profile.model
-        return T("手动配置") + " " + name
+        return (profile.localService == true ? T("本机服务") : T("手动配置")) + " " + name
     }
 
     var body: some View {
@@ -57,7 +57,7 @@ struct SettingsPage: View {
             MacSettingsCard(T("模型配置"), surface: MemoTheme.surface) {
                 Button { store.showModel = true } label: {
                     MacSettingRow(T("选择模型")) {
-                        Text(modelSummary).foregroundStyle(.secondary)
+                        Text(modelSummary).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
                         Image(systemName: "chevron.forward").foregroundStyle(.secondary)
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain)

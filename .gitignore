@@ -26,3 +26,6 @@ packages/*/.swiftpm/
 
 # 本机私有：真机签名用的 Team ID（scripts/generate_xcodeproj.py 会读）
 scripts/devteam.local
+
+# Optional offline copy of the pinned llama.cpp release
+packages/LeoAgent/Vendor/

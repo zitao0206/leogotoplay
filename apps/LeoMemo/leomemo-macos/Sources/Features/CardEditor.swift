@@ -42,7 +42,7 @@ struct CardEditor: View {
     @FocusState private var focus: Field?
     @State private var translation: Task<Void, Never>?
     @State private var confirmTranslation = false
-    @State private var translationFailed = false
+    @State private var translationError: String?
     private let existing: Bool
     private enum Field { case original, translation, notes }
     private static let minimum = NSSize(width: 640, height: 520)
@@ -167,12 +167,12 @@ struct CardEditor: View {
         let gap: CGFloat = compact ? 6 : 9
         let heading = Font.system(size: 14, weight: .semibold)
         VStack(alignment: .leading, spacing: gap) {
-            Text(T("英文原文")).font(heading)
-            editor(.original, text: $draft.front, label: T("英文原文"))
+            Text(T("原文")).font(heading)
+            editor(.original, text: $draft.front, label: T("原文"))
         }
         VStack(alignment: .leading, spacing: gap) {
             HStack {
-                Text(T("中文译文（可选）")).font(heading)
+                Text(T("译文")).font(heading)
                 Spacer()
                 Button {
                     if draft.definition.isEmpty { runTranslation() }
@@ -189,16 +189,16 @@ struct CardEditor: View {
                 .buttonStyle(.plain)
                 .disabled(!hasOriginal || translation != nil)
             }
-            editor(.translation, text: $draft.back, label: T("中文译文（可选）"))
+            editor(.translation, text: $draft.back, label: T("译文"))
                 .frame(maxHeight: height * (showNotes ? 0.14 : 0.28))
-            if translationFailed {
-                Text(T("翻译失败，请检查云端 Key")).font(.caption).foregroundStyle(.red)
+            if let translationError {
+                Text(translationError).font(.caption).foregroundStyle(.red)
             }
         }
         Divider()
         VStack(alignment: .leading, spacing: gap) {
             HStack {
-                Label(T("记忆要点"), systemImage: "lightbulb")
+                Label(T("学习笔记"), systemImage: "lightbulb")
                     .font(.headline).foregroundStyle(MemoTheme.accent)
                 Spacer()
                 Button {
@@ -209,12 +209,12 @@ struct CardEditor: View {
                         .frame(width: 30, height: 22).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(showNotes ? T("隐藏记忆要点") : T("显示记忆要点"))
-                .accessibilityLabel(showNotes ? T("隐藏记忆要点") : T("显示记忆要点"))
+                .help(showNotes ? T("隐藏学习笔记") : T("显示学习笔记"))
+                .accessibilityLabel(showNotes ? T("隐藏学习笔记") : T("显示学习笔记"))
             }
             if showNotes {
                 editor(.notes, text: Binding(get: { draft.memo ?? "" }, set: { draft.memo = $0 }),
-                       label: T("记忆要点"), placeholder: T("添加关键词、搭配或用法…"))
+                       label: T("学习笔记"), placeholder: T("添加关键词、搭配或用法…"))
             }
         }
     }
@@ -274,23 +274,23 @@ struct CardEditor: View {
     private func cancelTranslation() {
         translation?.cancel()
         translation = nil
-        translationFailed = false
+        translationError = nil
     }
 
     private func runTranslation() {
         let source = draft.front.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !source.isEmpty, translation == nil else { return }
-        translationFailed = false
+        translationError = nil
         translation = Task {
             do {
                 let value = try await store.translate(text: source)
                 guard !Task.isCancelled else { return }
                 let translated = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                if translated.isEmpty { translationFailed = true }
+                if translated.isEmpty { translationError = T("模型未返回有效内容，请重试。") }
                 else { draft.back = translated }
             } catch {
                 guard !Task.isCancelled else { return }
-                translationFailed = true
+                translationError = store.modelError(error)
             }
             translation = nil
         }

@@ -32,3 +32,23 @@ final class ChatAgentTests: XCTestCase {
         XCTAssertThrowsError(try ChatAgent.parse(Data(), status: 200))
     }
 }
+
+extension ChatAgentTests {
+    func testServiceIsOnlyLoopbackAndDoesNotSendKey() throws {
+        for badValue in ["https://example.com/v1", "http://localhost@example.com",
+                         "http://localhost.evil", "http://127.0.0.1/?key=secret"] {
+            XCTAssertThrowsError(try LocalChatService(badValue))
+        }
+        let service = try LocalChatService("http://127.0.0.1:1234")
+        let request = try service.client(model: "x").request(instruction: "test", input: "test")
+        XCTAssertEqual(request.url?.absoluteString, "http://127.0.0.1:1234/v1/chat/completions")
+        XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+    }
+
+    func testDiscovery() throws {
+        let data = Data(#"{"data":[{"id":"B"},{"id":"A"},{"id":"B"},{"id":""}]}"#.utf8)
+        XCTAssertEqual(try LocalChatService.modelIDs(data, status: 200), ["A", "B"])
+        XCTAssertThrowsError(try LocalChatService.modelIDs(data, status: 403))
+        XCTAssertThrowsError(try LocalChatService.modelIDs(Data(), status: 200))
+    }
+}

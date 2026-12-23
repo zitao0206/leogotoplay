@@ -12,6 +12,7 @@ public enum AgentError: Error, Equatable {
 /// Base URL is the service root including its optional version path.
 public struct ChatAgent: TextAgent {
     private let endpoint: URL
+    private let timeout: TimeInterval
     private let model: String
     private let key: String
 
@@ -27,6 +28,7 @@ public struct ChatAgent: TextAgent {
         if !trimmedKey.isEmpty, trimmedKey.rangeOfCharacter(from: .whitespacesAndNewlines) != nil {
             throw AgentError.invalidConfiguration
         }
+        self.timeout = isLocal ? 180 : 35
         self.endpoint = url.appendingPathComponent("chat/completions")
         self.model = model
         self.key = trimmedKey
@@ -41,7 +43,7 @@ public struct ChatAgent: TextAgent {
     }
 
     func request(instruction: String, input: String) throws -> URLRequest {
-        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 35)
+        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpMethod = "POST"
         if !key.isEmpty {
             request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
@@ -64,8 +66,15 @@ public struct ChatAgent: TextAgent {
         return text
     }
 
+    fileprivate static func session() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
+        return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+    }
+
     public func reply(instruction: String, input: String) async throws -> String {
-        let session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
+        let session = Self.session()
         defer { session.finishTasksAndInvalidate() }
         let (data, response) = try await session.data(for: request(instruction: instruction, input: input))
         guard let http = response as? HTTPURLResponse else { throw AgentError.invalidReply }
@@ -79,5 +88,46 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
+    }
+}
+
+/// For separately managed local runtimes (e.g. Ollama, MLX LM or LM Studio).
+/// Neither a cloud credential nor an arbitrary remote host is accepted here.
+public struct LocalChatService: Sendable {
+    public let baseURL: URL
+
+    public init(_ value: String) throws {
+        let address = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: address), ["localhost", "127.0.0.1"].contains(url.host?.lowercased()),
+              ["http", "https"].contains(url.scheme?.lowercased()),
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else {
+            throw AgentError.invalidConfiguration
+        }
+        self.baseURL = url.path.isEmpty || url.path == "/" ? url.appendingPathComponent("v1") : url
+    }
+
+    public func client(model: String) throws -> ChatAgent {
+        try ChatAgent(baseURL: baseURL.absoluteString, model: model, key: "")
+    }
+
+    public func models() async throws -> [String] {
+        let request = URLRequest(url: baseURL.appendingPathComponent("models"),
+                                 cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        let session = ChatAgent.session()
+        defer { session.finishTasksAndInvalidate() }
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw AgentError.invalidReply }
+        return try Self.modelIDs(data, status: http.statusCode)
+    }
+
+    static func modelIDs(_ data: Data, status: Int) throws -> [String] {
+        struct Catalog: Decodable {
+            struct Model: Decodable { let id: String }
+            let data: [Model]
+        }
+        guard (200..<300).contains(status) else { throw AgentError.http(status) }
+        guard let result = try? JSONDecoder().decode(Catalog.self, from: data) else { throw AgentError.invalidReply }
+        return Set(result.data.map { $0.id.trimmingCharacters(in: .whitespacesAndNewlines) }
+                   .filter { !$0.isEmpty }).sorted()
     }
 }
