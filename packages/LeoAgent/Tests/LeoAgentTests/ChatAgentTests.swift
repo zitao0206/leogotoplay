@@ -19,6 +19,12 @@ final class ChatAgentTests: XCTestCase {
         XCTAssertEqual((obj["messages"] as? [[String: String]])?.last?["content"], "apple")
     }
 
+    func testAcceptsLocalHTTPAndEmptyKey() throws {
+        let agent = try ChatAgent(baseURL: "http://localhost:11434/v1", model: "qwen2.5:7b", key: "")
+        let request = try agent.request(instruction: "teach", input: "apple")
+        XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+    }
+
     func testReply() throws {
         let data = Data(#"{"choices":[{"message":{"content":" ok "}}]}"#.utf8)
         XCTAssertEqual(try ChatAgent.parse(data, status: 200), "ok")

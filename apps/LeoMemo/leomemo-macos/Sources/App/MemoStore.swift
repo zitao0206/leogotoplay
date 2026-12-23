@@ -132,9 +132,10 @@ final class MemoStore: ObservableObject {
     }
 
     private func coach() throws -> MemoCoach {
-        guard let config = profile, let key = storedKey(for: config) else {
+        guard let config = profile else {
             throw CocoaError(.fileReadNoPermission)
         }
+        let key = storedKey(for: config) ?? ""
         return try MemoCoach(agent: config.client(key: key))
     }
 }

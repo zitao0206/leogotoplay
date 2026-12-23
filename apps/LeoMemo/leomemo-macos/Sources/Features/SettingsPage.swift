@@ -37,6 +37,16 @@ struct SettingsPage: View {
     private let email = "leogotocool@qq.com"
     private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0" }
 
+    private var modelSummary: String {
+        guard let profile = store.profile else { return T("未配置") }
+        if profile.builtIn == true {
+            let name = profile.localFilePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? profile.model
+            return T("本地") + " " + (name.isEmpty ? T("未配置") : name)
+        }
+        let name = profile.model.isEmpty ? T("未配置") : profile.model
+        return T("手动配置") + " " + name
+    }
+
     var body: some View {
         MacSettingsPage(canvas: MemoTheme.canvas) {
             MacLocalizedGeneralSettings(T("通用"), store: memoLanguage, background: MemoTheme.canvas,
@@ -46,8 +56,8 @@ struct SettingsPage: View {
             }
             MacSettingsCard(T("模型配置"), surface: MemoTheme.surface) {
                 Button { store.showModel = true } label: {
-                    MacSettingRow(T("自备云端 Key")) {
-                        Text(store.profile?.model ?? T("未配置，点击接入云端模型")).foregroundStyle(.secondary)
+                    MacSettingRow(T("选择模型")) {
+                        Text(modelSummary).foregroundStyle(.secondary)
                         Image(systemName: "chevron.forward").foregroundStyle(.secondary)
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
