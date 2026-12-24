@@ -14008,37 +14008,37 @@
         }
       }
     },
-    "填空练习" : {
+    "拼写练习" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lückentext"
+            "value" : "Rechtschreiben"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cloze exercise"
+            "value" : "Spelling"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ejercicio de huecos"
+            "value" : "Ortografía"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Exercice à trous"
+            "value" : "Orthographe"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "填空练习"
+            "value" : "拼写练习"
           }
         }
       }

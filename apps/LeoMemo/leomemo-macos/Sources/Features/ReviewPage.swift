@@ -249,7 +249,7 @@ enum ReviewMode: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .card: T("常规模式")
-        case .cloze: T("填空练习")
+        case .cloze: T("拼写练习")
         case .zhEn: T("中译英")
         case .enZh: T("英译中")
         case .dictation: T("听写")
@@ -260,7 +260,7 @@ enum ReviewMode: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .card: "square.stack.3d.up"
-        case .cloze: "square.dashed"
+        case .cloze: "pencil"
         case .zhEn: "keyboard"
         case .enZh: "book"
         case .dictation: "waveform"
