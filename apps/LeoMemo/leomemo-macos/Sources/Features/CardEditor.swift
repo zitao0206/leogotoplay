@@ -346,7 +346,7 @@ struct CardEditor: View {
             }
             if batch { library.addText(card.front, to: card.bookID) }
             else if let index = library.cards.firstIndex(where: { $0.id == card.id }) { library.cards[index] = card }
-            else { library.cards.append(card) }
+            else { library.cards.insert(card, at: 0) }
         }) { dismiss() }
     }
 }

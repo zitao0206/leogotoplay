@@ -521,11 +521,14 @@ public struct MemoLibrary: Codable, Equatable, Sendable {
         guard books.contains(where: { $0.id == bookID }) else { return }
         let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
         let parts = normalized.components(separatedBy: normalized.contains("\t") ? "\n" : "\n\n")
+        var newCards: [MemoCard] = []
         for part in parts {
             let fields = part.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             guard let front = fields.first, !front.isEmpty else { continue }
-            cards.append(MemoCard(bookID: bookID, front: front, back: fields.count == 2 ? fields[1] : ""))
+            newCards.append(MemoCard(bookID: bookID, front: front, back: fields.count == 2 ? fields[1] : ""))
         }
+        guard !newCards.isEmpty else { return }
+        cards.insert(contentsOf: newCards, at: 0)
     }
 }
