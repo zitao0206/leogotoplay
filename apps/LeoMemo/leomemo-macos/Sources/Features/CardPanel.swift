@@ -24,14 +24,12 @@ extension View {
                             defaultSize: NSSize? = nil,
                             matchParentHeight: Bool = false,
                             matchReviewWindow: Bool = false,
-                            matchMainContent: Bool = false,
-                            preferFrontmostSheet: Bool = false) -> some View {
+                            matchMainContent: Bool = false) -> some View {
         background(SheetWindowSettings(minimum: minimum,
                                        defaultSize: defaultSize,
                                        matchParentHeight: matchParentHeight,
                                        matchReviewWindow: matchReviewWindow,
-                                       matchMainContent: matchMainContent,
-                                       preferFrontmostSheet: preferFrontmostSheet))
+                                       matchMainContent: matchMainContent))
     }
 
     func memoResizeGrips(minimum: NSSize) -> some View {
@@ -61,7 +59,6 @@ private struct SheetWindowSettings: NSViewRepresentable {
     let matchParentHeight: Bool
     let matchReviewWindow: Bool
     let matchMainContent: Bool
-    let preferFrontmostSheet: Bool
 
     func makeNSView(context: Context) -> SettingsView {
         let view = SettingsView()
@@ -70,7 +67,6 @@ private struct SheetWindowSettings: NSViewRepresentable {
         view.matchParentHeight = matchParentHeight
         view.matchReviewWindow = matchReviewWindow
         view.matchMainContent = matchMainContent
-        view.preferFrontmostSheet = preferFrontmostSheet
         return view
     }
 
@@ -84,23 +80,26 @@ private struct SheetWindowSettings: NSViewRepresentable {
         var matchParentHeight = false
         var matchReviewWindow = false
         var matchMainContent = false
-        var preferFrontmostSheet = false
-        private weak var hostWindow: NSWindow?
         private var didApply = false
+        private var retryCount = 0
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            hostWindow = window
             applyWindowSettings()
         }
 
         func applyWindowSettings() {
             guard !didApply else { return }
-            let candidates = NSApp.windows.filter {
-                $0.isVisible && $0.alphaValue > 0 && !$0.isMiniaturized && !$0.isMainWindow
+            guard let attachedWindow = window, Self.isRealSheetWindow(attachedWindow) else {
+                retryCount += 1
+                if retryCount < 20 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                        self?.applyWindowSettings()
+                    }
+                }
+                return
             }
-            let fallbackWindow = preferFrontmostSheet ? candidates.first : candidates.last
-            guard let window = hostWindow ?? fallbackWindow else { return }
+            let window = attachedWindow
             didApply = true
             window.styleMask.insert(.resizable)
             window.isMovableByWindowBackground = true
@@ -138,6 +137,11 @@ private struct SheetWindowSettings: NSViewRepresentable {
                 current = parent
             }
             return current ?? NSApp.mainWindow
+        }
+
+        private static func isRealSheetWindow(_ window: NSWindow) -> Bool {
+            window.isSheet && window.isVisible && window.alphaValue > 0 && !window.isMiniaturized &&
+            window.frame.width > 510 && window.frame.height > 300
         }
 
     }

@@ -88,8 +88,7 @@ struct CardEditor: View {
         .background(MemoTheme.canvas)
         .memoResizableSheet(minimum: Self.minimum,
                             defaultSize: Self.initialSize,
-                            matchMainContent: true,
-                            preferFrontmostSheet: true)
+                            matchMainContent: true)
         .memoResizeGrips(minimum: Self.minimum)
         .dismissOnOutsideClick()
         .defaultFocus($focus, .original)
