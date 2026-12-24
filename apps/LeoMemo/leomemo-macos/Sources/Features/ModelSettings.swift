@@ -26,6 +26,7 @@ struct ModelSettings: View {
     @State private var providerName = ""
     @State private var key = ""
     @State private var status = ""
+    @State private var showSavedConfigurations = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -238,16 +239,15 @@ struct ModelSettings: View {
             if !store.cachedCloudProfiles.isEmpty {
                 GridRow {
                     Text(T("历史配置")).foregroundStyle(.secondary)
-                    Menu {
-                        ForEach(store.cachedCloudProfiles.indices, id: \.self) { index in
-                            let saved = store.cachedCloudProfiles[index]
-                            Button(configurationTitle(saved)) { restore(saved) }
-                        }
-                    } label: {
+                    Button { showSavedConfigurations.toggle() } label: {
                         Label(T("选择已保存配置"), systemImage: "clock.arrow.circlepath")
                     }
-                    .menuStyle(.borderlessButton)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(MemoTheme.accent)
                     .fixedSize()
+                    .popover(isPresented: $showSavedConfigurations, arrowEdge: .bottom) {
+                        savedConfigurations
+                    }
                 }
             }
             GridRow {
@@ -269,6 +269,50 @@ struct ModelSettings: View {
         }
         .font(.system(size: 11.5))
         .textFieldStyle(ModelTextFieldStyle())
+    }
+
+    private var savedConfigurations: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(store.cachedCloudProfiles.indices, id: \.self) { index in
+                let saved = store.cachedCloudProfiles[index]
+                HStack(spacing: 8) {
+                    Button {
+                        restore(saved)
+                        showSavedConfigurations = false
+                    } label: {
+                        Text(configurationTitle(saved))
+                            .font(.system(size: 12))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(saved.baseURL)
+                    Button {
+                        if store.removeCachedCloudConfiguration(saved) {
+                            if store.cachedCloudProfiles.isEmpty { showSavedConfigurations = false }
+                        } else {
+                            status = T("钥匙串操作失败")
+                            showSavedConfigurations = false
+                        }
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 11))
+                            .frame(width: 26, height: 26)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.red)
+                    .accessibilityLabel(T("删除") + " " + configurationTitle(saved))
+                    .help(T("删除此历史配置"))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+            }
+        }
+        .padding(6)
+        .frame(width: 370)
     }
 
     private var footer: some View {

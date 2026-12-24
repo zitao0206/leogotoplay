@@ -130,6 +130,16 @@ final class MemoStore: ObservableObject {
         return cacheCloudCredentials(config, key: key)
     }
 
+    @discardableResult
+    func removeCachedCloudConfiguration(_ config: ModelProfile) -> Bool {
+        var history = keychain.loadCodable([Credentials].self, forKey: historyAccount) ?? []
+        history.removeAll { $0.profile == config }
+        keychain.saveCodable(history, forKey: historyAccount)
+        guard keychain.loadCodable([Credentials].self, forKey: historyAccount) == history else { return false }
+        cachedCloudProfiles = history.map(\.profile)
+        return true
+    }
+
     private func cacheCloudCredentials(_ config: ModelProfile, key: String) -> Bool {
         var history = keychain.loadCodable([Credentials].self, forKey: historyAccount) ?? []
         history.removeAll { $0.profile == config }
