@@ -786,12 +786,12 @@ private struct PracticeCard: View {
             .scrollContentBackground(.hidden)
             .font(.system(size: 16)).lineSpacing(4)
             .padding(.horizontal, 8).padding(.vertical, 10)
-            .frame(height: 60)
+            .frame(height: 80)
             .background { shape.fill(Color(red: 0.108, green: 0.108, blue: 0.116)) }
             .overlay(alignment: .topLeading) {
                 if answer.isEmpty {
                     Text(mode == .zhEn ? T("在这里留下你的学习记录...") : T("在这里记录今天的学习笔记…"))
-                        .font(.system(size: 16)).lineSpacing(4)
+                        .font(.system(size: 12)).lineSpacing(4)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8).padding(.vertical, 10)
                         .allowsHitTesting(false)
