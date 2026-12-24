@@ -7,11 +7,10 @@ struct ReviewPage: View {
     @EnvironmentObject private var store: MemoStore
     @State private var session: Session?
     @State private var addingItem = false
-    @State private var needsKey = false
-    @State private var confirmAI = false
     @State private var pendingPractice: Session?
     @State private var cardList: CardList?
     @AppStorage("memo.review.mode.v1") private var reviewModeRaw = ReviewMode.smart.rawValue
+    @State private var showingModes = false
     private var reviewMode: ReviewMode {
         get { ReviewMode(rawValue: reviewModeRaw) ?? .smart }
         set { reviewModeRaw = newValue.rawValue }
@@ -28,7 +27,7 @@ struct ReviewPage: View {
                     emptyPanel
                 } else {
                     mainPanel(queue: queue, done: done, total: total)
-                    bottomCards(queue: queue)
+                    freeReviewPanel
                 }
             }.padding(24)
         }
@@ -54,18 +53,6 @@ struct ReviewPage: View {
         } message: { _ in
             Text(T("拼写模式会把当前条目的原文和候选题发送到所选模型，可能产生费用。"))
         }
-        .alert(T("请先选择模型"), isPresented: $needsKey) {
-            Button(T("模型配置")) { store.showModel = true }
-            Button(T("取消"), role: .cancel) {}
-        }
-        .dialogAllowsAppTermination()
-        .alert(T("AI协助"), isPresented: $confirmAI) {
-            Button(T("开始")) { session = Session(cards: queue.cards, assisted: true) }
-            Button(T("取消"), role: .cancel) {}
-        } message: {
-            Text(store.profile?.isFileModel == true ? T("将在本机生成提示，卡片原文不会上传。") :
-                 T("每张卡的原文会发送至你配置的模型生成提示，可能产生费用。"))
-        }
         .dialogAllowsAppTermination()
     }
 
@@ -82,8 +69,8 @@ struct ReviewPage: View {
         session = practice
     }
 
-    private var freeReviewButton: some View {
-        FreeReviewButton { round in
+    private var freeReviewPanel: some View {
+        FreeReviewPanel { round in
             if let round { begin(Session(round, mode: reviewMode)) }
             else { addingItem = true }
         }
@@ -102,8 +89,8 @@ struct ReviewPage: View {
 
     private var dateLabel: String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh-Hans")
-        formatter.dateFormat = "M月d日 EEE"
+        formatter.locale = memoLanguage.locale
+        formatter.setLocalizedDateFormatFromTemplate("MMMdEEE")
         return formatter.string(from: store.today)
     }
 
@@ -111,7 +98,7 @@ struct ReviewPage: View {
         VStack(spacing: 16) {
             Image(systemName: "rectangle.stack").font(.largeTitle).foregroundStyle(.secondary)
             Text(T("暂无条目")).font(.headline)
-            freeReviewButton
+            freeReviewPanel
             Button(T("前往资料库")) { store.section = .library }
         }.padding(32).frame(maxWidth: .infinity).memoPanel(16)
     }
@@ -120,7 +107,6 @@ struct ReviewPage: View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 0) {
                 ringView(progress: queue.progress)
-                Spacer()
                 statColumn("\(queue.due.count)", T("待复习")) {
                     cardList = CardList(title: T("待复习"), cards: queue.due)
                 }
@@ -141,19 +127,10 @@ struct ReviewPage: View {
         }.memoPanel(16)
     }
 
-    private func bottomCards(queue: StudyQueue) -> some View {
-        HStack(spacing: 16) {
-            freeReviewButton
-            outlineCard(title: T("AI协助"), systemImage: "sparkles", disabled: queue.cards.isEmpty) {
-                if store.profile == nil { needsKey = true } else { confirmAI = true }
-            }
-        }
-    }
-
     private func ringView(progress: Double) -> some View {
         ZStack {
-            Circle().stroke(Color.white.opacity(0.10), lineWidth: 8)
-            Circle().trim(from: 0, to: max(0.001, progress))
+            Circle().stroke(Color.primary.opacity(0.10), lineWidth: 8)
+            Circle().trim(from: 0, to: progress)
                 .stroke(MemoTheme.accent, lineWidth: 8)
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 4) {
@@ -181,24 +158,7 @@ struct ReviewPage: View {
     }
 
     private var vDivider: some View {
-        Rectangle().fill(Color.white.opacity(0.10)).frame(width: 1, height: 38)
-    }
-
-    private func outlineCard(title: String, systemImage: String, disabled: Bool,
-                             action: @escaping () -> Void) -> some View {
-        Button { action() } label: {
-            HStack(spacing: 10) {
-                Image(systemName: systemImage).foregroundColor(MemoTheme.accent)
-                Text(title).font(.headline)
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 18).frame(maxWidth: .infinity, minHeight: 64)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .memoPanel(14)
-        .disabled(disabled)
+        Rectangle().fill(Color.primary.opacity(0.10)).frame(width: 1, height: 38)
     }
 
     private var startButton: some View {
@@ -213,42 +173,74 @@ struct ReviewPage: View {
     }
 
     private var modeMenu: some View {
-        Menu {
-            modeSection(title: T("默认"), modes: [.smart])
-            modeSection(title: "Level 1", modes: [.card])
-            modeSection(title: "Level 2", modes: [.cloze])
-            modeSection(title: "Level 3", modes: [.dictation])
-            modeSection(title: "Level 4", modes: [.zhEn])
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: reviewMode.icon).foregroundColor(MemoTheme.accent)
-                Text(T("学习模式"))
-                + Text(verbatim: " · ")
-                + Text(reviewMode.title).foregroundColor(MemoTheme.accent)
-                Spacer()
-                Image(systemName: "chevron.down").foregroundColor(.secondary)
+        ZStack(alignment: .trailing) {
+            Button { showingModes = true } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: reviewMode.icon).foregroundColor(MemoTheme.accent)
+                    (Text(T("学习模式"))
+                    + Text(verbatim: " · ")
+                    + Text(reviewMode.title).foregroundColor(MemoTheme.accent))
+                        .lineLimit(1)
+                    Spacer(minLength: 6)
+                    Image(systemName: "chevron.down").font(.caption.bold())
+                        .frame(width: 12, height: 12)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 14).frame(width: 232, height: 30)
+                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 7))
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 14).frame(minHeight: 40)
-            .background(MemoTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(MemoTheme.line))
+            .buttonStyle(.plain)
+
+            Color.clear
+                .frame(width: 16, height: 16)
+                .padding(.trailing, 14)
+                .popover(isPresented: $showingModes, arrowEdge: .bottom) {
+                    modeList
+                }
         }
     }
 
-    @ViewBuilder
-    private func modeSection(title: String, modes: [ReviewMode]) -> some View {
-        Section {
-            ForEach(modes) { mode in
-                Button {
-                    if mode.enabled { reviewModeRaw = mode.rawValue }
-                } label: {
-                    Label(mode.title, systemImage: mode.icon)
-                    if mode == reviewMode { Image(systemName: "checkmark") }
-                }
-                .disabled(!mode.enabled)
-            }
-        } header: {
-            Text(title)
+    private var modeList: some View {
+        ScrollView {
+            VStack(spacing: 4) {
+                modeGroup(title: T("默认"), modes: [.smart])
+                modeGroup(title: "Level 1", modes: [.card])
+                modeGroup(title: "Level 2", modes: [.cloze])
+                modeGroup(title: "Level 3", modes: [.dictation])
+                modeGroup(title: "Level 4", modes: [.zhEn])
+            }.padding(6)
         }
+        .frame(width: 220)
+        .memoPopoverPanel()
+    }
+
+    @ViewBuilder
+    private func modeGroup(title: String, modes: [ReviewMode]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+                .padding(.horizontal, 10).padding(.top, 5)
+            ForEach(modes) { mode in modeRow(mode) }
+        }
+    }
+
+    private func modeRow(_ mode: ReviewMode) -> some View {
+        let checked = mode == reviewMode
+        return Button {
+            if mode.enabled { reviewModeRaw = mode.rawValue; showingModes = false }
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: mode.icon).foregroundStyle(MemoTheme.accent)
+                Text(mode.title).lineLimit(1)
+                Spacer()
+                if checked { Image(systemName: "checkmark").foregroundStyle(MemoTheme.accent) }
+            }
+            .padding(.horizontal, 10).frame(height: 34)
+            .background(Color.primary.opacity(checked ? 0.09 : 0), in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!mode.enabled)
     }
 
 
@@ -377,43 +369,114 @@ private struct CardListSheet: View {
     }
 }
 
-private struct FreeReviewButton: View {
+private struct FreeReviewPanel: View {
     @EnvironmentObject private var store: MemoStore
     let start: (FreeReview?) -> Void
+    @State private var selection: UUID?
+    @State private var showingBooks = false
 
     var body: some View {
-        Button { start(store.library.freeReview()) } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "shuffle").foregroundColor(MemoTheme.accent)
-                Text(T("自由复习")).font(.headline)
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+        let cards = store.library.cards.filter { !$0.mastered }
+        let counts = Dictionary(grouping: cards, by: \.bookID).mapValues(\.count)
+        let books = store.library.books.filter { counts[$0.id] != nil }
+        let selected = books.first { $0.id == selection }
+        let scope = cards.filter { selected == nil || $0.bookID == selected?.id }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                title.fixedSize()
+                Spacer(minLength: 0)
+                controls(selected, scope, books, counts)
             }
-            .padding(.horizontal, 18).frame(maxWidth: .infinity, minHeight: 64)
-            .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 12) {
+                title
+                controls(selected, scope, books, counts)
+            }
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 18).padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .memoPanel(14)
-        .disabled(!store.library.cards.isEmpty && store.library.cards.allSatisfy(\.mastered))
-        .help(T("全部条目"))
-        .contextMenu {
-            let cards = store.library.cards.filter { !$0.mastered }
-            let ids = Set(cards.map(\.bookID))
-            if cards.contains(where: { $0.started == nil }) {
-                Button(T("学习新条目")) { start(store.library.freeReview(.newItems)) }
-            }
-            if cards.contains(where: { $0.started != nil }) {
-                Button(T("复习已学条目")) { start(store.library.freeReview(.learnedItems)) }
-            }
-            if ids.count > 1 {
-                Divider()
-                Menu(T("素材本")) {
-                    ForEach(store.library.books.filter { ids.contains($0.id) }) { book in
-                        Button(book.displayTitle) { start(store.library.freeReview(in: book.id)) }
+        .onChange(of: books.map(\.id)) { ids in
+            if let selection, !ids.contains(selection) { self.selection = nil }
+        }
+    }
+
+    private var title: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "shuffle").foregroundStyle(MemoTheme.accent)
+            Text(T("自由复习"))
+        }.font(.system(size: 17, weight: .bold))
+    }
+
+    private func controls(_ book: Notebook?, _ cards: [MemoCard], _ books: [Notebook], _ counts: [UUID: Int]) -> some View {
+        HStack(spacing: 16) {
+            ZStack(alignment: .trailing) {
+                Button { showingBooks = true } label: {
+                    HStack {
+                        Text(book?.displayTitle ?? T("全部素材本")).lineLimit(1)
+                        Spacer(minLength: 6)
+                        Image(systemName: "chevron.down").font(.caption.bold())
                     }
+                    .padding(.horizontal, 14).frame(width: 164, height: 36)
+                    .background(Color.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(cards.isEmpty)
+
+                Color.clear
+                    .frame(width: 16, height: 16)
+                    .padding(.trailing, 14)
+                    .popover(isPresented: $showingBooks, arrowEdge: .bottom) {
+                        ScrollView {
+                            VStack(spacing: 2) {
+                                option(nil, selected: book?.id, count: nil)
+                                ForEach(books) { item in
+                                    Divider().padding(.leading, 34)
+                                    option(item, selected: book?.id, count: counts[item.id])
+                                }
+                            }.padding(6)
+                        }
+                        .frame(width: 244, height: min(330, 50 + CGFloat(books.count) * 41))
+                        .memoPopoverPanel()
+                    }
+            }
+            Button { start(store.library.freeReview(in: book?.id)) } label: {
+                HStack(spacing: 9) {
+                    Text(T("开始复习"))
+                    Image(systemName: "arrow.right")
+                }
+                .foregroundStyle(MemoTheme.accent)
+                .padding(.horizontal, 18).frame(minWidth: 128, minHeight: 36)
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.primary.opacity(0.2)))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(cards.isEmpty && !store.library.cards.isEmpty)
+            .contextMenu {
+                if cards.contains(where: { $0.started == nil }) {
+                    Button(T("学习新条目")) { start(store.library.freeReview(.newItems, in: book?.id)) }
+                }
+                if cards.contains(where: { $0.started != nil }) {
+                    Button(T("复习已学条目")) { start(store.library.freeReview(.learnedItems, in: book?.id)) }
                 }
             }
-        }
+        }.font(.headline)
+    }
+
+    private func option(_ book: Notebook?, selected: UUID?, count: Int?) -> some View {
+        let checked = selected == book?.id
+        return Button {
+            selection = book?.id
+            showingBooks = false
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: "checkmark").foregroundStyle(MemoTheme.accent).opacity(checked ? 1 : 0)
+                Text(book?.displayTitle ?? T("全部素材本")).lineLimit(1)
+                Spacer()
+                if let count { Text(verbatim: String(count)).monospacedDigit().foregroundStyle(.secondary) }
+            }
+            .padding(.horizontal, 10).frame(height: 36)
+            .background(Color.primary.opacity(checked ? 0.09 : 0), in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(checked ? .isSelected : [])
     }
 }
 
@@ -768,7 +831,6 @@ private struct PracticeCard: View {
                     .frame(width: 16, height: 16, alignment: .center)
                 Text(title)
                     .fixedSize(horizontal: true, vertical: false)
-                Spacer(minLength: 8)
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
                     .imageScale(.small)
             }
@@ -784,6 +846,7 @@ private struct PracticeCard: View {
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         return TextEditor(text: $answer)
             .scrollContentBackground(.hidden)
+            .scrollIndicators(.hidden)
             .font(.system(size: 16)).lineSpacing(4)
             .padding(.horizontal, 8).padding(.vertical, 10)
             .frame(height: 80)

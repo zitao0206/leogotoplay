@@ -97,13 +97,6 @@ private struct MemoRoot: View {
                     }
                 }
                 Spacer()
-                Button { store.showModel = true } label: {
-                    Label(store.profile?.model ?? T("模型配置"),
-                          systemImage: store.profile == nil ? "gearshape" : store.profile?.isFileModel == true ? "internaldrive" : "network")
-                        .lineLimit(1).truncationMode(.middle)
-                        .help(store.profile?.model ?? T("模型配置"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }.buttonStyle(.plain).padding(14)
             }
         } detail: {
             switch store.section {

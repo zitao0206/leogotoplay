@@ -36,7 +36,7 @@ struct StrategyPage: View {
                     Spacer()
                     Button(T("更多")) { showMethod = true }.buttonStyle(.link)
                 }.padding(.bottom, 8)
-                Text(T("遗忘先快后慢。及时复习，再逐步延长间隔，帮助记忆更持久。"))
+                Text(T("遗忘先快后慢，及时复习，再逐步延长间隔，帮助记忆更持久。"))
                     .foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 10) {

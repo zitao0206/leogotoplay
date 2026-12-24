@@ -313,6 +313,7 @@ struct ModelSettings: View {
         }
         .padding(6)
         .frame(width: 370)
+        .memoPopoverPanel()
     }
 
     private var footer: some View {

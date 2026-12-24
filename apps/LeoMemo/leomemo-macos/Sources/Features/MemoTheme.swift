@@ -5,6 +5,7 @@ import LeogotoMemoKit
 enum MemoTheme {
     static let canvas = Color(red: 0.089, green: 0.089, blue: 0.10)
     static let surface = Color(red: 0.127, green: 0.132, blue: 0.15)
+    static let popover = Color(red: 0.11, green: 0.113, blue: 0.128)
     static let accent = Color(red: 0.95, green: 0.405, blue: 0.289)
     static let line = Color.white.opacity(0.075)
 }
@@ -21,6 +22,10 @@ extension View {
         font(.caption.weight(.medium)).foregroundStyle(color)
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(color.opacity(0.12), in: Capsule())
+    }
+    func memoPopoverPanel(_ radius: CGFloat = 12) -> some View {
+        background(MemoTheme.popover, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(MemoTheme.line))
     }
 }
 
