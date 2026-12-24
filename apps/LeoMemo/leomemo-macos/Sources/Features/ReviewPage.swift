@@ -786,7 +786,7 @@ private struct PracticeCard: View {
             .scrollContentBackground(.hidden)
             .font(.system(size: 16)).lineSpacing(4)
             .padding(.horizontal, 8).padding(.vertical, 10)
-            .frame(minHeight: 60)
+            .frame(height: 60)
             .background { shape.fill(Color(red: 0.108, green: 0.108, blue: 0.116)) }
             .overlay(alignment: .topLeading) {
                 if answer.isEmpty {
