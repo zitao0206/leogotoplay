@@ -6,7 +6,7 @@ public protocol TextAgent: Sendable {
 
 public enum AgentError: Error, Equatable {
     case invalidConfiguration, invalidReply
-    case http(Int)
+    case http(Int, message: String?)
 }
 
 /// Base URL is the service root including its optional version path.
@@ -59,11 +59,31 @@ public struct ChatAgent: TextAgent {
     }
 
     static func parse(_ data: Data, status: Int) throws -> String {
-        guard (200..<300).contains(status) else { throw AgentError.http(status) }
+        guard (200..<300).contains(status) else {
+            throw AgentError.http(status, message: serverMessage(data))
+        }
         guard let reply = try? JSONDecoder().decode(Response.self, from: data),
               let text = reply.choices.first?.message.content.trimmingCharacters(in: .whitespacesAndNewlines),
               !text.isEmpty else { throw AgentError.invalidReply }
         return text
+    }
+
+    static func serverMessage(_ data: Data) -> String? {
+        struct ErrorResponse: Decodable {
+            struct Detail: Decodable { let message: String? }
+            let error: Detail?
+            let message: String?
+        }
+        guard let response = try? JSONDecoder().decode(ErrorResponse.self, from: data),
+              var message = response.error?.message ?? response.message else { return nil }
+        // Never surface credentials echoed by a provider's error response.
+        message = message.replacingOccurrences(
+            of: #"(?i)(api[ _-]?key|key)(?:\s+provided)?\s*[:=]\s*[^\s,;]+"#,
+            with: "$1: [hidden]",
+            options: .regularExpression
+        )
+        message = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        return message.isEmpty ? nil : String(message.prefix(500))
     }
 
     fileprivate static func session() -> URLSession {
@@ -125,7 +145,9 @@ public struct LocalChatService: Sendable {
             struct Model: Decodable { let id: String }
             let data: [Model]
         }
-        guard (200..<300).contains(status) else { throw AgentError.http(status) }
+        guard (200..<300).contains(status) else {
+            throw AgentError.http(status, message: ChatAgent.serverMessage(data))
+        }
         guard let result = try? JSONDecoder().decode(Catalog.self, from: data) else { throw AgentError.invalidReply }
         return Set(result.data.map { $0.id.trimmingCharacters(in: .whitespacesAndNewlines) }
                    .filter { !$0.isEmpty }).sorted()

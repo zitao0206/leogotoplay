@@ -42,16 +42,18 @@ final class MemoStore: ObservableObject {
     @Published var message: String?
     @Published var showModel = false
     @Published private(set) var profile: ModelProfile?
+    @Published private(set) var cachedCloudProfiles: [ModelProfile] = []
     @Published var today = Date()
     private let repository: MemoRepository
     private var readFailed = false
     private let keychain = KeychainStore(service: "com.leogotomemo.app.models")
     private let account = "chat.v1"
+    private let historyAccount = "history.v1"
     private let localProfileKey = "memo.localModel.v1"
     private var activeCoach: MemoCoach?
     private var modelRevision = 0
 
-    private struct Credentials: Codable {
+    private struct Credentials: Codable, Equatable {
         let profile: ModelProfile
         let key: String
     }
@@ -68,11 +70,19 @@ final class MemoStore: ObservableObject {
             message = T("无法读取资料库，已暂停写入以保护数据。")
         }
         // A broken or removed file must never silently reactivate a cloud provider.
+        let current = keychain.loadCodable(Credentials.self, forKey: account)
         if let data = UserDefaults.standard.data(forKey: localProfileKey) {
             profile = try? JSONDecoder().decode(ModelProfile.self, from: data)
         } else {
-            profile = keychain.loadCodable(Credentials.self, forKey: account)?.profile
+            profile = current?.profile
         }
+        var history = keychain.loadCodable([Credentials].self, forKey: historyAccount) ?? []
+        if let current, !current.profile.isFileModel, current.profile.localService != true,
+           !history.contains(where: { $0.profile == current.profile }) {
+            history.insert(current, at: 0)
+            keychain.saveCodable(history, forKey: historyAccount)
+        }
+        cachedCloudProfiles = history.map(\.profile)
         if let profile, profile.isFileModel,
            let file = try? profile.fileReference().resolved() {
             let current = ModelProfile(file: file)
@@ -107,6 +117,30 @@ final class MemoStore: ObservableObject {
         return credentials.key
     }
 
+    func cachedKey(for config: ModelProfile) -> String? {
+        if let current = keychain.loadCodable(Credentials.self, forKey: account),
+           current.profile == config { return current.key }
+        return keychain.loadCodable([Credentials].self, forKey: historyAccount)?
+            .first(where: { $0.profile == config })?.key
+    }
+
+    @discardableResult
+    func cacheCloudConfiguration(_ config: ModelProfile, key: String) -> Bool {
+        guard !config.isFileModel, config.localService != true else { return false }
+        return cacheCloudCredentials(config, key: key)
+    }
+
+    private func cacheCloudCredentials(_ config: ModelProfile, key: String) -> Bool {
+        var history = keychain.loadCodable([Credentials].self, forKey: historyAccount) ?? []
+        history.removeAll { $0.profile == config }
+        history.insert(Credentials(profile: config, key: key), at: 0)
+        history = Array(history.prefix(12))
+        keychain.saveCodable(history, forKey: historyAccount)
+        guard keychain.loadCodable([Credentials].self, forKey: historyAccount) == history else { return false }
+        cachedCloudProfiles = history.map(\.profile)
+        return true
+    }
+
     func save(_ config: ModelProfile, key: String, testedCoach: MemoCoach? = nil) -> Bool {
         if config.isFileModel || config.localService == true {
             guard let data = try? JSONEncoder().encode(config) else { return false }
@@ -115,7 +149,8 @@ final class MemoStore: ObservableObject {
             let credentials = Credentials(profile: config, key: key)
             keychain.saveCodable(credentials, forKey: account)
             let saved = keychain.loadCodable(Credentials.self, forKey: account)
-            guard saved?.profile == config, saved?.key == key else { return false }
+            guard saved?.profile == config, saved?.key == key,
+                  cacheCloudCredentials(config, key: key) else { return false }
             UserDefaults.standard.removeObject(forKey: localProfileKey)
         }
         modelRevision += 1
@@ -149,7 +184,21 @@ final class MemoStore: ObservableObject {
         }
         if let agent = error as? AgentError {
             switch agent {
-            case .http(let status): return T("连接失败") + " (HTTP \(status))"
+            case .http(let status, let message):
+                let summary: String
+                switch status {
+                case 401:
+                    summary = T("认证失败：API Key 无效、已过期或不属于当前服务商，请重新生成并粘贴完整 Key。")
+                case 403:
+                    summary = T("没有权限访问该模型，请检查账号、项目和模型权限。")
+                case 404:
+                    summary = T("模型或接口不存在，请检查 Base URL 和模型名称。")
+                case 429:
+                    summary = T("请求过于频繁或额度不足，请检查账户额度和限流状态。")
+                default:
+                    summary = T("连接失败")
+                }
+                return summary + " (HTTP \(status))" + (message.map { "\n" + $0 } ?? "")
             case .invalidReply: return T("模型未返回有效内容，请重试。")
             case .invalidConfiguration: return T("请检查模型配置。")
             }

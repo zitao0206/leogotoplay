@@ -235,6 +235,21 @@ struct ModelSettings: View {
 
     private var customFields: some View {
         Grid(alignment: .leading, horizontalSpacing: 15, verticalSpacing: 10) {
+            if !store.cachedCloudProfiles.isEmpty {
+                GridRow {
+                    Text(T("历史配置")).foregroundStyle(.secondary)
+                    Menu {
+                        ForEach(store.cachedCloudProfiles.indices, id: \.self) { index in
+                            let saved = store.cachedCloudProfiles[index]
+                            Button(configurationTitle(saved)) { restore(saved) }
+                        }
+                    } label: {
+                        Label(T("选择已保存配置"), systemImage: "clock.arrow.circlepath")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                }
+            }
             GridRow {
                 Text(T("服务商")).foregroundStyle(.secondary)
                 TextField(T("如 OpenAI、DeepSeek、智谱"), text: $providerName)
@@ -303,8 +318,22 @@ struct ModelSettings: View {
         source = mode
     }
 
+    private func configurationTitle(_ profile: ModelProfile) -> String {
+        let provider = profile.providerName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (provider?.isEmpty == false ? provider! : profile.provider.rawValue) + " · " + profile.model
+    }
+
+    private func restore(_ saved: ModelProfile) {
+        resetTest()
+        source = .custom
+        draft = saved
+        providerName = saved.providerName ?? ""
+        key = store.cachedKey(for: saved) ?? ""
+    }
+
     private var keyPlaceholder: String {
-        store.profile?.baseURL == draft.baseURL ? T("已保存，留空保留") : T("Key 仅存本机")
+        store.profile?.baseURL == draft.baseURL || store.cachedCloudProfiles.contains(draft)
+            ? T("已保存，留空保留") : T("Key 仅存本机")
     }
 
     private func hydrate() {
@@ -350,7 +379,7 @@ struct ModelSettings: View {
             custom.providerName = name.isEmpty ? nil : name
             custom.baseURL = custom.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
             custom.model = custom.model.trimmingCharacters(in: .whitespacesAndNewlines)
-            let secret = key.isEmpty ? store.storedKey(for: custom) ?? ""
+            let secret = key.isEmpty ? store.cachedKey(for: custom) ?? store.storedKey(for: custom) ?? ""
                                      : key.trimmingCharacters(in: .whitespacesAndNewlines)
             return (custom, secret)
         }
@@ -367,6 +396,7 @@ struct ModelSettings: View {
                 try Task.checkCancellation()
                 sample = result
                 verified = coach
+                if source == .custom { _ = store.cacheCloudConfiguration(profile, key: secret) }
                 if saveOnSuccess { persist(profile, key: secret) }
             } catch {
                 if !Task.isCancelled { status = store.modelError(error) }

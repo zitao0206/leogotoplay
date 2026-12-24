@@ -31,6 +31,20 @@ final class ChatAgentTests: XCTestCase {
         XCTAssertThrowsError(try ChatAgent.parse(data, status: 401))
         XCTAssertThrowsError(try ChatAgent.parse(Data(), status: 200))
     }
+
+    func testHTTPErrorIncludesSanitizedProviderMessage() {
+        let data = Data(#"{"error":{"message":"Authentication Fails, Your api key: ****1234 is invalid"}}"#.utf8)
+        XCTAssertThrowsError(try ChatAgent.parse(data, status: 401)) { error in
+            guard case .http(let status, let message) = error as? AgentError else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+            XCTAssertEqual(status, 401)
+            XCTAssertEqual(message, "Authentication Fails, Your api key: [hidden] is invalid")
+            XCTAssertFalse(message?.contains("1234") == true)
+        }
+        let openAI = Data(#"{"error":{"message":"Incorrect API key provided: abc123. Check your key."}}"#.utf8)
+        XCTAssertEqual(ChatAgent.serverMessage(openAI), "Incorrect API key: [hidden] Check your key.")
+    }
 }
 
 extension ChatAgentTests {
