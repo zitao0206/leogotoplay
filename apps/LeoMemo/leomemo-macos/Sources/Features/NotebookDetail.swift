@@ -107,8 +107,8 @@ struct NotebookDetail: View {
                 ScrollView {
                     LazyVStack(spacing: 10) {
                         ForEach(matches) { card in
-                            NotebookEntryRow(card: card, stage: card.stageDay(in: store.library.plan),
-                                             selecting: selecting, selected: selection.contains(card.id),
+                            NotebookEntryRow(card: card, selecting: selecting,
+                                             selected: selection.contains(card.id),
                                              open: { activate(card) })
                                 .contextMenu {
                                     if !selecting { moveMenu([card.id], current: card) }
@@ -285,22 +285,12 @@ private struct NotebookOutlineButton: ButtonStyle {
 
 private struct NotebookEntryRow: View {
     let card: MemoCard
-    let stage: Int?
     let selecting: Bool
     let selected: Bool
     let open: () -> Void
     @State private var hovering = false
 
-    private var status: (color: Color, label: String) {
-        if card.mastered { return (.green, T("已掌握")) }
-        if let due = card.due {
-            return (.orange, due.formatted(date: .abbreviated, time: .omitted))
-        }
-        return (.blue, T("待学"))
-    }
-
     var body: some View {
-        let state = status
         let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
         Button(action: open) {
             HStack(spacing: 12) {
@@ -309,21 +299,9 @@ private struct NotebookEntryRow: View {
                         .font(.system(size: 17))
                         .foregroundStyle(selected ? MemoTheme.accent : Color.secondary)
                 }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(card.title).font(.system(size: 15, weight: .semibold))
-                        .lineLimit(1).truncationMode(.tail)
-                    if !card.back.isEmpty {
-                        Text(card.back).font(.system(size: 12))
-                            .foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
+                Text(card.title).font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 12)
-                Text(card.kind.label).memoBadge(card.kind.color)
-                HStack(spacing: 5) {
-                    if let stage { Text(verbatim: "D\(stage)").bold().monospacedDigit() }
-                    Text(state.label)
-                }
-                .font(.caption).foregroundStyle(state.color).fixedSize()
                 if !selecting {
                     Image(systemName: "chevron.right").font(.caption)
                         .foregroundStyle(.secondary)
