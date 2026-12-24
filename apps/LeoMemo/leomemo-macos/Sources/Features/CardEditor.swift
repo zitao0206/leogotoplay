@@ -38,6 +38,7 @@ struct CardEditor: View {
     @State private var batch: Bool
     @State private var deleting = false
     @State private var autoKind: Bool
+    @State private var showTranslation = true
     @State private var showNotes = true
     @FocusState private var focus: Field?
     @State private var translation: Task<Void, Never>?
@@ -46,6 +47,7 @@ struct CardEditor: View {
     private let existing: Bool
     private enum Field { case original, translation, notes }
     private static let minimum = NSSize(width: 700, height: 550)
+    private static let initialSize = NSSize(width: 972, height: 700)
 
     private var hasOriginal: Bool {
         !draft.front.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -81,10 +83,13 @@ struct CardEditor: View {
             .padding(.top, compact ? 17 : 21)
             .padding(.bottom, compact ? 20 : 28)
         }
-        .frame(minWidth: Self.minimum.width, idealWidth: 912, maxWidth: .infinity,
-               minHeight: Self.minimum.height, idealHeight: 693, maxHeight: .infinity)
+        .frame(minWidth: Self.minimum.width, idealWidth: Self.initialSize.width,
+               minHeight: Self.minimum.height, idealHeight: Self.initialSize.height)
         .background(MemoTheme.canvas)
-        .memoResizableSheet(minimum: Self.minimum, defaultSize: NSSize(width: 912, height: 693))
+        .memoResizableSheet(minimum: Self.minimum,
+                            defaultSize: Self.initialSize,
+                            matchMainContent: true,
+                            preferFrontmostSheet: true)
         .memoResizeGrips(minimum: Self.minimum)
         .dismissOnOutsideClick()
         .defaultFocus($focus, .original)
@@ -172,7 +177,21 @@ struct CardEditor: View {
         }
         VStack(alignment: .leading, spacing: gap) {
             HStack {
-                Text(T("译文")).font(heading)
+                Button {
+                    if focus == .translation { focus = nil }
+                    showTranslation.toggle()
+                } label: {
+                    HStack(alignment: .center, spacing: 7) {
+                        Image(systemName: "character.book.closed").imageScale(.small)
+                        Text(T("译文"))
+                        Image(systemName: showTranslation ? "chevron.down" : "chevron.right")
+                            .imageScale(.small)
+                    }
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(MemoTheme.accent)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 Spacer()
                 Button {
                     if draft.definition.isEmpty { runTranslation() }
@@ -189,34 +208,44 @@ struct CardEditor: View {
                 .buttonStyle(.plain)
                 .disabled(!hasOriginal || translation != nil)
             }
-            editor(.translation, text: $draft.back, label: T("译文"))
-                .frame(maxHeight: height * (showNotes ? 0.14 : 0.28))
+            if showTranslation {
+                editor(.translation, text: $draft.back, label: T("译文"))
+                    .frame(maxHeight: height * (showNotes ? 0.14 : 0.28))
+            }
             if let translationError {
                 Text(translationError).font(.caption).foregroundStyle(.red)
             }
         }
         Divider()
         VStack(alignment: .leading, spacing: gap) {
-            HStack {
-                Label(T("学习笔记"), systemImage: "lightbulb")
-                    .font(.headline).foregroundStyle(MemoTheme.accent)
-                Spacer()
-                Button {
-                    if focus == .notes { focus = .original }
-                    showNotes.toggle()
-                } label: {
-                    Image(systemName: showNotes ? "eye.slash" : "eye")
-                        .frame(width: 30, height: 22).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(showNotes ? T("隐藏学习笔记") : T("显示学习笔记"))
-                .accessibilityLabel(showNotes ? T("隐藏学习笔记") : T("显示学习笔记"))
+            collapsibleHeader(title: T("学习笔记"), systemImage: "lightbulb",
+                              expanded: showNotes) {
+                if focus == .notes { focus = nil }
+                showNotes.toggle()
             }
             if showNotes {
                 editor(.notes, text: Binding(get: { draft.memo ?? "" }, set: { draft.memo = $0 }),
                        label: T("学习笔记"), placeholder: T("添加关键词、搭配或用法…"))
             }
         }
+    }
+
+    @ViewBuilder
+    private func collapsibleHeader(title: String, systemImage: String, expanded: Bool,
+                                   action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(alignment: .center, spacing: 7) {
+                Image(systemName: systemImage).imageScale(.small)
+                Text(title)
+                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    .imageScale(.small)
+            }
+            .font(.callout.weight(.medium))
+            .foregroundStyle(MemoTheme.accent)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func editor(_ field: Field, text: Binding<String>, label: String,

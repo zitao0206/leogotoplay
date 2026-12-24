@@ -753,7 +753,7 @@ private struct TranslationSession: View {
             }
             if !submitted {
                 ScrollView {
-                    Text(prompt).font(.system(size: 18, weight: .medium))
+                    Text(prompt).font(.system(size: 17, weight: .medium))
                         .lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 collapsibleHeader(title: T("今日学习"), systemImage: "square.and.pencil",
@@ -810,7 +810,9 @@ private struct TranslationSession: View {
             HStack(alignment: .center, spacing: 7) {
                 Image(systemName: systemImage)
                     .imageScale(.small)
+                    .frame(width: 16, height: 16, alignment: .center)
                 Text(title)
+                    .fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 8)
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
                     .imageScale(.small)
@@ -992,7 +994,12 @@ private struct ReviewSheetPresenter: NSViewRepresentable {
             .tint(MemoTheme.accent)
         let content = NSHostingView(rootView: root)
         content.sizingOptions = []
-        let initial = Self.defaultSize
+        let parentFrame = parent.frame
+        let sidebarWidth = Self.sidebarWidth
+        let initial = NSSize(
+            width: max(Self.minimum.width, parentFrame.width - sidebarWidth),
+            height: Self.defaultSize.height
+        )
         let sheet = NSWindow(contentRect: NSRect(origin: .zero, size: initial),
                              styleMask: [.titled, .fullSizeContentView, .resizable],
                              backing: .buffered, defer: false)
@@ -1009,9 +1016,8 @@ private struct ReviewSheetPresenter: NSViewRepresentable {
         anchor.sheet = sheet
         // Present as a non-modal child window: an attached modal sheet's session
         // blocks the app from quitting while the review flow is open.
-        let parentFrame = parent.frame
         var frame = sheet.frame
-        frame.origin.x = parentFrame.midX - frame.width / 2
+        frame.origin.x = parentFrame.minX + sidebarWidth
         frame.origin.y = parentFrame.midY - frame.height / 2
         sheet.setFrame(frame, display: false)
         parent.addChildWindow(sheet, ordered: .above)
@@ -1021,6 +1027,7 @@ private struct ReviewSheetPresenter: NSViewRepresentable {
 
     static let minimum = NSSize(width: 640, height: 520)
     static let defaultSize = NSSize(width: 1180, height: 700)
+    private static let sidebarWidth: CGFloat = 208
 
     static func dismantleNSView(_ anchor: Anchor, coordinator: ()) { anchor.close() }
 

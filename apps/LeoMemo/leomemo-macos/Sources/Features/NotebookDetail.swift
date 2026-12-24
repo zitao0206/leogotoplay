@@ -45,11 +45,11 @@ struct NotebookDetail: View {
             Divider().overlay(MemoTheme.line)
             footer
         }
-        .frame(minWidth: 520, maxWidth: .infinity, minHeight: 360, maxHeight: .infinity,
-               alignment: .topLeading)
+        .frame(width: 820, height: 720, alignment: .topLeading)
         .background(MemoTheme.canvas)
         .dismissOnOutsideClick()
-        .memoResizableSheet(minimum: minSheetSize, defaultSize: NSSize(width: 720, height: 560))
+        .memoResizableSheet(minimum: minSheetSize,
+                            defaultSize: NSSize(width: 820, height: 720))
         .onChange(of: focus) { if $0 != .title && renaming { finishRename() } }
         .sheet(item: $editor) { target in
             CardEditor(card: target.card, defaultBook: book).allowsAppTermination()
@@ -329,8 +329,8 @@ private struct NotebookEntryRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 15).padding(.vertical, 13)
-            .frame(minHeight: 58, alignment: .leading)
+            .padding(.horizontal, 15).padding(.vertical, 3)
+            .frame(minHeight: 38, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

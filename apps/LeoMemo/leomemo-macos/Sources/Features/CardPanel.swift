@@ -20,8 +20,18 @@ struct CardActionStyle: ButtonStyle {
 }
 
 extension View {
-    func memoResizableSheet(minimum: NSSize, defaultSize: NSSize? = nil) -> some View {
-        background(SheetWindowSettings(minimum: minimum, defaultSize: defaultSize))
+    func memoResizableSheet(minimum: NSSize,
+                            defaultSize: NSSize? = nil,
+                            matchParentHeight: Bool = false,
+                            matchReviewWindow: Bool = false,
+                            matchMainContent: Bool = false,
+                            preferFrontmostSheet: Bool = false) -> some View {
+        background(SheetWindowSettings(minimum: minimum,
+                                       defaultSize: defaultSize,
+                                       matchParentHeight: matchParentHeight,
+                                       matchReviewWindow: matchReviewWindow,
+                                       matchMainContent: matchMainContent,
+                                       preferFrontmostSheet: preferFrontmostSheet))
     }
 
     func memoResizeGrips(minimum: NSSize) -> some View {
@@ -48,32 +58,88 @@ extension View {
 private struct SheetWindowSettings: NSViewRepresentable {
     let minimum: NSSize
     let defaultSize: NSSize?
+    let matchParentHeight: Bool
+    let matchReviewWindow: Bool
+    let matchMainContent: Bool
+    let preferFrontmostSheet: Bool
 
     func makeNSView(context: Context) -> SettingsView {
         let view = SettingsView()
         view.minimum = minimum
         view.defaultSize = defaultSize
+        view.matchParentHeight = matchParentHeight
+        view.matchReviewWindow = matchReviewWindow
+        view.matchMainContent = matchMainContent
+        view.preferFrontmostSheet = preferFrontmostSheet
         return view
     }
 
-    func updateNSView(_ view: SettingsView, context: Context) {}
+    func updateNSView(_ view: SettingsView, context: Context) {
+        view.applyWindowSettings()
+    }
 
     final class SettingsView: NSView {
         var minimum: NSSize = .zero
         var defaultSize: NSSize?
+        var matchParentHeight = false
+        var matchReviewWindow = false
+        var matchMainContent = false
+        var preferFrontmostSheet = false
+        private weak var hostWindow: NSWindow?
+        private var didApply = false
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard let window, window.isSheet else { return }
-            // Set the initial frame before the sheet's first visible layout pass.
-            // Deferring this to the next runloop briefly shows a smaller content-sized sheet.
-            window.styleMask.insert(.resizable)
-            window.contentMinSize = minimum
-            if let defaultSize {
-                window.setContentSize(defaultSize)
+            hostWindow = window
+            applyWindowSettings()
+        }
+
+        func applyWindowSettings() {
+            guard !didApply else { return }
+            let candidates = NSApp.windows.filter {
+                $0.isVisible && $0.alphaValue > 0 && !$0.isMiniaturized && !$0.isMainWindow
             }
+            let fallbackWindow = preferFrontmostSheet ? candidates.first : candidates.last
+            guard let window = hostWindow ?? fallbackWindow else { return }
+            didApply = true
+            window.styleMask.insert(.resizable)
+            window.isMovableByWindowBackground = true
+            window.contentMinSize = minimum
+            var size = defaultSize ?? .zero
+            if matchParentHeight {
+                let parent = topLevelWindow(window)
+                size.height = parent?.contentView?.bounds.height ?? parent?.frame.height ?? size.height
+            }
+            if matchReviewWindow || matchMainContent {
+                let sidebarWidth: CGFloat = 208
+                let rootWindow = NSApp.mainWindow ?? topLevelWindow(window)
+                guard let rootFrame = rootWindow?.frame else { return }
+                size.width = max(minimum.width, rootFrame.width - sidebarWidth)
+                if matchMainContent {
+                    size.height = max(minimum.height, rootFrame.height)
+                } else {
+                    size.height = 700
+                }
+                window.setContentSize(size)
+                var frame = window.frame
+                frame.origin.x = rootFrame.minX + sidebarWidth
+                frame.origin.y = rootFrame.minY
+                window.setFrame(frame, display: false)
+                window.isMovableByWindowBackground = true
+                return
+            }
+            window.setContentSize(size)
             window.isMovableByWindowBackground = true
         }
+
+        private func topLevelWindow(_ window: NSWindow) -> NSWindow? {
+            var current: NSWindow? = window
+            while let parent = current?.sheetParent {
+                current = parent
+            }
+            return current ?? NSApp.mainWindow
+        }
+
     }
 }
 

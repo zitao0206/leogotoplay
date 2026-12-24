@@ -28,6 +28,7 @@ public struct MacMainWindowChrome: NSViewRepresentable {
     }
 
     private func apply(to window: NSWindow) {
+        window.styleMask.insert(.fullSizeContentView)
         window.backgroundColor = backgroundColor
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
