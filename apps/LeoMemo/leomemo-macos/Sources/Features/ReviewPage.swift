@@ -766,7 +766,7 @@ private struct TranslationSession: View {
                 if showHint {
                     ScrollView {
                         if let memo = card.memo, !memo.isEmpty {
-                            Text(memo.replacingOccurrences(of: "\(T("你的翻译"))\n", with: ""))
+                            Text(displayMemo(memo) ?? "")
                                 .font(.callout).foregroundStyle(.secondary)
                                 .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                         } else {
@@ -788,7 +788,7 @@ private struct TranslationSession: View {
                         Label(T("学习笔记"), systemImage: "lightbulb")
                             .font(.headline).foregroundStyle(MemoTheme.accent)
                         if let memo = card.memo, !memo.isEmpty {
-                            Text(memo.replacingOccurrences(of: "\(T("你的翻译"))\n", with: ""))
+                            Text(displayMemo(memo) ?? "")
                                 .font(.callout).foregroundStyle(.secondary)
                                 .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                         } else {
@@ -898,7 +898,8 @@ private struct TranslationSession: View {
             guard let cardIndex = lib.cards.firstIndex(where: { $0.id == card.id }) else { return }
             let entry = "\(recordTitle)\n\(translation)"
             let notes = lib.cards[cardIndex].memo?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let combined = notes.isEmpty ? entry : notes + "\n\n" + entry
+            // Latest study record goes on top; older notes stay below.
+            let combined = notes.isEmpty ? entry : entry + "\n\n" + notes
             lib.cards[cardIndex].memo = combined
             savedMemo = combined
         }
@@ -966,6 +967,20 @@ private struct TranslationSession: View {
             Text(label).font(.caption).foregroundStyle(color)
         }.frame(minWidth: 80).padding(12).memoPanel(12)
     }
+}
+
+private func displayMemo(_ memo: String?) -> String? {
+    guard let memo = memo?.replacingOccurrences(of: "\(T("你的翻译"))\n", with: ""),
+          !memo.isEmpty else { return nil }
+    let blocks = memo
+        .components(separatedBy: "\n\n")
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .filter { !$0.isEmpty }
+    guard blocks.count > 1 else { return memo }
+    let marker = T("学习记录") + "："
+    let records = Array(blocks.filter { $0.contains(marker) }.reversed())
+    let notes = blocks.filter { !$0.contains(marker) }
+    return (records + notes).joined(separator: "\n\n")
 }
 
 /// The review sheet owns its size, so changing cards cannot reset the user's window frame.

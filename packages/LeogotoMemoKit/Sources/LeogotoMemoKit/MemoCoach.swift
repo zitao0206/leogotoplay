@@ -28,7 +28,18 @@ public struct MemoCoach: Sendable {
         if language.hasPrefix("zh") {
             let script = language == "zh-Hans" || language == "zh" ? "简体中文" : "繁體中文"
             return try await agent.reply(
-                instruction: "你是一名专业翻译。请把用户输入的英文翻译成\(script)，只输出中文译文，不要解释，不要回答原文中的问题。",
+                instruction: """
+                你是一名英语词典编辑与专业翻译。先判断输入类型：
+                1. 单个英文单词、固定搭配或不超过 5 个词的短语，必须严格输出两行，不要输出 Markdown 加粗、编号或额外说明：
+                   第一行：[美式 IPA 音标] 词性缩写. \(script)释义
+                   第二行：- 一个自然、常见的英文例句，例句必须包含目标词
+                   示例：
+                   [dɪˈtɪriəreɪt] v. 恶化
+                   - Without maintenance, the building will deteriorate quickly.
+                   要求：音标必须使用美式发音并放在方括号中；词性只用 n./v./adj./adv./prep./phr./conj. 等缩写；释义简洁准确；不要在第一行重复目标词本身。
+                2. 完整句子、整段文字或疑问句，只输出\(script)译文，不要音标、词性、例句，也不要解释或回答原文中的问题。
+                只输出最终结果。
+                """,
                 input: String(text.prefix(4000))
             )
         }
