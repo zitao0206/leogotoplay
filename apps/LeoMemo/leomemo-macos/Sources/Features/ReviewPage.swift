@@ -422,22 +422,9 @@ private struct ReviewSession: View {
     @State var session: Session
     let close: () -> Void
     @State private var index = 0
-    @State private var showNotes = false
-    @State private var hint = ""
-    @State private var loading = false
-    @State private var retry = 0
-    @State private var hintError: String?
-    @State private var memoDraft = ""
     @State private var turn = UUID()
-    private var lastDailyCard: Bool {
-        session.freeReview == nil && index == session.cards.count - 1
-    }
-
     var body: some View {
-        GeometryReader { geometry in
-            content(compact: geometry.size.height < 600)
-                .memoResizeGrips(minimum: ReviewSheetPresenter.minimum)
-        }
+        content.memoResizeGrips(minimum: ReviewSheetPresenter.minimum)
         .frame(minWidth: ReviewSheetPresenter.minimum.width, maxWidth: .infinity,
                minHeight: ReviewSheetPresenter.minimum.height, maxHeight: .infinity)
         .background(MemoTheme.canvas)
@@ -445,19 +432,18 @@ private struct ReviewSession: View {
     }
 
     @ViewBuilder
-    private func content(compact: Bool) -> some View {
+    private var content: some View {
         if session.cards.indices.contains(index) {
             let card = session.cards[index]
             let mode = session.mode.resolved(for: card, in: store.library.plan)
-            if mode == .card {
-                ordinaryCard(card, compact: compact)
-            } else {
-                PracticeCard(card: card, mode: mode, smart: session.mode == .smart,
-                             dailyIndex: session.freeReview == nil ? index : nil,
-                             count: session.cards.count, spellingProfile: session.spellingProfile,
-                             close: close, next: { proceed(card) }, edited: { syncAfterEditing(card) })
-                    .id(turn)
-            }
+            PracticeCard(card: card, mode: mode, smart: session.mode == .smart,
+                         dailyIndex: session.freeReview == nil ? index : nil,
+                         count: session.cards.count, spellingProfile: session.spellingProfile,
+                         assisted: session.assisted,
+                         selectStage: { selectStage($0, for: card) },
+                         archive: { proceed(card, archive: true) },
+                         close: close, next: { proceed(card) }, edited: { syncAfterEditing(card) })
+                .id(turn)
         } else {
             Color.clear.onAppear { close() }
         }
@@ -469,119 +455,6 @@ private struct ReviewSession: View {
             session.cards[index] = updated
         } else {
             advance()
-        }
-    }
-
-    private func ordinaryCard(_ card: MemoCard, compact: Bool) -> some View {
-        VStack(spacing: compact ? 12 : 20) {
-            if session.freeReview != nil || session.mode == .smart {
-                HStack {
-                    if session.mode == .smart {
-                        Label(T("智能模式") + " · " + ReviewMode.card.title, systemImage: "sparkles")
-                    } else {
-                        Text(T("自由复习"))
-                    }
-                    Spacer()
-                }.font(.title2.bold())
-            }
-            face(card, compact: compact)
-            if session.assisted {
-                HStack {
-                    Image(systemName: "sparkles").foregroundStyle(MemoTheme.accent)
-                    if loading { ProgressView().controlSize(.small) }
-                    if let hintError {
-                        Text(hintError).foregroundStyle(.secondary)
-                        Button(T("重试")) { retry += 1 }
-                    } else {
-                        ScrollView { Text(hint).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
-                    }
-                }.frame(height: compact ? 48 : 65)
-                .task(id: "\(index)-\(retry)") { await loadHint(card) }
-            }
-            HStack(spacing: 12) {
-                Button { proceed(card, archive: true) } label: {
-                    Label(T("移入已掌握"), systemImage: "checkmark.seal")
-                }.buttonStyle(CardActionStyle())
-                Button { proceed(card) } label: {
-                    Label(lastDailyCard ? T("今日已经完成") : T("下一个"),
-                          systemImage: lastDailyCard ? "checkmark.circle.fill" : "arrow.right")
-                }.buttonStyle(CardActionStyle(tint: MemoTheme.accent)).keyboardShortcut(.defaultAction)
-                Button { close() } label: {
-                    Label(T("关闭"), systemImage: "xmark")
-                }.buttonStyle(CardActionStyle()).keyboardShortcut(.cancelAction)
-            }
-        }
-        .padding(.top, compact ? 17 : 21)
-        .padding(.horizontal, compact ? 20 : 28)
-        .padding(.bottom, compact ? 20 : 28)
-        .onAppear { memoDraft = card.memo ?? "" }
-        .onChange(of: turn) { _ in memoDraft = card.memo ?? "" }
-    }
-
-    private func face(_ card: MemoCard, compact: Bool) -> some View {
-        let definition = card.definition
-        let size: CGFloat = card.kind == .word ? 26 : 16
-        let book = store.library.books.first { $0.id == card.bookID }
-        return VStack(alignment: .leading, spacing: compact ? 9 : 14) {
-            HStack(spacing: 12) {
-                if let book {
-                    Label(book.displayTitle, systemImage: "book.closed")
-                        .font(.callout.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 12)
-                CardStudyProgress(card: card, plan: store.library.plan, inline: true,
-                                  onSelect: { selectStage($0, for: card) })
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: compact ? 6 : 10) {
-                    Text(card.front).font(.system(size: size, weight: .medium))
-                    if !definition.isEmpty {
-                        Text(definition).font(.system(size: 16)).foregroundStyle(.secondary)
-                    }
-                }
-                .lineSpacing(4).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Divider()
-            HStack {
-                Label(T("学习笔记"), systemImage: "lightbulb")
-                    .font(.headline).foregroundStyle(MemoTheme.accent)
-                Spacer()
-                Button { showNotes.toggle() } label: {
-                    Image(systemName: showNotes ? "eye.slash" : "eye")
-                        .frame(width: 30, height: 22).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).keyboardShortcut(.space, modifiers: [])
-                .help(showNotes ? T("隐藏学习笔记") : T("显示学习笔记"))
-                .accessibilityLabel(showNotes ? T("隐藏学习笔记") : T("显示学习笔记"))
-            }
-            if showNotes {
-                TextEditor(text: memoBinding(for: card))
-                    .font(.system(size: 16)).lineSpacing(5)
-                    .padding(8).memoPanel(9)
-                    .frame(minHeight: 72)
-            }
-        }
-        .padding(compact ? 16 : 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .memoPanel(16).id(card.id)
-    }
-
-    private func memoBinding(for card: MemoCard) -> Binding<String> {
-        Binding(get: { memoDraft }, set: { newValue in
-            memoDraft = newValue
-            persistMemo(card, newValue)
-        })
-    }
-
-    private func persistMemo(_ card: MemoCard, _ value: String) {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let memo = trimmed.isEmpty ? nil : value
-        store.edit { lib in
-            guard let i = lib.cards.firstIndex(where: { $0.id == card.id }) else { return }
-            lib.cards[i].memo = memo
-        }
-        if let i = session.cards.firstIndex(where: { $0.id == card.id }) {
-            session.cards[i].memo = memo
         }
     }
 
@@ -617,10 +490,6 @@ private struct ReviewSession: View {
 
     private func advance() {
         turn = UUID()
-        loading = false
-        showNotes = false
-        hint = ""
-        hintError = nil
         if index + 1 == session.cards.count,
            let nextPass = session.freeReview?.nextPass(in: store.library) {
             var next = Session(nextPass, mode: session.mode)
@@ -634,19 +503,7 @@ private struct ReviewSession: View {
         }
     }
 
-    private func loadHint(_ card: MemoCard) async {
-        loading = true
-        hintError = nil
-        do {
-            let value = try await store.hint(for: card)
-            guard !Task.isCancelled else { return }
-            hint = value
-        } catch {
-            guard !Task.isCancelled else { return }
-            hintError = store.modelError(error)
-        }
-        loading = false
-    }
+
 }
 
 /// Each presentation owns its task, audio and draft, even on a one-card free-review loop.
@@ -658,6 +515,13 @@ private struct PracticeCard: View {
     let dailyIndex: Int?
     let count: Int
     let spellingProfile: ModelProfile?
+    let assisted: Bool
+    let selectStage: (Int) -> Void
+    let archive: () -> Void
+    @State private var hint = ""
+    @State private var loading = false
+    @State private var retry = 0
+    @State private var hintError: String?
     let close: () -> Void
     let next: () -> Void
     let edited: () -> Void
@@ -680,13 +544,26 @@ private struct PracticeCard: View {
             VStack(spacing: compact ? 12 : 18) {
                 header
                 panel(card, compact: compact)
+                if assisted && mode == .card && !submitted {
+                    HStack {
+                        Image(systemName: "sparkles").foregroundStyle(MemoTheme.accent)
+                        if loading { ProgressView().controlSize(.small) }
+                        if let hintError {
+                            Text(hintError).foregroundStyle(.secondary)
+                            Button(T("重试")) { retry += 1 }
+                        } else {
+                            ScrollView { Text(hint).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                        }
+                    }.frame(height: compact ? 48 : 65)
+                    .task(id: "\(card.id)-\(retry)") { await loadHint(card) }
+                }
                 actions(card)
             }
             .padding(.top, compact ? 17 : 21)
             .padding(.horizontal, compact ? 20 : 28)
             .padding(.bottom, compact ? 20 : 28)
         }
-        .sheet(item: $editing, onDismiss: { savedMemo = nil; edited() }) { item in
+        .sheet(item: $editing, onDismiss: finishEditing) { item in
             CardEditor(card: item, defaultBook: store.library.books.first { $0.id == item.bookID })
                 .allowsAppTermination()
         }
@@ -704,6 +581,13 @@ private struct PracticeCard: View {
                     Text(T("自由复习")).foregroundStyle(.secondary)
                 }
                 Spacer()
+                if mode == .card {
+                    Button {
+                        if saveRecord() { archive() }
+                    } label: {
+                        Label(T("移入已掌握"), systemImage: "checkmark.seal")
+                    }.buttonStyle(.plain).foregroundStyle(.secondary)
+                }
                 Button {
                     speaker.stop()
                     if saveRecord() { close() }
@@ -720,6 +604,15 @@ private struct PracticeCard: View {
     @ViewBuilder
     private func prompt(compact: Bool) -> some View {
         switch mode {
+        case .card:
+            VStack(alignment: .leading, spacing: compact ? 6 : 10) {
+                Text(card.front).font(.system(size: card.kind == .word ? 26 : 16, weight: .medium))
+                if !card.definition.isEmpty {
+                    Text(card.definition).font(.system(size: 16)).foregroundStyle(.secondary)
+                }
+            }
+            .lineSpacing(4).textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
         case .cloze:
             VStack(alignment: .leading, spacing: 6) {
                 if preparing {
@@ -766,6 +659,20 @@ private struct PracticeCard: View {
         }
     }
 
+    private func loadHint(_ card: MemoCard) async {
+        loading = true
+        hintError = nil
+        do {
+            let value = try await store.hint(for: card)
+            guard !Task.isCancelled else { return }
+            hint = value
+        } catch {
+            guard !Task.isCancelled else { return }
+            hintError = store.modelError(error)
+        }
+        loading = false
+    }
+
     private func prepareSpelling() async {
         guard masked == nil else { return }
         let exercise = SpellingExercise(card: card)
@@ -798,7 +705,8 @@ private struct PracticeCard: View {
                         .font(.callout.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 12)
-                CardStudyProgress(card: card, plan: store.library.plan, inline: true)
+                CardStudyProgress(card: card, plan: store.library.plan, inline: true,
+                                  onSelect: mode == .card ? changeStage : nil)
             }
             if !submitted {
                 ScrollView { prompt(compact: compact) }
@@ -834,7 +742,7 @@ private struct PracticeCard: View {
                         Divider()
                         Label(T("学习笔记"), systemImage: "lightbulb")
                             .font(.headline).foregroundStyle(MemoTheme.accent)
-                        if let memo = savedMemo ?? card.memo, !memo.isEmpty {
+                        if let memo = previewMemo, !memo.isEmpty {
                             Text(displayMemo(memo) ?? "")
                                 .font(.callout).foregroundStyle(.secondary)
                                 .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
@@ -878,7 +786,7 @@ private struct PracticeCard: View {
             .scrollContentBackground(.hidden)
             .font(.system(size: 16)).lineSpacing(4)
             .padding(.horizontal, 8).padding(.vertical, 10)
-            .frame(minHeight: 100)
+            .frame(minHeight: 50)
             .background { shape.fill(Color(red: 0.108, green: 0.108, blue: 0.116)) }
             .overlay(alignment: .topLeading) {
                 if answer.isEmpty {
@@ -892,14 +800,43 @@ private struct PracticeCard: View {
             .overlay(shape.strokeBorder(MemoTheme.accent, lineWidth: 1.5))
     }
 
+    private func finishEditing() {
+        if let updated = store.library.cards.first(where: { $0.id == card.id }) {
+            if updated.mastered && !saveRecord() { return }
+            if updated.front != card.front || updated.kind != card.kind {
+                masked = nil
+                aiSelected = false
+                preparing = false
+                useLocalMask = false
+                translation = ""
+            } else if updated.back != card.back {
+                translation = ""
+            }
+        }
+        savedMemo = nil
+        edited()
+    }
+
+    private func changeStage(_ stage: Int) {
+        guard saveRecord() else { return }
+        answer = ""
+        savedMemo = nil
+        selectStage(stage)
+    }
+
     private func actions(_ card: MemoCard) -> some View {
         HStack(spacing: 12) {
+            if submitted {
+                Button { submitted = false } label: {
+                    Label(T("返回"), systemImage: "arrow.left")
+                }.buttonStyle(CardActionStyle())
+            }
             Button {
                 if submitted {
                     editing = store.library.cards.first { $0.id == card.id }
                 } else {
                     speaker.stop()
-                    if saveRecord() { submitted = true }
+                    submitted = true
                 }
             } label: {
                 Label(submitted ? T("编辑") : T("查看原文"),
@@ -916,12 +853,22 @@ private struct PracticeCard: View {
         }
     }
 
-    private func saveRecord() -> Bool {
-        guard savedMemo == nil, !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
+    private var previewMemo: String? {
+        var preview = card
+        preview.prependRecord(answer, title: recordTitle)
+        return preview.memo
+    }
+
+    private var recordTitle: String {
         let formatter = DateFormatter()
         formatter.locale = memoLanguage.locale
         formatter.dateStyle = .medium
-        let title = "\(formatter.string(from: Date())) · \(mode.title) · \(T("学习记录"))："
+        return "\(formatter.string(from: Date())) · \(mode.title) · \(T("学习记录"))："
+    }
+
+    private func saveRecord() -> Bool {
+        guard savedMemo == nil, !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
+        let title = recordTitle
         var updated: String?
         let saved = store.edit { library in
             guard let i = library.cards.firstIndex(where: { $0.id == card.id }) else { return }
