@@ -27,21 +27,22 @@ public struct MemoCoach: Sendable {
     public func translate(_ text: String, to language: String) async throws -> String {
         if language.hasPrefix("zh") {
             let script = language == "zh-Hans" || language == "zh" ? "简体中文" : "繁體中文"
-            return try await agent.reply(
+            let reply = try await agent.reply(
                 instruction: """
                 你是一名英语词典编辑与专业翻译。先判断输入类型：
                 1. 单个英文单词、固定搭配或不超过 5 个词的短语，必须严格输出两行，不要输出 Markdown 加粗、编号或额外说明：
-                   第一行：[美式 IPA 音标] 词性缩写. \(script)释义
+                   第一行：目标词 [美式 IPA 音标] 词性缩写. \(script)释义
                    第二行：- 一个自然、常见的英文例句，例句必须包含目标词
                    示例：
-                   [dɪˈtɪriəreɪt] v. 恶化
+                   deteriorate [dɪˈtɪriəreɪt] v. 恶化
                    - Without maintenance, the building will deteriorate quickly.
-                   要求：音标必须使用美式发音并放在方括号中；词性只用 n./v./adj./adv./prep./phr./conj. 等缩写；释义简洁准确；不要在第一行重复目标词本身。
+                   要求：第一行开头必须保留用户给出的目标词；音标必须使用美式发音并放在方括号中；词性只用 n./v./adj./adv./prep./phr./conj. 等缩写；释义简洁准确。
                 2. 完整句子、整段文字或疑问句，只输出\(script)译文，不要音标、词性、例句，也不要解释或回答原文中的问题。
                 只输出最终结果。
                 """,
                 input: String(text.prefix(4000))
             )
+            return Self.normalizeDictionaryReply(reply, source: text)
         }
         return try await agent.reply(
             instruction: """
@@ -50,6 +51,22 @@ public struct MemoCoach: Sendable {
             """,
             input: String(text.prefix(4000))
         )
+    }
+
+    private static func normalizeDictionaryReply(_ reply: String, source: String) -> String {
+        guard MemoCard.Kind.infer(source) == .word else { return reply }
+        let source = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lines = reply
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard var first = lines.first, !first.isEmpty else { return reply }
+        first = first
+            .replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: "`", with: "")
+        if !first.lowercased().hasPrefix(source.lowercased()) {
+            first = "\(source) \(first)"
+        }
+        return ([first] + lines.dropFirst()).joined(separator: "\n")
     }
 }
 

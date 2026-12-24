@@ -167,6 +167,23 @@ final class StudyTests: XCTestCase {
         XCTAssertEqual(result, "front")
     }
 
+    private struct FixedAgent: TextAgent {
+        let reply: String
+        func reply(instruction: String, input: String) async throws -> String { reply }
+    }
+
+    func testWordTranslationPrependsHeadword() async throws {
+        let agent = FixedAgent(reply: "[kraɪˈtɪriə] n. 标准\n- The criteria are strict.")
+        let result = try await MemoCoach(agent: agent).translate("criteria", to: "zh-Hans")
+        XCTAssertEqual(result, "criteria [kraɪˈtɪriə] n. 标准\n- The criteria are strict.")
+    }
+
+    func testSentenceTranslationStaysPlain() async throws {
+        let agent = FixedAgent(reply: "早上好！")
+        let result = try await MemoCoach(agent: agent).translate("Good morning!", to: "zh-Hans")
+        XCTAssertEqual(result, "早上好！")
+    }
+
     func testFreeRoundKeepsDailyProgressSeparate() throws {
         let book = Notebook(title: "Words")
         let words = (0..<15).map { MemoCard(bookID: book.id, front: "word\($0)") }
