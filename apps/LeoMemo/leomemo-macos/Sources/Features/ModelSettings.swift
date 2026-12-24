@@ -337,6 +337,11 @@ struct ModelSettings: View {
     }
 
     private func hydrate() {
+        // Local/service profiles must not hide the most recently saved cloud configuration.
+        if let latest = store.cachedCloudProfiles.first {
+            draft = latest
+            providerName = latest.providerName ?? ""
+        }
         guard let saved = store.profile else { return }
         if saved.isFileModel {
             source = .builtIn
