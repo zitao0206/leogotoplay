@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import AVFoundation
 import LeogotoMemoKit
 
 struct ReviewPage: View {
@@ -8,10 +9,11 @@ struct ReviewPage: View {
     @State private var addingItem = false
     @State private var needsKey = false
     @State private var confirmAI = false
+    @State private var pendingPractice: Session?
     @State private var cardList: CardList?
-    @AppStorage("memo.review.mode.v1") private var reviewModeRaw = ReviewMode.card.rawValue
+    @AppStorage("memo.review.mode.v1") private var reviewModeRaw = ReviewMode.smart.rawValue
     private var reviewMode: ReviewMode {
-        get { ReviewMode(rawValue: reviewModeRaw) ?? .card }
+        get { ReviewMode(rawValue: reviewModeRaw) ?? .smart }
         set { reviewModeRaw = newValue.rawValue }
     }
 
@@ -35,9 +37,22 @@ struct ReviewPage: View {
             CardListSheet(list: list)
         }
         .sheet(isPresented: $addingItem, onDismiss: {
-            if let round = store.library.freeReview() { session = Session(round, mode: reviewMode) }
+            if let round = store.library.freeReview() { begin(Session(round, mode: reviewMode)) }
         }) {
             CardEditor(card: nil, defaultBook: store.library.books.first).allowsAppTermination()
+        }
+        .alert(T("AI 选词"), isPresented: Binding(
+            get: { pendingPractice != nil }, set: { if !$0 { pendingPractice = nil } }
+        ), presenting: pendingPractice) { pending in
+            Button(T("AI 选词")) { session = pending }
+            Button(T("本机随机")) {
+                var local = pending
+                local.spellingProfile = nil
+                session = local
+            }
+            Button(T("取消"), role: .cancel) {}
+        } message: { _ in
+            Text(T("拼写模式会把当前条目的原文和候选题发送到所选模型，可能产生费用。"))
         }
         .alert(T("请先选择模型"), isPresented: $needsKey) {
             Button(T("模型配置")) { store.showModel = true }
@@ -54,9 +69,22 @@ struct ReviewPage: View {
         .dialogAllowsAppTermination()
     }
 
+    private func begin(_ next: Session) {
+        var practice = next
+        if next.mode == .cloze || next.mode == .smart, let profile = store.profile,
+           next.cards.contains(where: { next.mode.resolved(for: $0, in: store.library.plan) == .cloze }) {
+            practice.spellingProfile = profile
+            if !profile.isFileModel {
+                pendingPractice = practice
+                return
+            }
+        }
+        session = practice
+    }
+
     private var freeReviewButton: some View {
         FreeReviewButton { round in
-            if let round { session = Session(round, mode: reviewMode) }
+            if let round { begin(Session(round, mode: reviewMode)) }
             else { addingItem = true }
         }
     }
@@ -176,7 +204,7 @@ struct ReviewPage: View {
     private var startButton: some View {
         let queue = store.queue
         let completed = queue.isComplete && queue.reviewed + queue.learned > 0
-        return Button { session = Session(cards: queue.cards, mode: reviewMode) } label: {
+        return Button { begin(Session(cards: queue.cards, mode: reviewMode)) } label: {
             Label(completed ? T("今日已经完成") : T("开始今日任务"),
                   systemImage: completed ? "checkmark.circle.fill" : "play.fill")
         }
@@ -186,9 +214,11 @@ struct ReviewPage: View {
 
     private var modeMenu: some View {
         Menu {
-            modeSection(.memory, modes: [.card, .cloze])
-            modeSection(.translation, modes: [.zhEn, .enZh])
-            modeSection(.listening, modes: [.dictation, .speaking])
+            modeSection(title: T("默认"), modes: [.smart])
+            modeSection(title: "Level 1", modes: [.card])
+            modeSection(title: "Level 2", modes: [.cloze])
+            modeSection(title: "Level 3", modes: [.dictation])
+            modeSection(title: "Level 4", modes: [.zhEn])
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: reviewMode.icon).foregroundColor(MemoTheme.accent)
@@ -205,7 +235,7 @@ struct ReviewPage: View {
     }
 
     @ViewBuilder
-    private func modeSection(_ group: ReviewMode.Group, modes: [ReviewMode]) -> some View {
+    private func modeSection(title: String, modes: [ReviewMode]) -> some View {
         Section {
             ForEach(modes) { mode in
                 Button {
@@ -217,48 +247,29 @@ struct ReviewPage: View {
                 .disabled(!mode.enabled)
             }
         } header: {
-            Text(groupTitle(group))
-        }
-    }
-
-    private func groupTitle(_ group: ReviewMode.Group) -> String {
-        switch group {
-        case .memory: T("记忆")
-        case .translation: T("翻译")
-        case .listening: T("听说")
+            Text(title)
         }
     }
 
 
 }
 
-enum ReviewMode: String, CaseIterable, Identifiable {
-    case card, zhEn, enZh, cloze, dictation, speaking
-    var id: String { rawValue }
-
-    enum Group { case memory, translation, listening }
-
-    var group: Group {
-        switch self {
-        case .card, .cloze: .memory
-        case .zhEn, .enZh: .translation
-        case .dictation, .speaking: .listening
-        }
-    }
-
+private extension ReviewMode {
     var title: String {
         switch self {
-        case .card: T("常规模式")
-        case .cloze: T("拼写练习")
+        case .smart: T("智能模式")
+        case .card: T("初学模式")
+        case .cloze: T("拼写模式")
         case .zhEn: T("中译英")
-        case .enZh: T("英译中")
-        case .dictation: T("听写")
-        case .speaking: T("口语跟读")
+        case .enZh: ""
+        case .dictation: T("听写模式")
+        case .speaking: ""
         }
     }
 
     var icon: String {
         switch self {
+        case .smart: "sparkles"
         case .card: "square.stack.3d.up"
         case .cloze: "pencil"
         case .zhEn: "keyboard"
@@ -268,8 +279,6 @@ enum ReviewMode: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Only card review and the Chinese-to-English translation mode are implemented.
-    var enabled: Bool { self == .card || self == .zhEn }
 }
 
 private struct Session {
@@ -277,6 +286,7 @@ private struct Session {
     let assisted: Bool
     let freeReview: FreeReview?
     let mode: ReviewMode
+    var spellingProfile: ModelProfile?
 
     init(cards: [MemoCard], assisted: Bool = false, mode: ReviewMode = .card) {
         self.cards = cards
@@ -407,15 +417,6 @@ private struct FreeReviewButton: View {
     }
 }
 
-@ViewBuilder
-private func sessionRoot(session: Session, close: @escaping () -> Void) -> some View {
-    if session.mode == .zhEn {
-        TranslationSession(session: session, close: close)
-    } else {
-        ReviewSession(session: session, close: close)
-    }
-}
-
 private struct ReviewSession: View {
     @EnvironmentObject private var store: MemoStore
     @State var session: Session
@@ -426,11 +427,8 @@ private struct ReviewSession: View {
     @State private var loading = false
     @State private var retry = 0
     @State private var hintError: String?
-    @State private var known = 0
-    @State private var unsure = 0
-    @State private var missed = 0
     @State private var memoDraft = ""
-    private var practiceCount: Int { known + unsure + missed }
+    @State private var turn = UUID()
     private var lastDailyCard: Bool {
         session.freeReview == nil && index == session.cards.count - 1
     }
@@ -446,57 +444,78 @@ private struct ReviewSession: View {
         .ignoresSafeArea()
     }
 
-    private func closeAction() {
-        close()
+    @ViewBuilder
+    private func content(compact: Bool) -> some View {
+        if session.cards.indices.contains(index) {
+            let card = session.cards[index]
+            let mode = session.mode.resolved(for: card, in: store.library.plan)
+            if mode == .card {
+                ordinaryCard(card, compact: compact)
+            } else {
+                PracticeCard(card: card, mode: mode, smart: session.mode == .smart,
+                             dailyIndex: session.freeReview == nil ? index : nil,
+                             count: session.cards.count, spellingProfile: session.spellingProfile,
+                             close: close, next: { proceed(card) }, edited: { syncAfterEditing(card) })
+                    .id(turn)
+            }
+        } else {
+            Color.clear.onAppear { close() }
+        }
     }
 
-    private func content(compact: Bool) -> some View {
+    private func syncAfterEditing(_ card: MemoCard) {
+        guard session.cards.indices.contains(index), session.cards[index].id == card.id else { return }
+        if let updated = store.library.cards.first(where: { $0.id == card.id }), !updated.mastered {
+            session.cards[index] = updated
+        } else {
+            advance()
+        }
+    }
+
+    private func ordinaryCard(_ card: MemoCard, compact: Bool) -> some View {
         VStack(spacing: compact ? 12 : 20) {
-            if session.cards.indices.contains(index) {
-                let card = session.cards[index]
-                if session.freeReview != nil {
-                    HStack {
-                        Text(T("自由复习")).font(.title2.bold())
-                        Spacer()
+            if session.freeReview != nil || session.mode == .smart {
+                HStack {
+                    if session.mode == .smart {
+                        Label(T("智能模式") + " · " + ReviewMode.card.title, systemImage: "sparkles")
+                    } else {
+                        Text(T("自由复习"))
                     }
-                }
-                face(card, compact: compact)
-                if session.assisted {
-                    HStack {
-                        Image(systemName: "sparkles").foregroundStyle(MemoTheme.accent)
-                        if loading { ProgressView().controlSize(.small) }
-                        if let hintError {
-                            Text(hintError).foregroundStyle(.secondary)
-                            Button(T("重试")) { retry += 1 }
-                        } else {
-                            ScrollView { Text(hint).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
-                        }
-                    }.frame(height: compact ? 48 : 65)
-                    .task(id: "\(index)-\(retry)") { await loadHint(card) }
-                }
-                HStack(spacing: 12) {
-                    Button { proceed(card, archive: true) } label: {
-                        Label(T("移入已掌握"), systemImage: "checkmark.seal")
-                    }.buttonStyle(CardActionStyle())
-                    Button { proceed(card) } label: {
-                        Label(lastDailyCard ? T("今日已经完成") : T("下一个"),
-                              systemImage: lastDailyCard ? "checkmark.circle.fill" : "arrow.right")
-                    }.buttonStyle(CardActionStyle(tint: MemoTheme.accent)).keyboardShortcut(.defaultAction)
-                    Button { closeAction() } label: {
-                        Label(T("关闭"), systemImage: "xmark")
-                    }.buttonStyle(CardActionStyle()).keyboardShortcut(.cancelAction)
-                }
-            } else {
-                Color.clear.onAppear { close() }
+                    Spacer()
+                }.font(.title2.bold())
+            }
+            face(card, compact: compact)
+            if session.assisted {
+                HStack {
+                    Image(systemName: "sparkles").foregroundStyle(MemoTheme.accent)
+                    if loading { ProgressView().controlSize(.small) }
+                    if let hintError {
+                        Text(hintError).foregroundStyle(.secondary)
+                        Button(T("重试")) { retry += 1 }
+                    } else {
+                        ScrollView { Text(hint).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                    }
+                }.frame(height: compact ? 48 : 65)
+                .task(id: "\(index)-\(retry)") { await loadHint(card) }
+            }
+            HStack(spacing: 12) {
+                Button { proceed(card, archive: true) } label: {
+                    Label(T("移入已掌握"), systemImage: "checkmark.seal")
+                }.buttonStyle(CardActionStyle())
+                Button { proceed(card) } label: {
+                    Label(lastDailyCard ? T("今日已经完成") : T("下一个"),
+                          systemImage: lastDailyCard ? "checkmark.circle.fill" : "arrow.right")
+                }.buttonStyle(CardActionStyle(tint: MemoTheme.accent)).keyboardShortcut(.defaultAction)
+                Button { close() } label: {
+                    Label(T("关闭"), systemImage: "xmark")
+                }.buttonStyle(CardActionStyle()).keyboardShortcut(.cancelAction)
             }
         }
         .padding(.top, compact ? 17 : 21)
         .padding(.horizontal, compact ? 20 : 28)
         .padding(.bottom, compact ? 20 : 28)
-        .onAppear { memoDraft = session.cards.first?.memo ?? "" }
-        .onChange(of: index) { _ in
-            if session.cards.indices.contains(index) { memoDraft = session.cards[index].memo ?? "" }
-        }
+        .onAppear { memoDraft = card.memo ?? "" }
+        .onChange(of: turn) { _ in memoDraft = card.memo ?? "" }
     }
 
     private func face(_ card: MemoCard, compact: Bool) -> some View {
@@ -575,7 +594,6 @@ private struct ReviewSession: View {
             }
         }), let updated = store.library.cards.first(where: { $0.id == card.id }) else { return }
         if updated.mastered {
-            known += 1
             advance()
         } else {
             session.cards[self.index] = updated
@@ -594,70 +612,26 @@ private struct ReviewSession: View {
             }
             guard saved, recorded || archive else { close(); return }
         }
-        known += 1
         advance()
     }
 
     private func advance() {
+        turn = UUID()
+        loading = false
         showNotes = false
         hint = ""
         hintError = nil
         if index + 1 == session.cards.count,
            let nextPass = session.freeReview?.nextPass(in: store.library) {
-            session = Session(nextPass, mode: session.mode)
+            var next = Session(nextPass, mode: session.mode)
+            next.spellingProfile = session.spellingProfile
+            session = next
             index = 0
         } else if index + 1 == session.cards.count {
             close()
         } else {
             index += 1
         }
-    }
-
-    private var finished: some View {
-        let queue = store.queue
-        return VStack(spacing: 18) {
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 52)).foregroundStyle(.green)
-            Text(T("本轮完成")).font(.title.bold())
-            Text(session.freeReview != nil
-                 ? String(format: T("本次共练习 %d 次"), practiceCount)
-                 : String(format: T("共 %d 张卡片 · 按算法重新排期"), session.cards.count))
-                .foregroundStyle(.secondary)
-            HStack(spacing: 22) {
-                finishStat(known, Recall.known.label, Recall.known.color)
-                finishStat(unsure, Recall.unsure.label, Recall.unsure.color)
-                finishStat(missed, Recall.missed.label, Recall.missed.color)
-            }
-            HStack(spacing: 12) {
-                if !queue.isComplete {
-                    Button(T("开始今日任务")) { start(Session(cards: queue.cards)) }.primaryAction()
-                }
-                if !store.library.cards.isEmpty {
-                    FreeReviewButton { round in
-                        if let round { start(Session(round, mode: session.mode)) }
-                    }
-                }
-            }
-            Button(T("返回首页")) { close() }.keyboardShortcut(.cancelAction)
-        }
-    }
-
-    private func start(_ nextSession: Session) {
-        session = nextSession
-        index = 0
-        showNotes = false
-        hint = ""
-        loading = false
-        hintError = nil
-        known = 0
-        unsure = 0
-        missed = 0
-    }
-
-    private func finishStat(_ value: Int, _ label: String, _ color: Color) -> some View {
-        VStack(spacing: 5) {
-            Text("\(value)").font(.title2.bold().monospacedDigit())
-            Text(label).font(.caption).foregroundStyle(color)
-        }.frame(minWidth: 80).padding(12).memoPanel(12)
     }
 
     private func loadHint(_ card: MemoCard) async {
@@ -675,73 +649,148 @@ private struct ReviewSession: View {
     }
 }
 
-private struct TranslationSession: View {
+/// Each presentation owns its task, audio and draft, even on a one-card free-review loop.
+private struct PracticeCard: View {
     @EnvironmentObject private var store: MemoStore
-    @State var session: Session
+    let card: MemoCard
+    let mode: ReviewMode
+    let smart: Bool
+    let dailyIndex: Int?
+    let count: Int
+    let spellingProfile: ModelProfile?
     let close: () -> Void
-    @State private var index = 0
+    let next: () -> Void
+    let edited: () -> Void
     @State private var answer = ""
     @State private var submitted = false
     @State private var showToday = true
     @State private var showHint = false
     @State private var editing: MemoCard?
-    @State private var known = 0
-    @State private var unsure = 0
-    @State private var missed = 0
-    private var practiceCount: Int { known + unsure + missed }
+    @State private var savedMemo: String?
+    @State private var masked: String?
+    @State private var aiSelected = false
+    @State private var translation = ""
+    @State private var preparing = false
+    @State private var useLocalMask = false
+    @StateObject private var speaker = DictationSpeaker()
 
     var body: some View {
         GeometryReader { geometry in
-            content(compact: geometry.size.height < 600)
-                .memoResizeGrips(minimum: ReviewSheetPresenter.minimum)
-        }
-        .frame(minWidth: ReviewSheetPresenter.minimum.width, maxWidth: .infinity,
-               minHeight: ReviewSheetPresenter.minimum.height, maxHeight: .infinity)
-        .background(MemoTheme.canvas)
-        .ignoresSafeArea()
-        .sheet(item: $editing, onDismiss: syncAfterEditing) { card in
-            CardEditor(card: card, defaultBook: store.library.books.first { $0.id == card.bookID })
-                .allowsAppTermination()
-        }
-    }
-
-    private func content(compact: Bool) -> some View {
-        VStack(spacing: compact ? 12 : 18) {
-            if session.cards.indices.contains(index) {
-                let card = session.cards[index]
+            let compact = geometry.size.height < 600
+            VStack(spacing: compact ? 12 : 18) {
                 header
                 panel(card, compact: compact)
                 actions(card)
-            } else {
-                Color.clear.onAppear { close() }
             }
+            .padding(.top, compact ? 17 : 21)
+            .padding(.horizontal, compact ? 20 : 28)
+            .padding(.bottom, compact ? 20 : 28)
         }
-        .padding(.top, compact ? 17 : 21)
-        .padding(.horizontal, compact ? 20 : 28)
-        .padding(.bottom, compact ? 20 : 28)
-        .onChange(of: index) { _ in resetCard() }
+        .sheet(item: $editing, onDismiss: { savedMemo = nil; edited() }) { item in
+            CardEditor(card: item, defaultBook: store.library.books.first { $0.id == item.bookID })
+                .allowsAppTermination()
+        }
+        .onDisappear { speaker.stop() }
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label(session.mode.title, systemImage: session.mode.icon).font(.title2.bold())
-                Text(verbatim: "\(index + 1)/\(session.cards.count)")
-                    .foregroundStyle(.secondary).monospacedDigit()
+                Label((smart ? T("智能模式") + " · " : "") + mode.title,
+                      systemImage: smart ? "sparkles" : mode.icon).font(.title2.bold())
+                if let dailyIndex {
+                    Text(verbatim: "\(dailyIndex + 1)/\(count)").foregroundStyle(.secondary).monospacedDigit()
+                } else {
+                    Text(T("自由复习")).foregroundStyle(.secondary)
+                }
                 Spacer()
-                Button { close() } label: {
+                Button {
+                    speaker.stop()
+                    if saveRecord() { close() }
+                } label: {
                     Image(systemName: "xmark").frame(width: 30, height: 22).contentShape(Rectangle())
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).keyboardShortcut(.cancelAction).help(T("关闭"))
             }
-            ProgressView(value: Double(index) / Double(max(1, session.cards.count)))
+            if let dailyIndex {
+                ProgressView(value: Double(dailyIndex) / Double(max(1, count)))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func prompt(compact: Bool) -> some View {
+        switch mode {
+        case .cloze:
+            VStack(alignment: .leading, spacing: 6) {
+                if preparing {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text(T("AI 选词")).font(.caption).foregroundStyle(.secondary)
+                        Button(T("本机随机")) {
+                            useLocalMask = true
+                            masked = SpellingExercise(card: card).fallback
+                            preparing = false
+                        }
+                        .controlSize(.small)
+                    }
+                } else if let masked {
+                    HStack {
+                        Text(masked).font(.system(size: card.kind == .word ? 23 : 17, weight: .medium))
+                            .lineSpacing(5).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(aiSelected ? T("AI 选词") : T("本机随机")).memoBadge(MemoTheme.accent)
+                    }
+                }
+                let meaning = translation.isEmpty ? card.practiceTranslation : translation
+                Text(meaning.isEmpty ? T("暂无译文") : meaning).font(.system(size: 15))
+                    .foregroundStyle(.secondary).lineSpacing(4).textSelection(.enabled)
+            }
+            .task(id: useLocalMask) { if !useLocalMask { await prepareSpelling() } }
+        case .dictation:
+            VStack(spacing: 8) {
+                Button { speaker.toggle(card.front) } label: {
+                    Label(speaker.playing ? T("停止朗读") : T("播放英语"),
+                          systemImage: speaker.playing ? "stop.fill" : "speaker.wave.2.fill")
+                        .font(.headline).padding(.horizontal, 26).frame(height: compact ? 42 : 54)
+                        .foregroundStyle(.white)
+                        .background(MemoTheme.accent, in: Capsule())
+                }.buttonStyle(.plain)
+                if speaker.unavailable {
+                    Text(T("无法朗读，请检查系统英语语音和音频输出。")).font(.caption).foregroundStyle(.secondary)
+                }
+            }.frame(maxWidth: .infinity).padding(.vertical, compact ? 4 : 12)
+        default:
+            Text(card.practiceTranslation.isEmpty ? T("暂无译文") : card.practiceTranslation)
+                .font(.system(size: 17, weight: .medium))
+                .lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func prepareSpelling() async {
+        guard masked == nil else { return }
+        let exercise = SpellingExercise(card: card)
+        guard let spellingProfile, spellingProfile == store.profile else {
+            masked = exercise.fallback
+            return
+        }
+        preparing = true
+        let selection = try? await store.spelling(exercise)
+        guard !Task.isCancelled, !submitted else { return }
+        if masked == nil {
+            aiSelected = selection != nil
+            masked = selection ?? exercise.fallback
+        }
+        preparing = false
+        if card.practiceTranslation.isEmpty, spellingProfile == store.profile,
+           let result = try? await store.practiceMeaning(for: card), !Task.isCancelled {
+            var translated = card
+            translated.back = result
+            translation = translated.practiceTranslation
         }
     }
 
     private func panel(_ card: MemoCard, compact: Bool) -> some View {
         let book = store.library.books.first { $0.id == card.bookID }
-        // Chinese-to-English: show the Chinese translation as the prompt, English as the reference.
-        let prompt = card.back.isEmpty ? card.front : card.back
-        let reference = card.front
         return VStack(alignment: .leading, spacing: compact ? 9 : 14) {
             HStack(spacing: 12) {
                 if let book {
@@ -752,10 +801,8 @@ private struct TranslationSession: View {
                 CardStudyProgress(card: card, plan: store.library.plan, inline: true)
             }
             if !submitted {
-                ScrollView {
-                    Text(prompt).font(.system(size: 17, weight: .medium))
-                        .lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading)
-                }
+                ScrollView { prompt(compact: compact) }
+                    .frame(minHeight: 66, maxHeight: mode == .dictation ? 105 : .infinity)
                 collapsibleHeader(title: T("今日学习"), systemImage: "square.and.pencil",
                                  expanded: showToday, action: { showToday.toggle() })
                 if showToday {
@@ -765,7 +812,7 @@ private struct TranslationSession: View {
                                  expanded: showHint, action: { showHint.toggle() })
                 if showHint {
                     ScrollView {
-                        if let memo = card.memo, !memo.isEmpty {
+                        if let memo = savedMemo ?? card.memo, !memo.isEmpty {
                             Text(displayMemo(memo) ?? "")
                                 .font(.callout).foregroundStyle(.secondary)
                                 .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
@@ -778,16 +825,16 @@ private struct TranslationSession: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: compact ? 12 : 18) {
-                        Text(reference).font(.system(size: 19, weight: .medium))
+                        Text(card.front).font(.system(size: 19, weight: .medium))
                             .lineSpacing(5).textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(prompt).font(.system(size: 16)).foregroundStyle(.secondary)
+                        Text(card.back.isEmpty ? translation : card.back).font(.system(size: 16)).foregroundStyle(.secondary)
                             .lineSpacing(4).textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Divider()
                         Label(T("学习笔记"), systemImage: "lightbulb")
                             .font(.headline).foregroundStyle(MemoTheme.accent)
-                        if let memo = card.memo, !memo.isEmpty {
+                        if let memo = savedMemo ?? card.memo, !memo.isEmpty {
                             Text(displayMemo(memo) ?? "")
                                 .font(.callout).foregroundStyle(.secondary)
                                 .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
@@ -835,7 +882,7 @@ private struct TranslationSession: View {
             .background { shape.fill(Color(red: 0.108, green: 0.108, blue: 0.116)) }
             .overlay(alignment: .topLeading) {
                 if answer.isEmpty {
-                    Text(T("请在这里尝试把中文翻译成英文..."))
+                    Text(mode == .zhEn ? T("在这里留下你的学习记录...") : T("在这里记录今天的学习笔记…"))
                         .font(.system(size: 16)).lineSpacing(4)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8).padding(.vertical, 10)
@@ -849,138 +896,117 @@ private struct TranslationSession: View {
         HStack(spacing: 12) {
             Button {
                 if submitted {
-                    editing = card
+                    editing = store.library.cards.first { $0.id == card.id }
                 } else {
-                    revealOriginal(card)
+                    speaker.stop()
+                    if saveRecord() { submitted = true }
                 }
             } label: {
                 Label(submitted ? T("编辑") : T("查看原文"),
                       systemImage: submitted ? "pencil" : "doc.text")
             }.buttonStyle(CardActionStyle())
-            Button { grade(card, .known) } label: {
-                let completed = session.freeReview == nil && index == session.cards.count - 1
+            Button {
+                speaker.stop()
+                if saveRecord() { next() }
+            } label: {
+                let completed = dailyIndex == count - 1
                 Label(completed ? T("今日已经完成") : T("保存并继续"),
                       systemImage: completed ? "checkmark.circle.fill" : "arrow.right")
             }.buttonStyle(CardActionStyle(tint: MemoTheme.accent)).keyboardShortcut(.defaultAction)
         }
     }
 
-    private func syncAfterEditing() {
-        guard session.cards.indices.contains(index) else { return }
-        let cardID = session.cards[index].id
-        if let updated = store.library.cards.first(where: { $0.id == cardID }) {
-            session.cards[index] = updated
-        } else {
-            session.cards.remove(at: index)
-            if session.cards.isEmpty {
-                close()
-            } else {
-                index = min(index, session.cards.count - 1)
-                resetCard()
-            }
+    private func saveRecord() -> Bool {
+        guard savedMemo == nil, !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
+        let formatter = DateFormatter()
+        formatter.locale = memoLanguage.locale
+        formatter.dateStyle = .medium
+        let title = "\(formatter.string(from: Date())) · \(mode.title) · \(T("学习记录"))："
+        var updated: String?
+        let saved = store.edit { library in
+            guard let i = library.cards.firstIndex(where: { $0.id == card.id }) else { return }
+            library.cards[i].prependRecord(answer, title: title)
+            updated = library.cards[i].memo
         }
-    }
-
-    private func revealOriginal(_ card: MemoCard) {
-        saveTranslation(card)
-        submitted = true
-    }
-
-    private func saveTranslation(_ card: MemoCard) {
-        let translation = answer.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !translation.isEmpty else { return }
-        let dateFormatter = DateFormatter()
-        dateFormatter.locale = Locale(identifier: "zh-Hans")
-        dateFormatter.dateFormat = "yyyy年 M月d日 EEE"
-        let recordTitle = "\(dateFormatter.string(from: store.today)) \(T("学习记录"))："
-        var savedMemo: String?
-        _ = store.edit { lib in
-            guard let cardIndex = lib.cards.firstIndex(where: { $0.id == card.id }) else { return }
-            let entry = "\(recordTitle)\n\(translation)"
-            let notes = lib.cards[cardIndex].memo?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            // Latest study record goes on top; older notes stay below.
-            let combined = notes.isEmpty ? entry : entry + "\n\n" + notes
-            lib.cards[cardIndex].memo = combined
-            savedMemo = combined
-        }
-        if let savedMemo, session.cards.indices.contains(index) {
-            session.cards[index].memo = savedMemo
-        }
-    }
-
-    private func grade(_ card: MemoCard, _ result: Recall) {
-        if !submitted { saveTranslation(card) }
-        let mode = session.gradingMode(for: card) ?? .daily
-        _ = store.edit { lib in
-            _ = lib.grade(card.id, result, mode: mode)
-        }
-        switch result {
-        case .known: known += 1
-        case .unsure: unsure += 1
-        case .missed: missed += 1
-        }
-        advance()
-    }
-
-    private func resetCard() {
-        answer = ""
-        submitted = false
-        showToday = true
-        showHint = false
-    }
-
-    private func advance() {
-        if index + 1 == session.cards.count { close() } else { index += 1 }
-    }
-
-    @ViewBuilder
-    private func referenceText(_ reference: String, memo: String?) -> some View {
-        let keyword = memo?.split(separator: "·").first?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !keyword.isEmpty, let range = reference.range(of: keyword, options: .caseInsensitive) {
-            Text(reference[..<range.lowerBound])
-            + Text(reference[range]).foregroundColor(MemoTheme.accent)
-            + Text(reference[range.upperBound...])
-        } else {
-            Text(reference).textSelection(.enabled)
-        }
-    }
-
-    private var finished: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 52)).foregroundStyle(.green)
-            Text(T("本轮完成")).font(.title.bold())
-            Text(String(format: T("共 %d 张卡片 · 按算法重新排期"), session.cards.count))
-                .foregroundStyle(.secondary)
-            HStack(spacing: 22) {
-                finishStat(known, Recall.known.label, Recall.known.color)
-                finishStat(unsure, Recall.unsure.label, Recall.unsure.color)
-                finishStat(missed, Recall.missed.label, Recall.missed.color)
-            }
-            Button(T("返回首页")) { close() }.keyboardShortcut(.cancelAction)
-        }
-    }
-
-    private func finishStat(_ value: Int, _ label: String, _ color: Color) -> some View {
-        VStack(spacing: 5) {
-            Text("\(value)").font(.title2.bold().monospacedDigit())
-            Text(label).font(.caption).foregroundStyle(color)
-        }.frame(minWidth: 80).padding(12).memoPanel(12)
+        if saved { savedMemo = updated }
+        return saved && updated != nil
     }
 }
 
 private func displayMemo(_ memo: String?) -> String? {
-    guard let memo = memo?.replacingOccurrences(of: "\(T("你的翻译"))\n", with: ""),
-          !memo.isEmpty else { return nil }
-    let blocks = memo
-        .components(separatedBy: "\n\n")
-        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        .filter { !$0.isEmpty }
-    guard blocks.count > 1 else { return memo }
-    let marker = T("学习记录") + "："
-    let records = Array(blocks.filter { $0.contains(marker) }.reversed())
-    let notes = blocks.filter { !$0.contains(marker) }
-    return (records + notes).joined(separator: "\n\n")
+    memo?.replacingOccurrences(of: "\(T("你的翻译"))\n", with: "")
+}
+
+@MainActor
+private final class DictationSpeaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    private let synthesizer = AVSpeechSynthesizer()
+    private var current: AVSpeechUtterance?
+    private var startup: Task<Void, Never>?
+    @Published private(set) var playing = false
+    @Published private(set) var unavailable = false
+
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
+
+    func toggle(_ text: String) {
+        if playing { stop(); return }
+        guard let voice = AVSpeechSynthesisVoice(language: "en-US") ??
+                AVSpeechSynthesisVoice.speechVoices().first(where: { $0.language.hasPrefix("en-") }) else {
+            unavailable = true
+            return
+        }
+        unavailable = false
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = voice
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.88
+        current = utterance
+        playing = true
+        startup = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(8)) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.stop()
+            self.unavailable = true
+        }
+        synthesizer.speak(utterance)
+    }
+
+    func stop() {
+        startup?.cancel()
+        startup = nil
+        current = nil
+        playing = false
+        synthesizer.stopSpeaking(at: .immediate)
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in
+            guard let self, let current = self.current, ObjectIdentifier(current) == id else { return }
+            self.startup?.cancel()
+            self.startup = nil
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        ended(utterance)
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        ended(utterance)
+    }
+
+    nonisolated private func ended(_ utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in
+            guard let self, let current = self.current, ObjectIdentifier(current) == id else { return }
+            self.startup?.cancel()
+            self.startup = nil
+            self.current = nil
+            self.playing = false
+        }
+    }
 }
 
 /// The review sheet owns its size, so changing cards cannot reset the user's window frame.
@@ -1001,7 +1027,7 @@ private struct ReviewSheetPresenter: NSViewRepresentable {
         // Do not capture the homepage Binding in the child window's SwiftUI graph.
         // That graph can be dismantled by a Tab switch before this window is closed.
         let close = anchor.closeSession
-        let root = sessionRoot(session: session, close: close)
+        let root = ReviewSession(session: session, close: close)
             .environmentObject(store)
             .environment(\.locale, context.environment.locale)
             .environment(\.layoutDirection, context.environment.layoutDirection)

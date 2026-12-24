@@ -236,6 +236,22 @@ final class MemoStore: ObservableObject {
         return text
     }
 
+    func practiceMeaning(for card: MemoCard) async throws -> String {
+        let revision = modelRevision
+        let value = try await coach().practiceMeaning(for: card)
+        try Task.checkCancellation()
+        guard revision == modelRevision else { throw CancellationError() }
+        return value
+    }
+
+    func spelling(_ exercise: SpellingExercise) async throws -> String? {
+        let revision = modelRevision
+        let result = try await coach().spelling(exercise)
+        try Task.checkCancellation()
+        guard revision == modelRevision else { throw CancellationError() }
+        return result
+    }
+
     func translate(text: String) async throws -> String {
         let revision = modelRevision
         let value = try await coach().translate(text, to: memoLanguage.currentCode)
