@@ -516,19 +516,45 @@ public struct MemoLibrary: Codable, Equatable, Sendable {
         cards.removeAll { $0.bookID == id && !$0.mastered }
     }
 
-    /// A plain paragraph stays intact. TSV lines can carry individual translations.
-    public mutating func addText(_ text: String, to bookID: UUID) {
+    public mutating func addText(_ text: String, to bookID: UUID, format: BatchFormat? = nil) {
         guard books.contains(where: { $0.id == bookID }) else { return }
-        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
-        let parts = normalized.components(separatedBy: normalized.contains("\t") ? "\n" : "\n\n")
-        var newCards: [MemoCard] = []
-        for part in parts {
-            let fields = part.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            guard let front = fields.first, !front.isEmpty else { continue }
-            newCards.append(MemoCard(bookID: bookID, front: front, back: fields.count == 2 ? fields[1] : ""))
+        let entries = (format ?? BatchFormat.detect(text)).entries(in: text)
+        cards.insert(contentsOf: entries.map {
+            MemoCard(bookID: bookID, front: $0.front, back: $0.back)
+        }, at: 0)
+    }
+}
+
+public enum BatchFormat: Hashable, Sendable {
+    case lines, paragraphs
+
+    public static func detect(_ text: String) -> Self {
+        guard !text.contains("\t") else { return .lines }
+        return text.range(of: #"\R[ \t]*\R"#, options: .regularExpression) == nil ? .lines : .paragraphs
+    }
+
+    public func entries(in text: String) -> [(front: String, back: String)] {
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        if self == .lines {
+            return lines.compactMap { line in
+                let fields = line.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
+                let front = fields[0].trimmingCharacters(in: .whitespaces)
+                guard !front.isEmpty else { return nil }
+                return (front, fields.count == 2 ? fields[1].trimmingCharacters(in: .whitespaces) : "")
+            }
         }
-        guard !newCards.isEmpty else { return }
-        cards.insert(contentsOf: newCards, at: 0)
+        var result: [(String, String)] = []
+        var paragraph: [Substring] = []
+        for line in lines + [""] {
+            if line.allSatisfy(\.isWhitespace) {
+                if !paragraph.isEmpty {
+                    result.append((paragraph.joined(separator: "\n").trimmingCharacters(in: .whitespaces), ""))
+                    paragraph.removeAll(keepingCapacity: true)
+                }
+            } else {
+                paragraph.append(line)
+            }
+        }
+        return result
     }
 }

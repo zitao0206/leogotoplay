@@ -13,6 +13,22 @@ final class StudyTests: XCTestCase {
         return cal.date(byAdding: .day, value: n, to: start)!
     }
 
+    func testBatchLinesAndParagraphs() {
+        let book = Notebook(title: "Words")
+        var library = MemoLibrary(books: [book])
+        library.addText("baptize\nbeneath\nbenign", to: book.id)
+        XCTAssertEqual(library.cards.map(\.front), ["baptize", "beneath", "benign"])
+        XCTAssertTrue(library.cards.allSatisfy { $0.bookID == book.id && $0.started == nil })
+        let rows = BatchFormat.lines.entries(in: "\tignored\r\n take off \t 起飞 \r\n\r\n A sentence. \n")
+        XCTAssertEqual(rows.map(\.front), ["take off", "A sentence."])
+        XCTAssertEqual(rows.map(\.back), ["起飞", ""])
+        XCTAssertTrue(BatchFormat.lines.entries(in: " \n\t\n").isEmpty)
+        let source = "Title\r\nBody\r\n  \r\nNext"
+        XCTAssertEqual(BatchFormat.detect(source).entries(in: source).map(\.front), ["Title\nBody", "Next"])
+        XCTAssertEqual(BatchFormat.lines.entries(in: source).count, 3)
+        XCTAssertEqual(BatchFormat.detect("one\r\ntwo"), .lines)
+    }
+
     func testSampleAndDailyCaps() {
         var lib = MemoLibrary.sample(at: day(0), calendar: cal)
         let q = lib.queue(at: day(0), calendar: cal)

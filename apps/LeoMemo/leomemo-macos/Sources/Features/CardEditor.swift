@@ -37,6 +37,7 @@ struct CardEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: MemoCard
     @State private var batch: Bool
+    @State private var batchFormat: BatchFormat
     @State private var deleting = false
     @State private var autoKind: Bool
     @State private var showTranslation = true
@@ -74,7 +75,8 @@ struct CardEditor: View {
         _initialSize = State(initialValue: Self.editorSize())
         _draft = State(initialValue: card ?? MemoCard(bookID: defaultBook?.id ?? UUID(), front: text))
         existing = card != nil
-        _batch = State(initialValue: text.contains("\t") || text.contains("\n\n"))
+        _batch = State(initialValue: card == nil && (text.contains("\t") || text.split(whereSeparator: \.isNewline).count > 1))
+        _batchFormat = State(initialValue: BatchFormat.detect(text))
         _autoKind = State(initialValue: card == nil)
     }
 
@@ -85,8 +87,14 @@ struct CardEditor: View {
                 VStack(alignment: .leading, spacing: compact ? 10 : 16) {
                     header(narrow: geometry.size.width < 720)
                     if batch {
-                        Text(T("空行分隔片段，或每行使用 Tab 分隔原文和译文"))
-                            .font(.headline).foregroundStyle(.secondary)
+                        HStack(spacing: 12) {
+                            Picker(T("批量添加"), selection: $batchFormat) {
+                                Text(T("每行一条")).tag(BatchFormat.lines)
+                                Text(T("空行分段")).tag(BatchFormat.paragraphs)
+                            }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                            Text(batchFormat == .lines ? T("可用 Tab 分隔原文和译文") : T("段落内保留换行"))
+                                .foregroundStyle(.secondary)
+                        }
                         editor(.original, text: $draft.front, label: T("批量添加"))
                     } else {
                         fields(compact: compact, height: geometry.size.height)
@@ -308,7 +316,9 @@ struct CardEditor: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 12) {
+        let count = batch ? batchFormat.entries(in: draft.front).count : 0
+        let addTitle = batch ? T("添加条目") + " (\(count))" : T("添加条目")
+        return HStack(spacing: 12) {
             if existing {
                 Button(role: .destructive) { deleting = true } label: {
                     Label(T("删除"), systemImage: "trash")
@@ -326,11 +336,11 @@ struct CardEditor: View {
                 Label(T("取消"), systemImage: "xmark")
             }.buttonStyle(CardActionStyle()).keyboardShortcut(.cancelAction)
             Button { save() } label: {
-                Label(existing ? T("保存") : T("添加条目"), systemImage: existing ? "checkmark" : "plus")
+                Label(existing ? T("保存") : addTitle, systemImage: existing ? "checkmark" : "plus")
             }
             .buttonStyle(CardActionStyle(tint: MemoTheme.accent))
             .keyboardShortcut(.return, modifiers: .command)
-            .disabled(!hasOriginal || translation != nil)
+            .disabled((batch ? count == 0 : !hasOriginal) || translation != nil)
         }
     }
 
@@ -384,7 +394,7 @@ struct CardEditor: View {
                 library.books.append(first)
                 card.bookID = first.id
             }
-            if batch { library.addText(card.front, to: card.bookID) }
+            if batch { library.addText(draft.front, to: card.bookID, format: batchFormat) }
             else if let index = library.cards.firstIndex(where: { $0.id == card.id }) { library.cards[index] = card }
             else { library.cards.insert(card, at: 0) }
         }) { dismiss() }
