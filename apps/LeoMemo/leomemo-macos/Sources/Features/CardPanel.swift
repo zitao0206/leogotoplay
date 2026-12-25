@@ -23,28 +23,26 @@ extension View {
     func memoResizableSheet(minimum: NSSize,
                             defaultSize: NSSize? = nil,
                             matchParentHeight: Bool = false,
-                            matchReviewWindow: Bool = false,
-                            matchMainContent: Bool = false) -> some View {
+                            matchReviewWindow: Bool = false) -> some View {
         background(SheetWindowSettings(minimum: minimum,
                                        defaultSize: defaultSize,
                                        matchParentHeight: matchParentHeight,
-                                       matchReviewWindow: matchReviewWindow,
-                                       matchMainContent: matchMainContent))
+                                       matchReviewWindow: matchReviewWindow))
     }
 
-    func memoResizeGrips(minimum: NSSize) -> some View {
+    func memoResizeGrips(minimum: NSSize, onBegin: (() -> Void)? = nil) -> some View {
         overlay {
             VStack(spacing: 0) {
                 HStack {
-                    ResizeGrip(corner: .topLeft, minimum: minimum)
+                    ResizeGrip(corner: .topLeft, minimum: minimum, onBegin: onBegin)
                     Spacer()
-                    ResizeGrip(corner: .topRight, minimum: minimum)
+                    ResizeGrip(corner: .topRight, minimum: minimum, onBegin: onBegin)
                 }
                 Spacer()
                 HStack {
-                    ResizeGrip(corner: .bottomLeft, minimum: minimum)
+                    ResizeGrip(corner: .bottomLeft, minimum: minimum, onBegin: onBegin)
                     Spacer()
-                    ResizeGrip(corner: .bottomRight, minimum: minimum)
+                    ResizeGrip(corner: .bottomRight, minimum: minimum, onBegin: onBegin)
                 }
             }
             .environment(\.layoutDirection, .leftToRight)
@@ -58,7 +56,6 @@ private struct SheetWindowSettings: NSViewRepresentable {
     let defaultSize: NSSize?
     let matchParentHeight: Bool
     let matchReviewWindow: Bool
-    let matchMainContent: Bool
 
     func makeNSView(context: Context) -> SettingsView {
         let view = SettingsView()
@@ -66,7 +63,6 @@ private struct SheetWindowSettings: NSViewRepresentable {
         view.defaultSize = defaultSize
         view.matchParentHeight = matchParentHeight
         view.matchReviewWindow = matchReviewWindow
-        view.matchMainContent = matchMainContent
         return view
     }
 
@@ -79,7 +75,6 @@ private struct SheetWindowSettings: NSViewRepresentable {
         var defaultSize: NSSize?
         var matchParentHeight = false
         var matchReviewWindow = false
-        var matchMainContent = false
         private var didApply = false
         private var retryCount = 0
 
@@ -104,21 +99,19 @@ private struct SheetWindowSettings: NSViewRepresentable {
             window.styleMask.insert(.resizable)
             window.isMovableByWindowBackground = true
             window.contentMinSize = minimum
-            var size = defaultSize ?? .zero
+            // A sheet with its own SwiftUI ideal size must never be resized after presentation.
+            guard defaultSize != nil || matchParentHeight || matchReviewWindow else { return }
+            var size = defaultSize ?? window.contentView?.bounds.size ?? minimum
             if matchParentHeight {
                 let parent = topLevelWindow(window)
                 size.height = parent?.contentView?.bounds.height ?? parent?.frame.height ?? size.height
             }
-            if matchReviewWindow || matchMainContent {
+            if matchReviewWindow {
                 let sidebarWidth: CGFloat = 208
                 let rootWindow = NSApp.mainWindow ?? topLevelWindow(window)
                 guard let rootFrame = rootWindow?.frame else { return }
                 size.width = max(minimum.width, rootFrame.width - sidebarWidth)
-                if matchMainContent {
-                    size.height = max(minimum.height, rootFrame.height)
-                } else {
-                    size.height = 700
-                }
+                size.height = 700
                 window.setContentSize(size)
                 var frame = window.frame
                 frame.origin.x = rootFrame.minX + sidebarWidth
@@ -152,9 +145,10 @@ private struct ResizeGrip: View {
 
     let corner: Corner
     let minimum: NSSize
+    let onBegin: (() -> Void)?
 
     var body: some View {
-        Handle(corner: corner, minimum: minimum)
+        Handle(corner: corner, minimum: minimum, onBegin: onBegin)
             .frame(width: 26, height: 26)
             .help(T("调整窗口大小"))
     }
@@ -162,10 +156,12 @@ private struct ResizeGrip: View {
     private struct Handle: NSViewRepresentable {
         let corner: Corner
         let minimum: NSSize
+        let onBegin: (() -> Void)?
 
         func makeNSView(context: Context) -> Grip { Grip() }
 
         func updateNSView(_ view: Grip, context: Context) {
+            view.onBegin = onBegin
             view.corner = corner
             view.minimum = minimum
         }
@@ -174,6 +170,7 @@ private struct ResizeGrip: View {
     private final class Grip: NSView {
         var corner: Corner = .bottomRight
         var minimum: NSSize = .zero
+        var onBegin: (() -> Void)?
         private var dragStart: (point: NSPoint, frame: NSRect)?
 
         override func draw(_ dirtyRect: NSRect) {
@@ -204,6 +201,7 @@ private struct ResizeGrip: View {
 
         override func mouseDown(with event: NSEvent) {
             guard let window else { return }
+            onBegin?()
             dragStart = (window.convertPoint(toScreen: event.locationInWindow), window.frame)
         }
 

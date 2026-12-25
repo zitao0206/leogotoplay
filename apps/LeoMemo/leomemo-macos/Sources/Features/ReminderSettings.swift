@@ -33,14 +33,14 @@ struct ReminderSettings: View {
     private func schedule(_ value: Int) {
         guard !busy else { return }
         busy = true
-        Task {
-            defer { busy = false }
-            let center = UNUserNotificationCenter.current()
-            do {
-                guard try await center.requestAuthorization(options: [.alert, .sound]) else {
-                    center.removePendingNotificationRequests(withIdentifiers: [requestID])
-                    enabled = false
-                    store.message = T("请在系统设置中允许 LeoMemo 发送通知。")
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            DispatchQueue.main.async {
+                guard granted else {
+                    center.removePendingNotificationRequests(withIdentifiers: [self.requestID])
+                    self.enabled = false
+                    self.store.message = T("请在系统设置中允许 LeoMemo 发送通知。")
+                    self.busy = false
                     return
                 }
                 let content = UNMutableNotificationContent()
@@ -49,10 +49,20 @@ struct ReminderSettings: View {
                 content.sound = .default
                 let components = DateComponents(hour: value / 60, minute: value % 60)
                 let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
-                try await center.add(UNNotificationRequest(identifier: requestID, content: content, trigger: trigger))
-                enabled = true
-                minutes = value
-            } catch { store.message = T("无法设置提醒") }
+                let request = UNNotificationRequest(identifier: self.requestID, content: content, trigger: trigger)
+                center.add(request) { addError in
+                    DispatchQueue.main.async {
+                        if let addError = addError {
+                            print("LeoMemo reminder schedule failed: \(addError)")
+                            self.store.message = T("无法设置提醒")
+                        } else {
+                            self.enabled = true
+                            self.minutes = value
+                        }
+                        self.busy = false
+                    }
+                }
+            }
         }
     }
 }

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import LeogotoMemoKit
 
@@ -44,16 +45,33 @@ struct CardEditor: View {
     @State private var translation: Task<Void, Never>?
     @State private var confirmTranslation = false
     @State private var translationError: String?
+    @State private var pendingMatch: MemoCard?
+    @State private var reviewMatch: MemoCard?
+    @State private var duplicateAlert = false
     private let existing: Bool
     private enum Field { case original, translation, notes }
     private static let minimum = NSSize(width: 700, height: 550)
-    private static let initialSize = NSSize(width: 972, height: 700)
+    // Snapshot once per presentation. Recomputing while editing can undo a manual resize.
+    @State private var initialSize: NSSize
+    @State private var userResizing = false
+
+    @MainActor
+    private static func editorSize() -> NSSize {
+        var parent = NSApp.keyWindow ?? NSApp.mainWindow
+        while let owner = parent?.sheetParent ?? parent?.parent { parent = owner }
+        guard let frame = parent?.frame else { return NSSize(width: 972, height: 700) }
+        let sidebarWidth: CGFloat = 208
+        return NSSize(width: max(minimum.width, frame.width - sidebarWidth),
+                      height: max(minimum.height, frame.height))
+    }
 
     private var hasOriginal: Bool {
         !draft.front.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    @MainActor
     init(card: MemoCard?, defaultBook: Notebook?, text: String = "") {
+        _initialSize = State(initialValue: Self.editorSize())
         _draft = State(initialValue: card ?? MemoCard(bookID: defaultBook?.id ?? UUID(), front: text))
         existing = card != nil
         _batch = State(initialValue: text.contains("\t") || text.contains("\n\n"))
@@ -83,13 +101,13 @@ struct CardEditor: View {
             .padding(.top, compact ? 17 : 21)
             .padding(.bottom, compact ? 20 : 28)
         }
-        .frame(minWidth: Self.minimum.width, idealWidth: Self.initialSize.width,
-               minHeight: Self.minimum.height, idealHeight: Self.initialSize.height)
+        // Sheets can use their fitting width instead of idealWidth during presentation.
+        .frame(minWidth: userResizing ? Self.minimum.width : initialSize.width,
+               idealWidth: initialSize.width,
+               minHeight: Self.minimum.height, idealHeight: initialSize.height)
         .background(MemoTheme.canvas)
-        .memoResizableSheet(minimum: Self.minimum,
-                            defaultSize: Self.initialSize,
-                            matchMainContent: true)
-        .memoResizeGrips(minimum: Self.minimum)
+        .memoResizableSheet(minimum: Self.minimum)
+        .memoResizeGrips(minimum: Self.minimum) { userResizing = true }
         .dismissOnOutsideClick()
         .defaultFocus($focus, .original)
         .onAppear {
@@ -119,6 +137,23 @@ struct CardEditor: View {
             Button(T("取消"), role: .cancel) {}
         }
         .dialogAllowsAppTermination()
+        .alert(T("当前内容已经存在了"), isPresented: $duplicateAlert) {
+            Button(T("确认"), role: .cancel) {}
+            Button(T("去查看")) {
+                guard let match = pendingMatch else { return }
+                pendingMatch = nil
+                duplicateAlert = false
+                reviewMatch = match
+            }
+        } message: {
+            if let match = pendingMatch {
+                Text(match.title)
+            }
+        }
+        .dialogAllowsAppTermination()
+        .sheet(item: $reviewMatch) { match in
+            CardEditor(card: match, defaultBook: nil).allowsAppTermination()
+        }
     }
 
     private func header(narrow: Bool) -> some View {
@@ -182,7 +217,7 @@ struct CardEditor: View {
                 } label: {
                     HStack(alignment: .center, spacing: 7) {
                         Image(systemName: "character.book.closed").imageScale(.small)
-                        Text(T("译文"))
+                        Text(T("释义"))
                         Image(systemName: showTranslation ? "chevron.down" : "chevron.right")
                             .imageScale(.small)
                     }
@@ -208,7 +243,7 @@ struct CardEditor: View {
                 .disabled(!hasOriginal || translation != nil)
             }
             if showTranslation {
-                editor(.translation, text: $draft.back, label: T("译文"))
+                editor(.translation, text: $draft.back, label: T("释义"))
                     .frame(maxHeight: height * (showNotes ? 0.14 : 0.28))
             }
             if let translationError {
@@ -224,7 +259,7 @@ struct CardEditor: View {
             }
             if showNotes {
                 editor(.notes, text: Binding(get: { draft.memo ?? "" }, set: { draft.memo = $0 }),
-                       label: T("学习笔记"), placeholder: T("添加关键词、搭配或用法…"))
+                       label: T("学习笔记"), placeholder: T("在这里留下你的记录…"))
             }
         }
     }
@@ -338,6 +373,11 @@ struct CardEditor: View {
         card.front = card.front.trimmingCharacters(in: .whitespacesAndNewlines)
         card.back = card.back.trimmingCharacters(in: .whitespacesAndNewlines)
         if card.memoryNote.isEmpty { card.memo = nil }
+        if !existing, !batch, let match = duplicate(for: card.front) {
+            pendingMatch = match
+            duplicateAlert = true
+            return
+        }
         if store.edit({ library in
             if library.books.isEmpty && !card.mastered {
                 let first = Notebook(title: T("默认素材本"))
@@ -348,5 +388,19 @@ struct CardEditor: View {
             else if let index = library.cards.firstIndex(where: { $0.id == card.id }) { library.cards[index] = card }
             else { library.cards.insert(card, at: 0) }
         }) { dismiss() }
+    }
+
+    private func normalizedFront(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    private func duplicate(for front: String) -> MemoCard? {
+        let key = normalizedFront(front)
+        guard !key.isEmpty else { return nil }
+        return store.library.cards.first { normalizedFront($0.front) == key }
     }
 }

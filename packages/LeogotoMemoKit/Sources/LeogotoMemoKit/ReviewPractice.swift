@@ -50,58 +50,42 @@ extension MemoCard {
 public struct SpellingExercise: Sendable {
     public let choices: [String]
     public let source: String
-    private static let glue: Set<String> = Set("""
-        a an the of to in on by for from as into over through with at between without about
-        although though however unless since while until whether when because despite therefore
-        that which who whose where if yet so but and or nor also than then both either neither
-        moreover whereas instead thus consequently meanwhile otherwise nevertheless
-        """.split(whereSeparator: \.isWhitespace).map(String.init))
-
     public init(card: MemoCard) {
         source = card.front
         let chars = Array(card.front)
-        var words: [Range<Int>] = []
-        var i = 0
-        while i < chars.count {
-            guard chars[i].isASCII && chars[i].isLetter else { i += 1; continue }
-            let start = i
-            while i < chars.count, chars[i].isASCII && chars[i].isLetter { i += 1 }
-            words.append(start..<i)
-        }
-        let partial = card.kind == .word || words.count <= 1
-        let offsetSeed = Int.random(in: 0...max(1, chars.count))
-        let connectors = Set(words.indices.filter { Self.glue.contains(String(chars[words[$0]]).lowercased()) })
+        let targets = SpellingTargets(card.front)
+        let words = targets.ranges
+        let memo = card.memo ?? ""
         var variants = [String]()
-        for attempt in 0..<6 {
-            var masked = chars
-            if partial {
-                // Keep at least one visible letter per nontrivial word.
-                let eligible = words.filter { $0.count > 1 }
-                let pool = eligible.isEmpty ? words : eligible
-                for word in pool.shuffled().prefix(max(1, (pool.count + 1) / 2)) {
-                    let length = max(1, word.count / 2)
-                    let start = word.lowerBound + (offsetSeed + attempt + word.lowerBound) % (word.count - length + 1)
-                    for k in start..<(start + length) { masked[k] = "_" }
-                }
-            } else {
-                // Select one word per roughly seven tokens. Mix content words
-                // and connectors, distributing the blanks throughout an article.
-                let groups = max(1, (words.count + 3) / 7)
-                for group in 0..<groups {
-                    let block = (group * words.count / groups)..<((group + 1) * words.count / groups)
-                    let preferGlue = (attempt + group) % 3 == 1
-                    let candidates = block.filter {
-                        preferGlue ? connectors.contains($0) : !connectors.contains($0) && words[$0].count >= 4
-                    }
-                    guard let pick = candidates.randomElement() ?? block.randomElement() else { continue }
+        if words.count == 1, let word = words.first {
+            // Center the gap and keep both ends visible whenever possible.
+            let width = max(1, word.count / 2)
+            for length in (word.count <= 4 ? [width] : [width, width + 1, width - 1]) where length > 0 && length <= max(1, word.count - 2) {
+                var masked = chars
+                let start = word.lowerBound + (word.count - length + 1) / 2
+                for k in start..<(start + length) { masked[k] = "_" }
+                variants.append(String(masked))
+            }
+        } else if words.count > 1 {
+            let selections = card.kind == .word
+                ? [targets.phraseSelection(memo: memo)]
+                : targets.selections(text: source, memo: memo)
+            for selection in selections {
+                var masked = chars
+                for pick in selection {
                     for k in words[pick] { masked[k] = "_" }
                 }
+                let variant = String(masked)
+                if !variants.contains(variant) { variants.append(variant) }
             }
-            let variant = String(masked)
-            if !variants.contains(variant) { variants.append(variant) }
-            if variants.count == 3 { break }
         }
-        choices = variants.shuffled()
+        choices = variants
+    }
+
+    // Keep the original offsets for grading, but hide phrase answer lengths on screen.
+    public static func displayMask(_ mask: String, for card: MemoCard) -> String {
+        guard card.kind == .word, SpellingTargets(card.front).words.count > 1 else { return mask }
+        return mask.replacingOccurrences(of: "_+", with: "___", options: .regularExpression)
     }
 
     public var fallback: String { choices.first ?? source }

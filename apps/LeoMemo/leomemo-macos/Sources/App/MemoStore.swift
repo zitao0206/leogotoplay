@@ -16,7 +16,7 @@ enum SectionID: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .review: return T("复习")
-        case .library: return T("资料库")
+        case .library: return T("学习库")
         case .strategy: return T("策略")
         case .settings: return T("我的")
         }
@@ -67,7 +67,7 @@ final class MemoStore: ObservableObject {
         } catch {
             library = MemoLibrary()
             readFailed = true
-            message = T("无法读取资料库，已暂停写入以保护数据。")
+            message = T("无法读取学习库，已暂停写入以保护数据。")
         }
         // A broken or removed file must never silently reactivate a cloud provider.
         let current = keychain.loadCodable(Credentials.self, forKey: account)
@@ -95,7 +95,7 @@ final class MemoStore: ObservableObject {
     @discardableResult
     func edit(_ change: (inout MemoLibrary) -> Void) -> Bool {
         guard !readFailed else {
-            message = T("无法读取资料库，已暂停写入以保护数据。")
+            message = T("无法读取学习库，已暂停写入以保护数据。")
             return false
         }
         var next = library

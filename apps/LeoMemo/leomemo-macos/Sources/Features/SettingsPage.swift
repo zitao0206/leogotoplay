@@ -11,7 +11,7 @@ private enum InfoPage: String, Identifiable {
     var title: String {
         switch self {
         case .about: return T("关于 LeoMemo")
-        case .support: return T("支持 LeoMemo")
+        case .support: return T("支持开发者")
         case .privacy: return T("隐私政策")
         case .terms: return T("用户协议")
         }
@@ -88,8 +88,8 @@ struct SettingsPage: View {
             }
             #endif
             ReminderSettings()
-            MacOtherSettings(surface: MemoTheme.surface, accent: MemoTheme.accent,
-                             about: T("关于 LeoMemo"), support: T("支持 LeoMemo"),
+            MacOtherSettings(surface: MemoTheme.surface, accent: MemoTheme.linkAccent,
+                             about: T("关于 LeoMemo"), support: T("支持开发者"),
                              contact: T("发邮件"), version: "v" + version, text: T, handle: action)
         }
         .sheet(item: $info) { page in

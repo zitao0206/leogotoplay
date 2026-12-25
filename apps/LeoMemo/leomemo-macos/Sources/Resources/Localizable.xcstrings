@@ -11928,7 +11928,7 @@
         }
       }
     },
-    "前往资料库" : {
+    "前往学习库" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -12264,19 +12264,19 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "前往资料库"
+            "value" : "前往学习库"
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "資料庫"
+            "value" : "學習庫"
           }
         },
         "zh-TW" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "資料庫"
+            "value" : "學習庫"
           }
         }
       }
@@ -25254,7 +25254,7 @@
         }
       }
     },
-    "无法读取资料库，已暂停写入以保护数据。" : {
+    "无法读取学习库，已暂停写入以保护数据。" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
@@ -25284,7 +25284,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法读取资料库，已暂停写入以保护数据。"
+            "value" : "无法读取学习库，已暂停写入以保护数据。"
           }
         }
       }
@@ -25499,7 +25499,7 @@
         }
       }
     },
-    "暂无译文，可在资料库补充" : {
+    "暂无译文，可在学习库补充" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
@@ -25529,7 +25529,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "暂无译文，可在资料库补充"
+            "value" : "暂无译文，可在学习库补充"
           }
         }
       }
@@ -39423,7 +39423,7 @@
         }
       }
     },
-    "译文" : {
+    "释义" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
@@ -39435,7 +39435,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translation"
+            "value" : "Description"
           }
         },
         "es" : {
@@ -39453,7 +39453,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "译文"
+            "value" : "释义"
           }
         }
       }
@@ -41363,7 +41363,7 @@
         }
       }
     },
-    "资料库" : {
+    "学习库" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -41699,19 +41699,19 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "资料库"
+            "value" : "学习库"
           }
         },
         "zh-HK" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "資料庫"
+            "value" : "學習庫"
           }
         },
         "zh-TW" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "資料庫"
+            "value" : "學習庫"
           }
         }
       }

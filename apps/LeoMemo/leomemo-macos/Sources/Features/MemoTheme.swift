@@ -7,6 +7,7 @@ enum MemoTheme {
     static let surface = Color(red: 0.127, green: 0.132, blue: 0.15)
     static let popover = Color(red: 0.11, green: 0.113, blue: 0.128)
     static let accent = Color(red: 0.95, green: 0.405, blue: 0.289)
+    static let linkAccent = Color(red: 1.0, green: 0.53, blue: 0.38)
     static let line = Color.white.opacity(0.075)
 }
 

@@ -44,7 +44,7 @@ struct ReviewPage: View {
             get: { pendingPractice != nil }, set: { if !$0 { pendingPractice = nil } }
         ), presenting: pendingPractice) { pending in
             Button(T("AI 选词")) { session = pending }
-            Button(T("本机随机")) {
+            Button(T("本机选词")) {
                 var local = pending
                 local.spellingProfile = nil
                 session = local
@@ -99,7 +99,7 @@ struct ReviewPage: View {
             Image(systemName: "rectangle.stack").font(.largeTitle).foregroundStyle(.secondary)
             Text(T("暂无条目")).font(.headline)
             freeReviewPanel
-            Button(T("前往资料库")) { store.section = .library }
+            Button(T("前往学习库")) { store.section = .library }
         }.padding(32).frame(maxWidth: .infinity).memoPanel(16)
     }
 
@@ -682,7 +682,7 @@ private struct PracticeCard: View {
                     HStack {
                         ProgressView().controlSize(.small)
                         Text(T("AI 选词")).font(.caption).foregroundStyle(.secondary)
-                        Button(T("本机随机")) {
+                        Button(T("本机选词")) {
                             useLocalMask = true
                             masked = SpellingExercise(card: card).fallback
                             preparing = false
@@ -691,10 +691,10 @@ private struct PracticeCard: View {
                     }
                 } else if let masked {
                     HStack {
-                        Text(masked).font(.system(size: card.kind == .word ? 23 : 17, weight: .medium))
+                        Text(SpellingExercise.displayMask(masked, for: card)).font(.system(size: card.kind == .word ? 23 : 17, weight: .medium))
                             .lineSpacing(5).textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(aiSelected ? T("AI 选词") : T("本机随机")).memoBadge(MemoTheme.accent)
+                        Text(aiSelected ? T("AI 选词") : T("本机选词")).memoBadge(MemoTheme.accent)
                     }
                 }
                 let meaning = translation.isEmpty ? card.practiceTranslation : translation
@@ -856,7 +856,7 @@ private struct PracticeCard: View {
                     Text(mode == .zhEn ? T("在这里留下你的学习记录...") : T("在这里记录今天的学习笔记…"))
                         .font(.system(size: 12)).lineSpacing(4)
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8).padding(.vertical, 10)
+                        .padding(.leading, 13).padding(.trailing, 8).padding(.vertical, 10)
                         .allowsHitTesting(false)
                 }
             }
@@ -916,9 +916,16 @@ private struct PracticeCard: View {
         }
     }
 
+    private var recordBody: String {
+        guard mode == .cloze || mode == .dictation else { return answer }
+        let mistakes = card.spellingMistakes(in: answer, mask: masked)
+        guard !mistakes.isEmpty else { return answer }
+        return answer + "\n× " + mistakes.joined(separator: ", ")
+    }
+
     private var previewMemo: String? {
         var preview = card
-        preview.prependRecord(answer, title: recordTitle)
+        preview.prependRecord(recordBody, title: recordTitle)
         return preview.memo
     }
 
@@ -935,7 +942,7 @@ private struct PracticeCard: View {
         var updated: String?
         let saved = store.edit { library in
             guard let i = library.cards.firstIndex(where: { $0.id == card.id }) else { return }
-            library.cards[i].prependRecord(answer, title: title)
+            library.cards[i].prependRecord(recordBody, title: title)
             updated = library.cards[i].memo
         }
         if saved { savedMemo = updated }

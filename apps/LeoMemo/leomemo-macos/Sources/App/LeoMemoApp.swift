@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 import LeoUI
 import LeoCore
 import LeogotoMemoKit
@@ -29,6 +30,12 @@ extension View {
 /// Ends attached modal sheets / panels before termination so the app can quit
 /// cleanly while a secondary page or sheet (e.g. the review session) is open.
 final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
+    private let notificationDelegate = AppNotificationDelegate()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = notificationDelegate
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         for window in sender.windows {
             if let sheet = window.attachedSheet {
@@ -40,6 +47,14 @@ final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
             modalWindow.orderOut(nil)
         }
         return .terminateNow
+    }
+}
+
+/// Shows review reminders as banners even while LeoMemo is in the foreground.
+final class AppNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
     }
 }
 

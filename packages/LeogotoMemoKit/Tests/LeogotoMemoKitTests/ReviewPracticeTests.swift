@@ -5,6 +5,51 @@ import LeoAgent
 final class ReviewPracticeTests: XCTestCase {
     private let book = Notebook(title: "English")
 
+    func testSpellingTargetsNotesAndPastErrors() {
+        var card = MemoCard(bookID: book.id, front: "We protect vulnerable forests from fires.")
+        card.memo = "复习 **vulnerable**\n错词：forests"
+        card.prependRecord("We protect vulnerable forests from fiers.", title: "Today · Dictation · Record：")
+        for choice in SpellingExercise(card: card).choices {
+            XCTAssertFalse(choice.contains("vulnerable"))
+            XCTAssertFalse(choice.contains("forests"))
+            XCTAssertFalse(choice.contains("fires"))
+        }
+    }
+
+    func testPhraseAndSingleWordDisplay() {
+        for (source, expected) in [("get turned off", "get ___ off"), ("good", "g__d"),
+                                   ("cat", "c_t"), ("it", "i_"), ("Good!", "G__d!")] {
+            let card = MemoCard(bookID: book.id, front: source)
+            let exercise = SpellingExercise(card: card)
+            XCTAssertEqual(exercise.choices.map { SpellingExercise.displayMask($0, for: card) }, [expected])
+        }
+        let card = MemoCard(bookID: book.id, front: "get turned off")
+        XCTAssertEqual(card.spellingMistakes(in: "turnd", mask: SpellingExercise(card: card).fallback), ["turned"])
+    }
+
+    func testShortPhraseUsesRecordedBlank() {
+        var card = MemoCard(bookID: book.id, front: "take care of")
+        card.prependRecord("cair\n× care", title: "Today · Spelling · Record：")
+        XCTAssertTrue(SpellingExercise(card: card).choices.allSatisfy { $0.contains("____") })
+    }
+
+    func testReviewMistakesAlignBlanksAndTranscripts() {
+        let card = MemoCard(bookID: book.id, front: "We protect forests from fires.")
+        let mask = "We _______ forests from _____."
+        XCTAssertEqual(card.spellingMistakes(in: "PROTECT fiers", mask: mask), ["fires"])
+        XCTAssertEqual(card.spellingMistakes(in: "We protect from fires.", mask: mask), ["forests"])
+        XCTAssertEqual(card.spellingMistakes(in: "We really protect forests from fires.", mask: nil), [])
+        XCTAssertEqual(card.spellingMistakes(in: "学习笔记", mask: mask), [])
+    }
+
+    func testParagraphTargetsTransitionsAndVerbs() {
+        let card = MemoCard(bookID: book.id, front: "Firstly, we collect the data.\nSecondly, we analyze the results.")
+        let mask = SpellingExercise(card: card).fallback
+        for word in ["Firstly", "Secondly", "collect", "analyze"] {
+            XCTAssertFalse(mask.contains(word), mask)
+        }
+    }
+
     func testSmartUsesEachCardsProgress() {
         let plan = StudyPlan()
         var item = MemoCard(bookID: book.id, front: "apple", back: "苹果")
