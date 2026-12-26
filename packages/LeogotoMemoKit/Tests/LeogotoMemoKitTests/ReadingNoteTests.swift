@@ -2,9 +2,41 @@ import XCTest
 import LeogotoMemoKit
 
 final class ReadingNoteTests: XCTestCase {
+    func testPhraseNotes() {
+        let text = "Inner life. Inner Mongolian. 📖 INNER  Mongolia and Inner Mongolia. New York."
+        let notes = ReadingNote.annotations("Inner Mongolia [mɑːŋˈɡoʊliə] 内蒙古 ｜ New York n. 纽约 | inner peace 内心平静", in: text)
+        XCTAssertEqual(notes.map(\.word), ["inner mongolia", "new york", "inner peace"])
+        XCTAssertEqual(notes.compactMap(\.range), ["INNER  Mongolia", "New York"].map { (text as NSString).range(of: $0) })
+        XCTAssertNil(notes.last?.range)
+    }
+
+    func testSeparateMarginNotesForEachFirstOccurrence() {
+        let text = "Human human. Meditation. Humanities humanities. Humanity humanity."
+        let notes = ReadingNote.annotations("[[humanities|human|humanity]] n. 人性｜meditation n. 冥想｜book n. 书", in: text)
+        XCTAssertEqual(notes.map(\.text), ["humanity n. 人性", "meditation n. 冥想", "humanity n. 人性", "humanity n. 人性", "book n. 书"])
+        XCTAssertEqual(notes.compactMap(\.range), ["Human", "Meditation", "Humanities", "Humanity"].map {
+            (text as NSString).range(of: $0)
+        })
+        XCTAssertNil(notes.last?.range)
+    }
+
+    func testGroupedNotes() {
+        let text = "📖 Humanities humanities human human humanity humanity. Meditation."
+        let input = "mindfulness [x] n. 正念 ｜ [[humanities|human|humanity]] [hjuːˈmænəti] n. 人类，人性 | meditation [x] n. 冥想 ｜"
+        let notes = ReadingNote.match(input, in: text)
+        XCTAssertEqual(notes.map(\.word), ["humanity", "meditation", "mindfulness"])
+        XCTAssertEqual(notes.first?.text, "humanity [hjuːˈmænəti] n. 人类，人性")
+        XCTAssertEqual(notes.first?.ranges, ["Humanities", " human ", "humanity"].map {
+            let range = (text as NSString).range(of: $0)
+            return $0 == " human " ? NSRange(location: range.location + 1, length: 5) : range
+        })
+        let partial = ReadingNote.match("[[humanities｜human｜humanity]] n. 人性", in: "Inhuman human human")
+        XCTAssertEqual(partial.first?.ranges, [NSRange(location: 8, length: 5)])
+    }
+
     func testFirstInflectionAndOrder() {
         let text = "📖 notebooks BOOKS books book. Meditation alleviates pain."
-        let notes = ReadingNote.match(" allev i ｜meditation [x] n. 冥想 | book n. 书 ｜ BOOK ｜alleviate v. 缓解｜", in: text)
+        let notes = ReadingNote.match(" allev n. ｜meditation [x] n. 冥想 | book n. 书 ｜ BOOK ｜alleviate v. 缓解｜", in: text)
         XCTAssertEqual(notes.map(\.word), ["book","meditation","alleviate","allev"])
         XCTAssertEqual(notes.first?.range, (text as NSString).range(of: "BOOKS"))
         XCTAssertEqual(notes.last?.range, nil)

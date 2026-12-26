@@ -3,10 +3,8 @@ import SwiftUI
 import LeogotoMemoKit
 
 struct ArticleReader: View {
-    @EnvironmentObject private var store: MemoStore
     let card: MemoCard
     let dismiss: () -> Void
-    @State private var selected: MemoCard?
     @State private var notes: [ReadingNote]?
 
     var body: some View {
@@ -22,9 +20,8 @@ struct ArticleReader: View {
             Divider()
             if let notes {
                 ScrollView {
-                    ReadingColumns(text: card.front, notes: notes, cards: store.library.cards) {
-                        selected = $0
-                    }.frame(maxWidth: .infinity)
+                    ReadingColumns(text: card.front, notes: notes)
+                        .frame(maxWidth: .infinity)
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -34,28 +31,20 @@ struct ArticleReader: View {
         .background(MemoTheme.canvas)
         .task {
             let input = card.readingNotes ?? "", text = card.front
-            notes = await Task.detached { ReadingNote.match(input, in: text) }.value
+            notes = await Task.detached { ReadingNote.annotations(input, in: text) }.value
         }
-        .sheet(item: $selected) { CardEditor(card: $0, defaultBook: nil).allowsAppTermination() }
     }
 }
 
 private struct ReadingColumns: NSViewRepresentable {
     let text: String
     let notes: [ReadingNote]
-    let cards: [MemoCard]
-    let open: (MemoCard) -> Void
 
     func makeNSView(context: Context) -> ReadingPage {
         ReadingPage(text: text, notes: notes)
     }
 
-    func updateNSView(_ view: ReadingPage, context: Context) {
-        view.open = open
-        view.words = Dictionary(cards.lazy.filter { $0.kind == .word }.map {
-            ($0.front.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), $0)
-        }, uniquingKeysWith: { first, _ in first })
-    }
+    func updateNSView(_ view: ReadingPage, context: Context) {}
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ReadingPage, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
@@ -70,21 +59,10 @@ private final class ReadingPage: NSView {
     private let sidebar = NSView()
     private let notes: [ReadingNote]
     private var labels: [NSTextField] = []
+    private var selectedNote: Int?
+    private var mouseMonitor: Any?
     private var measuredWidth: CGFloat = -1
     private var measuredHeight: CGFloat = 0
-    var open: ((MemoCard) -> Void)?
-    var words: [String: MemoCard] = [:] {
-        didSet {
-            for (index, note) in notes.enumerated() {
-                let linked = words[note.word] != nil
-                labels[index].textColor = linked ? NSColor(MemoTheme.linkAccent) : .secondaryLabelColor
-                let prefix = note.range == nil ? T("未匹配") + " · " : "•  "
-                labels[index].stringValue = prefix + note.text + (linked ? " ↗" : "")
-            }
-            measuredWidth = -1
-            needsLayout = true
-        }
-    }
 
     init(text: String, notes: [ReadingNote]) {
         self.notes = notes
@@ -92,10 +70,8 @@ private final class ReadingPage: NSView {
         sidebar.wantsLayer = true
         sidebar.layer?.backgroundColor = NSColor(MemoTheme.surface).cgColor
         addSubview(sidebar)
-        let highlights = notes.compactMap { note -> (NSRange, NSColor)? in
-            guard let range = note.range else { return nil }
-            return (range, NSColor(MemoTheme.accent).withAlphaComponent(0.26))
-        }
+        let highlightColor = NSColor(MemoTheme.accent).withAlphaComponent(0.26)
+        let highlights = Set(notes.flatMap(\.ranges)).map { ($0, highlightColor) }
         let style = NSMutableParagraphStyle()
         style.lineSpacing = 8
         style.paragraphSpacing = 8
@@ -115,11 +91,11 @@ private final class ReadingPage: NSView {
         bodyText.textContainerInset = .zero
         bodyText.textContainer?.lineFragmentPadding = 0
         bodyText.textContainer?.widthTracksTextView = false
-        for (index, note) in notes.enumerated() {
-            let label = NSTextField(wrappingLabelWithString: "")
+        for note in notes {
+            let prefix = note.range == nil ? T("未匹配") + " · " : ""
+            let label = NSTextField(wrappingLabelWithString: prefix + note.text)
             label.font = .systemFont(ofSize: 15)
-            label.tag = index
-            label.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(showCard(_:))))
+            label.textColor = .secondaryLabelColor
             labels.append(label)
             addSubview(label)
         }
@@ -128,9 +104,51 @@ private final class ReadingPage: NSView {
 
     required init?(coder: NSCoder) { nil }
 
-    @objc private func showCard(_ gesture: NSClickGestureRecognizer) {
-        guard let index = gesture.view?.tag, let card = words[notes[index].word] else { return }
-        open?(card)
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if let mouseMonitor {
+            NSEvent.removeMonitor(mouseMonitor)
+            self.mouseMonitor = nil
+        }
+        guard newWindow != nil else { return }
+        // Observe without consuming clicks, preserving native text selection and copying.
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            guard let self, let window = self.window, event.window === window else { return event }
+            self.selectNote(event.clickCount == 2 ? self.noteIndex(at: event.locationInWindow) : nil)
+            return event
+        }
+    }
+
+    private func noteIndex(at location: NSPoint) -> Int? {
+        let point = bodyText.convert(location, from: nil)
+        guard bodyText.visibleRect.contains(point), let manager = bodyText.layoutManager,
+              let container = bodyText.textContainer else { return nil }
+        let origin = bodyText.textContainerOrigin
+        let position = NSPoint(x: point.x - origin.x, y: point.y - origin.y)
+        let glyph = manager.glyphIndex(for: position, in: container)
+        guard glyph < manager.numberOfGlyphs,
+              manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1),
+                                   in: container).contains(position) else { return nil }
+        let character = manager.characterIndexForGlyph(at: glyph)
+        return notes.firstIndex { note in
+            note.ranges.contains { NSLocationInRange(character, $0) }
+        }
+    }
+
+    private func selectNote(_ index: Int?) {
+        guard index != selectedNote else { return }
+        if let previous = selectedNote {
+            labels[previous].stringValue = notes[previous].text
+        }
+        selectedNote = index
+        guard let index else { return }
+        let note = notes[index]
+        let value = NSMutableAttributedString(attributedString: labels[index].attributedStringValue)
+        let word = (note.text as NSString).range(of: note.word, options: [.anchored, .caseInsensitive])
+        guard word.location != NSNotFound else { return }
+        value.addAttributes([.backgroundColor: NSColor.selectedTextBackgroundColor,
+                             .foregroundColor: NSColor.selectedTextColor], range: word)
+        labels[index].attributedStringValue = value
     }
 
     override func layout() {
@@ -159,7 +177,7 @@ private final class ReadingPage: NSView {
             }
             let size = label.cell!.cellSize(forBounds: CGRect(x: 0, y: 0, width: side - 32, height: 100000))
             label.frame = CGRect(x: width - side + 16, y: next, width: side - 32, height: ceil(size.height) + 4)
-            next = label.frame.maxY + 16
+            next = label.frame.maxY + 8
         }
         measuredHeight = max(height + 48, next + 12)
         sidebar.frame = CGRect(x: width - side, y: 0, width: side, height: measuredHeight)
@@ -173,17 +191,24 @@ private final class HighlightLayoutManager: NSLayoutManager {
 
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
-        guard let container = textContainers.first else { return }
-        let vPad: CGFloat = 3
-        let hPad: CGFloat = 3
-        for (range, color) in highlights where NSIntersectionRange(range, glyphsToShow).length > 0 {
-            var rect = boundingRect(forGlyphRange: range, in: container)
-            rect.origin.x += origin.x
-            rect.origin.y += origin.y
-            rect = rect.insetBy(dx: -hPad, dy: -vPad)
-            let path = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
-            color.setFill()
-            path.fill()
+        guard let container = textContainers.first, let storage = textStorage else { return }
+        let visible = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+        for (range, color) in highlights where NSIntersectionRange(range, visible).length > 0 {
+            let glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            guard let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont else { continue }
+            enumerateLineFragments(forGlyphRange: glyphs) { line, _, _, lineRange, _ in
+                let part = NSIntersectionRange(glyphs, lineRange)
+                guard part.length > 0 else { return }
+                let bounds = self.boundingRect(forGlyphRange: part, in: container)
+                // Center on the type, excluding the extra spacing below each line.
+                let baseline = line.minY + self.location(forGlyphAt: part.location).y
+                let height = (bounds.height + 4) * 2 / 3
+                let rect = NSRect(x: origin.x + bounds.minX - 3,
+                                  y: origin.y + baseline - (font.capHeight + height) / 2,
+                                  width: bounds.width + 6, height: height)
+                color.setFill()
+                NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).fill()
+            }
         }
     }
 }

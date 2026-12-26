@@ -372,6 +372,7 @@ private struct CardListSheet: View {
 private struct FreeReviewPanel: View {
     @EnvironmentObject private var store: MemoStore
     let start: (FreeReview?) -> Void
+    @AppStorage("memo.review.books.v1") private var storedBookIDs: String = ""
     @State private var selection: Set<UUID> = []
     @State private var showingBooks = false
 
@@ -395,6 +396,12 @@ private struct FreeReviewPanel: View {
         .padding(.horizontal, 18).padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .memoPanel(14)
+        .onAppear {
+            selection = Set(storedBookIDs.split(separator: ",").compactMap { UUID(uuidString: String($0)) })
+        }
+        .onChange(of: selection) { sel in
+            storedBookIDs = sel.map(\.uuidString).joined(separator: ",")
+        }
         .onChange(of: books.map(\.id)) { ids in
             selection.formIntersection(ids)
         }
@@ -493,6 +500,9 @@ private struct ReviewSession: View {
     let close: () -> Void
     @State private var index = 0
     @State private var turn = UUID()
+    private var finishesNotebook: Bool {
+        session.freeReview?.isSingleNotebook == true && index + 1 == session.cards.count
+    }
     var body: some View {
         content.memoResizeGrips(minimum: ReviewSheetPresenter.minimum)
         .frame(minWidth: ReviewSheetPresenter.minimum.width, maxWidth: .infinity,
@@ -508,7 +518,7 @@ private struct ReviewSession: View {
             let mode = session.mode.resolved(for: card, in: store.library.plan)
             PracticeCard(card: card, mode: mode, smart: session.mode == .smart,
                          dailyIndex: session.freeReview == nil ? index : nil,
-                         count: session.cards.count, spellingProfile: session.spellingProfile,
+                         finishesNotebook: finishesNotebook, count: session.cards.count, spellingProfile: session.spellingProfile,
                          assisted: session.assisted,
                          selectStage: { selectStage($0, for: card) },
                          archive: { proceed(card, archive: true) },
@@ -553,12 +563,14 @@ private struct ReviewSession: View {
                 if let mode { recorded = library.grade(card.id, .known, mode: mode) }
                 if archive { library.markMastered(card.id) }
             }
-            guard saved, recorded || archive else { close(); return }
+            guard saved else { return }
+            guard recorded || archive else { close(); return }
         }
         advance()
     }
 
     private func advance() {
+        if finishesNotebook { close(); return }
         turn = UUID()
         if index + 1 == session.cards.count,
            let nextPass = session.freeReview?.nextPass(in: store.library) {
@@ -583,6 +595,7 @@ private struct PracticeCard: View {
     let mode: ReviewMode
     let smart: Bool
     let dailyIndex: Int?
+    let finishesNotebook: Bool
     let count: Int
     let spellingProfile: ModelProfile?
     let assisted: Bool
@@ -929,8 +942,9 @@ private struct PracticeCard: View {
                 speaker.stop()
                 if saveRecord() { next() }
             } label: {
-                let completed = dailyIndex == count - 1
-                Label(completed ? T("今日已经完成") : T("保存并继续"),
+                let completed = finishesNotebook || dailyIndex == count - 1
+                let title = finishesNotebook ? T("保存并结束") : (completed ? T("今日已经完成") : T("保存并继续"))
+                Label(title,
                       systemImage: completed ? "checkmark.circle.fill" : "arrow.right")
             }.buttonStyle(CardActionStyle(tint: MemoTheme.accent)).keyboardShortcut(.defaultAction)
         }
@@ -1081,6 +1095,8 @@ private struct ReviewSheetPresenter: NSViewRepresentable {
         let sheet = NSWindow(contentRect: NSRect(origin: .zero, size: initial),
                              styleMask: [.titled, .fullSizeContentView, .resizable],
                              backing: .buffered, defer: false)
+        // Only the main SwiftUI scene can be restored. This child needs a live session.
+        sheet.isRestorable = false
         sheet.isReleasedWhenClosed = false
         sheet.titleVisibility = .hidden
         sheet.titlebarAppearsTransparent = true

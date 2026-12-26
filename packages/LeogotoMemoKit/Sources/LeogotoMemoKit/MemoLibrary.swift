@@ -327,6 +327,7 @@ private extension Array where Element == MemoCard {
 public struct FreeReview: Sendable {
     public let cards: [MemoCard]
     private let bookIDs: Set<UUID>
+    public var isSingleNotebook: Bool { bookIDs.count == 1 }
     private let modes: [UUID: StudyMode]
 
     fileprivate init?(items: [MemoCard], in bookIDs: Set<UUID>, queue: StudyQueue, after previous: MemoCard? = nil) {

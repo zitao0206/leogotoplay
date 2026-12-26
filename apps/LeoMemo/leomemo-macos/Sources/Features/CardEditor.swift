@@ -50,6 +50,7 @@ struct CardEditor: View {
     @State private var pendingMatch: MemoCard?
     @State private var addInterval = false
     @State private var showingNotesEditor = false
+    @State private var showNoteHelp = false
     @State private var notesInput = ""
     @State private var intervalValue = ""
     @State private var reviewMatch: MemoCard?
@@ -293,20 +294,48 @@ struct CardEditor: View {
             }
             HStack {
                 Text(T("原文")).font(heading)
+                Spacer()
+                if draft.kind == .paragraph && !showTitle {
+                    Button {
+                        showTitle = true
+                        focus = .title
+                    } label: {
+                        Label(T("添加标题"), systemImage: "plus")
+                            .font(heading)
+                            .foregroundStyle(MemoTheme.accent)
+                    }
+                    .buttonStyle(.plain)
+                }
                 if draft.kind == .paragraph {
                     Button {
                         notesInput = draft.readingNotes ?? ""
                         showingNotesEditor = true
                     } label: {
-                        Label(T("阅读备注"), systemImage: draft.readingNotes == nil ? "plus.circle" : "pencil.circle")
+                        Label(T("添加备注"), systemImage: draft.readingNotes == nil ? "plus.circle" : "pencil.circle")
                     }
                     .buttonStyle(.plain).foregroundStyle(MemoTheme.accent)
                     .popover(isPresented: $showingNotesEditor) {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text(T("阅读备注")).font(.headline)
-                            Text(T("每项以英文单词开头，用 ｜ 分隔各项。")).foregroundStyle(.secondary)
-                            Text(verbatim: "mindfulness [ˈmaɪndflnəs] n. 警觉，正念 ｜ meditation [ˌmedɪˈteɪʃn] n. 冥想，沉思")
-                                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            HStack(spacing: 6) {
+                                Text(T("备注")).font(.headline)
+                                Button { showNoteHelp = true } label: {
+                                    Image(systemName: "questionmark.circle")
+                                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                                }.buttonStyle(.plain).help(T("查看说明"))
+                            }
+                            .popover(isPresented: $showNoteHelp, arrowEdge: .bottom) {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text(T("备注添加格式")).font(.headline)
+                                    Text(T("每项以英文单词或短语开头，用 ｜ 分隔各项。"))
+                                    Text(verbatim: "mindfulness [ˈmaɪndflnəs] n. 警觉，正念 ｜ meditation [ˌmedɪˈteɪʃn] n. 冥想，沉思")
+                                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                    Text(T("变形或同族词可用双方括号标注多个候选：[[词1|词2|词3]]。"))
+                                    Text(verbatim: "[[humanities|human|humanity]] [hjuːˈmænəti] n. 人类，人性")
+                                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                    Text(T("系统会自动匹配正文里该词第一次出现的位置，并识别词形变形（如 books 对应 book）。"))
+                                        .font(.callout).foregroundStyle(.secondary)
+                                }.frame(width: 320).padding(16)
+                            }
                             TextEditor(text: $notesInput).font(.body).frame(height: 190)
                             HStack {
                                 Spacer()
@@ -319,18 +348,6 @@ struct CardEditor: View {
                             }
                         }.frame(width: 430).padding(18)
                     }
-                }
-                Spacer()
-                if draft.kind == .paragraph && !showTitle {
-                    Button {
-                        showTitle = true
-                        focus = .title
-                    } label: {
-                        Label(T("添加标题"), systemImage: "plus")
-                            .font(heading)
-                            .foregroundStyle(MemoTheme.accent)
-                    }
-                    .buttonStyle(.plain)
                 }
             }
             editor(.original, text: $draft.front, label: T("原文"))

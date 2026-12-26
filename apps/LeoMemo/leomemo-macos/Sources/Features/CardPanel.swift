@@ -96,6 +96,7 @@ private struct SheetWindowSettings: NSViewRepresentable {
             }
             let window = attachedWindow
             didApply = true
+            window.isRestorable = false
             window.styleMask.insert(.resizable)
             window.isMovableByWindowBackground = true
             window.contentMinSize = minimum
