@@ -324,6 +324,16 @@ final class StudyTests: XCTestCase {
         }
     }
 
+    func testMultipleNotebookReviewKeepsScopeAcrossPasses() throws {
+        let books = ["A", "B", "C"].map { Notebook(title: $0) }
+        let cards = books.map { MemoCard(bookID: $0.id, front: $0.title) }
+        var library = MemoLibrary(books: books, cards: cards)
+        let pass = try XCTUnwrap(library.freeReview(.newItems, in: [books[0].id, books[2].id]))
+        XCTAssertEqual(Set(pass.cards.map(\.id)), [cards[0].id, cards[2].id])
+        library.cards[0].bookID = books[1].id
+        XCTAssertEqual(pass.nextPass(in: library)?.cards.map(\.id), [cards[2].id])
+    }
+
     func testUnlimitedReviewRespectsNotebookAndRefreshesProgressBetweenPasses() throws {
         let book = Notebook(title: "Core")
         let other = Notebook(title: "Other")

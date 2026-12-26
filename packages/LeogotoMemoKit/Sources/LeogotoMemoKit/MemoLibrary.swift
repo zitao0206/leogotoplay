@@ -300,10 +300,10 @@ private extension Array where Element == MemoCard {
 /// One pass through the selected items. Each card keeps its own scheduling rules.
 public struct FreeReview: Sendable {
     public let cards: [MemoCard]
-    private let bookID: UUID?
+    private let bookIDs: Set<UUID>
     private let modes: [UUID: StudyMode]
 
-    fileprivate init?(items: [MemoCard], in bookID: UUID?, queue: StudyQueue, after previous: MemoCard? = nil) {
+    fileprivate init?(items: [MemoCard], in bookIDs: Set<UUID>, queue: StudyQueue, after previous: MemoCard? = nil) {
         // Both the first pass and later passes must drop archived cards.
         let available = items.filter { !$0.mastered }
         guard !available.isEmpty else { return nil }
@@ -325,7 +325,7 @@ public struct FreeReview: Sendable {
             }
         }
         self.cards = (extras + pending + replay).interleavedByBook(after: previous)
-        self.bookID = bookID
+        self.bookIDs = bookIDs
         self.modes = modes
     }
 
@@ -337,9 +337,9 @@ public struct FreeReview: Sendable {
                          calendar: Calendar = .current) -> FreeReview? {
         let ids = Set(cards.map(\.id))
         let items = library.cards.filter {
-            (bookID == nil || bookID == $0.bookID) && ids.contains($0.id)
+            (bookIDs.isEmpty || bookIDs.contains($0.bookID)) && ids.contains($0.id)
         }
-        return FreeReview(items: items, in: bookID,
+        return FreeReview(items: items, in: bookIDs,
                           queue: library.queue(at: date, calendar: calendar), after: cards.last)
     }
 }
@@ -396,10 +396,16 @@ public struct MemoLibrary: Codable, Equatable, Sendable {
 
     public func freeReview(_ filter: StudyQueue.PracticeFilter = .mixed, in bookID: UUID? = nil,
                            at date: Date = Date(), calendar: Calendar = .current) -> FreeReview? {
+        freeReview(filter, in: bookID.map { [$0] } ?? [], at: date, calendar: calendar)
+    }
+
+    /// An empty selection includes all notebooks.
+    public func freeReview(_ filter: StudyQueue.PracticeFilter = .mixed, in bookIDs: Set<UUID>,
+                           at date: Date = Date(), calendar: Calendar = .current) -> FreeReview? {
         let items = cards.filter {
-            (bookID == nil || bookID == $0.bookID) && filter.includes($0)
+            (bookIDs.isEmpty || bookIDs.contains($0.bookID)) && filter.includes($0)
         }
-        return FreeReview(items: items, in: bookID, queue: queue(at: date, calendar: calendar))
+        return FreeReview(items: items, in: bookIDs, queue: queue(at: date, calendar: calendar))
     }
 
     /// A late rating completes exactly one milestone. Shift the remaining milestones by

@@ -372,15 +372,15 @@ private struct CardListSheet: View {
 private struct FreeReviewPanel: View {
     @EnvironmentObject private var store: MemoStore
     let start: (FreeReview?) -> Void
-    @State private var selection: UUID?
+    @State private var selection: Set<UUID> = []
     @State private var showingBooks = false
 
     var body: some View {
         let cards = store.library.cards.filter { !$0.mastered }
         let counts = Dictionary(grouping: cards, by: \.bookID).mapValues(\.count)
         let books = store.library.books.filter { counts[$0.id] != nil }
-        let selected = books.first { $0.id == selection }
-        let scope = cards.filter { selected == nil || $0.bookID == selected?.id }
+        let selected = books.filter { selection.contains($0.id) }
+        let scope = cards.filter { selection.isEmpty || selection.contains($0.bookID) }
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 16) {
                 title.fixedSize()
@@ -396,7 +396,7 @@ private struct FreeReviewPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .memoPanel(14)
         .onChange(of: books.map(\.id)) { ids in
-            if let selection, !ids.contains(selection) { self.selection = nil }
+            selection.formIntersection(ids)
         }
     }
 
@@ -407,12 +407,16 @@ private struct FreeReviewPanel: View {
         }.font(.system(size: 17, weight: .bold))
     }
 
-    private func controls(_ book: Notebook?, _ cards: [MemoCard], _ books: [Notebook], _ counts: [UUID: Int]) -> some View {
+    private func controls(_ selected: [Notebook], _ cards: [MemoCard], _ books: [Notebook], _ counts: [UUID: Int]) -> some View {
         HStack(spacing: 16) {
             ZStack(alignment: .trailing) {
                 Button { showingBooks = true } label: {
                     HStack {
-                        Text(book?.displayTitle ?? T("全部素材本")).lineLimit(1)
+                        Text(selected.first?.displayTitle ?? T("全部素材本")).lineLimit(1)
+                        if selected.count > 1 {
+                            Text(verbatim: "+\(selected.count - 1)")
+                                .foregroundStyle(MemoTheme.accent).fixedSize()
+                        }
                         Spacer(minLength: 6)
                         Image(systemName: "chevron.down").font(.caption.bold())
                     }
@@ -427,10 +431,10 @@ private struct FreeReviewPanel: View {
                     .popover(isPresented: $showingBooks, arrowEdge: .bottom) {
                         ScrollView {
                             VStack(spacing: 2) {
-                                option(nil, selected: book?.id, count: nil)
+                                option(nil, count: nil)
                                 ForEach(books) { item in
                                     Divider().padding(.leading, 34)
-                                    option(item, selected: book?.id, count: counts[item.id])
+                                    option(item, count: counts[item.id])
                                 }
                             }.padding(6)
                         }
@@ -438,7 +442,7 @@ private struct FreeReviewPanel: View {
                         .memoPopoverPanel()
                     }
             }
-            Button { start(store.library.freeReview(in: book?.id)) } label: {
+            Button { start(store.library.freeReview(in: selection)) } label: {
                 HStack(spacing: 9) {
                     Text(T("开始复习"))
                     Image(systemName: "arrow.right")
@@ -452,20 +456,23 @@ private struct FreeReviewPanel: View {
             .disabled(cards.isEmpty && !store.library.cards.isEmpty)
             .contextMenu {
                 if cards.contains(where: { $0.started == nil }) {
-                    Button(T("学习新条目")) { start(store.library.freeReview(.newItems, in: book?.id)) }
+                    Button(T("学习新条目")) { start(store.library.freeReview(.newItems, in: selection)) }
                 }
                 if cards.contains(where: { $0.started != nil }) {
-                    Button(T("复习已学条目")) { start(store.library.freeReview(.learnedItems, in: book?.id)) }
+                    Button(T("复习已学条目")) { start(store.library.freeReview(.learnedItems, in: selection)) }
                 }
             }
         }.font(.headline)
     }
 
-    private func option(_ book: Notebook?, selected: UUID?, count: Int?) -> some View {
-        let checked = selected == book?.id
+    private func option(_ book: Notebook?, count: Int?) -> some View {
+        let checked = book.map { selection.contains($0.id) } ?? selection.isEmpty
         return Button {
-            selection = book?.id
-            showingBooks = false
+            if let id = book?.id {
+                selection.formSymmetricDifference([id])
+            } else {
+                selection.removeAll()
+            }
         } label: {
             HStack(spacing: 9) {
                 Image(systemName: "checkmark").foregroundStyle(MemoTheme.accent).opacity(checked ? 1 : 0)
