@@ -31,10 +31,6 @@ enum SectionID: String, CaseIterable, Identifiable {
     }
 }
 
-extension MemoCard {
-    var title: String { String(front.prefix(while: { !$0.isNewline })) }
-}
-
 @MainActor
 final class MemoStore: ObservableObject {
     @Published private(set) var library: MemoLibrary

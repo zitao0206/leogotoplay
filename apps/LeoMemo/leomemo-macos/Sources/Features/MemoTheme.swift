@@ -46,7 +46,7 @@ extension MemoCard.Kind {
         switch self {
         case .word: return T("单词")
         case .sentence: return T("句子")
-        case .paragraph: return T("段落")
+        case .paragraph: return T("文章")
         }
     }
     var color: Color {

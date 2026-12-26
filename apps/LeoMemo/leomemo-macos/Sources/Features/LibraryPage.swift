@@ -191,7 +191,6 @@ struct CardStudyProgress: View {
     let plan: StudyPlan
     var inline = false
     var onSelect: ((Int) -> Void)? = nil
-
     private var compact: Bool { controlSize == .small }
 
     var body: some View {
@@ -217,7 +216,7 @@ struct CardStudyProgress: View {
     }
 
     private var track: some View {
-        let days = card.mastered ? MemoCard.masteredStages : plan.stageDays
+        let days = card.mastered ? MemoCard.masteredStages : card.effectiveStageDays(in: plan)
         let activeIndex = card.stageIndex(in: plan)
         let currentDay = activeIndex.map { days[$0] }
         return ScrollViewReader { reader in

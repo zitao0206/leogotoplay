@@ -40,17 +40,22 @@ struct CardEditor: View {
     @State private var batchFormat: BatchFormat
     @State private var deleting = false
     @State private var autoKind: Bool
-    @State private var showTranslation = true
-    @State private var showNotes = true
+    @State private var showTranslation = false
+    @State private var showNotes = false
+    @State private var showTitle: Bool
     @FocusState private var focus: Field?
     @State private var translation: Task<Void, Never>?
     @State private var confirmTranslation = false
     @State private var translationError: String?
     @State private var pendingMatch: MemoCard?
+    @State private var addInterval = false
+    @State private var showingNotesEditor = false
+    @State private var notesInput = ""
+    @State private var intervalValue = ""
     @State private var reviewMatch: MemoCard?
     @State private var duplicateAlert = false
     private let existing: Bool
-    private enum Field { case original, translation, notes }
+    private enum Field { case title, original, translation, notes }
     private static let minimum = NSSize(width: 700, height: 550)
     // Snapshot once per presentation. Recomputing while editing can undo a manual resize.
     @State private var initialSize: NSSize
@@ -78,6 +83,8 @@ struct CardEditor: View {
         _batch = State(initialValue: card == nil && (text.contains("\t") || text.split(whereSeparator: \.isNewline).count > 1))
         _batchFormat = State(initialValue: BatchFormat.detect(text))
         _autoKind = State(initialValue: card == nil)
+        let existingTitle = (card?.paragraphTitle ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        _showTitle = State(initialValue: !existingTitle.isEmpty)
     }
 
     var body: some View {
@@ -86,6 +93,9 @@ struct CardEditor: View {
             VStack(spacing: compact ? 12 : 20) {
                 VStack(alignment: .leading, spacing: compact ? 10 : 16) {
                     header(narrow: geometry.size.width < 720)
+                    if !batch && !draft.mastered {
+                        intervalStrip(narrow: geometry.size.width < 764)
+                    }
                     if batch {
                         HStack(spacing: 12) {
                             Picker(T("批量添加"), selection: $batchFormat) {
@@ -141,7 +151,7 @@ struct CardEditor: View {
         }
         .dialogAllowsAppTermination()
         .alert(T("用 AI 翻译替换已有译文？"), isPresented: $confirmTranslation) {
-            Button(T("AI 翻译")) { runTranslation() }
+            Button(T("AI 帮助")) { runTranslation() }
             Button(T("取消"), role: .cancel) {}
         }
         .dialogAllowsAppTermination()
@@ -182,8 +192,12 @@ struct CardEditor: View {
             .help(title)
 
             if !batch {
-                CardStudyProgress(card: draft, plan: store.library.plan, inline: true, onSelect: progressSelect)
-                    .controlSize(narrow ? .small : .regular)
+                if draft.mastered {
+                    CardStudyProgress(card: draft, plan: store.library.plan, inline: true)
+                        .controlSize(narrow ? .small : .regular)
+                } else {
+                    Spacer()
+                }
                 Menu {
                     ForEach(MemoCard.Kind.allCases, id: \.self) { kind in
                         Button {
@@ -209,12 +223,116 @@ struct CardEditor: View {
         .foregroundStyle(.secondary)
     }
 
+    private func intervalStrip(narrow: Bool) -> some View {
+        let plan = store.library.plan
+        let days = draft.effectiveDays(in: plan)
+        let active = draft.stageIndex(in: plan)
+        return HStack(spacing: 8) {
+            Text(T("间隔链")).foregroundStyle(.secondary).fixedSize()
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(days.enumerated()), id: \.element) { offset, day in
+                            let index = offset + 1
+                            IntervalPill(day: day, completed: index < (active ?? 0), current: index == active,
+                                         select: { progressSelect(index) }, remove: { removeInterval(day) })
+                                .frame(minWidth: narrow ? 72 : 84).fixedSize().id(day)
+                        }
+                    }
+                    .onAppear {
+                        if let active, active > 0, active <= days.count {
+                            reader.scrollTo(days[active - 1], anchor: .center)
+                        }
+                    }
+                    .onChange(of: days) { [old = days] new in
+                        if let added = new.first(where: { !old.contains($0) }) {
+                            reader.scrollTo(added, anchor: .center)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            Button { intervalValue = ""; addInterval = true } label: {
+                Label(T("添加间隔"), systemImage: "plus")
+            }.buttonStyle(.link).popover(isPresented: $addInterval) { intervalEditor }
+        }
+    }
+
     @ViewBuilder
     private func fields(compact: Bool, height: CGFloat) -> some View {
         let gap: CGFloat = compact ? 6 : 9
         let heading = Font.system(size: 14, weight: .semibold)
         VStack(alignment: .leading, spacing: gap) {
-            Text(T("原文")).font(heading)
+            if draft.kind == .paragraph && showTitle {
+                HStack {
+                    Text(T("标题")).font(heading)
+                    Spacer()
+                    Button {
+                        removeTitle()
+                    } label: {
+                        Label(T("移除标题"), systemImage: "xmark.circle")
+                            .font(heading)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                TextField(T("可选"), text: Binding(
+                    get: { draft.paragraphTitle ?? "" },
+                    set: { draft.paragraphTitle = $0 }
+                ))
+                .textFieldStyle(.plain)
+                .font(heading)
+                .focused($focus, equals: .title)
+                .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 28)
+                .background {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(Color(red: 0.108, green: 0.108, blue: 0.116))
+                }
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(
+                    focus == .title ? MemoTheme.accent : Color.white.opacity(0.14)))
+            }
+            HStack {
+                Text(T("原文")).font(heading)
+                if draft.kind == .paragraph {
+                    Button {
+                        notesInput = draft.readingNotes ?? ""
+                        showingNotesEditor = true
+                    } label: {
+                        Label(T("阅读备注"), systemImage: draft.readingNotes == nil ? "plus.circle" : "pencil.circle")
+                    }
+                    .buttonStyle(.plain).foregroundStyle(MemoTheme.accent)
+                    .popover(isPresented: $showingNotesEditor) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(T("阅读备注")).font(.headline)
+                            Text(T("每项以英文单词开头，用 ｜ 分隔各项。")).foregroundStyle(.secondary)
+                            Text(verbatim: "mindfulness [ˈmaɪndflnəs] n. 警觉，正念 ｜ meditation [ˌmedɪˈteɪʃn] n. 冥想，沉思")
+                                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            TextEditor(text: $notesInput).font(.body).frame(height: 190)
+                            HStack {
+                                Spacer()
+                                Button(T("取消")) { showingNotesEditor = false }
+                                Button(T("完成")) {
+                                    let raw = notesInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    draft.readingNotes = raw.isEmpty ? nil : raw
+                                    showingNotesEditor = false
+                                }.buttonStyle(.borderedProminent)
+                            }
+                        }.frame(width: 430).padding(18)
+                    }
+                }
+                Spacer()
+                if draft.kind == .paragraph && !showTitle {
+                    Button {
+                        showTitle = true
+                        focus = .title
+                    } label: {
+                        Label(T("添加标题"), systemImage: "plus")
+                            .font(heading)
+                            .foregroundStyle(MemoTheme.accent)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
             editor(.original, text: $draft.front, label: T("原文"))
         }
         VStack(alignment: .leading, spacing: gap) {
@@ -242,13 +360,13 @@ struct CardEditor: View {
                     HStack(spacing: 6) {
                         if translation != nil { ProgressView().controlSize(.small) }
                         else { Image(systemName: "sparkles") }
-                        Text(T("AI 翻译"))
+                        Text(T("AI 帮助"))
                     }
                     .font(heading).foregroundStyle(MemoTheme.accent)
                     .frame(minHeight: 22).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!hasOriginal || translation != nil)
+                .disabled(!showTranslation || translation != nil)
             }
             if showTranslation {
                 editor(.translation, text: $draft.back, label: T("释义"))
@@ -350,6 +468,12 @@ struct CardEditor: View {
         translationError = nil
     }
 
+    private func removeTitle() {
+        draft.paragraphTitle = nil
+        showTitle = false
+        if focus == .title { focus = nil }
+    }
+
     private func runTranslation() {
         let source = draft.front.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !source.isEmpty, translation == nil else { return }
@@ -378,9 +502,31 @@ struct CardEditor: View {
         }
     }
 
+    private func removeInterval(_ day: Int) {
+        draft.setCustomDays(draft.effectiveDays(in: store.library.plan).filter { $0 != day })
+    }
+
+    private func confirmAddInterval() {
+        let day = Int(intervalValue) ?? 0
+        draft.setCustomDays(draft.effectiveDays(in: store.library.plan) + [day])
+        addInterval = false
+    }
+
+    private var intervalEditor: some View {
+        let day = Int(intervalValue) ?? 0
+        let days = draft.effectiveDays(in: store.library.plan)
+        let valid = (1...3650).contains(day) && !days.contains(day)
+        return HStack {
+            TextField(T("天"), text: $intervalValue).frame(width: 80)
+            Button(T("添加")) { confirmAddInterval() }.keyboardShortcut(.defaultAction).disabled(!valid)
+        }.padding()
+    }
+
     private func save() {
         var card = draft
         card.front = card.front.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = card.paragraphTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        card.paragraphTitle = card.kind == .paragraph && !title.isEmpty ? title : nil
         card.back = card.back.trimmingCharacters(in: .whitespacesAndNewlines)
         if card.memoryNote.isEmpty { card.memo = nil }
         if !existing, !batch, let match = duplicate(for: card.front) {

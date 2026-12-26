@@ -57,14 +57,9 @@ struct StrategyPage: View {
                 }.padding(.bottom, 12)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
                     ForEach(plan.days, id: \.self) { d in
-                        HStack {
-                            Text(String(format: T("+%d 天"), d)).monospacedDigit()
-                            Button { store.edit { $0.plan.setDays(plan.days.filter { $0 != d }) } } label: {
-                                Image(systemName: "xmark.circle.fill")
-                            }.buttonStyle(.plain).disabled(plan.days.count == 1).help(T("删除"))
+                        IntervalPill(day: d, canRemove: plan.days.count > 1) {
+                            store.edit { $0.plan.setDays(plan.days.filter { $0 != d }) }
                         }
-                        .padding(.vertical, 8).frame(maxWidth: .infinity)
-                        .background(MemoTheme.accent.opacity(0.13), in: Capsule()).foregroundStyle(MemoTheme.accent)
                     }
                 }
             }
@@ -207,5 +202,34 @@ private struct MethodExplainView: View {
         formatter.numberStyle = .decimal
         formatter.groupingSeparator = ","
         return formatter.string(from: NSNumber(value: number)) ?? "\(number)"
+    }
+}
+
+struct IntervalPill: View {
+    let day: Int
+    var canRemove = true
+    var completed = false
+    var current = false
+    var select: (() -> Void)? = nil
+    let remove: () -> Void
+
+    var body: some View {
+        let color = completed ? Color.green : MemoTheme.accent
+        let title = Text(String(format: T("+%d 天"), day)).monospacedDigit()
+        HStack {
+            if let select {
+                Button(action: select) { title }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(current ? .isSelected : [])
+            } else {
+                title
+            }
+            Button(action: remove) {
+                Image(systemName: "xmark.circle.fill")
+            }.buttonStyle(.plain).disabled(!canRemove).help(T("删除"))
+        }
+        .padding(.vertical, 8).frame(maxWidth: .infinity)
+        .background(color.opacity(0.13), in: Capsule()).foregroundStyle(color)
+        .overlay(Capsule().strokeBorder(current ? color : .clear))
     }
 }

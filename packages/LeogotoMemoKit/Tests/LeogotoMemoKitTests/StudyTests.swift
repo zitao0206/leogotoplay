@@ -324,6 +324,19 @@ final class StudyTests: XCTestCase {
         }
     }
 
+    func testParagraphTitleRoundTripAndFallback() throws {
+        var card = MemoCard(bookID: UUID(), front: "First line\nSecond line")
+        XCTAssertEqual(card.title, "First line")
+        card.paragraphTitle = "   "
+        XCTAssertEqual(card.title, "First line")
+        card.paragraphTitle = "Heading"
+        let saved = try JSONDecoder().decode(MemoCard.self, from: JSONEncoder().encode(card))
+        XCTAssertEqual(saved.title, "Heading")
+        XCTAssertEqual(saved.front, card.front)
+        card.kind = .sentence
+        XCTAssertEqual(card.title, "First line")
+    }
+
     func testMultipleNotebookReviewKeepsScopeAcrossPasses() throws {
         let books = ["A", "B", "C"].map { Notebook(title: $0) }
         let cards = books.map { MemoCard(bookID: $0.id, front: $0.title) }
@@ -461,5 +474,22 @@ final class StudyTests: XCTestCase {
         let legacy = try JSONEncoder().encode(cards)
         XCTAssertFalse(String(decoding: legacy, as: UTF8.self).contains("lastMode"))
         XCTAssertEqual(try JSONDecoder().decode([MemoCard].self, from: legacy), cards)
+    }
+
+    func testPerCardCustomIntervals() {
+        let book = Notebook(title: "test")
+        var card = MemoCard(bookID: book.id, front: "apple")
+        card.setCustomDays([15, 3, 7])
+        var lib = MemoLibrary(books: [book], cards: [card])
+        XCTAssertEqual(lib.cards[0].effectiveDays(in: lib.plan), [3, 7, 15])
+        // Apply the second custom stage: due 7 days after the anchor.
+        lib.setStage(card.id, stageIndex: 1, at: day(0), calendar: cal)
+        XCTAssertEqual(lib.cards[0].stageDay(in: lib.plan), 3)
+        XCTAssertEqual(lib.cards[0].due, day(7))
+        // Drop the custom schedule: fall back to the global plan.
+        lib.cards[0].setCustomDays([])
+        XCTAssertNil(lib.cards[0].customDays)
+        XCTAssertEqual(lib.cards[0].effectiveDays(in: lib.plan), lib.plan.days)
+        XCTAssertEqual(lib.cards[0].stageDay(in: lib.plan), 1)
     }
 }

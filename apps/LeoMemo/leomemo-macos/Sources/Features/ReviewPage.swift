@@ -597,9 +597,10 @@ private struct PracticeCard: View {
     let edited: () -> Void
     @State private var answer = ""
     @State private var submitted = false
-    @State private var showToday = true
+    @State private var showToday = false
     @State private var showHint = false
     @State private var editing: MemoCard?
+    @State private var reading = false
     @State private var savedMemo: String?
     @State private var masked: String?
     @State private var aiSelected = false
@@ -633,6 +634,13 @@ private struct PracticeCard: View {
             .padding(.horizontal, compact ? 20 : 28)
             .padding(.bottom, compact ? 20 : 28)
         }
+        .disabled(reading)
+        .accessibilityHidden(reading)
+        .overlay {
+            if reading {
+                ArticleReader(card: card) { reading = false }
+            }
+        }
         .sheet(item: $editing, onDismiss: finishEditing) { item in
             CardEditor(card: item, defaultBook: store.library.books.first { $0.id == item.bookID })
                 .allowsAppTermination()
@@ -651,6 +659,11 @@ private struct PracticeCard: View {
                     Text(T("自由复习")).foregroundStyle(.secondary)
                 }
                 Spacer()
+                if card.kind == .paragraph {
+                    Button { speaker.stop(); reading = true } label: {
+                        Label(T("阅读"), systemImage: "book")
+                    }.buttonStyle(.plain).foregroundStyle(MemoTheme.linkAccent)
+                }
                 if mode == .card {
                     Button {
                         if saveRecord() { archive() }
@@ -786,7 +799,7 @@ private struct PracticeCard: View {
                 if showToday {
                     answerEditor
                 }
-                collapsibleHeader(title: T("历史学习"), systemImage: "lightbulb",
+                collapsibleHeader(title: T("学习记录"), systemImage: "lightbulb",
                                  expanded: showHint, action: { showHint.toggle() })
                 if showHint {
                     ScrollView {

@@ -36,7 +36,17 @@ public struct MemoCard: Identifiable, Codable, Equatable, Sendable {
     public var front: String
     public var back: String
     public var kind: Kind
+    public var paragraphTitle: String?
     public var memo: String?
+    public var readingNotes: String?
+    /// Per-card review intervals (excluding D0). Nil falls back to the global plan.
+    public var customDays: [Int]?
+
+    public var title: String {
+        if kind == .paragraph, let title = paragraphTitle?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !title.isEmpty { return title }
+        return String(front.prefix(while: { !$0.isNewline }))
+    }
     public internal(set) var started: Date?
     var cycleStart: Date?
     public internal(set) var due: Date?
@@ -67,17 +77,33 @@ public struct MemoCard: Identifiable, Codable, Equatable, Sendable {
     /// Mastery has the same completed D30 track even on a shorter or custom plan.
     public static let masteredStages = [0] + StudyPlan.Preset.standard.days
 
+    public func effectiveDays(in plan: StudyPlan) -> [Int] {
+        guard let custom = customDays, !custom.isEmpty else { return plan.days }
+        return custom
+    }
+
+    public func effectiveStageDays(in plan: StudyPlan) -> [Int] {
+        [0] + effectiveDays(in: plan)
+    }
+
+    /// Replace the per-card custom intervals. Valid 1...3650 days are deduped
+    /// and sorted; an empty result falls back to the global plan (nil).
+    public mutating func setCustomDays(_ values: [Int]) {
+        let days = Set(values.filter { (1...3650).contains($0) }).sorted()
+        customDays = days.isEmpty ? nil : days
+    }
+
     public func stageDay(in plan: StudyPlan) -> Int? {
         if mastered { return Self.masteredStages.last }
         guard let index = stageIndex(in: plan) else { return nil }
-        return plan.stageDays[index]
+        return effectiveStageDays(in: plan)[index]
     }
 
     /// Index into `plan.stageDays`; nil when mastered or still a brand-new word.
     public func stageIndex(in plan: StudyPlan) -> Int? {
         guard !mastered else { return nil }
         guard started != nil else { return nil }
-        return min(step, plan.stageDays.count - 1)
+        return min(step, effectiveStageDays(in: plan).count - 1)
     }
 
     /// True once the card has been studied at least once (D0 or later).
@@ -90,7 +116,7 @@ public struct MemoCard: Identifiable, Codable, Equatable, Sendable {
             guard suspended == nil else { return }
             suspended = SuspendedProgress(day: stageDay(in: plan) ?? 0, due: due, recall: recall)
             mastered = true
-            step = plan.days.count
+            step = effectiveDays(in: plan).count
             due = nil
             recall = .known
             return
@@ -98,7 +124,7 @@ public struct MemoCard: Identifiable, Codable, Equatable, Sendable {
         bookID = destination
         guard mastered else { return }
         mastered = false
-        let days = plan.days
+        let days = effectiveDays(in: plan)
         if let suspended {
             // A changed plan can place the same day at a different index.
             step = days.prefix { $0 <= suspended.day }.count
@@ -141,8 +167,8 @@ public struct MemoCard: Identifiable, Codable, Equatable, Sendable {
     public mutating func applyStage(_ stageIndex: Int, plan: StudyPlan,
                                    at date: Date = Date(), calendar: Calendar = .current) {
         guard !mastered else { return }
-        let stages = plan.stageDays
-        let days = plan.days
+        let stages = effectiveStageDays(in: plan)
+        let days = effectiveDays(in: plan)
         let k = max(0, min(stageIndex, stages.count - 1))
         if k >= days.count {
             move(to: nil, plan: plan)
@@ -425,7 +451,7 @@ public struct MemoLibrary: Codable, Equatable, Sendable {
         card.lastReview = date
         card.lastMode = mode
         card.recall = result
-        let days = plan.days
+        let days = card.effectiveDays(in: plan)
         switch result {
         case .missed:
             card.cycleStart = today
