@@ -33,6 +33,40 @@ final class MessageReadStateTests: XCTestCase {
         XCTAssertTrue(store.messagesPending(for: "phone").isEmpty)
     }
 
+    func testPullSkipsDeliveredAndEchoedMessagesButKeepsPendingRecipients() {
+        let id = UUID()
+        var note = DropMessage(id: id, text: "same", senderDeviceID: "mac", senderName: "Mac",
+                               isMine: true, pendingDeviceIDs: ["phone", "tablet"])
+        XCTAssertTrue(note.isAvailableForPull(by: "phone"))
+        XCTAssertFalse(note.isAvailableForPull(by: "other"))
+        note.deliveredDeviceIDs = ["phone"]
+        XCTAssertFalse(note.isAvailableForPull(by: "phone"))
+        XCTAssertTrue(note.isAvailableForPull(by: "tablet"))
+        note.pendingDeviceIDs = []
+        XCTAssertFalse(note.isAvailableForPull(by: "phone"))
+        XCTAssertFalse(note.isAvailableForPull(by: "other"))
+        let echo = DropMessage(text: "echo", senderDeviceID: "phone", senderName: "Phone", isMine: false)
+        XCTAssertFalse(echo.isAvailableForPull(by: "phone"))
+    }
+
+    func testLocalDeletionSurvivesRelaunchWithoutBlockingIdenticalNewText() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let history = DropMessageTombstones(defaults: defaults)
+        let store = makeStore()
+        let first = try XCTUnwrap(store.send("same", pendingDeviceIDs: ["phone"]))
+        let second = try XCTUnwrap(store.send("same", pendingDeviceIDs: ["phone"]))
+        history.record([first.id.uuidString])
+        history.record([first.id.uuidString, second.id.uuidString])
+        let reloaded = DropMessageTombstones(defaults: defaults)
+        XCTAssertTrue(reloaded.contains(first.id))
+        XCTAssertTrue(reloaded.contains(second.id))
+        let fresh = try XCTUnwrap(store.send("same", pendingDeviceIDs: ["phone"]))
+        XCTAssertFalse(reloaded.contains(fresh.id))
+        XCTAssertEqual(store.messages.count, 3)
+    }
+
     private func makeStore() -> DropMessageStore {
         let paths = DropPaths(
             shareRoot: root.appendingPathComponent("Share", isDirectory: true),

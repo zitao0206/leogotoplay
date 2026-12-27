@@ -84,6 +84,8 @@ public final class DropPushClient: ObservableObject {
     private var identityProbedAt: [String: Date] = [:]
     private var identityProbeInFlight: Set<String> = []
     private let log = Logger(subsystem: "com.leogotocool.leodrop", category: "discovery")
+    private var returnSessions: [String: UUID] = [:]
+    private var activeReturns = Set<String>()
     private let localDeviceID: String
     private var localDeviceName: String
     /// 本机监听端口。每次请求都带上，对端才能反过来找到我们。
@@ -504,29 +506,38 @@ public final class DropPushClient: ObservableObject {
         guard let endpoint else { return false }
 
         let channel = FrameChannel(routes: endpoint)
-        defer { channel.close() }
+        var transferred = false
+        defer { if !transferred { channel.close() } }
         do {
             try await channel.start(timeout: 3)
-            try await channel.sendJSON(
-                SyncRequest(
-                    method: SyncMethod.presence.rawValue,
-                    deviceID: localDeviceID,
-                    deviceName: localDeviceName,
-                    listenPort: localListenPort
-                )
-            )
+            var request = SyncRequest(method: SyncMethod.presence.rawValue,
+                                      deviceID: localDeviceID, deviceName: localDeviceName,
+                                      listenPort: localListenPort)
+            if expectedDeviceID == peerID, proximity.responder?.acceptsSender?(peerID) == true {
+                if returnSessions[peerID] == nil {
+                    returnSessions[peerID] = UUID()
+                    DropTransferLog.write("presence offering paired return listener=\(localListenPort ?? 0)")
+                }
+                request.returnSession = returnSessions[peerID]
+            }
+            try await channel.sendJSON(request)
             let response = try await channel.receiveJSON(SyncResponse.self)
-            guard response.ok, let responderID = response.deviceID else { return false }
-            // 连回自己不算对端在线。
-            guard responderID != localDeviceID else { return false }
+            guard response.ok, let responderID = response.deviceID,
+                  responderID != localDeviceID,
+                  expectedDeviceID == nil || responderID == expectedDeviceID else { return false }
+            if response.returnReady == true, request.returnSession != nil,
+               let receiver = proximity.responder, receiver.acceptsSender?(peerID) == true {
+                transferred = true
+                if activeReturns.insert(peerID).inserted { DropTransferLog.write("presence return ready") }
+                receiver.receive(on: channel, from: peerID)
+            } else if activeReturns.remove(peerID) != nil {
+                DropTransferLog.write("presence return unavailable")
+            }
             // 对端会在应答里报自己的局域网 IPv4；这条连接可能落在 fe80:: 上，拿它纠正设备卡地址。
             if let reported = DropHostAddress.normalizedHost(response.address),
                peerAddresses[peerID] != reported {
                 peerAddresses[peerID] = reported
                 rebuildPeers()
-            }
-            if let expectedDeviceID {
-                return responderID == expectedDeviceID
             }
             return true
         } catch {
@@ -566,7 +577,7 @@ public final class DropPushClient: ObservableObject {
         }
     }
 
-    /// 拉对方的非本机消息。Mac 里的消息只有它自己能发，拉回来就能看到。
+    /// 旧版 Mac 可能返回已确认送达的消息以及本机原文，接收端也检查一次。
     public func pullMessages(from peerID: String) async throws -> [DropMessage] {
         guard let endpoint = routes(for: peerID) else {
             DropSendAttempt.current?.cancel()
@@ -583,7 +594,12 @@ public final class DropPushClient: ObservableObject {
         guard response.ok else {
             throw DropActionError.transferFailed(response.error ?? "拉不到消息")
         }
-        return response.messages ?? []
+        let history = response.messages ?? []
+        let pending = history.filter { $0.isAvailableForPull(by: localDeviceID) }
+        if !history.isEmpty {
+            DropTransferLog.write("pull received=\(history.count) eligible=\(pending.count)")
+        }
+        return pending
     }
 
     // MARK: 推送

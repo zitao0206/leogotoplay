@@ -258,6 +258,7 @@ final class DropAppModel: ObservableObject {
     private var retryBackoff: [String: (attempts: Int, nextAt: Date)] = [:]
     /// 看过的消息 ID / 收件路径，跨启动保留。
     private var readMessageIDs: Set<String> = []
+    private let removedMessages = DropMessageTombstones()
     private var seenIncomingPaths: Set<String> = []
     private var hasMessageReadBaseline = false
     private var hasIncomingBaseline = false
@@ -447,6 +448,7 @@ final class DropAppModel: ObservableObject {
                     // 必须收到对端应答才算在线；配过对、存过地址都不算。
                     // 手输地址在配对前没有真实身份，只能退一步要求「不是自己」。
                     let expected = id.hasPrefix("manual-") ? nil : id
+                    self.pusher.localListenPort = self.responder.listeningPort
                     if await self.pusher.sendPresence(
                         to: id,
                         host: host,
@@ -486,13 +488,20 @@ final class DropAppModel: ObservableObject {
         heartbeatTask = nil
     }
 
+    private var listenerWasSuspended = false
+
     func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .active:
             // 挂起期间浏览句柄可能已经失效，回前台重建一次，避免出现「搜不到设备」的假死。
-            if started { pusher.restartBrowsing() }
+            if started {
+                if listenerWasSuspended { responder.resumeListening() }
+                pusher.restartBrowsing()
+            }
+            listenerWasSuspended = false
             startHeartbeat()
         case .background:
+            listenerWasSuspended = true
             pusher.pauseNearby()
             stopHeartbeat()
             // 退后台就断开确认链路，别把最后一次在线状态带到另一张网络里。
@@ -1618,18 +1627,11 @@ final class DropAppModel: ObservableObject {
         for peerID in targets {
             guard let incoming = try? await pusher.pullMessages(from: peerID) else { continue }
             var added = false
-            for remote in incoming where !messages.contains(where: { $0.id == remote.id.uuidString }) {
-                let body = remote.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !body.isEmpty else { continue }
-                messages.append(DropNote(
-                    id: remote.id.uuidString,
-                    body: body,
-                    isMine: false,
-                    at: remote.sentAt,
-                    peerName: remote.senderName,
-                    peerKey: peerKey(forSenderID: remote.senderDeviceID, name: remote.senderName)
-                ))
-                added = true
+            for remote in incoming {
+                if appendIncoming(id: remote.id, text: remote.text, at: remote.sentAt,
+                                  senderID: remote.senderDeviceID, name: remote.senderName) {
+                    added = true
+                }
             }
             if added {
                 saveMessages()
@@ -1638,30 +1640,38 @@ final class DropAppModel: ObservableObject {
         }
     }
 
-    /// 对端推进来的一条（Mac 发完立刻推，不用等我们拉）。
     func receiveMessage(_ incoming: DropIncomingMessage) {
-        guard !messages.contains(where: { $0.id == incoming.id.uuidString }) else { return }
-        let body = incoming.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else { return }
-        messages.append(DropNote(
-            id: incoming.id.uuidString,
-            body: body,
-            isMine: false,
-            at: incoming.sentAt,
-            peerName: incoming.senderName,
-            peerKey: peerKey(forSenderID: incoming.senderID, name: incoming.senderName)
-        ))
+        guard appendIncoming(id: incoming.id, text: incoming.text, at: incoming.sentAt,
+                             senderID: incoming.senderID, name: incoming.senderName) else { return }
         saveMessages()
         refreshMessageUnread()
     }
 
-    /// 多选删除。
+    /// 推送和补拉共用同一个入口。请求发出后、返回前发生的删除也必须生效。
+    private func appendIncoming(id: UUID, text: String, at date: Date,
+                                senderID: String, name: String) -> Bool {
+        guard !removedMessages.contains(id), !messages.contains(where: { $0.id == id.uuidString }) else {
+            return false
+        }
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty else { return false }
+        messages.append(DropNote(id: id.uuidString, body: body, isMine: false, at: date,
+                                 peerName: name, peerKey: peerKey(forSenderID: senderID, name: name)))
+        return true
+    }
+
     func removeMessages(ids: Set<String>) {
         guard !ids.isEmpty else { return }
+        rememberRemoved(ids)
         messages.removeAll { ids.contains($0.id) }
-        readMessageIDs.subtract(ids)
         saveMessages()
         refreshMessageUnread()
+    }
+
+    private func rememberRemoved(_ ids: Set<String>) {
+        removedMessages.record(ids)
+        readMessageIDs.subtract(ids)
+        persistReadMessages()
     }
 
     private static let messagesKey = "leodrop.messages.v1"
@@ -1669,7 +1679,9 @@ final class DropAppModel: ObservableObject {
     private func saveMessages() {
         // 只留最近 200 条，别让偏好文件无限长。
         if messages.count > 200 {
-            messages.removeFirst(messages.count - 200)
+            let overflow = messages.count - 200
+            rememberRemoved(Set(messages.prefix(overflow).map(\.id)))
+            messages.removeFirst(overflow)
         }
         guard let data = try? JSONEncoder().encode(messages) else { return }
         UserDefaults.standard.set(data, forKey: Self.messagesKey)
@@ -2155,10 +2167,7 @@ final class DropAppModel: ObservableObject {
     }
 
     func removeNote(id: String) {
-        messages.removeAll { $0.id == id }
-        readMessageIDs.subtract([id])
-        saveMessages()
-        refreshMessageUnread()
+        removeMessages(ids: [id])
     }
 
     private func loadOutbox() {

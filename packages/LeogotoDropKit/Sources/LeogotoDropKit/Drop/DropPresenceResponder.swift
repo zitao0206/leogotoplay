@@ -1,13 +1,11 @@
 import Combine
 import Foundation
 import Network
-import os
 
 /// 让这台设备「可被敲门」。
 ///
 /// iPhone 侧要能被发现、能收消息，也要能接住 Mac 推来的文件；
 /// 文件落到 `Accept/<发送方>/`，和 Mac 的接收根结构保持一致。
-@MainActor
 /// 别处推过来的一条消息（iPhone 侧只负责落地，怎么展示是上层的事）。
 public struct DropIncomingMessage: Sendable {
     public let id: UUID
@@ -17,9 +15,9 @@ public struct DropIncomingMessage: Sendable {
     public let senderName: String
 }
 
+@MainActor
 public final class DropPresenceResponder: ObservableObject {
     public static let serviceType = "_leodrop._tcp"
-    static let probeLog = Logger(subsystem: "com.leogotocool.leodrop", category: "discovery")
 
     @Published public private(set) var isServing = false
     @Published public private(set) var listeningPort: UInt16?
@@ -75,8 +73,7 @@ public final class DropPresenceResponder: ObservableObject {
     private let kind: String
     private let rootPath: String
     private let preferredPort: UInt16
-    /// 固定端口被别的进程占了（比如模拟器和 Mac 同一台机器）时，退到随机端口。
-    private var fellBackToRandomPort = false
+    private var restartTask: Task<Void, Never>?
 
     public init(
         deviceID: String,
@@ -93,16 +90,14 @@ public final class DropPresenceResponder: ObservableObject {
     }
 
     public func start() {
-        guard listener == nil else { return }
-        do {
-            let listener: NWListener
-            if let port = NWEndpoint.Port(rawValue: preferredPort),
-               let fixed = try? NWListener(using: DropNetwork.tcp(), on: port) {
-                listener = fixed
-            } else {
-                listener = try NWListener(using: DropNetwork.tcp())
-            }
+        guard listener == nil, restartTask == nil else { return }
+        listen(attempt: 0)
+    }
 
+    private func listen(attempt: Int) {
+        do {
+            let port = attempt == 0 ? NWEndpoint.Port(rawValue: preferredPort) : nil
+            let listener = try NWListener(using: DropNetwork.tcp(), on: port ?? .any)
             var txt = NWTXTRecord()
             txt["deviceID"] = deviceID
             txt["name"] = deviceName
@@ -121,76 +116,45 @@ public final class DropPresenceResponder: ObservableObject {
                     case .ready:
                         self.isServing = true
                         self.listeningPort = listener.port?.rawValue
-                    case .failed:
-                        self.isServing = false
-                        self.retryOnRandomPortIfNeeded()
+                        DropTransferLog.write("listener ready port=\(self.listeningPort ?? 0) attempt=\(attempt)")
+                    case .failed(let error):
+                        self.retryListener(attempt: attempt, error: error)
                     case .cancelled:
-                        self.isServing = false
-                    default:
-                        break
+                        self.retryListener(attempt: attempt, error: CancellationError())
+                    case .waiting(let error):
+                        DropTransferLog.write("listener waiting \(DropTransferLog.code(error))")
+                    default: break
                     }
                 }
             }
             listener.newConnectionHandler = { [weak self] connection in
-                Task { @MainActor in
-                    self?.accept(connection)
-                }
+                Task { @MainActor in self?.accept(connection) }
             }
-            listener.start(queue: .global(qos: .utility))
             self.listener = listener
+            listener.start(queue: .global(qos: .utility))
         } catch {
-            isServing = false
+            retryListener(attempt: attempt, error: error)
         }
     }
 
-    /// 固定端口起不来时换随机端口再试一次，否则 iOS 模拟器和 Mac 会互相占端口。
-    private func retryOnRandomPortIfNeeded() {
-        guard !fellBackToRandomPort else { return }
-        fellBackToRandomPort = true
-        listener?.cancel()
-        listener = nil
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            self.startOnRandomPort()
+    // A failed NWListener cannot be restarted. Recreate it, including when
+    // the fallback listener fails, and never advertise a dead port in presence.
+    private func retryListener(attempt: Int, error: Error) {
+        DropTransferLog.write("listener failed attempt=\(attempt) \(DropTransferLog.code(error))")
+        stop()
+        restartTask = Task { [weak self] in
+            let delay = min(30, 1 << min(attempt, 5))
+            try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.restartTask = nil
+            self.listen(attempt: attempt + 1)
         }
     }
 
-    private func startOnRandomPort() {
-        guard listener == nil else { return }
-        do {
-            let listener = try NWListener(using: DropNetwork.tcp())
-            var txt = NWTXTRecord()
-            txt["deviceID"] = deviceID
-            txt["name"] = deviceName
-            txt["kind"] = kind
-            txt["path"] = rootPath
-            listener.service = NWListener.Service(
-                name: DropBonjourName.make(deviceID: deviceID),
-                type: Self.serviceType,
-                txtRecord: txt.data
-            )
-            listener.stateUpdateHandler = { [weak self, weak listener] state in
-                Task { @MainActor in
-                    guard let self, let listener, self.listener === listener else { return }
-                    switch state {
-                    case .ready:
-                        self.isServing = true
-                        self.listeningPort = listener.port?.rawValue
-                    default:
-                        break
-                    }
-                }
-            }
-            listener.newConnectionHandler = { [weak self] connection in
-                Task { @MainActor in
-                    self?.accept(connection)
-                }
-            }
-            listener.start(queue: .global(qos: .utility))
-            self.listener = listener
-        } catch {
-            isServing = false
-        }
+    public func resumeListening() {
+        DropTransferLog.write("listener foreground previous=\(listeningPort ?? 0)")
+        stop()
+        start()
     }
 
     /// 改名后必须重开广播：Bonjour 的 TXT 是注册时写死的。
@@ -204,6 +168,8 @@ public final class DropPresenceResponder: ObservableObject {
     }
 
     public func stop() {
+        restartTask?.cancel()
+        restartTask = nil
         listener?.cancel()
         listener = nil
         isServing = false
@@ -290,22 +256,45 @@ public final class DropPresenceResponder: ObservableObject {
 
     private func accept(_ connection: NWConnection) {
         let channel = FrameChannel(connection: connection)
+        receive(on: channel)
+    }
+
+    func receive(on channel: FrameChannel, from expected: String? = nil) {
         Task {
             defer { channel.close() }
+            var trace: String?
             do {
-                // 从监听器拿到的连接也要显式 start，否则只能发不能收，读请求会一直挂着。
-                try await channel.start()
+                if expected == nil { try await channel.start() }
+                let expiry = Task {
+                    try await Task.sleep(nanoseconds: 18_000_000_000)
+                    if !Task.isCancelled { channel.close() }
+                }
+                defer { expiry.cancel() }
                 var request = try await channel.receiveJSON(SyncRequest.self)
+                trace = request.transferID.map { String($0.uuidString.prefix(8)) }
+                if let trace {
+                    DropTransferLog.write("rx \(trace) \(expected == nil ? "direct" : "return") method=\(SyncMethod(rawValue: request.method)?.rawValue ?? "unknown")")
+                }
+                if let expected {
+                    guard request.deviceID == expected, request.method == SyncMethod.hello.rawValue,
+                          request.reuseFileChannel == true, request.checkFileAccess == true else { return }
+                }
                 if request.method == SyncMethod.hello.rawValue, request.checkFileAccess == true,
                    request.reuseFileChannel == true, let sender = request.deviceID {
                     let denial = DropFileAccess.denial(for: sender, paired: acceptsSender?(sender) ?? false)
                     try await channel.sendJSON(SyncResponse(reuseFileChannel: true, fileAccess: denial,
                                                             ok: denial == nil, deviceID: deviceID))
-                    guard denial == nil else { return }
+                    guard denial == nil else {
+                        if let trace { DropTransferLog.write("rx \(trace) pairing denied") }
+                        return
+                    }
                     request = try await channel.receiveJSON(SyncRequest.self)
-                    guard request.method == SyncMethod.pushFile.rawValue, request.deviceID == sender else { return }
+                    let isFile = request.method == SyncMethod.pushFile.rawValue
+                    let isReturnText = expected != nil && request.method == SyncMethod.pushMessage.rawValue
+                    guard isFile || isReturnText, request.deviceID == sender else { return }
                 }
 
+                expiry.cancel()
                 if request.method == SyncMethod.presence.rawValue,
                    let sender = request.deviceID, !sender.isEmpty, sender != deviceID {
                     var host: String?
@@ -326,6 +315,7 @@ public final class DropPresenceResponder: ObservableObject {
                         try await channel.sendJSON(SyncResponse(ok: false, error: "还没和这台配对"))
                         return
                     }
+                    if let trace { DropTransferLog.write("rx \(trace) receiving text") }
                     if let text = request.text {
                         onMessage?(
                             DropIncomingMessage(
@@ -338,6 +328,7 @@ public final class DropPresenceResponder: ObservableObject {
                         )
                     }
                     try await channel.sendJSON(SyncResponse(ok: true))
+                    if let trace { DropTransferLog.write("rx \(trace) ack") }
                     return
                 }
 
@@ -355,6 +346,7 @@ public final class DropPresenceResponder: ObservableObject {
                         return
                     }
 
+                    if let trace { DropTransferLog.write("rx \(trace) receiving file") }
                     let senderName = request.deviceName ?? DropText("另一台设备")
                     let folder = acceptRoot.appendingPathComponent(
                         DropPaths.deviceFolderName(from: senderName),
@@ -379,6 +371,7 @@ public final class DropPresenceResponder: ObservableObject {
                     try FileManager.default.moveItem(at: temp, to: destination)
                     onFileReceived?(destination)
                     try await channel.sendJSON(SyncResponse(ok: true))
+                    if let trace { DropTransferLog.write("rx \(trace) ack") }
                     return
                 }
 
@@ -399,10 +392,9 @@ public final class DropPresenceResponder: ObservableObject {
                 response.kind = kind
                 response.rootPath = rootPath
                 response.address = DropHostAddress.primaryIPv4()
-                Self.probeLog.notice("hello reply id=\(response.deviceID ?? "", privacy: .public) address=\(response.address ?? "nil", privacy: .public)")
                 try await channel.sendJSON(response)
             } catch {
-                // 对端提前断开是常态（扫描会主动掐掉慢的），不记错误。
+                if let trace { DropTransferLog.write("rx \(trace) failed \(DropTransferLog.code(error))") }
             }
         }
     }

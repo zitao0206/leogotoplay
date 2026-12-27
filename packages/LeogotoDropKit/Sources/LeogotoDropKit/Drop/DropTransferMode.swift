@@ -103,12 +103,31 @@ enum DropNetwork {
     }
 
     static func connections(_ endpoints: [NWEndpoint], mode: DropTransferMode) -> [NWConnection] {
-        return Set(endpoints).compactMap { endpoint in
+        var routes = Set(endpoints)
+        // Bonjour may initially report only Wi-Fi, or no interface at all for
+        // nearby peers. Let Network resolve the service on a direct link.
+        // RouteRace still checks the actual ready path before sending data.
+        if mode == .p2p {
+            for case let .service(name, type, domain, _) in endpoints {
+                routes.insert(.service(name: name, type: type, domain: domain, interface: nil))
+            }
+        }
+        return routes.compactMap { endpoint in
             let parameters = tcp(mode)
             if case let .service(_, _, _, interface?) = endpoint {
                 guard mode.allows(interface.name) else { return nil }
                 parameters.requiredInterface = interface
-            } else if mode == .p2p { return nil }
+            } else if case let .hostPort(host, _) = endpoint, let interface = host.interface {
+                guard mode.allows(interface.name) else { return nil }
+                parameters.requiredInterface = interface
+            } else if mode == .p2p {
+                guard case .service = endpoint else { return nil }
+                parameters.prohibitedInterfaces = endpoints.compactMap {
+                    guard case let .service(_, _, _, interface?) = $0,
+                          !mode.allows(interface.name) else { return nil }
+                    return interface
+                }
+            }
             return NWConnection(to: endpoint, using: parameters)
         }
     }

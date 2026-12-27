@@ -1038,6 +1038,7 @@ final class DropOutboxStore: ObservableObject {
         offlineIDs = Set(items.map(\.deviceID)).subtracting(online)
         pendingOnlineIDs.formIntersection(online)
         if let activeSend, !online.contains(activeSend.deviceID) {
+            activeSend.record(.offline)
             activeSend.cancel()
             resetProgress(activeSend.id)
         }
@@ -1131,10 +1132,9 @@ final class DropOutboxStore: ObservableObject {
     }
 
     private func sendPending(to targets: Set<String>, sync: DropSyncEngine) async {
-        var interrupted = Set<String>()
         for snapshot in items where snapshot.state == .waiting {
             let deviceID = snapshot.deviceID
-            guard targets.contains(deviceID), !offlineIDs.contains(deviceID), !interrupted.contains(deviceID),
+            guard targets.contains(deviceID), !offlineIDs.contains(deviceID),
                   let index = items.firstIndex(where: { $0.id == snapshot.id }) else { continue }
             items[index].state = .sending
             items[index].progress = 0
@@ -1157,22 +1157,22 @@ final class DropOutboxStore: ObservableObject {
                 }
             }
             activeSend = nil
-            if attempt.interrupted {
-                if items.contains(where: { $0.id == snapshot.id && $0.state == .sending }) {
-                    resetProgress(snapshot.id)
-                    interrupted.insert(deviceID)
-                    pendingOnlineIDs.remove(deviceID)
-                }
-            } else {
-                finish(snapshot.id, failure: failure)
-            }
+            // Offline, retry and removal already reset or remove the row.
+            // A transport timeout also cancels the connection, but should
+            // report its error and leave subsequent messages free to send.
+            guard items.contains(where: { $0.id == snapshot.id && $0.state == .sending }) else { continue }
+            attempt.record(failure == nil ? .sent : .failed)
+            finish(snapshot.id, failure: failure)
         }
     }
 
     func retry(_ id: String) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         guard items[index].state != .sent else { return }
-        if activeSend?.id == id { activeSend?.cancel() }
+        if activeSend?.id == id {
+            activeSend?.record(.retry)
+            activeSend?.cancel()
+        }
         items[index].progress = 0
         items[index].pairingRevoked = nil
         items[index].state = .waiting
@@ -1181,7 +1181,10 @@ final class DropOutboxStore: ObservableObject {
     }
 
     func remove(_ id: String) {
-        if activeSend?.id == id { activeSend?.cancel() }
+        if activeSend?.id == id {
+            activeSend?.record(.removed)
+            activeSend?.cancel()
+        }
         purgeTasks[id]?.cancel()
         purgeTasks[id] = nil
         if let item = items.first(where: { $0.id == id }), !item.storedPath.isEmpty {

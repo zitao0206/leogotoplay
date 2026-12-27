@@ -162,6 +162,10 @@ struct DropSettingsView: View {
         DropSettingsGroup(label: DropL("其他")) {
             supportLink(DropL("关于 LeoDrop")) { sheet = .about }
             supportLink(DropL("支持开发者"), detail: DropL("打赏")) { showSupport = true }
+            supportLink(DropL("传输日志"), detail: DropL("复制")) {
+                UIPasteboard.general.string = DropTransferLog.snapshot()
+                model.toast = DropL("已复制")
+            }
             supportLink(DropL("联系作者")) { showContact = true }
             supportLink(DropL("给 App 打分"), detail: "App Store") { rateApp() }
             supportLink(DropL("隐私政策")) { legalDocument = .privacy }

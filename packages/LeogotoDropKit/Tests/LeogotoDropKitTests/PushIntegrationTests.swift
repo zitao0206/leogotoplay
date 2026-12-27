@@ -18,6 +18,10 @@ final class PushIntegrationTests: XCTestCase {
         XCTAssertFalse(DropTransferMode.p2p.allows("en0"))
         let address = NWEndpoint.hostPort(host: "127.0.0.1", port: 59100)
         XCTAssertTrue(DropNetwork.connections([address], mode: .p2p).isEmpty)
+        let nearby = DropNearbyDiscovery.route(UUID().uuidString)
+        let candidates = DropNetwork.connections([nearby, nearby, address], mode: .p2p)
+        XCTAssertEqual(candidates.map(\.endpoint), [nearby])
+        XCTAssertFalse(DropTransferMode.p2p.permits(nil))
         XCTAssertEqual(DropNetwork.connections([address, address], mode: .smart).count, 1)
     }
 
@@ -224,6 +228,31 @@ final class PushIntegrationTests: XCTestCase {
             try await Task.sleep(nanoseconds: 100_000_000)
         }
         XCTAssertEqual(receivedMessage, "Mac 到 iPhone")
+
+        // Exercise the Mac outbox's real engine, including its task-local cancellation timer.
+        let paths = DropPaths(shareRoot: root.appendingPathComponent("MacShare"),
+                              acceptRoot: root.appendingPathComponent("MacAccept"))
+        let library = DropLibrary(paths: paths)
+        await library.start()
+        library.pair(DropDevice(id: "IOS-TEST", name: "Phone", kind: .phone,
+                                rootPath: "Documents/LeoDrop", isLocal: false,
+                                isOnline: true, lastSeenAt: Date()))
+        library.noteContact(deviceID: "IOS-TEST", host: "127.0.0.1", port: listeningPort)
+        let store = DropMessageStore(paths: paths, deviceID: library.localDevice.id, deviceName: "Mac")
+        let engine = DropSyncEngine(library: library, messages: store)
+        receivedFile = nil
+        let fileAttempt = DropSendAttempt(id: UUID().uuidString, deviceID: "IOS-TEST")
+        let fileError = await DropSendAttempt.$current.withValue(fileAttempt) {
+            await engine.sendFile(at: source, to: "IOS-TEST") { _ in }
+        }
+        XCTAssertNil(fileError)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(receivedFile)), payload)
+        let textAttempt = DropSendAttempt(id: UUID().uuidString, deviceID: "IOS-TEST")
+        let textError = await DropSendAttempt.$current.withValue(textAttempt) {
+            await engine.sendText("Mac outbox", to: "IOS-TEST")
+        }
+        XCTAssertNil(textError)
+        XCTAssertEqual(receivedMessage, "Mac outbox")
 
         responder.stop()
         let stillReachable = await client.sendPresence(to: "IOS-TEST")

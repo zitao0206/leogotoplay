@@ -49,6 +49,16 @@ public struct DropMessage: Identifiable, Codable, Hashable, Sendable {
         self.deliveredDeviceIDs = deliveredDeviceIDs
     }
 
+    /// 补拉只投递仍待接收的消息，不把已送达的历史或收件人的原文回传。
+    /// 未指定收件人的旧广播仍可补拉。
+    func isAvailableForPull(by recipient: String) -> Bool {
+        guard isMine, senderDeviceID != recipient, !deliveredDeviceIDs.contains(recipient) else {
+            return false
+        }
+        return pendingDeviceIDs.contains(recipient)
+            || (pendingDeviceIDs.isEmpty && deliveredDeviceIDs.isEmpty)
+    }
+
     /// 老文件里没有这两个字段，缺就按空处理；`pendingDeviceNames` 是旧名，忽略。
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -347,6 +357,31 @@ public final class DropMessageStore: ObservableObject {
             try data.write(to: storeFile, options: .atomic)
         } catch {
             errorMessage = DropText("消息没存下来：%@", error.localizedDescription)
+        }
+    }
+}
+
+/// 删除或裁剪本地收件箱时只保留 UUID，避免旧设备重推或离线补拉恢复已删除的文字。
+@MainActor
+public final class DropMessageTombstones {
+    private static let key = "leodrop.messages.removed.v1"
+    private let defaults: UserDefaults
+    private var removed: Set<String>
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        removed = Set(defaults.stringArray(forKey: Self.key) ?? [])
+    }
+
+    public func contains(_ id: UUID) -> Bool {
+        removed.contains(id.uuidString)
+    }
+
+    public func record(_ ids: Set<String>) {
+        let previous = removed.count
+        removed.formUnion(ids.compactMap { UUID(uuidString: $0)?.uuidString })
+        if removed.count != previous {
+            defaults.set(Array(removed), forKey: Self.key)
         }
     }
 }

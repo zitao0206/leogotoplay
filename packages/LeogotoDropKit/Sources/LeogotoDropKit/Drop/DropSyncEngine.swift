@@ -9,6 +9,9 @@ import Network
 /// 传文件时连发两帧：先一帧声明 byteCount，再一帧原始字节。
 /// 不引入 HTTP，是因为这里只需要「五条命令 + 一条流」，多一层协议只会多一处出错。
 struct SyncRequest: Codable, Sendable {
+    // Optional: older peers simply finish presence as usual.
+    var returnSession: UUID?
+    var transferID: UUID?
     var senderKind: String?
     var reuseFileChannel: Bool?
     var checkFileAccess: Bool?
@@ -28,6 +31,7 @@ struct SyncRequest: Codable, Sendable {
     init(method: String, path: String? = nil, byteCount: Int64? = nil, text: String? = nil,
          sentAt: Date? = nil, deviceID: String? = nil, deviceName: String? = nil, since: Date? = nil,
          messageID: String? = nil, listenPort: UInt16? = nil, senderKind: String? = nil) {
+        self.transferID = DropSendAttempt.current?.traceID
         self.senderKind = senderKind
         self.method = method
         self.path = path
@@ -43,6 +47,7 @@ struct SyncRequest: Codable, Sendable {
 }
 
 struct SyncResponse: Codable, Sendable {
+    var returnReady: Bool?
     var reuseFileChannel: Bool?
     var fileAccess: DropFileAccess?
     var ok: Bool
@@ -106,16 +111,29 @@ private final class RouteRace: @unchecked Sendable {
     init(_ candidates: [NWConnection]) { pending = candidates }
 
     func run(timeout: TimeInterval, mode: DropTransferMode) async throws -> NWConnection {
-        guard !pending.isEmpty else { throw DropActionError.transferFailed(DropText("当前传输模式下没有可用路径")) }
         let attempt = DropSendAttempt.current
+        let trace = attempt.map { String($0.traceID.uuidString.prefix(8)) }
+        if let trace {
+            DropTransferLog.write("tx \(trace) mode=\(mode.rawValue) routes=\(pending.map { DropTransferLog.route($0.endpoint) })")
+        }
+        guard !pending.isEmpty else { throw DropActionError.transferFailed(DropText("当前传输模式下没有可用路径")) }
         return try await withCheckedThrowingContinuation { continuation in
             queue.async { [self] in
                 completion = continuation
                 for candidate in pending {
                     candidate.stateUpdateHandler = { [self, weak candidate] state in
                         guard let candidate, completion != nil else { return }
+                        if let trace {
+                            let route = DropTransferLog.route(candidate.endpoint)
+                            DropTransferLog.write("tx \(trace) \(route) \(state)")
+                        }
                         switch state {
+                        case .waiting(.posix(.ECONNREFUSED)) where attempt != nil:
+                            reject(candidate, NWError.posix(.ECONNREFUSED))
                         case .ready:
+                            if let trace {
+                                DropTransferLog.write("tx \(trace) connected=\(DropTransferLog.route(candidate.currentPath?.remoteEndpoint))")
+                            }
                             if !mode.permits(candidate.currentPath) {
                                 reject(candidate, DropActionError.transferFailed(DropText("连接不符合当前传输模式")))
                             } else {
@@ -130,8 +148,9 @@ private final class RouteRace: @unchecked Sendable {
                 }
                 queue.asyncAfter(deadline: .now() + timeout) { [weak self, weak attempt] in
                     guard let self, self.completion != nil else { return }
-                    attempt?.cancel()
+                    if let trace { DropTransferLog.write("tx \(trace) connect timeout") }
                     self.finish(.failure(DropActionError.transferFailed(DropText("对方没响应，连不上"))))
+                    attempt?.cancel()
                 }
             }
         }
@@ -159,6 +178,7 @@ private final class RouteRace: @unchecked Sendable {
 /// Presence, pairing and incoming transfers run outside this task-local scope.
 public final class DropSendAttempt: @unchecked Sendable {
     @TaskLocal public static var current: DropSendAttempt?
+    let traceID = UUID()
     public let id: String
     public let deviceID: String
     private let lock = NSLock()
@@ -176,19 +196,30 @@ public final class DropSendAttempt: @unchecked Sendable {
         self.idleTimeout = idleTimeout
         self.id = id
         self.deviceID = deviceID
-        timer.setEventHandler { [weak self] in self?.cancel() }
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            DropTransferLog.write("tx \(self.traceID.uuidString.prefix(8)) idle timeout")
+            self.cancel()
+        }
         timer.resume()
     }
 
     deinit { timer.cancel() }
 
+    public enum QueueEvent: String { case offline, retry, removed, sent, failed }
+    public func record(_ event: QueueEvent) {
+        DropTransferLog.write("queue \(traceID.uuidString.prefix(8)) \(event.rawValue)")
+    }
+
     public var interrupted: Bool { lock.withLock { stopped } }
 
-    func track(_ candidates: [NWConnection]) throws {
+    func track(_ candidates: [NWConnection], connecting: Bool = false) throws {
         try lock.withLock {
             guard !stopped else { throw CancellationError() }
             connections = candidates
-            timer.schedule(deadline: .now() + idleTimeout)
+            // RouteRace owns the connection deadline. Two 20s timers used to
+            // race, replacing a useful failure with CancellationError.
+            timer.schedule(deadline: connecting ? .distantFuture : .now() + idleTimeout)
         }
     }
 
@@ -240,7 +271,7 @@ final class FrameChannel {
         _ = try await probe.probeFileAccess(sender: sender)
     }
 
-    private func probeFileAccess(sender: String, target: String? = nil) async throws -> Bool {
+    fileprivate func probeFileAccess(sender: String, target: String? = nil) async throws -> Bool {
         var request = SyncRequest(method: SyncMethod.hello.rawValue, deviceID: sender)
         request.checkFileAccess = true
         request.reuseFileChannel = target == nil ? nil : true
@@ -249,7 +280,12 @@ final class FrameChannel {
         if let target, reply.deviceID != target {
             throw DropActionError.transferFailed(DropText("设备地址已变化，请重新连接"))
         }
-        if let denial = reply.fileAccess { throw denial }
+        if let denial = reply.fileAccess {
+            if let attempt = DropSendAttempt.current {
+                DropTransferLog.write("tx \(attempt.traceID.uuidString.prefix(8)) pairing \(denial.rawValue)")
+            }
+            throw denial
+        }
         guard reply.ok else { throw DropActionError.transferFailed(reply.error ?? "无法确认接收状态") }
         return reply.reuseFileChannel == true
     }
@@ -271,13 +307,22 @@ final class FrameChannel {
         return legacy
     }
 
+    // After a presence reply the outbox owns this channel. The listener must
+    // neither read another frame nor close its connection in the meantime.
+    var handedOff = false
+
+    func trackDelivery() throws {
+        try DropSendAttempt.current?.track(candidates)
+    }
+
     var permitsLocalSend: Bool { DropTransferMode.current.permits(connection?.currentPath) }
 
     func start(timeout: TimeInterval = 20) async throws {
         let attempt = DropSendAttempt.current
-        try attempt?.track(candidates)
+        try attempt?.track(candidates, connecting: true)
         do {
             connection = try await RouteRace(candidates).run(timeout: timeout, mode: mode)
+            attempt?.didSend()
         } catch {
             if error is NWError { attempt?.cancel() }
             throw error
@@ -582,6 +627,15 @@ public final class DropSyncEngine: ObservableObject {
     private var peerHeartbeatTask: Task<Void, Never>?
     /// 收到过心跳的设备 → 最后一次心跳时间。只对这类设备做快速离线判定，
     /// 不误伤还在用旧版、只靠 Bonjour 的客户端。
+    // Link-local addresses are valid only with the original NWInterface.
+    // Keep them in memory, never in the persistent/display host field.
+    private var liveRoutes: [String: [NWEndpoint: Date]] = [:]
+    private struct ReturnSession {
+        let id: UUID
+        var seen: Date
+        var idle: FrameChannel?
+    }
+    private var returns: [String: ReturnSession] = [:]
     private var heartbeatSeen: [String: Date] = [:]
     // 服务端点随 Bonjour 快照更新，避免心跳和网段扫描用旧 IP 覆盖它。
     private var services: [String: [NWEndpoint]] = [:]
@@ -653,7 +707,10 @@ public final class DropSyncEngine: ObservableObject {
         autoFileTask = nil
         lastAutoFileFlush.removeAll()
         announcements.removeAll()
+        for session in returns.values { session.idle?.close() }
+        returns.removeAll()
         heartbeatSeen.removeAll()
+        liveRoutes.removeAll()
         services.removeAll()
         listener?.cancel()
         listener = nil
@@ -684,7 +741,7 @@ public final class DropSyncEngine: ObservableObject {
     /// 被占用时退回随机端口，Bonjour 发现不受影响。
     public static let preferredPort: UInt16 = 59100
 
-    private func startListener(preferFixedPort: Bool = true) {
+    func startListener(preferFixedPort: Bool = true) {
         do {
             let listener: NWListener
             if preferFixedPort,
@@ -821,7 +878,9 @@ public final class DropSyncEngine: ObservableObject {
         guard !expired.isEmpty else { return }
 
         for id in expired {
+            returns.removeValue(forKey: id)?.idle?.close()
             heartbeatSeen[id] = nil
+            liveRoutes[id] = nil
             guard library.isPaired(id),
                   let index = library.remoteDevices.firstIndex(where: { $0.id == id }),
                   library.remoteDevices[index].isOnline else { continue }
@@ -1288,7 +1347,7 @@ public final class DropSyncEngine: ObservableObject {
             } catch {
                 // 单条连接失败不影响别的设备。
             }
-            channel.close()
+            if !channel.handedOff { channel.close() }
         }
     }
 
@@ -1351,11 +1410,24 @@ public final class DropSyncEngine: ObservableObject {
                 }
                 library.noteContact(deviceID: sender, host: host, port: request.listenPort)
                 if request.method == SyncMethod.presence.rawValue, library.isPaired(sender) {
-                    heartbeatSeen[sender] = Date()
-                    // 保留最新直连地址，供 Bonjour 不可用时回退。
-                    if let host, let port = request.listenPort,
-                       let endpointPort = NWEndpoint.Port(rawValue: port) {
-                        peers[sender] = .hostPort(host: NWEndpoint.Host(host), port: endpointPort)
+                    let now = Date()
+                    heartbeatSeen[sender] = now
+                    if case let .hostPort(remote, _)? = channel.remoteEndpoint,
+                       let port = request.listenPort, port > 0,
+                       let listen = NWEndpoint.Port(rawValue: port) {
+                        let route = NWEndpoint.hostPort(host: remote, port: listen)
+                        var live = (liveRoutes[sender] ?? [:]).filter { entry in
+                            guard case let .hostPort(_, oldPort) = entry.key else { return false }
+                            return oldPort == listen && now.timeIntervalSince(entry.value) < 25
+                        }
+                        if live[route] == nil {
+                            DropTransferLog.write("presence paired route=\(DropTransferLog.route(route))")
+                        }
+                        live[route] = now
+                        liveRoutes[sender] = live
+                    } else {
+                        liveRoutes[sender] = nil
+                        DropTransferLog.write("presence no listener or remote endpoint")
                     }
                 }
                 // 对方主动连进来时，remoteHost 只是它连过来的出口地址（模拟器里常是
@@ -1391,6 +1463,35 @@ public final class DropSyncEngine: ObservableObject {
                 response.kind = "mac"
                 response.rootPath = library.localDevice.rootPath
                 response.address = DropHostAddress.primaryIPv4()
+                response.listenPort = listeningPort
+                if let id = request.deviceID, let token = request.returnSession,
+                   library.isPaired(id), DropTransferMode.current == .smart,
+                   channel.permitsLocalSend {
+                    let now = Date()
+                    // Bind to the previously observed paired phone session. Do not
+                    // let an unrelated connection replace a live return route.
+                    if let prior = returns[id], prior.id == token,
+                       now.timeIntervalSince(prior.seen) < 25 {
+                        response.returnReady = true
+                        try await channel.sendJSON(response)
+                        guard library.isPaired(id), returns[id]?.id == token else { return }
+                        returns[id]?.idle?.close()
+                        returns[id] = ReturnSession(id: token, seen: now, idle: channel)
+                        channel.handedOff = true
+                        Task { [weak self, weak channel] in
+                            try? await Task.sleep(nanoseconds: 13_000_000_000)
+                            guard let self, let channel, self.returns[id]?.idle === channel else { return }
+                            self.returns[id]?.idle = nil
+                            channel.close()
+                        }
+                        return
+                    }
+                    if returns[id].map({ now.timeIntervalSince($0.seen) >= 25 }) ?? true {
+                        returns[id]?.idle?.close()
+                        returns[id] = ReturnSession(id: token, seen: now, idle: nil)
+                        DropTransferLog.write("presence paired return session registered")
+                    }
+                }
                 try await channel.sendJSON(response)
 
             case .pair:
@@ -1563,20 +1664,7 @@ public final class DropSyncEngine: ObservableObject {
             case .pullMessages:
                 let requester = request.deviceID ?? ""
                 var response = SyncResponse(ok: true)
-                // 只回它没有的：本机发出去的那些，加上别处发来的；对方自己发的原件不回。
-                // 本机发出的消息还要看目标：发给 A 的不该被 B 拉进自己的对话里。
-                response.messages = messages.messages.filter { message in
-                    if message.isMine {
-                        // 本机发出的：只回给收件人自己。没有指定目标的广播才给所有人。
-                        if message.pendingDeviceIDs.isEmpty && message.deliveredDeviceIDs.isEmpty {
-                            return true
-                        }
-                        return message.pendingDeviceIDs.contains(requester)
-                            || message.deliveredDeviceIDs.contains(requester)
-                    }
-                    // 别台设备发来的：只回给它本人，不能把 A 和 B 的对话互相串台。
-                    return message.senderDeviceID == requester
-                }
+                response.messages = messages.messages.filter { $0.isAvailableForPull(by: requester) }
                 try await channel.sendJSON(response)
 
             case .pushMessage:
@@ -1701,6 +1789,53 @@ public final class DropSyncEngine: ObservableObject {
 
     // MARK: - 待发送队列用的单条投递
 
+    // Resolve the paired service as well as any live interface-scoped routes.
+    private func deliveryRoutes(for device: DropDevice) -> [NWEndpoint]? {
+        let routes = endpoint(for: device) ?? []
+        guard !routes.isEmpty || (DropTransferMode.current == .smart && returns[device.id] != nil) else {
+            DropTransferLog.write("tx no endpoint mode=\(DropTransferMode.current.rawValue)")
+            return nil
+        }
+        if DropTransferMode.current == .p2p {
+            return routes + [DropNearbyDiscovery.route(device.id)]
+        }
+        return routes
+    }
+
+    // Only the Mac outbox can consume an offered socket. It is single-use,
+    // and the phone must reconfirm its identity and pairing before any payload.
+    private func returnChannel(for id: String) async throws -> FrameChannel? {
+        guard let attempt = DropSendAttempt.current, attempt.deviceID == id,
+              DropTransferMode.current == .smart, let session = returns[id],
+              Date().timeIntervalSince(session.seen) < 15 else { return nil }
+        let trace = attempt.traceID.uuidString.prefix(8)
+        if session.idle == nil { DropTransferLog.write("tx \(trace) awaiting paired heartbeat") }
+        // Multiple queued items can consume more than one heartbeat.
+        for _ in 0..<120 {
+            guard !attempt.interrupted, !Task.isCancelled else { throw CancellationError() }
+            guard library.isPaired(id) else { throw DropFileAccess.unpaired }
+            guard DropTransferMode.current == .smart, returns[id]?.id == session.id else { return nil }
+            if let channel = returns[id]?.idle {
+                returns[id]?.idle = nil
+                do {
+                    try channel.trackDelivery()
+                    DropTransferLog.write("tx \(trace) smart return=\(DropTransferLog.route(channel.remoteEndpoint))")
+                    guard try await channel.probeFileAccess(sender: library.localDevice.id, target: id),
+                          library.isPaired(id), DropTransferMode.current == .smart else {
+                        throw DropActionError.transferFailed(DropText("连接不符合当前传输模式"))
+                    }
+                    return channel
+                } catch {
+                    channel.close()
+                    throw error
+                }
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        DropTransferLog.write("tx \(trace) no fresh return channel")
+        return nil
+    }
+
     /// 把池子外的一个文件直接推给一台设备，不进 Share 台账。
     /// 返回 nil 表示对方确认收到；否则返回可以直接展示的错误文案。
     public func sendFile(
@@ -1712,7 +1847,7 @@ public final class DropSyncEngine: ObservableObject {
             DropSendAttempt.current?.cancel()
             return "找不到这台设备"
         }
-        guard let endpoint = endpoint(for: device) else {
+        guard let endpoint = deliveryRoutes(for: device) else {
             DropSendAttempt.current?.cancel()
             return "\(device.name) 离线"
         }
@@ -1720,11 +1855,18 @@ public final class DropSyncEngine: ObservableObject {
               let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) else {
             return "读不到这个文件"
         }
+        let trace = DropSendAttempt.current.map { String($0.traceID.uuidString.prefix(8)) } ?? "-"
+        DropTransferLog.write("tx \(trace) file start mode=\(DropTransferMode.current.rawValue)")
         let name = url.lastPathComponent
         do {
-            let channel = try await FrameChannel.openFileChannel(
-                routes: endpoint, sender: library.localDevice.id, target: deviceID, mode: .current
-            )
+            let channel: FrameChannel
+            if let ready = try await returnChannel(for: deviceID) {
+                channel = ready
+            } else {
+                channel = try await FrameChannel.openFileChannel(
+                    routes: endpoint, sender: library.localDevice.id, target: deviceID, mode: .current
+                )
+            }
             defer { channel.close() }
             try await channel.sendJSON(
                 SyncRequest(
@@ -1739,19 +1881,25 @@ public final class DropSyncEngine: ObservableObject {
             try await channel.sendFile(from: url) { fraction in
                 progress(fraction)
             }
+            DropTransferLog.write("tx \(trace) file sent awaiting ack")
             let ack = try await channel.receiveJSON(SyncResponse.self)
             guard ack.ok else {
+                DropTransferLog.write("tx \(trace) file denied")
                 return ack.error ?? "对方没接收这个文件"
             }
             progress(1)
+            DropTransferLog.write("tx \(trace) ack")
             return nil
         } catch {
+            DropTransferLog.write("tx \(trace) failed \(DropTransferLog.code(error))")
             return error.localizedDescription
         }
     }
 
     /// 发一条文字消息。返回 nil 表示对方确认收到。
     public func sendText(_ text: String, to deviceID: String) async -> String? {
+        let trace = DropSendAttempt.current.map { String($0.traceID.uuidString.prefix(8)) } ?? "-"
+        DropTransferLog.write("tx \(trace) text start mode=\(DropTransferMode.current.rawValue)")
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "内容是空的" }
         guard let device = library.remoteDevices.first(where: { $0.id == deviceID }) else {
@@ -1769,18 +1917,24 @@ public final class DropSyncEngine: ObservableObject {
         } else {
             return "消息没能进队列"
         }
-        guard let endpoint = endpoint(for: device) else {
+        guard let endpoint = deliveryRoutes(for: device) else {
             DropSendAttempt.current?.cancel()
             return "\(device.name) 离线"
         }
-        let channel = FrameChannel(routes: endpoint, mode: .current)
         do {
-            try await channel.start()
+            let channel: FrameChannel
+            if let ready = try await returnChannel(for: deviceID) {
+                channel = ready
+            } else {
+                channel = FrameChannel(routes: endpoint, mode: .current)
+                try await channel.start()
+            }
+            defer { channel.close() }
             try await push(message: note, over: channel, to: deviceID)
-            channel.close()
+            DropTransferLog.write("tx \(trace) ack")
             return nil
         } catch {
-            channel.close()
+            DropTransferLog.write("tx \(trace) failed \(DropTransferLog.code(error))")
             return error.localizedDescription
         }
     }
@@ -2057,9 +2211,18 @@ public final class DropSyncEngine: ObservableObject {
 
     /// 能连到这台设备的端点：优先用 mDNS 认到的，其次用它上次自己报的地址。
     private func endpoint(for device: DropDevice) -> [NWEndpoint]? {
-        if let routes = services[device.id] { return routes }
-        if nearbyPeers[device.id] != nil {
-            return [DropNearbyDiscovery.route(device.id)] + (peers[device.id].map { [$0] } ?? [])
+        var routes = services[device.id] ?? []
+        if nearbyPeers[device.id] != nil && routes.isEmpty {
+            routes.append(DropNearbyDiscovery.route(device.id))
+        }
+        if let live = liveRoutes[device.id] {
+            routes += live.compactMap { Date().timeIntervalSince($0.value) < 25 ? $0.key : nil }
+        }
+        if !routes.isEmpty {
+            if services[device.id] == nil, let known = peers[device.id], liveRoutes[device.id] == nil {
+                routes.append(known)
+            }
+            return routes
         }
         if let endpoint = peers[device.id] { return [endpoint] }
         if let host = device.lastKnownHost, let port = device.lastKnownPort,
@@ -2081,8 +2244,9 @@ public final class DropSyncEngine: ObservableObject {
                 messageID: message.id.uuidString
             )
         )
-        guard let response = try? await channel.receiveJSON(SyncResponse.self), response.ok else {
-            throw DropActionError.transferFailed(DropText("对方没接收这条消息"))
+        let response = try await channel.receiveJSON(SyncResponse.self)
+        guard response.ok else {
+            throw DropActionError.transferFailed(response.error ?? DropText("对方没接收这条消息"))
         }
         if DropSendAttempt.current != nil {
             messages.recordDelivery(message, to: deviceID)

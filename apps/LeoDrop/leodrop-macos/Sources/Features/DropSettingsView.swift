@@ -158,6 +158,14 @@ struct DropSettingsView: View {
                 linkButton(DropL("打赏")) { infoPage = .support }
             }
             Divider()
+            settingRow(DropL("传输日志")) {
+                linkButton(DropL("复制")) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(DropTransferLog.snapshot(), forType: .string)
+                    state.toast = DropL("已复制")
+                }
+            }
+            Divider()
             settingRow(DropL("联系作者")) {
                 linkButton(DropL("发邮件")) { openMail() }
             }
