@@ -236,8 +236,13 @@ public struct StudyQueue: Sendable {
 
     public let due: [MemoCard]
     public let fresh: [MemoCard]
-    public let reviewed: Int
-    public let learned: Int
+    let reviewedCards: [MemoCard]
+    let learnedCards: [MemoCard]
+    public var reviewed: Int { reviewedCards.count }
+    public var learned: Int { learnedCards.count }
+    public var completedCards: [MemoCard] {
+        (reviewedCards + learnedCards).sorted { ($0.lastReview ?? .distantPast) > ($1.lastReview ?? .distantPast) }
+    }
     public let practiced: Int
     public let freeCards: [MemoCard]
     public var cards: [MemoCard] { due + fresh }
@@ -417,7 +422,7 @@ public struct MemoLibrary: Codable, Equatable, Sendable {
             !$0.mastered && !scheduled.contains($0.id) &&
             !today($0.started) && !today($0.lastReview)
         }
-        return StudyQueue(due: due, fresh: fresh, reviewed: reviewed.count, learned: learned.count,
+        return StudyQueue(due: due, fresh: fresh, reviewedCards: reviewed, learnedCards: learned,
                           practiced: practiced, freeCards: freeCards)
     }
 

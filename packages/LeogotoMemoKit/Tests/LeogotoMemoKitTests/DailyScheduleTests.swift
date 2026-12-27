@@ -46,11 +46,14 @@ final class DailyScheduleTests: XCTestCase {
         XCTAssertEqual(done.reviewed, 20)
         XCTAssertEqual(done.learned, 7)
         let chosen = Set(queue.cards.map(\.id))
+        XCTAssertEqual(done.completedCards.count, done.reviewed + done.learned)
+        XCTAssertEqual(Set(done.completedCards.map(\.id)), chosen)
         XCTAssertEqual(lib.cards.filter { !chosen.contains($0.id) }, before.cards.filter { !chosen.contains($0.id) })
 
         let reloaded = try JSONDecoder().decode(MemoLibrary.self, from: JSONEncoder().encode(lib))
         XCTAssertEqual(reloaded.queue(at: day(0), calendar: calendar).progress, 1)
         let next = reloaded.queue(at: day(1), calendar: calendar)
+        XCTAssertTrue(next.completedCards.isEmpty)
         XCTAssertEqual(Array(next.due.prefix(10)), Array(candidates[1...10].reversed()))
         XCTAssertEqual(next.fresh.count, 7)
     }

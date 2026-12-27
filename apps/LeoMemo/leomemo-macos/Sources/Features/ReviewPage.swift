@@ -115,7 +115,9 @@ struct ReviewPage: View {
                     cardList = CardList(title: T("待学习"), cards: queue.fresh)
                 }
                 vDivider
-                statColumn("\(done) / \(total)", T("已完成"))
+                statColumn("\(done) / \(total)", T("已完成")) {
+                    cardList = CardList(title: T("已完成"), cards: queue.completedCards)
+                }
             }
             .padding(.horizontal, 20).padding(.vertical, 22)
             Divider()
@@ -500,6 +502,20 @@ private struct ReviewSession: View {
     let close: () -> Void
     @State private var index = 0
     @State private var turn = UUID()
+    @State private var furthestIndex = 0
+    @State private var drafts: [Int: PracticeDraft] = [:]
+
+    private func availableIndex(_ indices: some Sequence<Int>) -> Int? {
+        let active = Set(store.library.cards.lazy.filter { !$0.mastered }.map(\.id))
+        return indices.first { active.contains(session.cards[$0].id) }
+    }
+
+    private func goBack(to target: Int, saving draft: PracticeDraft) {
+        drafts[index] = draft
+        index = target
+        turn = UUID()
+    }
+
     private var finishesNotebook: Bool {
         session.freeReview?.isSingleNotebook == true && index + 1 == session.cards.count
     }
@@ -514,15 +530,21 @@ private struct ReviewSession: View {
     @ViewBuilder
     private var content: some View {
         if session.cards.indices.contains(index) {
-            let card = session.cards[index]
-            let mode = session.mode.resolved(for: card, in: store.library.plan)
+            let original = session.cards[index]
+            let card = store.library.cards.first { $0.id == original.id } ?? original
+            let previous = availableIndex((0..<index).reversed())
+            let draft = drafts[index] ?? PracticeDraft()
+            let mode = session.mode.resolved(for: original, in: store.library.plan)
             PracticeCard(card: card, mode: mode, smart: session.mode == .smart,
                          dailyIndex: session.freeReview == nil ? index : nil,
                          finishesNotebook: finishesNotebook, count: session.cards.count, spellingProfile: session.spellingProfile,
                          assisted: session.assisted,
                          selectStage: { selectStage($0, for: card) },
                          archive: { proceed(card, archive: true) },
-                         close: close, next: { proceed(card) }, edited: { syncAfterEditing(card) })
+                         close: close, next: { proceed(card) }, edited: { syncAfterEditing(card) },
+                         previous: previous.map { target in { goBack(to: target, saving: $0) } },
+                         answer: draft.answer, showToday: draft.showToday,
+                         masked: draft.masked, aiSelected: draft.aiSelected)
                 .id(turn)
         } else {
             Color.clear.onAppear { close() }
@@ -554,7 +576,8 @@ private struct ReviewSession: View {
     }
 
     private func proceed(_ card: MemoCard, archive: Bool = false) {
-        let mode = session.gradingMode(for: card)
+        // Revisiting a completed item must not consume another daily slot.
+        let mode = index < furthestIndex ? nil : session.gradingMode(for: card)
         if mode != nil || archive {
             // Record the actual task before archiving, so a new card consumes
             // a new-item slot and an extra practice never uses either daily limit.
@@ -570,22 +593,36 @@ private struct ReviewSession: View {
     }
 
     private func advance() {
+        drafts[index] = nil
         if finishesNotebook { close(); return }
         turn = UUID()
+        if index < furthestIndex {
+            guard let target = availableIndex((index + 1)...furthestIndex) else { close(); return }
+            index = target
+            return
+        }
         if index + 1 == session.cards.count,
            let nextPass = session.freeReview?.nextPass(in: store.library) {
             var next = Session(nextPass, mode: session.mode)
             next.spellingProfile = session.spellingProfile
             session = next
+            drafts.removeAll()
+            furthestIndex = 0
             index = 0
         } else if index + 1 == session.cards.count {
             close()
         } else {
             index += 1
+            furthestIndex = index
         }
     }
+}
 
-
+private struct PracticeDraft {
+    var answer = ""
+    var showToday = false
+    var masked: String?
+    var aiSelected = false
 }
 
 /// Each presentation owns its task, audio and draft, even on a one-card free-review loop.
@@ -608,15 +645,17 @@ private struct PracticeCard: View {
     let close: () -> Void
     let next: () -> Void
     let edited: () -> Void
-    @State private var answer = ""
+    let previous: ((PracticeDraft) -> Void)?
+    @State var answer: String
+    @FocusState private var answerFocused: Bool
     @State private var submitted = false
-    @State private var showToday = false
+    @State var showToday: Bool
     @State private var showHint = false
     @State private var editing: MemoCard?
     @State private var reading = false
     @State private var savedMemo: String?
-    @State private var masked: String?
-    @State private var aiSelected = false
+    @State var masked: String?
+    @State var aiSelected: Bool
     @State private var translation = ""
     @State private var preparing = false
     @State private var useLocalMask = false
@@ -878,6 +917,7 @@ private struct PracticeCard: View {
     private var answerEditor: some View {
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         return TextEditor(text: $answer)
+            .focused($answerFocused)
             .scrollContentBackground(.hidden)
             .scrollIndicators(.hidden)
             .font(.system(size: 16)).lineSpacing(4)
@@ -885,7 +925,8 @@ private struct PracticeCard: View {
             .frame(height: 80)
             .background { shape.fill(Color(red: 0.108, green: 0.108, blue: 0.116)) }
             .overlay(alignment: .topLeading) {
-                if answer.isEmpty {
+                // IME marked text can appear before the binding receives committed text.
+                if answer.isEmpty && !answerFocused {
                     Text(mode == .zhEn ? T("在这里留下你的学习记录...") : T("在这里记录今天的学习笔记…"))
                         .font(.system(size: 12)).lineSpacing(4)
                         .foregroundStyle(.secondary)
@@ -926,6 +967,17 @@ private struct PracticeCard: View {
                 Button { submitted = false } label: {
                     Label(T("返回"), systemImage: "arrow.left")
                 }.buttonStyle(CardActionStyle())
+            } else {
+                Button {
+                    speaker.stop()
+                    previous?(PracticeDraft(answer: answer, showToday: showToday,
+                                            masked: masked, aiSelected: aiSelected))
+                } label: {
+                    Label(T("上一个"), systemImage: "chevron.left")
+                }
+                .buttonStyle(CardActionStyle())
+                .disabled(previous == nil)
+                .opacity(previous == nil ? 0.45 : 1)
             }
             Button {
                 if submitted {
