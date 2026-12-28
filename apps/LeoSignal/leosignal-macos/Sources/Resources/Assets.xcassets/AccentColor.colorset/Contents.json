@@ -1,0 +1,14 @@
+{
+  "colors" : [
+    {
+      "color" : {
+        "red" : "0.95",
+        "green" : "0.405",
+        "blue" : "0.289",
+        "alpha" : "1.0"
+      },
+      "idiom" : "universal"
+    }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 }
+}

@@ -1,0 +1,393 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1998CE95DA5A0689B812BF1B /* ChatAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E194EF1AAE28AB158F38473 /* ChatAgent.swift */; };
+		A7EB55D1F31237C64A7B58EC /* Market.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4957D264D25095966D99F30F /* Market.swift */; };
+		67B96302FDDC31A489528F8D /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC512EF3A39FC976AD78B070 /* Preferences.swift */; };
+		3350CD7715A8CC901CAF1AAA /* Signal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22B7164B733FD805837A1959 /* Signal.swift */; };
+		55571998541CA4C45239DB8A /* feed.py in Resources */ = {isa = PBXBuildFile; fileRef = 8E6E251A6CAF84AF37E940B6 /* feed.py */; };
+		A1B2C3D4E5F60718293A4B5C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D6E7F8091A2B3C4D5E6F7081 /* Assets.xcassets */; };
+		E1267150A915D96E7054E7D4 /* LeoUI in Frameworks */ = {isa = PBXBuildFile; productRef = 2EB809B2AA37CA936D8C360F /* LeoUI */; };
+		7C0A1E2AD101F64EED227FD3 /* LeoCore in Frameworks */ = {isa = PBXBuildFile; productRef = 2B2F5217FA1D052D2F4CBA25 /* LeoCore */; };
+		AB0D899901B341E36E55E672 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = 1C65D172D266EC9AFCF64632 /* GRDB */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		4E194EF1AAE28AB158F38473 /* ChatAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatAgent.swift; sourceTree = "<group>"; };
+		4957D264D25095966D99F30F /* Market.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Market.swift; sourceTree = "<group>"; };
+		BC512EF3A39FC976AD78B070 /* Preferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preferences.swift; sourceTree = "<group>"; };
+		22B7164B733FD805837A1959 /* Signal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Signal.swift; sourceTree = "<group>"; };
+		8E6E251A6CAF84AF37E940B6 /* feed.py */ = {isa = PBXFileReference; lastKnownFileType = file; path = feed.py; sourceTree = "<group>"; };
+		C253A81C97159B489983B4A8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
+		D6E7F8091A2B3C4D5E6F7081 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		1B0ECB3D235CC12F856D13C6 /* LeoSignal.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LeoSignal.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		2845E9441BD247E7A703F9AE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E1267150A915D96E7054E7D4 /* LeoUI in Frameworks */,
+				7C0A1E2AD101F64EED227FD3 /* LeoCore in Frameworks */,
+				AB0D899901B341E36E55E672 /* GRDB in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		02809C678AF9608757B8201F = {
+			isa = PBXGroup;
+			children = (
+				A97C77C2781D66A3D65C9046 /* Sources */,
+				42666B188BB26DE09D895118 /* Packages */,
+				2602A0B65AFD123734350CB4 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		2602A0B65AFD123734350CB4 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				1B0ECB3D235CC12F856D13C6 /* LeoSignal.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		42666B188BB26DE09D895118 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				// 本地包由 packageProductDependencies 提供
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		5EBBEE526B11DC67252D741E /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				C253A81C97159B489983B4A8 /* child */,
+				8E6E251A6CAF84AF37E940B6 /* child */,
+				D6E7F8091A2B3C4D5E6F7081 /* child */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		A97C77C2781D66A3D65C9046 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				5EBBEE526B11DC67252D741E /* child */,
+				4E194EF1AAE28AB158F38473 /* child */,
+				4957D264D25095966D99F30F /* child */,
+				BC512EF3A39FC976AD78B070 /* child */,
+				22B7164B733FD805837A1959 /* child */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		7758D236F6CC4CD281E33913 /* LeoSignal */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6D8462160B24DEEE3F81EE0A /* Build configuration list for PBXNativeTarget "LeoSignal" */;
+			buildPhases = (
+				C48D8CC4DAFF402B5C355B9F /* Sources */,
+				2845E9441BD247E7A703F9AE /* Frameworks */,
+				1C0CF32FDDEBF540B350BEBF /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LeoSignal;
+			packageProductDependencies = (
+				2EB809B2AA37CA936D8C360F /* LeoUI */,
+				2B2F5217FA1D052D2F4CBA25 /* LeoCore */,
+				1C65D172D266EC9AFCF64632 /* GRDB */,
+			);
+			productName = LeoSignal;
+			productReference = 1B0ECB3D235CC12F856D13C6 /* LeoSignal.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		EB0100D57469F3B0A0A9019D /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1520;
+				LastUpgradeCheck = 1520;
+				TargetAttributes = {
+					7758D236F6CC4CD281E33913 = {
+						CreatedOnToolsVersion = 15.2;
+					};
+				};
+			};
+			buildConfigurationList = 811E240552218C7837B7CCC7 /* Build configuration list for PBXProject "LeoSignal" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 02809C678AF9608757B8201F;
+			packageReferences = (
+				DBFE0C25804AD321E131E3E3 /* XCLocalSwiftPackageReference "../../../packages/LeoCommon" */,
+				F39691977E8A0845458FA116 /* XCLocalSwiftPackageReference "../GRDB.swift-7.5.0" */,
+			);
+			productRefGroup = 2602A0B65AFD123734350CB4 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				7758D236F6CC4CD281E33913 /* LeoSignal */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1C0CF32FDDEBF540B350BEBF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				55571998541CA4C45239DB8A /* feed.py in Resources */,
+				A1B2C3D4E5F60718293A4B5C /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C48D8CC4DAFF402B5C355B9F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1998CE95DA5A0689B812BF1B /* ChatAgent.swift in Sources */,
+				A7EB55D1F31237C64A7B58EC /* Market.swift in Sources */,
+				67B96302FDDC31A489528F8D /* Preferences.swift in Sources */,
+				3350CD7715A8CC901CAF1AAA /* Signal.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		736BD31174673787D69502A7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = ("DEBUG=1", "$(inherited)");
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		2AF96E18B9FADBC53D7A02F8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = NO;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		2108C4286403F17601508388 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = F928GFBZ5T;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = LeoSignal;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks");
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.leogotoplay.LeoSignal;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		41FD0D39BEA53BD187A3C87B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = F928GFBZ5T;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = LeoSignal;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks");
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.leogotoplay.LeoSignal;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		811E240552218C7837B7CCC7 /* Build configuration list for PBXProject "LeoSignal" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				736BD31174673787D69502A7 /* Debug */,
+				2AF96E18B9FADBC53D7A02F8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		6D8462160B24DEEE3F81EE0A /* Build configuration list for PBXNativeTarget "LeoSignal" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2108C4286403F17601508388 /* Debug */,
+				41FD0D39BEA53BD187A3C87B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		DBFE0C25804AD321E131E3E3 /* XCLocalSwiftPackageReference "../../../packages/LeoCommon" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../../packages/LeoCommon;
+		};
+		F39691977E8A0845458FA116 /* XCLocalSwiftPackageReference "../GRDB.swift-7.5.0" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../GRDB.swift-7.5.0";
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		2EB809B2AA37CA936D8C360F /* LeoUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LeoUI;
+			package = DBFE0C25804AD321E131E3E3 /* XCLocalSwiftPackageReference "../../../packages/LeoCommon" */;
+		};
+		2B2F5217FA1D052D2F4CBA25 /* LeoCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LeoCore;
+			package = DBFE0C25804AD321E131E3E3 /* XCLocalSwiftPackageReference "../../../packages/LeoCommon" */;
+		};
+		1C65D172D266EC9AFCF64632 /* GRDB */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GRDB;
+			package = F39691977E8A0845458FA116 /* XCLocalSwiftPackageReference "../GRDB.swift-7.5.0" */;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = EB0100D57469F3B0A0A9019D /* Project object */;
+}

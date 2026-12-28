@@ -71,6 +71,7 @@ WORKSPACE_NAME = "LeogotoPlay"
 # 路径相对于 apps/<产品名>/，两个层级的 workspace 共用同一份项目清单。
 PRODUCT_PROJECTS = {
     "LeoCool": ("leocool-ios/LeoCool-iOS.xcodeproj", "leocool-macos/LeoCool-MacOS.xcodeproj"),
+    "LeoSignal": ("leosignal-macos/LeoSignal.xcodeproj",),
     "LeoMemo": ("leomemo-macos/LeoMemo-MacOS.xcodeproj",),
     "LeoDrop": ("leodrop-ios/LeoDrop-iOS.xcodeproj", "leodrop-macos/LeoDrop-MacOS.xcodeproj"),
 }
@@ -315,6 +316,8 @@ def generate_project(project_dir, sources_dir, bundle_id, deployment_target, pla
                 "\t\t};\n"
             )
 
+            if package.endswith("GRDB.swift-7.5.0") and not os.path.isdir(os.path.join(project_dir, rel)):
+                package_objects[-1] = f'{ref} = {{isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/groue/GRDB.swift.git"; requirement = {{kind = exactVersion; version = 7.5.0; }}; }};\n'
         product_id = uid(platform + "-pkgproduct", product)
         product_label = f"{product_id} /* {product} */"
         product_refs.append(f"\t\t\t\t{product_label},\n")
@@ -705,11 +708,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspaces-only", action="store_true", help="只生成工作区，保留现有 Xcode 工程")
     parser.add_argument("--memo-only", action="store_true", help="只生成 LeoMemo 工程和工作区入口")
+    parser.add_argument("--signal-only", action="store_true")
     args = parser.parse_args()
     if args.workspaces_only:
         generate_workspaces()
         return
 
+    root = os.path.join(REPO_DIR, "apps", "LeoSignal", "leosignal-macos")
+    if not args.memo_only:
+        generate_project(root, os.path.join(root,"Sources"), "com.leogotoplay.LeoSignal", "14.0", "macos",
+            "Resources/Info.plist", "Sources/Resources/Info.plist", ["Resources/feed.py"],
+            {"MARKETING_VERSION":"1.0","CURRENT_PROJECT_VERSION":"1"},
+            "LeoSignal","LeoSignal","LeoSignal", (("LeoCommon","LeoUI"), ("LeoCommon","LeoCore"),
+            ("../apps/LeoSignal/GRDB.swift-7.5.0","GRDB")))
+    if args.signal_only:
+        generate_workspaces()
+        return
     memo = generate_memo()
     if args.memo_only:
         generate_workspaces()
