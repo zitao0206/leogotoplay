@@ -1,12 +1,71 @@
 import Foundation
 import GRDB
 
-enum Period: String, CaseIterable { case today = "当日", day = "日线", week = "周线" }
+enum Period: String, CaseIterable { case today = "当日", day = "日线" }
+
+enum BreadthMarket: String, CaseIterable {
+    case all = "全A", growth = "创业板", star = "科创板"
+
+    var predicate: String {
+        switch self {
+        case .all: return "1"
+        case .growth: return "code BETWEEN 300000 AND 301999"
+        case .star: return "code BETWEEN 688000 AND 689999"
+        }
+    }
+}
+
+struct Intensity {
+    let count: Int
+    var up3 = 0, down3 = 0, up5 = 0, down5 = 0
+    var sum = 0.0
+    var median = 0.0
+    var mean: Double { sum / Double(count) }
+    var spread: Double { Double(up5 - down5) * 100 / Double(count) }
+
+}
+
+struct IntensitySample {
+    private var changes = [Double]()
+    private var up = 0, down = 0
+    private var up3 = 0, down3 = 0, up5 = 0, down5 = 0
+    private var sum = 0.0
+
+    mutating func add(price: Int, previous: Int) {
+        let delta = (price - previous) * 100
+        let change = Double(delta) / Double(previous)
+        if delta > 0 { up += 1 }
+        if delta < 0 { down += 1 }
+        changes.append(change)
+        sum += change
+        if delta > 3 * previous { up3 += 1 }
+        if delta > 5 * previous { up5 += 1 }
+        if delta < -3 * previous { down3 += 1 }
+        if delta < -5 * previous { down5 += 1 }
+    }
+
+    mutating func point(_ stamp: Int) -> Breadth {
+        changes.sort()
+        let n = changes.count
+        let median = (changes[(n-1)/2] + changes[n/2]) / 2
+        let stats = Intensity(count: n, up3: up3, down3: down3, up5: up5, down5: down5, sum: sum, median: median)
+        return Breadth(id: stamp, up: up, down: down, total: n, intensity: stats)
+    }
+}
 
 struct Breadth: Identifiable {
     let id: Int
     let up, down, total: Int
+    var intensity: Intensity? = nil
     var score: Double { 100 * Double(up) / Double(total) }
+    static let sentimentBands: [(lower: Int, upper: Int, label: String)] = [
+        (0, 10, "极度恐慌"), (10, 20, "极致冰点"), (20, 30, "冰点"),
+        (30, 45, "情绪偏弱"), (45, 55, "多空平衡"), (55, 70, "情绪回暖"),
+        (70, 80, "情绪强势"), (80, 90, "市场普涨"), (90, 100, "极致普涨")
+    ]
+    var sentiment: String {
+        Self.sentimentBands.last { score >= Double($0.lower) }?.label ?? "—"
+    }
     var timestamp: String { String(format: "%08d · %02d:%02d", id/10000,id/100%100,id%100) }
     var label: String {
         let s = String(id)
@@ -100,7 +159,7 @@ actor MarketStore {
         }
     }
 
-    func read(period: Period, step: Int, mock: Bool) throws -> [Breadth] {
+    func read(period: Period, step: Int, mock: Bool, market: BreadthMarket = .all, intensity: Bool = false, allowFallback: Bool = false) throws -> [Breadth] {
         let today = Shanghai.stamp(Date()) / 10000
         let raw: [Breadth]
         if mock {
@@ -110,15 +169,61 @@ actor MarketStore {
                 if period != .today && Shanghai.calendar.isDateInWeekend(date) { return nil }
                 let t = period == .today ? today*10000+minutes/60*100+minutes%60 : Shanghai.stamp(date)/10000*10000+1500
                 let x = Double(i) / (period == .today ? 19 : 4)
-                let n = Int(2600+1550*sin(x)+450*cos(x*3))
-                return Breadth(id:t, up:n, down:5300-n, total:5400)
+                let total = market == .all ? 5400 : market == .growth ? 1400 : 610
+                let phase = x + (market == .all ? 0 : market == .growth ? 0.5 : -0.6)
+                let n = Int(Double(total) * (0.48 + 0.29*sin(phase) + 0.08*cos(phase*3)))
+                if intensity {
+                    var sample = IntensitySample()
+                    for j in 0..<total {
+                        let sign = j < n ? 1 : j < n + total/50 ? 0 : -1
+                        sample.add(price: 10000 + sign * ((j * 37 + i) % 650 + 1), previous: 10000)
+                    }
+                    return sample.point(t)
+                }
+                return Breadth(id:t, up:n, down:total-total/50-n, total:total)
             }
         } else {
             raw = try database().read { db in
-                let filter = period == .today ? "stamp >= \(today*10000)" : "stamp%10000=1500"
+                let filter: String
+                if period == .today {
+                    var day = today
+                    if allowFallback {
+                        // Ignore historical close-only imports when looking for a session.
+                        day = try Int.fetchOne(db, sql: """
+                            SELECT stamp / 10000 FROM quotes
+                            WHERE stamp <= ? AND (stamp >= ? OR stamp % 10000 <> 1500)
+                            ORDER BY stamp DESC LIMIT 1
+                            """, arguments: [today * 10000 + 1500, today * 10000]) ?? today
+                    }
+                    filter = "stamp BETWEEN \(day * 10000 + 930) AND \(day * 10000 + 1500)"
+                } else {
+                    filter = "stamp%10000=1500"
+                }
+                if intensity {
+                    let cursor = try Row.fetchCursor(db, sql: """
+                        SELECT stamp,price,previous FROM quotes
+                        WHERE \(filter) AND \(market.predicate) AND price > 0 AND previous > 0
+                        ORDER BY stamp
+                        """)
+                    var points = [Breadth]()
+                    var sample = IntensitySample()
+                    var stamp: Int?
+                    while let row = try cursor.next() {
+                        let t: Int = row[0]
+                        if let last = stamp, last != t {
+                            points.append(sample.point(last))
+                            sample = IntensitySample()
+                            try Task.checkCancellation()
+                        }
+                        stamp = t
+                        sample.add(price: row[1], previous: row[2])
+                    }
+                    if let stamp { points.append(sample.point(stamp)) }
+                    return points
+                }
                 return try Row.fetchAll(db, sql: """
                 SELECT stamp,sum(price>previous),sum(price<previous),count(*) FROM quotes
-                WHERE \(filter) GROUP BY stamp ORDER BY stamp
+                WHERE \(filter) AND \(market.predicate) GROUP BY stamp ORDER BY stamp
                 """).map { Breadth(id:$0[0],up:$0[1],down:$0[2],total:$0[3]) }
             }
         }
@@ -129,10 +234,6 @@ actor MarketStore {
             switch period {
             case .today: key = (t/100%100*60 + t%100 + step - 1)/step
             case .day: key = t
-            case .week:
-                let c = Shanghai.calendar
-                let d = c.date(from: DateComponents(year:t/100000000, month:t/1000000%100, day:t/10000%100))!
-                key = c.component(.yearForWeekOfYear,from:d)*100+c.component(.weekOfYear,from:d)
             }
             groups[key] = point
         }
