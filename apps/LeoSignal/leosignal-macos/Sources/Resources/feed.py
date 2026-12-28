@@ -19,12 +19,12 @@ with contextlib.redirect_stdout(sys.stderr):
     if len(data) < 4000 or data["代码"].duplicated().any():
         raise RuntimeError("全市场行情不完整")
     rows = []
-    for code, price, prev, volume, amount in data[
-        ["代码", "最新价", "昨收", "成交量", "成交额"]
+    for code, price, prev, volume, amount, opening in data[
+        ["代码", "最新价", "昨收", "成交量", "成交额", "今开"]
     ].dropna().itertuples(index=False, name=None):
         if min(price, prev, volume) > 0:
             rows.append([int(str(code)[-6:]), round(price*10000), round(prev*10000),
-                         int(volume), round(amount*100)])
+                         int(volume), round(amount*100), round(opening*10000)])
     if len(rows) < 4000:
         raise RuntimeError("有效样本不足")
 print("\n" + json.dumps(rows))

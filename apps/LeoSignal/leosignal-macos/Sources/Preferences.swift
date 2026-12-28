@@ -8,7 +8,6 @@ extension Color {
 }
 
 struct Preferences: View {
-    @Environment(\.dismiss) var dismiss
     @Environment(\.colorScheme) var scheme
     @AppStorage("theme") var theme = 0
     @AppStorage("mock") var mock = false
@@ -29,7 +28,6 @@ struct Preferences: View {
             HStack {
                 Text("设置").font(.title2.bold())
                 Spacer()
-                Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
             }.padding()
             MacSettingsPage(canvas:scheme == .dark ? MacPalette.canvas : Color(nsColor:.windowBackgroundColor)) {
                 MacSettingsCard("通用",surface:surface) {
@@ -79,7 +77,7 @@ struct Preferences: View {
                     Text(result)
                 }
             }
-        }.frame(width:570,height:610)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id:apiURL) { key = String(decoding:vault.load(account:apiURL) ?? Data(),as:UTF8.self) }
     }
 }

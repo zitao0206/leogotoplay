@@ -10,7 +10,9 @@ struct LeoSignalApp: App {
             Dashboard().frame(minWidth: 900,minHeight: 520)
                 .preferredColorScheme(theme == 0 ? nil : theme == 1 ? .light : .dark)
                 .tint(Color.leoAccent)
-        }.defaultSize(width: 1100,height: 680)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1100,height: 680)
     }
 }
 
@@ -21,7 +23,7 @@ struct Dashboard: View {
     @AppStorage("mock") var mock = false
     @AppStorage("auto") var auto = 0
     @AppStorage("python") var python = localPython
-    @AppStorage("step") var step = 1
+    @AppStorage("step") var step = 5
     @AppStorage("period") var period = Period.today
     @AppStorage("cold") var cold = 30.0
     @AppStorage("hot") var hot = 70.0
@@ -39,71 +41,23 @@ struct Dashboard: View {
     }
     var body: some View {
         MacMainSplitView("LeoSignal",canvas:canvas) {
-            MacSidebarButton("情绪指标",systemImage:"waveform.path.ecg",selected:true,accent:Color.leoAccent) {}
+            MacSidebarButton("情绪指标",systemImage:"waveform.path.ecg",selected:!settings,accent:Color.leoAccent) { settings = false }
             Spacer()
-            MacSidebarButton("设置",systemImage:"gearshape",selected:false,accent:Color.leoAccent) { settings = true }
+            MacSidebarButton("设置",systemImage:"gearshape",selected:settings,accent:Color.leoAccent) { settings = true }
                 .keyboardShortcut(",",modifiers:.command)
         } detail: {
-            HStack(spacing:0) {
-                VStack(alignment:.leading,spacing:16) {
-                    Text("宽基情绪").font(.headline).foregroundStyle(.secondary)
-                    Label("大盘 · 全部 A 股",systemImage:"chart.xyaxis.line")
-                        .padding(10).background(Color.leoAccent.opacity(0.12),in:RoundedRectangle(cornerRadius:8))
-                    Spacer()
-                }.padding()
-                .frame(width: sideWidth, alignment: .leading)
-                .frame(maxHeight: .infinity)
-                ResizableSplitBar(width: $sideWidth, minWidth: 160, maxWidth: 320)
-                VStack(alignment:.leading,spacing:18) {
-                    HStack {
-                        Text("大盘情绪").font(.title.bold())
-                        if mock { Text("模拟数据").foregroundStyle(.orange) }
-                        Spacer()
-                        Picker("",selection:$period) {
-                            ForEach(Period.allCases,id:\.self){ Text($0.rawValue) }
-                        }.pickerStyle(.segmented).frame(width:200)
-                    }
-                    if let p = focus {
-                        HStack(alignment:.firstTextBaseline) {
-                            Text(p.score.formatted(.number.precision(.fractionLength(2)))).font(.system(size:40,weight:.semibold))
-                            Text(p.score < cold ? "冰点" : p.score > hot ? "热点" : "常态")
-                                .foregroundStyle(p.score < cold ? Color.green : p.score > hot ? .red : .secondary)
-                            Spacer()
-                            Text("上涨 \(p.up)   下跌 \(p.down)   有效 \(p.total)")
-                        }.monospacedDigit()
-                    }
-                    HStack {
-                        Text(focus?.timestamp ?? "上涨家数 / 有效股票数 × 100")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        if period == .today {
-                            Picker("",selection:$step) {
-                                ForEach([1,5,10,30],id:\.self) { Text("\($0) 分") }
-                            }.pickerStyle(.segmented).frame(width:240)
-                        }
-                    }
-                    if rows.isEmpty {
-                        ContentUnavailableView("暂无\(period.rawValue)记录",systemImage:"chart.xyaxis.line",description:Text("同步行情，或在设置中切换到模拟数据"))
-                    } else {
-                        if rows.count == 1 {
-                            Text("仅有 1 个采样点，后续采样后显示趋势。未采集的历史分钟无法从当前快照还原。")
-                                .font(.callout).foregroundStyle(.secondary)
-                        }
-                        Graph(rows:rows, cold:cold, hot:hot, interval:period == .today ? step : 0, selected:$selected)
-                    }
-                    Divider()
-                    HStack {
-                        Text(mock ? "模拟" : "AKShare · 新浪")
-                        Text(busy ? "正在获取全市场行情，通常需要约 1 分钟…" : status).lineLimit(2).help(status).textSelection(.enabled)
-                        Spacer()
-                        if busy { ProgressView().controlSize(.small) }
-                        Button("同步",systemImage:"arrow.clockwise") { Task { await sync() } }
-                            .disabled(mock || busy).keyboardShortcut("r")
-                    }.font(.callout)
-                }.padding(24)
+            Group {
+                if settings {
+                    Preferences()
+                } else {
+                    marketPanel
+                }
             }
+            .ignoresSafeArea(.container, edges: .top)
         }
-        .sheet(isPresented:$settings) { Preferences() }
+        .toolbar(removing: .sidebarToggle)
+        .background(MacMainWindowChrome(backgroundColor: NSColor(canvas)))
+        .onAppear { if ![5,10,30].contains(step) { step = 5 } }
         .task(id:"\(mock)-\(period)-\(step)") { rows = []; selected = nil; status = ""; await reload() }
         .task(id:"\(auto)-\(mock)") {
             guard auto > 0 && !mock else { return }
@@ -112,8 +66,8 @@ struct Dashboard: View {
             let close = stamp / 10000 * 10000 + 1500
             if !Shanghai.calendar.isDateInWeekend(now), stamp >= close {
                 do {
-                    let latest = try await store.read(period:.today,step:1,mock:false).last
-                    if latest?.id != close && !Task.isCancelled { await sync() }
+                    let samples = try await store.read(period:.today,step:1,mock:false)
+                    if (samples.last?.id != close || samples.first?.id != close - 570) && !Task.isCancelled { await sync() }
                 } catch { status = error.localizedDescription }
                 if !Task.isCancelled { await reload() }
             } else if Shanghai.trading(now) {
@@ -126,6 +80,89 @@ struct Dashboard: View {
             }
         }
     }
+    private var dayNavigation: some View {
+        let index = min(selected ?? rows.count - 1, rows.count - 1)
+        return HStack(spacing: 8) {
+            Button { selected = index - 1 } label: { Image(systemName: "chevron.left") }
+                .disabled(index <= 0)
+                .keyboardShortcut(.leftArrow, modifiers: [])
+                .help("上一交易日")
+                .accessibilityLabel("上一交易日")
+            Button { selected = index + 1 } label: { Image(systemName: "chevron.right") }
+                .disabled(index >= rows.count - 1)
+                .keyboardShortcut(.rightArrow, modifiers: [])
+                .help("下一交易日")
+                .accessibilityLabel("下一交易日")
+        }
+        .buttonStyle(.bordered)
+    }
+
+    private var marketPanel: some View {
+        HStack(spacing:0) {
+            VStack(alignment:.leading,spacing:16) {
+                Text("宽基情绪").font(.headline).foregroundStyle(.secondary)
+                Label("大盘 · 全部 A 股",systemImage:"chart.xyaxis.line")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10).background(Color(nsColor: .unemphasizedSelectedContentBackgroundColor),in:RoundedRectangle(cornerRadius:8, style: .continuous))
+                Spacer()
+            }.padding(.horizontal, 10).padding(.top, 16)
+            .frame(width: sideWidth, alignment: .leading)
+            .frame(maxHeight: .infinity)
+            ResizableSplitBar(width: $sideWidth, minWidth: 160, maxWidth: 320)
+            VStack(alignment:.leading,spacing:18) {
+                HStack {
+                    Text("大盘情绪").font(.title.bold())
+                    if mock { Text("模拟数据").foregroundStyle(.orange) }
+                    Spacer()
+                    Picker("",selection:$period) {
+                        ForEach(Period.allCases,id:\.self){ Text($0.rawValue) }
+                    }.pickerStyle(.segmented).frame(width:200)
+                }
+                if let p = focus {
+                    HStack(alignment:.firstTextBaseline) {
+                        Text(p.score.formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US")))).font(.system(size:40,weight:.semibold))
+                        Text(p.score < cold ? "冰点" : p.score > hot ? "热点" : "常态")
+                            .foregroundStyle(p.score < cold ? Color.green : p.score > hot ? .red : .secondary)
+                        Text("上涨 \(p.up)   下跌 \(p.down)   有效 \(p.total)")
+                            .padding(.leading, 16)
+                        Spacer()
+                        if period == .day { dayNavigation }
+                    }.monospacedDigit()
+                }
+                HStack {
+                    Text(focus?.timestamp ?? "上涨家数 / 有效股票数 × 100")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if period == .today {
+                        Picker("",selection:$step) {
+                            ForEach([5,10,30],id:\.self) { Text("\($0) 分") }
+                        }.pickerStyle(.segmented).frame(width:190)
+                    }
+                }
+                if rows.isEmpty {
+                    ContentUnavailableView("暂无\(period.rawValue)记录",systemImage:"chart.xyaxis.line",description:Text("同步行情，或在设置中切换到模拟数据"))
+                } else {
+                    if rows.count == 1 {
+                        Text("仅有 1 个采样点，后续采样后显示趋势。未采集的历史分钟无法从当前快照还原。")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    Graph(rows:rows, cold:cold, hot:hot, interval:period == .today ? step : 0, selected:$selected, keepSelection:period == .day)
+                }
+                Divider()
+                HStack {
+                    Text(mock ? "模拟" : "AKShare · 新浪")
+                    Text(busy ? "正在获取全市场行情，通常需要约 1 分钟…" : status).lineLimit(2).help(status).textSelection(.enabled)
+                    Spacer()
+                    if busy { ProgressView().controlSize(.small) }
+                    Button("同步",systemImage:"arrow.clockwise") { Task { await sync() } }
+                        .disabled(mock || busy).keyboardShortcut("r")
+                }.font(.callout)
+            }.padding(24)
+        }
+    }
+
     func reload() async {
         do {
             let data = try await store.read(period:period,step:step,mock:mock)
@@ -149,22 +186,27 @@ struct ResizableSplitBar: View {
     @Binding var width: Double
     let minWidth: Double
     let maxWidth: Double
-    @State private var hovering = false
+    @State private var startWidth: Double?
 
     var body: some View {
         Rectangle()
-            .fill(hovering ? Color.leoAccent.opacity(0.35) : Color.clear)
-            .frame(width: 6)
+            .fill(Color.clear)
+            .frame(width: 9)
             .contentShape(Rectangle())
-            .onHover { hovering = $0 }
-            .gesture(DragGesture(minimumDistance: 0)
+            .onHover { inside in
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
                 .onChanged { value in
-                    width = min(maxWidth, max(minWidth, width + value.translation.width))
+                    let origin = startWidth ?? width
+                    startWidth = origin
+                    width = min(maxWidth, max(minWidth, origin + value.translation.width))
                 }
+                .onEnded { _ in startWidth = nil }
             )
             .help("拖动调整宽度")
             .overlay(alignment: .trailing) {
-                Divider().frame(width: 1)
+                Divider().frame(width: 1).allowsHitTesting(false)
             }
     }
 }
@@ -174,16 +216,20 @@ struct Graph: View {
     let cold, hot: Double
     let interval: Int
     @Binding var selected: Int?
-    var segments: [Int] {
-        var current = 0
-        return rows.indices.map { i in
-            func minute(_ t:Int) -> Int { t/100%100*60+t%100 }
-            if interval > 0 && i > 0 && minute(rows[i].id)/interval - minute(rows[i-1].id)/interval > 1 { current += 1 }
-            return current
-        }
+    let keepSelection: Bool
+    // 11:30 and 13:00 share trading minute 120.
+    private func position(_ index: Int) -> Int {
+        guard interval > 0 else { return index }
+        let time = rows[index].id % 10000
+        let minutes = time / 100 * 60 + time % 100
+        return time >= 1300 ? 120 + minutes - 780 : minutes - 570
     }
+
     var body: some View {
-        let groups = segments
+        let positions = rows.indices.map(position)
+        let last = max(0, rows.count - 1)
+        let ticks = (0...min(5,last)).map { $0 * last / max(1,min(5,last)) }
+        let domain = interval > 0 ? 0...240 : (rows.count == 1 ? -1 : 0)...max(1, rows.count-1)
         Chart {
             ForEach([cold,hot],id:\.self) { v in
                 RuleMark(y:.value("阈值",v)).lineStyle(StrokeStyle(dash:[5,4]))
@@ -191,25 +237,41 @@ struct Graph: View {
             }
             ForEach(rows.indices,id:\.self) { i in
                 if rows.count == 1 {
-                    PointMark(x:.value("时间",i), y:.value("情绪",rows[i].score))
+                    PointMark(x:.value("时间",positions[i]), y:.value("情绪",rows[i].score))
                         .symbolSize(110).foregroundStyle(Color.leoAccent)
                         .annotation(position:rows[i].score > 80 ? .bottom : .top) {
-                            Text(rows[i].score.formatted(.number.precision(.fractionLength(2))))
+                            Text(rows[i].score.formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US"))))
                                 .font(.headline).foregroundStyle(Color.leoAccent)
                         }
                 }
-                LineMark(x:.value("时间",i),y:.value("情绪",rows[i].score),series:.value("区段",groups[i]))
+                LineMark(x:.value("时间",positions[i]),y:.value("情绪",rows[i].score))
                     .foregroundStyle(Color.leoAccent).symbol(.circle).symbolSize(rows.count < 40 ? 24 : 6)
             }
-            if let selected {
-                RuleMark(x:.value("选中",selected)).foregroundStyle(.secondary)
+            if let selected, positions.indices.contains(selected) {
+                RuleMark(x:.value("选中",positions[selected])).foregroundStyle(.secondary)
             }
         }
-        .chartXScale(domain: (rows.count == 1 ? -1 : 0)...max(1, rows.count-1))
+        .chartXScale(domain:domain)
         .chartYScale(domain:0...100)
         .chartXAxis {
-            AxisMarks(values:Array(stride(from:0,to:rows.count,by:max(1,(rows.count+5)/6)))) { value in
-                if let i = value.as(Int.self), rows.indices.contains(i) { AxisValueLabel(rows[i].label) }
+            if interval > 0 {
+                AxisMarks(values:[0,60,120,180,240]) { value in
+                    if let x = value.as(Int.self) {
+                        let minute = x + (x > 120 ? 660 : 570)
+                        AxisValueLabel(anchor: x == 0 ? .topLeading : x == 240 ? .topTrailing : .top,
+                                       collisionResolution: .disabled) {
+                            Text(String(format:"%02d:%02d",minute/60,minute%60)).monospacedDigit()
+                        }
+                    }
+                }
+            } else {
+                AxisMarks(values:ticks) { value in
+                    if let i = value.as(Int.self), rows.indices.contains(i) {
+                        AxisValueLabel(anchor: i == 0 ? .topLeading : i == last ? .topTrailing : .top) {
+                            Text(rows[i].label).monospacedDigit()
+                        }
+                    }
+                }
             }
         }
         .chartPlotStyle { plot in
@@ -224,8 +286,11 @@ struct Graph: View {
             GeometryReader { geo in
                 Rectangle().fill(.clear).contentShape(Rectangle()).onContinuousHover { phase in
                     if case let .active(pos) = phase, let frame = proxy.plotFrame {
-                        selected = proxy.value(atX:pos.x-geo[frame].minX,as:Int.self)
-                    } else { selected = nil }
+                        let x = proxy.value(atX:pos.x-geo[frame].minX,as:Int.self)
+                        if let target = x {
+                            selected = positions.indices.min { abs(positions[$0]-target) < abs(positions[$1]-target) }
+                        }
+                    } else if !keepSelection { selected = nil }
                 }
             }
         }

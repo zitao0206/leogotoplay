@@ -82,8 +82,18 @@ actor MarketStore {
         let time = Shanghai.stamp(Date())
         let hhmm = time % 10000
         let stamp = time / 10000 * 10000 + (hhmm >= 1500 ? 1500 : (1131...1259 ~= hhmm ? 1130 : hhmm))
-        guard stamp >= 202612010000, rows.count >= 4000, rows.allSatisfy({$0.count == 5}) else { throw CocoaError(.fileReadCorruptFile) }
+        guard stamp >= 202612010000, rows.count >= 4000, rows.allSatisfy({$0.count == 6}) else { throw CocoaError(.fileReadCorruptFile) }
         try database().write { db in
+            // Opening breadth uses opening prices only. Intraday turnover is unknown at open.
+            let opening = time / 10000 * 10000 + 930
+            let exists = try Bool.fetchOne(db, sql:"SELECT EXISTS(SELECT 1 FROM quotes WHERE stamp=?)", arguments:[opening])
+            if exists != true {
+                let add = try db.makeStatement(sql:"INSERT INTO quotes(stamp,code,price,previous,source) VALUES(?,?,?,?,'sina-open')")
+                for r in rows where r[5] > 0 {
+                    try add.execute(arguments:[opening,r[0],r[5],r[2]])
+                }
+            }
+            guard stamp != opening else { return }
             try db.execute(sql:"DELETE FROM quotes WHERE stamp=?", arguments:[stamp])
             let insert = try db.makeStatement(sql:"INSERT INTO quotes(stamp,code,price,previous,shares,cents) VALUES(?,?,?,?,?,?)")
             for r in rows { try insert.execute(arguments:[stamp,r[0],r[1],r[2],r[3],r[4]]) }
@@ -117,7 +127,7 @@ actor MarketStore {
             let t = point.id
             let key: Int
             switch period {
-            case .today: key = (t/100%100*60 + t%100)/step
+            case .today: key = (t/100%100*60 + t%100 + step - 1)/step
             case .day: key = t
             case .week:
                 let c = Shanghai.calendar
