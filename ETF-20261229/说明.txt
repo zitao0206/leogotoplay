@@ -1,0 +1,4 @@
+截至2026-12-29。回测用 python3 backtest.py，需要 pandas、numpy。结果为研究模拟。
+hist、ETF250 的 o c h l 为腾讯前复权，v 单位手，12月29日以腾讯即时收盘精度替换当日行情。open high low close 为场内未复权价，volume 份，amount 元，shares 上交所份额，turn 为成交份额除以前一交易日总份额的百分数。未采集项留空。MA和技术指标用前复权。
+breadth20 固定12月29日成分列表，N 有效数，width 上涨比例，median 中位数，mean 等权平均，index 指数涨幅，gap 等权减指数，amount 亿元，upAmt/downAmt 成交额占比，up/down 加数字为严格超过对应涨跌幅的家数，pct 为占比，spread 强度差，fall 连跌占比，MA 站上均线占比，low 收盘处在窗口最低的占比，均用百分数。MA及新低排除窗口不足个股。returns 是本地收盘相对昨收涨幅百分数，components 为腾讯前复权收盘价，列名为六位股票代码。weights1130 为11月末历史权重。
+stats 和 signals 与 strategies 收益、回撤、胜率等为小数。随机基准为所有合格交易日等概率买入的精确均值。策略记录依次对应60日样本，use 是平均资金投入比例，win 为严格正收益。未使用历史成分情绪。区间是 Wilson 95%，不保证未来收益。前复权为行情商处理，未单独重建现金分红再投资。
