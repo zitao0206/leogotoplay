@@ -92,7 +92,7 @@ struct Preferences: View {
                     ForEach([1,5,10,30], id: \.self) { Text("交易时段每 \($0) 分钟") }
                 }.labelsHidden().fixedSize()
             }
-            Text("仅在窗口打开时采集。频繁刷新可能触发新浪限流，缺失的分钟数据不会自动补齐。")
+            Text("仅在窗口打开时采集。频繁刷新可能触发新浪限流。同步后检查当日分时缺口，也可手动补采五分钟行情。")
                 .font(.callout).foregroundStyle(.secondary).padding(.bottom, 6)
         }
     }

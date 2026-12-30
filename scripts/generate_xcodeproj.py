@@ -717,7 +717,7 @@ def main():
     root = os.path.join(REPO_DIR, "apps", "LeoSignal", "leosignal-macos")
     if not args.memo_only:
         generate_project(root, os.path.join(root,"Sources"), "com.leogotoplay.LeoSignal", "14.0", "macos",
-            "Resources/Info.plist", "Sources/Resources/Info.plist", ["Resources/feed.py"],
+            "Resources/Info.plist", "Sources/Resources/Info.plist", ["Resources/feed.py", "Resources/backfill.py"],
             {"MARKETING_VERSION":"1.0","CURRENT_PROJECT_VERSION":"1"},
             "LeoSignal","LeoSignal","LeoSignal", (("LeoCommon","LeoUI"), ("LeoCommon","LeoCore"),
             ("../apps/LeoSignal/GRDB.swift-7.5.0","GRDB")))

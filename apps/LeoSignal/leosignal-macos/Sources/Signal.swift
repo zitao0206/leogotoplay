@@ -11,12 +11,16 @@ struct LeoSignalApp: App {
                 .preferredColorScheme(theme == 0 ? nil : theme == 1 ? .light : .dark)
                 .tint(Color.leoAccent)
         }
-        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1100,height: 680)
     }
 }
 
-let localPython = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: ".venv/bin/python").path
+private let projectPython = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: ".venv/bin/python").path
+
+let localPython: String = {
+    let installed = URL.applicationSupportDirectory.appending(path: "LeoSignal/runtime-315/bin/python").path
+    return FileManager.default.isExecutableFile(atPath: installed) ? installed : projectPython
+}()
 
 enum StrengthMetric: String, CaseIterable {
     case median = "涨跌幅中位数", mean = "平均涨跌幅", spread = "涨跌强度差"
@@ -126,6 +130,9 @@ struct Dashboard: View {
     @State private var metric = StrengthMetric.median
     @State var settings = false
     @State var busy = false
+    @State private var recovering = false
+    @State private var recoveryStatus = ""
+    @State private var nextRecoveryCheck = Date.distantPast
     @State var status = ""
     @State var series = [BreadthMarket: [Breadth]]()
     @State var selected: Int?
@@ -146,10 +153,14 @@ struct Dashboard: View {
             }
         }
         .toolbar(removing: .sidebarToggle)
-        .toolbar(.hidden, for: .windowToolbar)
+        .toolbar(.visible, for: .windowToolbar)
+        .toolbarBackground(.hidden, for: .windowToolbar)
         .background(canvas.ignoresSafeArea())
         .background(MacMainWindowChrome(backgroundColor: NSColor(canvas)))
         .onAppear { if ![5,10,30].contains(step) { step = 5 } }
+        .onAppear {
+            if python == projectPython && python != localPython { python = localPython }
+        }
         .task(id:"\(strength)-\(mock)-\(period)-\(step)") { series = [:]; selected = nil; status = ""; await reload() }
         .task(id:"\(auto)-\(mock)") {
             guard auto > 0 && !mock else { return }
@@ -159,8 +170,13 @@ struct Dashboard: View {
             if !Shanghai.calendar.isDateInWeekend(now), stamp >= close {
                 do {
                     let samples = try await store.read(period:.today,step:1,mock:false)
-                    if (samples.last?.id != close || samples.first?.id != close - 570) && !Task.isCancelled { await sync() }
-                } catch { status = error.localizedDescription }
+                    try Task.checkCancellation()
+                    if samples.last?.id != close || samples.first?.id != close - 570 {
+                        await sync()
+                    } else if auto <= 5 && Set(samples.map { $0.tradingSlot(5) }).count < 49 {
+                        Task { await recover(automatic: true) }
+                    }
+                } catch is CancellationError { return } catch { status = error.localizedDescription }
                 if !Task.isCancelled { await reload() }
             } else if Shanghai.trading(now) {
                 await sync()
@@ -328,10 +344,22 @@ struct Dashboard: View {
                 Divider()
                 HStack {
                     Text(mock ? "模拟" : "AKShare · 新浪")
-                    Text(busy ? "正在获取全市场行情，通常需要约 1 分钟…" : status).lineLimit(1).help(status).textSelection(.enabled)
+                    if busy {
+                        Text("正在同步…").foregroundStyle(.secondary)
+                    }
+                    Text(status).lineLimit(1).help(status).textSelection(.enabled)
                     Spacer()
+                    if period == .today && !mock {
+                        if !recoveryStatus.isEmpty {
+                            Text(recoveryStatus).lineLimit(1).help(recoveryStatus)
+                        }
+                        Button(recovering ? "补采中…" : "补采分时") {
+                            Task { await recover(automatic: false) }
+                        }.disabled(recovering)
+                        .help("补采今日缺失的五分钟行情，已有数据不会覆盖")
+                    }
                     if busy { ProgressView().controlSize(.small) }
-                    Button("同步",systemImage:"arrow.clockwise") { Task { await sync() } }
+                    Button("同步",systemImage:"arrow.clockwise") { Task { await sync(manual: true) } }
                         .disabled(mock || busy).keyboardShortcut("r")
                 }.font(.callout)
             }.padding(12)
@@ -347,17 +375,39 @@ struct Dashboard: View {
                 data[market] = try await store.read(period: range, step: minutes, mock: demo, market: market, intensity: mode, allowFallback: true)
             }
             if !Task.isCancelled && range == period && minutes == step && demo == mock && mode == strength { series = data }
-        } catch { status = error.localizedDescription }
+        } catch is CancellationError { return } catch { status = error.localizedDescription }
     }
-    func sync() async {
+    private func recover(automatic: Bool) async {
+        guard !recovering && !mock else { return }
+        recovering = true
+        if !automatic { recoveryStatus = "" }
+        defer { recovering = false }
+        let provider = AKShare(python: python)
+        do {
+            let result = try await Task.detached(priority: .utility) {
+                try provider.recover(automatic: automatic)
+            }.value
+            if !result.isEmpty {
+                recoveryStatus = result
+                await reload()
+            }
+        } catch is CancellationError { return } catch { recoveryStatus = error.localizedDescription }
+    }
+
+    func sync(manual: Bool = false) async {
         guard !busy && !mock else { return }
         busy = true
         defer { busy = false }
         do {
             try await store.sync(AKShare(python:python))
             status = "采样完成 " + Date().formatted(date:.omitted,time:.standard)
+            if manual || period == .today { selected = nil }
+            if (Date() >= nextRecoveryCheck || Shanghai.stamp(Date()) % 10000 >= 1500) && !recovering && (auto == 0 || auto <= 5) {
+                nextRecoveryCheck = Date().addingTimeInterval(15 * 60)
+                Task { await recover(automatic: true) }
+            }
             await reload()
-        } catch { status = error.localizedDescription }
+        } catch is CancellationError { return } catch { status = error.localizedDescription }
     }
 }
 
@@ -401,9 +451,18 @@ struct Graph: View {
     // 11:30 and 13:00 share trading minute 120.
     private func position(_ index: Int) -> Int {
         guard interval > 0 else { return index }
-        let time = rows[index].id % 10000
-        let minutes = time / 100 * 60 + time % 100
-        return time >= 1300 ? 120 + minutes - 780 : minutes - 570
+        return rows[index].tradingSlot(interval)
+    }
+
+    // A missing intraday slot interrupts the line. Daily rows skip non-trading days.
+    static func lineSegments(_ positions: [Int], interval: Int) -> [Int] {
+        var segment = 0
+        return positions.indices.map { i in
+            if interval > 0 && i > 0 && positions[i] - positions[i-1] > interval {
+                segment += 1
+            }
+            return segment
+        }
     }
 
     var body: some View {
@@ -415,6 +474,7 @@ struct Graph: View {
         let lower = metric?.isCount == false ? -limit : 0.0
         let upper = metric == nil ? 100.0 : limit
         let positions = rows.indices.map(position)
+        let segments = Self.lineSegments(positions, interval: interval)
         let last = max(0, rows.count - 1)
         let ticks = (0...min(5,last)).map { $0 * last / max(1,min(5,last)) }
         let domain = interval > 0 ? 0...240 : (rows.count == 1 ? -1 : 0)...max(1, rows.count-1)
@@ -435,7 +495,8 @@ struct Graph: View {
                                 .font(.headline).foregroundStyle(Color.leoAccent)
                         }
                 }
-                LineMark(x:.value("时间",positions[i]),y:.value("情绪",values[i]))
+                LineMark(x: .value("时间", positions[i]), y: .value("情绪", values[i]),
+                         series: .value("连续时段", segments[i]))
                     .foregroundStyle(Color.leoAccent).symbol(.circle).symbolSize(rows.count < 40 ? 24 : 6)
             }
             if let selected, positions.indices.contains(selected) {

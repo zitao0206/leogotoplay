@@ -66,6 +66,14 @@ struct Breadth: Identifiable {
     var sentiment: String {
         Self.sentimentBands.last { score >= Double($0.lower) }?.label ?? "—"
     }
+    // Live samples update the current slot, retaining their actual timestamp.
+    func tradingSlot(_ interval: Int) -> Int {
+        let time = id % 10000
+        let minutes = time / 100 * 60 + time % 100
+        let elapsed = minutes - 570 - (time >= 1300 ? 90 : 0)
+        return elapsed / interval * interval
+    }
+
     var timestamp: String { String(format: "%08d · %02d:%02d", id/10000,id/100%100,id%100) }
     var label: String {
         let s = String(id)
@@ -92,25 +100,40 @@ enum Shanghai {
     }
 }
 
-protocol MarketDataProvider {
+protocol MarketDataProvider: Sendable {
     func snapshot() throws -> [[Int]]
 }
 
 struct AKShare: MarketDataProvider {
     let python: String
     func snapshot() throws -> [[Int]] {
+        let data = try run("feed")
+        return try JSONDecoder().decode([[Int]].self, from: Data(data.split(separator: 10).last ?? data[...]))
+    }
+
+    func recover(automatic: Bool) throws -> String {
+        let data = try run("backfill", arguments: automatic ? ["--auto"] : [])
+        return String(decoding: data, as: UTF8.self).split(separator: "\n").last.map(String.init) ?? ""
+    }
+
+    private func run(_ name: String, arguments: [String] = []) throws -> Data {
         let p = Process(), pipe = Pipe()
         p.executableURL = URL(fileURLWithPath: python)
-        p.arguments = [Bundle.main.url(forResource: "feed", withExtension: "py")!.path]
+        guard let script = Bundle.main.url(forResource: name, withExtension: "py") else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        p.arguments = [script.path] + arguments
         p.standardOutput = pipe
         p.standardError = pipe
         try p.run()
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
         guard p.terminationStatus == 0 else {
-            throw NSError(domain: "AKShare", code: 1, userInfo: [NSLocalizedDescriptionKey: String(decoding: data.suffix(240), as: UTF8.self)])
+            let last = String(decoding: data, as: UTF8.self).split(separator: "\n").last.map(String.init)
+            let message = last?.replacingOccurrences(of: "RuntimeError: ", with: "") ?? "行情采集失败"
+            throw NSError(domain: "AKShare", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
         }
-        return try JSONDecoder().decode([[Int]].self, from: Data(data.split(separator: 10).last ?? data[...]))
+        return data
     }
 }
 
@@ -136,13 +159,14 @@ actor MarketStore {
         return db
     }
 
-    func sync(_ provider: any MarketDataProvider) throws {
-        let rows = try provider.snapshot()
+    func sync(_ provider: any MarketDataProvider) async throws {
+        // Keep cached charts readable while the network process is running.
+        let rows = try await Task.detached(priority: .utility) { try provider.snapshot() }.value
         let time = Shanghai.stamp(Date())
         let hhmm = time % 10000
         let stamp = time / 10000 * 10000 + (hhmm >= 1500 ? 1500 : (1131...1259 ~= hhmm ? 1130 : hhmm))
         guard stamp >= 202612010000, rows.count >= 4000, rows.allSatisfy({$0.count == 6}) else { throw CocoaError(.fileReadCorruptFile) }
-        try database().write { db in
+        try await database().write { db in
             // Opening breadth uses opening prices only. Intraday turnover is unknown at open.
             let opening = time / 10000 * 10000 + 930
             let exists = try Bool.fetchOne(db, sql:"SELECT EXISTS(SELECT 1 FROM quotes WHERE stamp=?)", arguments:[opening])
@@ -232,7 +256,9 @@ actor MarketStore {
             let t = point.id
             let key: Int
             switch period {
-            case .today: key = (t/100%100*60 + t%100 + step - 1)/step
+            case .today:
+                key = point.tradingSlot(step)
+                if t % 10000 == 1300, groups[key]?.id == t / 10000 * 10000 + 1130 { continue }
             case .day: key = t
             }
             groups[key] = point

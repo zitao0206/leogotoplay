@@ -12,6 +12,7 @@
 		67B96302FDDC31A489528F8D /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC512EF3A39FC976AD78B070 /* Preferences.swift */; };
 		3350CD7715A8CC901CAF1AAA /* Signal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22B7164B733FD805837A1959 /* Signal.swift */; };
 		55571998541CA4C45239DB8A /* feed.py in Resources */ = {isa = PBXBuildFile; fileRef = 8E6E251A6CAF84AF37E940B6 /* feed.py */; };
+		B44150DE0A28B6703A048A10 /* backfill.py in Resources */ = {isa = PBXBuildFile; fileRef = B44150DE0A28B6703A048A11 /* backfill.py */; };
 		A1B2C3D4E5F60718293A4B5C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D6E7F8091A2B3C4D5E6F7081 /* Assets.xcassets */; };
 		E1267150A915D96E7054E7D4 /* LeoUI in Frameworks */ = {isa = PBXBuildFile; productRef = 2EB809B2AA37CA936D8C360F /* LeoUI */; };
 		7C0A1E2AD101F64EED227FD3 /* LeoCore in Frameworks */ = {isa = PBXBuildFile; productRef = 2B2F5217FA1D052D2F4CBA25 /* LeoCore */; };
@@ -24,6 +25,7 @@
 		BC512EF3A39FC976AD78B070 /* Preferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preferences.swift; sourceTree = "<group>"; };
 		22B7164B733FD805837A1959 /* Signal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Signal.swift; sourceTree = "<group>"; };
 		8E6E251A6CAF84AF37E940B6 /* feed.py */ = {isa = PBXFileReference; lastKnownFileType = file; path = feed.py; sourceTree = "<group>"; };
+		B44150DE0A28B6703A048A11 /* backfill.py */ = {isa = PBXFileReference; lastKnownFileType = file; path = backfill.py; sourceTree = "<group>"; };
 		C253A81C97159B489983B4A8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		D6E7F8091A2B3C4D5E6F7081 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1B0ECB3D235CC12F856D13C6 /* LeoSignal.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LeoSignal.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -73,6 +75,7 @@
 			children = (
 				C253A81C97159B489983B4A8 /* child */,
 				8E6E251A6CAF84AF37E940B6 /* child */,
+				B44150DE0A28B6703A048A11 /* child */,
 				D6E7F8091A2B3C4D5E6F7081 /* child */,
 			);
 			path = Resources;
@@ -158,6 +161,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				55571998541CA4C45239DB8A /* feed.py in Resources */,
+				B44150DE0A28B6703A048A10 /* backfill.py in Resources */,
 				A1B2C3D4E5F60718293A4B5C /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
