@@ -29,3 +29,7 @@ scripts/devteam.local
 
 # Optional offline copy of the pinned llama.cpp release
 packages/LeoAgent/Vendor/
+
+# Python bytecode
+__pycache__/
+*.pyc

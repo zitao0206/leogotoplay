@@ -6,6 +6,7 @@ struct ArticleReader: View {
     let card: MemoCard
     let dismiss: () -> Void
     @State private var notes: [ReadingNote]?
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,6 +23,7 @@ struct ArticleReader: View {
                 ScrollView {
                     ReadingColumns(text: card.front, notes: notes)
                         .frame(maxWidth: .infinity)
+                        .padding(.bottom, 60 / displayScale)
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)

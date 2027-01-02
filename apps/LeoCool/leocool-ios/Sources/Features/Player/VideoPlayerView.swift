@@ -22,6 +22,7 @@ struct VideoPlayerView: View {
     @StateObject private var volume = SystemVolumeController()
     @State private var brightness: Double = Double(UIScreen.main.brightness)
     @State private var activeSide: Side?
+    @State private var scrubStartFraction: Double?
     @State private var dragStartValue: Double?
     /// V6.49：长按快进的计时任务。按住不动 0.35s 起速，一移动立刻取消。
     @State private var longPressTask: Task<Void, Never>?
@@ -697,8 +698,8 @@ struct VideoPlayerView: View {
             let total = max(viewModel.duration, 0.1)
             let fraction = min(max(viewModel.currentTime / total, 0), 1)
             let width = max(geo.size.width, 1)
-            // 圆点中心内缩半径，保证 0% / 100% 两端都不会被裁掉
-            let x = min(max(width * fraction, 5), max(width - 5, 5))
+            let travel = max(width - 10, 1)
+            let x = 5 + travel * fraction
 
             ZStack(alignment: .leading) {
                 Capsule()
@@ -711,35 +712,36 @@ struct VideoPlayerView: View {
                     .fill(.white)
                     .frame(width: 10, height: 10)
                     .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
-                    .offset(x: x - 5)
+                    // 仅圆点接收拖动，轨道上的手势即使经过圆点也不会接管。
+                    .frame(width: 26, height: 26)
+                    .contentShape(Circle())
+                    .gesture(
+                        DragGesture(minimumDistance: 1, coordinateSpace: .named("playerProgress"))
+                            .onChanged { drag in
+                                if scrubStartFraction == nil {
+                                    scrubStartFraction = fraction
+                                    startScrubbing()
+                                }
+                                let delta = Double(drag.translation.width / travel)
+                                let target = min(max((scrubStartFraction ?? fraction) + delta, 0), 1)
+                                viewModel.scrub(to: target * total)
+                            }
+                            .onEnded { drag in
+                                guard let start = scrubStartFraction else { return }
+                                scrubStartFraction = nil
+                                let delta = Double(drag.translation.width / travel)
+                                finishScrubbing(at: min(max(start + delta, 0), 1) * total)
+                            }
+                    )
+                    .offset(x: x - 13)
             }
             .frame(width: width, height: geo.size.height)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { drag in
-                        // 按下即冻结自动隐藏并暂停；拖动中只改显示值，不发起连续 seek
-                        if !viewModel.isScrubbing { startScrubbing() }
-                        let f = min(max(Double(drag.location.x / width), 0), 1)
-                        viewModel.scrub(to: f * total)
-                    }
-                    .onEnded { drag in
-                        let f = min(max(Double(drag.location.x / width), 0), 1)
-                        let target = f * total
-                        if viewModel.isScrubbing {
-                            finishScrubbing(at: target)
-                        } else {
-                            // 纯点按（没触发 onChanged）：直接跳一次，不打断播放
-                            viewModel.seek(to: target)
-                            bumpActivity()
-                        }
-                    }
-            )
+            .coordinateSpace(name: "playerProgress")
         }
         .frame(height: 26)
     }
 
-    /// 按下进度条：冻结 3 秒自动隐藏，并让 ViewModel 记住播放态后暂停。
+    /// 开始拖动圆点：冻结 3 秒自动隐藏，并让 ViewModel 记住播放态后暂停。
     private func startScrubbing() {
         autoHideTask?.cancel()
         viewModel.beginScrub()

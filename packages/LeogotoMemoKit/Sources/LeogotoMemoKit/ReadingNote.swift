@@ -21,8 +21,8 @@ public struct ReadingNote: Sendable {
         // Consume complete alias groups before treating either pipe as a note separator.
         let patternForItems = #"(?:(?:\[\[[^\[\]]+\]\])|[^｜|\[]|\[(?!\[))+"#
         let items = try! NSRegularExpression(pattern: patternForItems)
-        // A pronunciation, Chinese gloss or abbreviated part of speech ends the headword.
-        let head = #"^[A-Za-z]+(?:[-’'][A-Za-z]+)*(?:\s+[A-Za-z]+(?:[-’'][A-Za-z]+)*)*(?=\s*(?:\[|【|/|\p{Han}|[A-Za-z]+\.|$))"#
+        // A colon, pronunciation, Chinese gloss or abbreviated part of speech ends the headword.
+        let head = #"^[A-Za-z]+(?:[-’'][A-Za-z]+)*(?:\s+[A-Za-z]+(?:[-’'][A-Za-z]+)*)*(?=\s*(?:[:：]|\[|【|/|\p{Han}|[A-Za-z]+\.|$))"#
         var entries: [(word: String, text: String, aliases: Set<String>)] = []
         var seen = Set<String>()
         for match in items.matches(in: input, range: NSRange(input.startIndex..., in: input)) {
@@ -64,6 +64,15 @@ public struct ReadingNote: Sendable {
         for hit in regex.matches(in: article, range: NSRange(all, in: article)) {
             guard let span = Range(hit.range, in: article) else { continue }
             let token = article[span].lowercased()
+            // Keep the compound's own match and anchor each component to its original UTF-16 span.
+            if token.contains("-") {
+                for part in article[span].split(separator: "-") {
+                    let key = part.lowercased()
+                    let range = NSRange(part.startIndex..<part.endIndex, in: article)
+                    if ordinary.contains(key), first[key] == nil { first[key] = range }
+                    if aliases.contains(key), exact[key] == nil { exact[key] = range }
+                }
+            }
             func record(_ key: String) {
                 if ordinary.contains(key), first[key] == nil { first[key] = hit.range }
             }
@@ -78,6 +87,8 @@ public struct ReadingNote: Sendable {
                !token.contains("-") {
                 record(lemma.rawValue.lowercased())
             }
+            // NLTagger can return the surface form even for an irregular past tense.
+            if token == "went" { record("go") }
             // Regular plurals still work when the system lemma asset is unavailable.
             if token.hasSuffix("s"), !token.hasSuffix("ss"), token.count > 3 {
                 record(String(token.dropLast()))

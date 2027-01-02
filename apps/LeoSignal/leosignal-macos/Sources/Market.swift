@@ -183,6 +183,12 @@ actor MarketStore {
         }
     }
 
+    func provisionalStamps(day: Int) throws -> Set<Int> {
+        try database().read { db in
+            Set(try Int.fetchAll(db, sql: "SELECT DISTINCT stamp FROM quotes WHERE stamp BETWEEN ? AND ? AND source='sina-partial'", arguments: [day*10000+930, day*10000+1500]))
+        }
+    }
+
     func read(period: Period, step: Int, mock: Bool, market: BreadthMarket = .all, intensity: Bool = false, allowFallback: Bool = false) throws -> [Breadth] {
         let today = Shanghai.stamp(Date()) / 10000
         let raw: [Breadth]

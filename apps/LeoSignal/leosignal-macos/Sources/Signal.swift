@@ -135,6 +135,7 @@ struct Dashboard: View {
     @State private var nextRecoveryCheck = Date.distantPast
     @State var status = ""
     @State var series = [BreadthMarket: [Breadth]]()
+    @State private var provisional = Set<Int>()
     @State var selected: Int?
     var canvas: Color { scheme == .dark ? MacPalette.canvas : Color(nsColor:.windowBackgroundColor) }
     var body: some View {
@@ -173,7 +174,7 @@ struct Dashboard: View {
                     try Task.checkCancellation()
                     if samples.last?.id != close || samples.first?.id != close - 570 {
                         await sync()
-                    } else if auto <= 5 && Set(samples.map { $0.tradingSlot(5) }).count < 49 {
+                    } else if auto <= 5 {
                         Task { await recover(automatic: true) }
                     }
                 } catch is CancellationError { return } catch { status = error.localizedDescription }
@@ -217,6 +218,9 @@ struct Dashboard: View {
             }
             Text(focus?.timestamp ?? "市场宽度")
                 .foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            if period == .today, let stamp = focus?.id, provisional.contains(stamp) {
+                Text("暂估").foregroundStyle(.orange).help("该时点全市场样本覆盖率为 98% 至不足 99%，收盘后复核")
+            }
             Button { showingScoreHelp = true } label: {
                 Image(systemName: "questionmark.circle").font(.body)
             }
@@ -374,7 +378,11 @@ struct Dashboard: View {
                 guard !Task.isCancelled else { return }
                 data[market] = try await store.read(period: range, step: minutes, mock: demo, market: market, intensity: mode, allowFallback: true)
             }
-            if !Task.isCancelled && range == period && minutes == step && demo == mock && mode == strength { series = data }
+            var partial = Set<Int>()
+            if !demo, range == .today, let stamp = data[.all]?.last?.id {
+                partial = try await store.provisionalStamps(day: stamp / 10000)
+            }
+            if !Task.isCancelled && range == period && minutes == step && demo == mock && mode == strength { series = data; provisional = partial }
         } catch is CancellationError { return } catch { status = error.localizedDescription }
     }
     private func recover(automatic: Bool) async {
@@ -402,7 +410,7 @@ struct Dashboard: View {
             try await store.sync(AKShare(python:python))
             status = "采样完成 " + Date().formatted(date:.omitted,time:.standard)
             if manual || period == .today { selected = nil }
-            if (Date() >= nextRecoveryCheck || Shanghai.stamp(Date()) % 10000 >= 1500) && !recovering && (auto == 0 || auto <= 5) {
+            if (manual || Date() >= nextRecoveryCheck || Shanghai.stamp(Date()) % 10000 >= 1500) && !recovering && (manual || auto <= 5) {
                 nextRecoveryCheck = Date().addingTimeInterval(15 * 60)
                 Task { await recover(automatic: true) }
             }

@@ -2,6 +2,33 @@ import XCTest
 import LeogotoMemoKit
 
 final class ReadingNoteTests: XCTestCase {
+    func testColonDelimitedPhrases() {
+        let text = "High hopes. High agencies. 📖 Skills like High agency, across dimensions."
+        for separator in [": ", "：", " ： "] {
+            let input = "high agency" + separator + "高能动性"
+            let notes = ReadingNote.annotations(input + "｜dimension：维度", in: text)
+            XCTAssertEqual(notes.map(\.word), ["high agency", "dimension"])
+            XCTAssertEqual(notes.first?.text, input)
+            XCTAssertEqual(notes.compactMap(\.range), ["High agency", "dimensions"].map {
+                (text as NSString).range(of: $0)
+            })
+        }
+        XCTAssertNil(ReadingNote.match("high agency: 高能动性", in: "High hopes").first?.range)
+    }
+
+    func testHyphenatedComponents() {
+        let text = "📖 prebootcamp. A three-month Bootcamp-style program. Another bootcamp."
+        let input = "bootcamp: 训练营｜month：月｜style: 风格｜camp: 营地｜Bootcamp-style: 训练营式"
+        let notes = ReadingNote.annotations(input, in: text)
+        for target in ["Bootcamp", "month", "style", "Bootcamp-style"] {
+            let note = notes.first { $0.word == target.lowercased() }
+            XCTAssertEqual(note?.range, (text as NSString).range(of: target))
+        }
+        XCTAssertNil(notes.first { $0.word == "camp" }?.range)
+        let alias = ReadingNote.annotations("[[bootcamp|bootcamps]] 训练营", in: text)
+        XCTAssertEqual(alias.first?.range, (text as NSString).range(of: "Bootcamp"))
+    }
+
     func testPhraseNotes() {
         let text = "Inner life. Inner Mongolian. 📖 INNER  Mongolia and Inner Mongolia. New York."
         let notes = ReadingNote.annotations("Inner Mongolia [mɑːŋˈɡoʊliə] 内蒙古 ｜ New York n. 纽约 | inner peace 内心平静", in: text)

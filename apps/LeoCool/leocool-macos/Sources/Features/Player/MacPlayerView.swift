@@ -193,6 +193,15 @@ struct MacPlayerView: View {
                 Text(message).padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
         }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let url = urls.first(where: {
+                $0.isFileURL && !$0.hasDirectoryPath && MacLibraryView.isSupportedMediaFile($0)
+            }) else { return false }
+            showPlaylist = false
+            showSettings = false
+            MacPlayerWindowManager.shared.openExternal(url: url, library: library, reload: true)
+            return true
+        }
         .onAppear {
             start()
             applySessionRequestIfNeeded()

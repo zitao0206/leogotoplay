@@ -55,7 +55,16 @@ final class MacPlayerWindowManager: NSObject, NSWindowDelegate {
 
     /// Finder「打开方式」：直接播放外部文件，不复制进 Library。
     /// 不持有文件副本，播放期间靠 sandbox 的安全作用域读取。
-    func openExternal(url: URL, library: LibraryStore) {
+    func openExternal(url: URL, library: LibraryStore, reload: Bool = false) {
+        let key = "file:\(url.standardizedFileURL.path)"
+        // 再次拖入同一文件时重新起播，复用已取得的访问权限和兼容副本。
+        if reload, let current, current.key == key {
+            let request = current.session.request
+            current.session.load(item: request.item, playbackURL: request.playbackURL)
+            current.window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         let fileSize = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
         let item = VideoItem(
             title: url.deletingPathExtension().lastPathComponent,
@@ -67,7 +76,7 @@ final class MacPlayerWindowManager: NSObject, NSWindowDelegate {
         // HEVC `hev1` 直接播会报 -12906：复制一份规范化成 hvc1 再交给播放器，
         // 原文件不动；库里的视频导入时已经规范化过，这里只兜外部文件
         let playbackURL = HEVCSampleEntryNormalizer.normalizedCopy(of: url) ?? url
-        present(item: item, key: "file:\(url.standardizedFileURL.path)",
+        present(item: item, key: key,
                 playbackURL: playbackURL, scopedURL: scoped, library: library)
     }
 
